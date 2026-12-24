@@ -203,17 +203,17 @@ public sealed partial class CartaPorte
 
         if (Modalidad == ModalidadTransporte.Agencia)
         {
-            return Fallo("deca_agencia", "El DeCA de este transporte lo hace la agencia, que es quien contrata con el transportista efectivo.");
+            return Fallo("deca_agencia", "El DeCA de este transporte lo emite la agencia, que contrata con el transportista efectivo.");
         }
 
         if (Modalidad == ModalidadTransporte.MediosPropios)
         {
-            return Fallo("deca_medios_propios", "Un transporte con medios propios no lleva DeCA.");
+            return Fallo("deca_medios_propios", "Un transporte con medios propios no requiere DeCA.");
         }
 
         if (ExencionDeca != ExencionDeca.Ninguna)
         {
-            return Fallo("deca_exento", "La carta dice que este transporte no necesita DeCA.");
+            return Fallo("deca_exento", "La carta de porte indica que este transporte no requiere DeCA.");
         }
 
         var faltan = DatosPendientes.Concat(FechaCarga is null && !NecesitaDeca ? ["fecha de carga"] : []).ToList();
@@ -241,7 +241,7 @@ public sealed partial class CartaPorte
         if (otra.Modalidad != ModalidadTransporte.Carretera || otra.ExencionDeca != ExencionDeca.Ninguna)
         {
             return Resultado.Fallo<List<(string, string?, string?)>>(Error.Validacion("cartaporte.deca_emitido",
-                "El DeCA ya está emitido. Si el transporte se hace con una agencia, con medios propios o no lo necesita, anula esta carta y haz otra."));
+                "El DeCA ya está emitido. Si el transporte se hace con una agencia, con medios propios o no lo necesita, anula esta carta y crea otra."));
         }
 
         var faltan = otra.DatosPendientes.Concat(otra.FechaCarga is null ? ["fecha de carga"] : Array.Empty<string>()).Distinct().ToList();
@@ -256,7 +256,7 @@ public sealed partial class CartaPorte
         if (cambios.Count > 0 && string.IsNullOrEmpty(texto))
         {
             return Resultado.Fallo<List<(string, string?, string?)>>(Error.Validacion("cartaporte.deca_motivo",
-                $"El DeCA ya está emitido: indica por qué cambia ({string.Join(", ", cambios.Select(c => PrimeraEnMinuscula(c.Dato)).Distinct())})."));
+                $"El DeCA ya está emitido: indica el motivo del cambio ({string.Join(", ", cambios.Select(c => PrimeraEnMinuscula(c.Dato)).Distinct())})."));
         }
 
         return texto is { Length: > LongitudMaximaMotivo }

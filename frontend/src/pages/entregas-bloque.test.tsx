@@ -54,11 +54,11 @@ const hechas = () => post.mock.calls.filter((c) => c[0] === "/albaranes-venta/en
 const repartido = (datos: object) => waitFor(() => expect(pedidas().slice(-1)[0]).toMatchObject(datos));
 /** Hace los marcados, con su confirmación. */
 const hacerMarcados = async (n: string) => {
-  await waitFor(() => expect(boton(`Hacer ${n}`)).toBeEnabled());
-  fireEvent.click(boton(`Hacer ${n}`));
-  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: `Hacer ${n}` }));
+  await waitFor(() => expect(boton(`Generar ${n}`)).toBeEnabled());
+  fireEvent.click(boton(`Generar ${n}`));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: `Generar ${n}` }));
 };
-const libre = () => waitFor(() => expect(screen.queryByText("Repartiendo lo que hay…")).toBeNull());
+const libre = () => waitFor(() => expect(screen.queryByText("Calculando reparto…")).toBeNull());
 
 describe("Entregar pedidos en bloque", () => {
   beforeEach(() => {
@@ -71,18 +71,18 @@ describe("Entregar pedidos en bloque", () => {
 
   it("enseña los albaranes que saldrían, lo que falta de cada pedido y los que no se entregan", async () => {
     montar();
-    const tabla = await screen.findByRole("table", { name: "Albaranes que saldrán" });
+    const tabla = await screen.findByRole("table", { name: "Albaranes a generar" });
     expect(pedidas()[0]).toEqual({ fecha: hoyIso(), hasta: null, clienteId: null, tipoCliente: null, zonaId: null, comercialId: null, almacenId: null, transportistaId: null, entregar: "LoQueHay", juntar: false, pedidosFuera: null, cantidades: null });
     const primera = within(tabla).getAllByRole("row")[1];
-    ["Cliente 1", "Calle Mayor 1", "Cobrar al entregar.", "09/11/2026", "En parte", "Central", "Transportes Sur", "60", "Y algo sin peso"].forEach((t) => expect(within(primera).getByText(t)).toBeInTheDocument());
+    ["Cliente 1", "Calle Mayor 1", "Cobrar al entregar.", "09/11/2026", "En parte", "Central", "Transportes Sur", "60", "Con líneas sin peso"].forEach((t) => expect(within(primera).getByText(t)).toBeInTheDocument());
     expect(screen.getByText("3 de 3 albaranes").parentElement?.textContent?.replace(/\s/g, " ")).toBe("3 de 3 albaranes · 320,00 € · 240 kg");
-    expect(screen.getByText(/^Hay otros 2 pedidos para después/)).toBeInTheDocument();
-    const fuera = screen.getByRole("region", { name: "Pedidos que no se entregan" });
+    expect(screen.getByText(/^2 pedidos posteriores/)).toBeInTheDocument();
+    const fuera = screen.getByRole("region", { name: "Pedidos excluidos" });
     expect(within(fuera).getByText("No queda nada de «Naranja».")).toBeInTheDocument();
     expect(within(fuera).queryByRole("button", { name: "Volver a incluir" })).toBeNull();
 
     fireEvent.click(within(primera).getByRole("button", { name: "Pedido PV2026/000001" }));
-    const detalle = screen.getByRole("table", { name: "Lo que se entrega del PV2026/000001" });
+    const detalle = screen.getByRole("table", { name: "Líneas del PV2026/000001" });
     expect(within(detalle).getAllByRole("row").slice(1).map((f) => within(f).getAllByRole("cell").map((c) => c.textContent?.replace(/\s/g, " ")))).toEqual([
       ["NaranjaNAR", "60 kg", "40", "", "80,00 €"], ["Portes", "1", "", "", "0,00 €"],
     ]);
@@ -91,7 +91,7 @@ describe("Entregar pedidos en bloque", () => {
   it("al cambiar una cantidad o dejar fuera un pedido, vuelve a repartir lo que hay", async () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Pedido PV2026/000001" }));
-    const cuanto = () => screen.getByRole("spinbutton", { name: "Cuánto se entrega de Naranja" });
+    const cuanto = () => screen.getByRole("spinbutton", { name: "Cantidad a entregar de Naranja" });
     fireEvent.change(cuanto(), { target: { value: "" } });
     fireEvent.blur(cuanto());
     expect(cuanto()).toHaveValue(40);
@@ -102,7 +102,7 @@ describe("Entregar pedidos en bloque", () => {
     await libre();
 
     propuesta = { ...PROPUESTA, entregas: [entrega(2), entrega(3)], fuera: [{ ...PROPUESTA.fuera[0], id: "p1", numeroCompleto: "PV2026/000001", motivo: "Lo has dejado fuera.", elegido: true }] };
-    fireEvent.click(boton("Dejar fuera PV2026/000001"));
+    fireEvent.click(boton("Excluir PV2026/000001"));
     await repartido({ pedidosFuera: ["p1"] });
     fireEvent.click(await screen.findByRole("button", { name: "Volver a incluir" }));
     await repartido({ pedidosFuera: null, cantidades: null });
@@ -110,25 +110,25 @@ describe("Entregar pedidos en bloque", () => {
 
   it("lo de los albaranes sin marcar se puede repartir entre los demás", async () => {
     montar();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Hacer el de PV2026/000002" }));
-    expect(boton("Hacer 2 albaranes")).toBeEnabled();
-    expect(screen.getByText(/La mercancía del que no está marcado sigue contando para él/)).toBeInTheDocument();
-    fireEvent.click(boton("Repartirla entre los demás"));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Crear el de PV2026/000002" }));
+    expect(boton("Generar 2 albaranes")).toBeEnabled();
+    expect(screen.getByText(/Las existencias de los pedidos sin marcar se mantienen asignadas/)).toBeInTheDocument();
+    fireEvent.click(boton("Repartir entre los demás"));
     await repartido({ pedidosFuera: ["p2"] });
     await libre();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Hacer todos" }));
-    expect(boton("Hacer los albaranes")).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Generar todos" }));
+    expect(boton("Generar albaranes")).toBeDisabled();
   });
 
   it("pide lo que se elige arriba", async () => {
     montar();
-    await screen.findByRole("table", { name: "Albaranes que saldrán" });
+    await screen.findByRole("table", { name: "Albaranes a generar" });
     fireEvent.change(screen.getByLabelText("Fecha de los albaranes"), { target: { value: "2026-12-24" } });
     expect(screen.getByLabelText("Pedidos para entregar hasta")).toHaveValue("2026-12-24");
     fireEvent.change(screen.getByLabelText("Pedidos para entregar hasta"), { target: { value: "2026-12-26" } });
-    fireEvent.change(screen.getByLabelText("Se entrega"), { target: { value: "SoloCompletos" } });
-    fireEvent.change(screen.getByLabelText("A quien le da igual"), { target: { value: "si" } });
-    fireEvent.change(await screen.findByLabelText("Sale del almacén"), { target: { value: "a2" } });
+    fireEvent.change(screen.getByLabelText("A entregar"), { target: { value: "SoloCompletos" } });
+    fireEvent.change(screen.getByLabelText("Sin preferencia"), { target: { value: "si" } });
+    fireEvent.change(await screen.findByLabelText("Almacén de salida"), { target: { value: "a2" } });
     fireEvent.click(boton("Más opciones"));
     fireEvent.change(screen.getByLabelText("Zona de reparto"), { target: { value: "z1" } });
     fireEvent.change(screen.getByLabelText("Transportista"), { target: { value: "t1" } });
@@ -142,12 +142,12 @@ describe("Entregar pedidos en bloque", () => {
   it("avisa antes de dejar el almacén en negativo", async () => {
     propuesta = { ...PROPUESTA, entregas: [entrega(1, { lineas: [{ ...PROPUESTA.entregas[0].lineas[0], cantidad: 60 }] })] };
     montar();
-    await screen.findByRole("table", { name: "Albaranes que saldrán" });
-    fireEvent.change(screen.getByLabelText("Se entrega"), { target: { value: "Todo" } });
+    await screen.findByRole("table", { name: "Albaranes a generar" });
+    fireEvent.change(screen.getByLabelText("A entregar"), { target: { value: "Todo" } });
     await repartido({ entregar: "Todo" });
     await libre();
-    fireEvent.click(boton("Hacer 1 albarán"));
-    expect(within(screen.getByRole("alertdialog")).getByText("Se entrega más de lo que hay: el almacén quedará en negativo.")).toBeInTheDocument();
+    fireEvent.click(boton("Generar 1 albarán"));
+    expect(within(screen.getByRole("alertdialog")).getByText("Cantidad superior a las existencias: el almacén quedará en negativo.")).toBeInTheDocument();
   });
 
   it("hace los marcados, dice los que no se han hecho y luego los imprime y los envía juntos", async () => {
@@ -155,12 +155,12 @@ describe("Entregar pedidos en bloque", () => {
     archivo.mockResolvedValue(new Blob());
     montar();
     await hacerMarcados("3 albaranes");
-    expect(await screen.findByRole("heading", { name: "2 albaranes hechos" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "2 albaranes generados" })).toBeInTheDocument();
     expect(hechas()).toEqual([[{ clienteId: "c1", lineas: [1] }, { clienteId: "c2", lineas: [2] }, { clienteId: "c3", lineas: [3] }]]);
-    expect(within(screen.getByRole("region", { name: "Los que no se han hecho" })).getByText("De «Naranja» hay 3 para esta entrega y lleva 60.")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Albaranes no generados" })).getByText("De «Naranja» hay 3 para esta entrega y lleva 60.")).toBeInTheDocument();
     expect(boton("ALB2026/000003")).toBeInTheDocument();
 
-    fireEvent.click(boton("Imprimir juntos"));
+    fireEvent.click(boton("Imprimir en un PDF"));
     await waitFor(() => expect(archivo).toHaveBeenCalledWith("/albaranes-venta/impresion", { ids: ["a1", "a3"] }));
     fireEvent.click(boton("Enviar por correo"));
     expect(screen.getByRole("alertdialog", { name: "Enviar 2 albaranes por correo" })).toBeInTheDocument();
@@ -168,16 +168,16 @@ describe("Entregar pedidos en bloque", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/albaranes-venta/a3/enviar", {}));
     expect(await screen.findByText("2 albaranes enviados.")).toBeInTheDocument();
 
-    fireEvent.click(boton("Preparar los que falten"));
-    expect(await screen.findByRole("table", { name: "Albaranes que saldrán" })).toBeInTheDocument();
+    fireEvent.click(boton("Preparar los pendientes"));
+    expect(await screen.findByRole("table", { name: "Albaranes a generar" })).toBeInTheDocument();
   });
 
   it("de lo entregado sale una carta de porte por transportista", async () => {
     const router = montar();
     await hacerMarcados("3 albaranes");
-    await screen.findByRole("heading", { name: "3 albaranes hechos" });
+    await screen.findByRole("heading", { name: "3 albaranes generados" });
     expect(boton("Carta de porte de Transportes Sur (1)")).toBeInTheDocument();
-    fireEvent.click(boton("Carta de porte de lo que va sin transportista (2)"));
+    fireEvent.click(boton("Carta de porte de las entregas sin transportista (2)"));
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/cartas-porte/nuevo?albaran=a2&albaran=a3"));
   });
 
@@ -189,20 +189,20 @@ describe("Entregar pedidos en bloque", () => {
     await hacerMarcados("7 albaranes");
     fireEvent.click(await screen.findByRole("button", { name: "Parar" }));
     seguir([1, 2, 3, 4, 5].map(hecho));
-    expect(await screen.findByText("Has parado antes de terminar: quedan 2 sin hacer.")).toBeInTheDocument();
+    expect(await screen.findByText("Proceso detenido: quedan 2 pendientes.")).toBeInTheDocument();
 
     hacer = () => Promise.reject(new Error("No hay conexión."));
-    fireEvent.click(boton("Preparar los que falten"));
+    fireEvent.click(boton("Preparar los pendientes"));
     await hacerMarcados("7 albaranes");
-    expect((await screen.findByRole("alert")).textContent).toBe("Se ha cortado: No hay conexión. Puede que alguno de los últimos sí se haya hecho. Al preparar los que faltan no se repite ninguno.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Proceso interrumpido: No hay conexión. El último albarán puede haberse generado. Al preparar los pendientes no se duplica ninguno.");
   });
 
   it("dice por qué no sale ninguno", async () => {
     propuesta = { fecha: "2026-12-23", entregas: [], fuera: PROPUESTA.fuera, masTarde: 1, sinPreparar: 0 };
     montar();
-    expect(await screen.findByText("De los pedidos que tocan no se puede entregar ninguno.")).toBeInTheDocument();
-    expect(await screen.findByText(/^Hay otro pedido para después/)).toBeInTheDocument();
-    expect(boton("Hacer los albaranes")).toBeDisabled();
+    expect(await screen.findByText("Ninguno de los pedidos seleccionados se puede entregar.")).toBeInTheDocument();
+    expect(await screen.findByText(/^1 pedido posterior/)).toBeInTheDocument();
+    expect(boton("Generar albaranes")).toBeDisabled();
   });
 });
 

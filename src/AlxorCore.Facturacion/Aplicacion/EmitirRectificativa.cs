@@ -194,7 +194,7 @@ public sealed class EmitirRectificativa
         var ids = (facturaIds ?? []).Distinct().Order().ToList();
         if (ids.Count == 0)
         {
-            return Resultado.Fallo<List<FacturaVigente>>(Error.Validacion("rectificativa.sin_facturas", "Di qué factura se corrige."));
+            return Resultado.Fallo<List<FacturaVigente>>(Error.Validacion("rectificativa.sin_facturas", "Indica la factura a rectificar."));
         }
 
         var facturas = new List<Factura>();
@@ -217,7 +217,7 @@ public sealed class EmitirRectificativa
         var vigentes = facturas.OrderBy(f => f.FechaEmision).ThenBy(f => f.CreadoEn).Select(f => new FacturaVigente(f, correcciones)).ToList();
         return vigentes.Find(f => f.BaseRecuperada != 0m) is { } recuperada
             ? Resultado.Fallo<List<FacturaVigente>>(Error.Conflicto("rectificativa.iva_recuperado",
-                $"El IVA de la {recuperada.Factura.NumeroCompleto} se recuperó por impago con la {recuperada.DeImpago[^1].NumeroCompleto}: antes de corregirla hay que volver a repercutirlo, desde «IVA de impagados»."))
+                $"El IVA de la {recuperada.Factura.NumeroCompleto} se recuperó por impago con la {recuperada.DeImpago[^1].NumeroCompleto}: antes de rectificarla, vuelve a repercutirlo desde «IVA de impagados»."))
             : Resultado.Ok(vigentes);
     }
 
@@ -240,11 +240,11 @@ public sealed class EmitirRectificativa
     private static Error? NoSePuedeRehacer(IReadOnlyList<FacturaVigente> facturas) => facturas switch
     {
         [{ Factura: { CanjeadaEnNumero: { } factura } ticket }] => Error.Conflicto("rectificativa.ticket_canjeado",
-            $"{(ticket.TipoFactura == TipoFactura.Simplificada ? "El ticket" : "La")} {ticket.NumeroCompleto} ya está en la factura {factura}: solo se puede corregir lo que cambia."),
+            $"{(ticket.TipoFactura == TipoFactura.Simplificada ? "El ticket" : "La")} {ticket.NumeroCompleto} ya está en la factura {factura}: solo admite rectificación por diferencias."),
         [{ Correcciones.Count: 0 }] => null,
         [var una] => Error.Conflicto("rectificativa.ya_corregida",
-            $"La {una.Factura.NumeroCompleto} ya está corregida por la {una.Correcciones[^1].NumeroCompleto}, que solo lleva lo que cambia: lo demás que haya que corregir va también así."),
-        _ => Error.Validacion("rectificativa.varias_enteras", "Para corregir varias facturas a la vez, la rectificativa solo puede llevar lo que cambia."),
+            $"La {una.Factura.NumeroCompleto} ya está corregida por diferencias por la {una.Correcciones[^1].NumeroCompleto}: las siguientes correcciones deben ser también por diferencias."),
+        _ => Error.Validacion("rectificativa.varias_enteras", "La rectificativa de varias facturas solo puede ser por diferencias."),
     };
 
     private Task<Error?> PeriodoCerradoAsync(Guid empresaId, DateOnly fecha, CancellationToken ct) =>
@@ -268,14 +268,14 @@ public sealed class EmitirRectificativa
         var cambios = (comando.Lineas ?? []).Where(l => l.LineaId is not null || l.Cantidad != 0m).ToList();
         if (cambios.Exists(l => l.Cantidad < 0m))
         {
-            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.cantidad", "La cantidad que ha de quedar no puede ser negativa."));
+            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.cantidad", "La cantidad corregida no puede ser negativa."));
         }
 
         var suyas = facturas.SelectMany(f => f.Lineas).Select(l => l.Id).ToHashSet();
         if (cambios.Exists(l => l.LineaId is { } id && !suyas.Contains(id)) || cambios.Exists(l => l.FacturaId is { } id && !facturas.Exists(f => f.Factura.Id == id))
             || cambios.Where(l => l.LineaId is not null).GroupBy(l => l.LineaId).Any(g => g.Skip(1).Any()))
         {
-            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.linea_no_existe", "Una de las líneas no es de las facturas que se corrigen, o está dos veces."));
+            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.linea_no_existe", "Una de las líneas no corresponde a las facturas rectificadas o está duplicada."));
         }
 
         if (comando.Metodo == MetodoRectificacion.Diferencias)
@@ -301,8 +301,8 @@ public sealed class EmitirRectificativa
         var cambian = (pedidos ?? []).Where(s => s.SuplidoId is not null).ToList();
         var suyos = facturas.SelectMany(f => f.Suplidos).Select(s => s.Suplido.Id).ToHashSet();
         return cambian.Exists(s => !suyos.Contains(s.SuplidoId!.Value)) || cambian.DistinctBy(s => s.SuplidoId).Count() < cambian.Count
-                ? Resultado.Fallo<Dictionary<Guid, decimal>>(Error.Validacion("rectificativa.suplido_no_encontrado", "Uno de los suplidos no es de las facturas que se corrigen, o está dos veces."))
-            : (pedidos ?? []).Any(s => s.Importe < 0m) ? Resultado.Fallo<Dictionary<Guid, decimal>>(Error.Validacion("cargo.valor_invalido", "Lo que ha de quedar de un suplido no puede ser negativo."))
+                ? Resultado.Fallo<Dictionary<Guid, decimal>>(Error.Validacion("rectificativa.suplido_no_encontrado", "Uno de los suplidos no corresponde a las facturas rectificadas o está duplicado."))
+            : (pedidos ?? []).Any(s => s.Importe < 0m) ? Resultado.Fallo<Dictionary<Guid, decimal>>(Error.Validacion("cargo.valor_invalido", "El importe corregido de un suplido no puede ser negativo."))
             : Resultado.Ok(cambian.ToDictionary(s => s.SuplidoId!.Value, s => Redondeo.Dos(s.Importe)));
     }
 
@@ -372,7 +372,7 @@ public sealed class EmitirRectificativa
         var porArticulo = original.Lineas.Where(l => l.ProductoId is not null).ToLookup(l => l.ProductoId!.Value);
         if (comando.Lineas.Any(l => l.LineaFacturaId is { } id && !porId.ContainsKey(id)))
         {
-            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.linea_no_existe", "Una de las líneas no es de la factura que se corrige."));
+            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.linea_no_existe", "Una de las líneas no corresponde a la factura rectificada."));
         }
 
         var lineas = comando.Lineas.Select(l =>
@@ -441,12 +441,12 @@ public sealed class EmitirRectificativa
 
         if (facturas.Count > 1 && cambios.Exists(l => l is { LineaId: null, ProductoId: not null, FacturaId: null }))
         {
-            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.articulo_sin_factura", "Di de qué factura es cada artículo que se añade."));
+            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.articulo_sin_factura", "Indica la factura de cada artículo añadido."));
         }
 
         if ((comando.Suplidos ?? []).Any(s => s.SuplidoId is null && s.Importe != 0m))
         {
-            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.suplido_nuevo", "Un suplido que no estaba no corrige nada de la factura: ponlo en otra o haz esta entera otra vez."));
+            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.suplido_nuevo", "Un suplido nuevo no corrige la factura: inclúyelo en otra o usa la rectificativa por sustitución."));
         }
 
         var pedidos = SuplidosPedidos(facturas, comando.Suplidos);
@@ -581,7 +581,7 @@ public sealed class EmitirRectificativa
         // Un descuento baja la base con el IVA con el que se facturó: con otro, se devolvería un impuesto que no se cobró.
         var facturados = facturas.SelectMany(f => f.Lineas).Where(l => l.Cantidad != 0m).Select(l => l.Linea.CodigoIva).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return resueltas.Valor.Find(l => l.PrecioUnitario < 0m && !facturados.Contains(l.CodigoIva)) is { } ajena
-            ? Resultado.Fallo<List<NuevaLinea>>(Error.Validacion("rectificativa.iva_no_facturado", $"«{ajena.Descripcion}» lleva un IVA del {ajena.PorcentajeIva.EnEspanol()} % que no está en lo que se facturó."))
+            ? Resultado.Fallo<List<NuevaLinea>>(Error.Validacion("rectificativa.iva_no_facturado", $"«{ajena.Descripcion}» tiene un IVA del {ajena.PorcentajeIva.EnEspanol()} %, que no figura en lo facturado."))
             : Resultado.Ok(resueltas.Valor.ConvertAll(l => l with { PermiteImporteNegativo = l.ProductoId is null, Rectifica = new LineaRectificada(facturaId, null) }));
     }
 
@@ -616,7 +616,7 @@ public sealed class EmitirRectificativa
         var facturas = await _enDevoluciones.CadenaDeFacturasAsync(empresaId, p.Corrige.Select(f => f.Factura.Id).ToList(), ct).ConfigureAwait(false);
         var albaranes = await _enDevoluciones.AlbaranesDeFacturasAsync(empresaId, facturas, ct).ConfigureAwait(false);
         return quita.Count > 0 && await _devoluciones.PorAbonarAsync(empresaId, facturas, albaranes, quita, ct).ConfigureAwait(false) is { } numero
-            ? Error.Conflicto("rectificativa.devolucion_pendiente", $"La devolución {numero} está por abonar, y su mercancía ya entró en el almacén: abónala desde ella, o di que lo que quitas aquí no vuelve.")
+            ? Error.Conflicto("rectificativa.devolucion_pendiente", $"La devolución {numero} está pendiente de abonar y su mercancía ya ha entrado en almacén: abónala desde ella o indica que la cantidad eliminada aquí no vuelve al almacén.")
             : null;
     }
 
@@ -712,9 +712,9 @@ public sealed class EmitirRectificativa
             var queda = -r.TotalDocumento - descontado;
             _avisos.Avisar((descontado, queda) switch
             {
-                ( > 0m, 0m) => $"Se han descontado {r.Moneda.Formatear(descontado)} de lo que falta por cobrar.",
-                ( > 0m, _) => $"Se han descontado {r.Moneda.Formatear(descontado)} de lo que falta por cobrar. Los otros {r.Moneda.Formatear(queda)} quedan a favor del cliente.",
-                _ => $"Quedan {r.Moneda.Formatear(queda)} a favor del cliente: devuélveselos o descuéntalos de otra factura.",
+                ( > 0m, 0m) => $"Se han descontado {r.Moneda.Formatear(descontado)} del importe pendiente de cobro.",
+                ( > 0m, _) => $"Se han descontado {r.Moneda.Formatear(descontado)} del importe pendiente de cobro. Los otros {r.Moneda.Formatear(queda)} quedan a favor del cliente.",
+                _ => $"Saldo de {r.Moneda.Formatear(queda)} a favor del cliente: devuélvelo o compénsalo con otra factura.",
             });
         }
 
@@ -736,11 +736,11 @@ public sealed class EmitirRectificativa
             : await _aislado.EjecutarAsync<CanjearTickets, FacturaDto>(empresaId, caso => caso.EjecutarAsync(empresaId, new CanjearTicketsComando([r.Id]), ct)).ConfigureAwait(false);
         if (hecha is not { EsCorrecto: true, Valor: { } factura })
         {
-            _avisos.Avisar($"El cliente tiene la factura {anterior}, y no se ha podido hacer la que le dice lo que cambia{(hecha is null ? string.Empty : $": {hecha.Error.Mensaje}")} Hazla desde la ficha de la {r.NumeroCompleto}.");
+            _avisos.Avisar($"El cliente tiene la factura {anterior} y no se ha podido emitir su rectificativa{(hecha is null ? string.Empty : $": {hecha.Error.Mensaje}")} Créala desde la ficha de la {r.NumeroCompleto}.");
             return FacturaDto.Desde(r);
         }
 
-        _avisos.Avisar($"Como el cliente tiene la factura {anterior}, se ha hecho también la {factura.NumeroCompleto}, por {Redondeo.Formatear(factura.Total)} €: dásela.");
+        _avisos.Avisar($"La factura {anterior} ya estaba en poder del cliente: se ha emitido también la {factura.NumeroCompleto}, por {Redondeo.Formatear(factura.Total)} €, para su entrega.");
         return FacturaDto.Desde(r) with { CanjeadaEnId = factura.Id, CanjeadaEnNumero = factura.NumeroCompleto };
     }
 
@@ -771,7 +771,7 @@ public sealed class EmitirRectificativa
 
         if (p.DeVariosComerciales)
         {
-            yield return "Las facturas son de comerciales distintos: la rectificativa no le quita comisión a ninguno. Para que cuente, corrige aparte las de cada uno.";
+            yield return "Las facturas son de comerciales distintos: la rectificativa no reduce la comisión de ninguno. Para que se aplique, rectifica por separado las de cada uno.";
         }
 
         static decimal CuotaIgic(Factura? f) => f?.Lineas.Where(l => Impuesto.EsIgic(l.CodigoIva)).Sum(l => l.CuotaIva) ?? 0m;

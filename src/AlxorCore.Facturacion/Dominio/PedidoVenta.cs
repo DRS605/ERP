@@ -437,7 +437,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     internal static Error EntregaAntesDelPedido() => Error.Validacion("pedidoventa.fecha_entrega", "La entrega no puede ser anterior al pedido.");
 
     internal static Error CargosYaEntregados() => Error.Conflicto("pedidoventa.cargos_entregados",
-        "El pedido ya se está entregando: sus cargos y abonos no se pueden cambiar. Los que falten se añaden al facturar.");
+        "El pedido ya tiene entregas: sus conceptos adicionales no se pueden modificar. Los pendientes se añaden al facturar.");
 
     /// <summary>Fija el comercial del pedido (id y nombre). Null/vacío = sin comercial.</summary>
     public void EstablecerComercial(Guid? comercialId, string? nombre)
@@ -519,7 +519,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     }
 
     public Resultado PuedeFacturarseA(Guid pagadorId) => pagadorId == PagadorId || !ConMovimiento ? Resultado.Ok()
-        : Resultado.Fallo(Error.Conflicto("pedidoventa.pagador_con_entregas", $"El pedido {NumeroCompleto} ya tiene algo entregado o facturado: se sigue facturando a {PagadorNombre}."));
+        : Resultado.Fallo(Error.Conflicto("pedidoventa.pagador_con_entregas", $"El pedido {NumeroCompleto} ya tiene entregas o facturas: se factura a {PagadorNombre}."));
 
     /// <summary>Dice en qué moneda está. Sus importes ya han de estar en ella. Con algo entregado o facturado ya no pasa a otra, pero su cambio sí se puede corregir.</summary>
     public Resultado EstablecerMoneda(MonedaDocumento moneda)
@@ -535,7 +535,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     }
 
     public Resultado PuedeEstarEn(MonedaDocumento moneda) => Moneda.MismaDivisa(moneda) || !ConMovimiento ? Resultado.Ok()
-        : Resultado.Fallo(Error.Conflicto("pedidoventa.divisa_con_entregas", $"El pedido {NumeroCompleto} ya tiene algo entregado o facturado en {Divisa}: no puede pasar a {moneda.Divisa}."));
+        : Resultado.Fallo(Error.Conflicto("pedidoventa.divisa_con_entregas", $"El pedido {NumeroCompleto} ya tiene entregas o facturas en {Divisa}: no puede pasar a {moneda.Divisa}."));
 
     /// <summary>Fija cómo paga este pedido. Null/vacío = como diga la ficha del cliente.</summary>
     public void EstablecerFormaPago(Guid? formaPagoId, string? nombre) =>
@@ -702,7 +702,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         if (fecha.Year != Ejercicio)
         {
-            return Resultado.Fallo(Error.Validacion("pedidoventa.otro_anio", $"El número {NumeroCompleto} es de {Ejercicio}: para otro año, cancélalo y haz uno nuevo."));
+            return Resultado.Fallo(Error.Validacion("pedidoventa.otro_anio", $"El número {NumeroCompleto} es de {Ejercicio}: para otro año, cancélalo y crea uno nuevo."));
         }
 
         if (ConMovimiento)
@@ -728,7 +728,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         if (lineas.Count == 0)
         {
-            return Resultado.Fallo(Error.Validacion("pedidoventa.sin_lineas", "El pedido necesita al menos una línea: si ya no lo quieren, cancélalo."));
+            return Resultado.Fallo(Error.Validacion("pedidoventa.sin_lineas", "El pedido necesita al menos una línea: si no procede, cancélalo."));
         }
 
         var suyas = _lineas.ToDictionary(l => l.Id);
@@ -754,7 +754,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         var fuera = _lineas.Where(l => !siguen.Contains(l.Id)).ToList();
         if (fuera.Find(l => l.ConMovimiento) is { } yaServida)
         {
-            return Resultado.Fallo(Error.Conflicto("pedidoventa.linea_servida", $"De «{yaServida.Descripcion}» ya se ha entregado o facturado algo: no se puede quitar. Si no se va a entregar más, dala por servida."));
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.linea_servida", $"«{yaServida.Descripcion}» tiene cantidades entregadas o facturadas: no se puede eliminar. Si no se va a entregar más, márcala como servida."));
         }
 
         fuera.ForEach(l => _lineas.Remove(l));
@@ -784,12 +784,12 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         if (l.ProductoId != suya.ProductoId || Redondeo.PrecioLinea(l.Precio) != suya.PrecioUnitario || l.Descuento != suya.PorcentajeDescuento || !string.Equals(l.CodigoIva.Trim(), suya.CodigoIva, StringComparison.OrdinalIgnoreCase))
         {
             return Error.Conflicto("pedidoventa.linea_servida",
-                $"De «{suya.Descripcion}» ya se ha entregado o facturado algo: no se le puede cambiar el artículo, el precio ni el IVA. Para lo que falta, baja su cantidad y añade otra línea.");
+                $"«{suya.Descripcion}» tiene cantidades entregadas o facturadas: no se pueden cambiar el artículo, el precio ni el IVA. Para el resto, reduce su cantidad y añade otra línea.");
         }
 
         if (l.Cantidad != suya.Cantidad && suya.CantidadAnulada > 0m)
         {
-            return Error.Conflicto("pedidoventa.linea_cerrada", $"«{suya.Descripcion}» se dio por servida: vuelve a abrirla para cambiar cuánto se pide.");
+            return Error.Conflicto("pedidoventa.linea_cerrada", $"«{suya.Descripcion}» está marcada como servida: reábrela para modificar la cantidad.");
         }
 
         var minimo = Math.Max(suya.CantidadServida, suya.CantidadFacturada + suya.CantidadSinFactura);
@@ -805,7 +805,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     {
         if (Estado is not (EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido))
         {
-            return Resultado.Fallo(Error.Conflicto("pedidoventa.estado", Estado is EstadoPedidoVenta.Borrador ? "El pedido está en borrador: quita la línea y guárdalo." : "El pedido ya está cerrado."));
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.estado", Estado is EstadoPedidoVenta.Borrador ? "El pedido está en borrador: elimina la línea y guárdalo." : "El pedido ya está cerrado."));
         }
 
         if (lineaIds?.All(id => _lineas.Exists(l => l.Id == id)) == false)
@@ -816,12 +816,12 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         var suyas = _lineas.Where(l => l.PendienteServir > 0m && lineaIds?.Contains(l.Id) != false).ToList();
         if (suyas.Count == 0)
         {
-            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_por_entregar", lineaIds is null ? "Al pedido no le queda nada por entregar." : "De eso ya no queda nada por entregar."));
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_por_entregar", lineaIds is null ? "El pedido no tiene cantidades pendientes de entregar." : "No quedan cantidades pendientes de entregar."));
         }
 
         if (_lineas.TrueForAll(l => l.CantidadServida == 0m && l.CantidadFacturada == 0m && (l.PendienteServir == 0m || suyas.Contains(l))))
         {
-            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_servido", "De este pedido no ha salido nada: si ya no se va a entregar, cancélalo."));
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_servido", "El pedido no tiene entregas: si no se va a servir, cancélalo."));
         }
 
         suyas.ForEach(l => l.DarPorServida(Recortar(motivo, LongitudMaximaMotivo)));
@@ -841,7 +841,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         var suyas = _lineas.Where(l => l.CantidadAnulada > 0m && lineaIds?.Contains(l.Id) != false).ToList();
         if (suyas.Count == 0)
         {
-            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_que_abrir", "No hay nada dado por servido."));
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_que_abrir", "Sin líneas marcadas como servidas."));
         }
 
         suyas.ForEach(l => l.Reabrir());
@@ -1004,7 +1004,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         if (lineas.Count == 0)
         {
             return Resultado.Fallo<IReadOnlyList<LineaAFacturarPedido>>(Error.Conflicto("pedidoventa.nada_que_facturar",
-                "Todo lo entregado ya está facturado. Entrega con un albarán lo que falta para poder facturarlo."));
+                "Las entregas ya están facturadas. Entrega el resto con un albarán para facturarlo."));
         }
 
         return Resultado.Ok(lineas);
@@ -1038,7 +1038,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             var linea = _lineas.SingleOrDefault(x => x.Id == l.Linea.Id);
             if (linea is null || l.Cantidad <= 0m || l.Cantidad > linea.PendienteFacturar)
             {
-                return Resultado.Fallo(Error.Validacion("pedidoventa.factura_invalida", "Una línea a facturar no cuadra con el pedido."));
+                return Resultado.Fallo(Error.Validacion("pedidoventa.factura_invalida", "Una línea a facturar no corresponde al pedido."));
             }
         }
 

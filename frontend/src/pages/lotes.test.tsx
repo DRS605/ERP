@@ -49,7 +49,7 @@ describe("Lotes y caducidad en las pantallas", () => {
     fireEvent.change(await screen.findByLabelText("Lote de Zumo"), { target: { value: "Z-1" } });
     expect(screen.getByText("Sin indicarla, 10/03/2027")).toBeInTheDocument();
     escribir("Caducidad del lote de Zumo", "2026-12-20");
-    expect(screen.getByText("Le quedan 10 días y para servirlo hacen falta 30.")).toBeInTheDocument();
+    expect(screen.getByText("Le quedan 10 días y para servirlo se necesitan 30.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Otro lote"));
     escribir("Cantidad del lote 1 de Zumo", "6");
     escribir("Lote 2 de Zumo", "Z-2");
@@ -98,7 +98,7 @@ describe("Lotes y caducidad en las pantallas", () => {
     const dialogo = await screen.findByRole("dialog");
     fireEvent.change(within(dialogo).getByLabelText(/^Cantidad/), { target: { value: "5" } });
     fireEvent.click(within(dialogo).getByText("Registrar"));
-    expect(await within(dialogo).findByText("«Zumo» va por lotes: indica el lote que entra.")).toBeInTheDocument();
+    expect(await within(dialogo).findByText("«Zumo» se gestiona por lotes: indica el lote de entrada.")).toBeInTheDocument();
     fireEvent.change(within(dialogo).getByLabelText("Lote de Zumo"), { target: { value: "Z-1" } });
     fireEvent.change(within(dialogo).getByLabelText("Fabricación del lote de Zumo"), { target: { value: "2026-12-01" } });
     expect(within(dialogo).getByText("Sin indicarla, 01/03/2027")).toBeInTheDocument();
@@ -153,7 +153,7 @@ describe("Lotes y caducidad en las pantallas", () => {
       "/productos": [{ id: "z", referencia: "ZUMO", nombre: "Zumo" }],
     });
     montar(Caducidades);
-    expect(await screen.findAllByText("No se sirve")).toHaveLength(2);
+    expect(await screen.findAllByText("No disponible")).toHaveLength(2);
     expect(screen.getByText("COOP-9")).toBeInTheDocument();
     expect(screen.getByText("El lote Z-2 está en cuarentena (análisis)")).toBeInTheDocument();
     expect(screen.getByText("Valor de esos lotes").parentElement).toHaveTextContent("30,00");

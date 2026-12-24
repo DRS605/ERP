@@ -152,7 +152,7 @@ public sealed class BloqueoPeriodoTests : IClassFixture<FabricaApiPruebas>
         var cantidad = await RechazoAsync(await c.PutAsJsonAsync(ruta, new { Lineas = new[] { new { Id = linea, ProductoId = aceite, Cantidad = 3m } } }));
         (cantidad.Codigo, cantidad.Estado).Should().Be(("albaranventa.periodo_bloqueado", HttpStatusCode.Conflict));
         (await RechazoAsync(await c.PutAsJsonAsync(ruta, new { Fecha = Ayudas.Hoy }))).Codigo.Should().Be("albaranventa.periodo_bloqueado");
-        (await RechazoAsync(await c.PostAsJsonAsync($"{ruta}/anular", new { Motivo = "Error" }))).Mensaje.Should().EndWith("haz una devolución; si no se va a cobrar, ciérralo sin factura.");
+        (await RechazoAsync(await c.PostAsJsonAsync($"{ruta}/anular", new { Motivo = "Error" }))).Mensaje.Should().EndWith("crea una devolución; si no se va a cobrar, ciérralo sin factura.");
         (await JsonAsync(await c.GetAsync(new Uri($"/productos/{aceite}", UriKind.Relative)))).GetProperty("stock").GetDecimal().Should().Be(90m);
 
         // El precio sí, y se factura con fecha de hoy.
@@ -182,7 +182,7 @@ public sealed class BloqueoPeriodoTests : IClassFixture<FabricaApiPruebas>
 
         var no = await RechazoAsync(await c.PostAsJsonAsync($"/facturas/{factura}/anular", new { Motivo = "Error" }));
         (no.Codigo, no.Estado).Should().Be(("factura.periodo_bloqueado", HttpStatusCode.Conflict));
-        no.Mensaje.Should().StartWith("La factura FA").And.EndWith("haz una rectificativa.");
+        no.Mensaje.Should().StartWith("La factura FA").And.EndWith("crea una rectificativa.");
         await JsonAsync(await c.PostAsJsonAsync("/facturas/rectificar", new { FacturaIds = new[] { factura }, Metodo = "Sustitucion", Causa = "ErrorImporte", Lineas = new[] { new { Descripcion = "Servicio", Cantidad = 1m, PrecioUnitario = 90m, CodigoIva = "IVA21" } } }));
 
         // Cada documento tiene su cierre: el ticket sigue abierto hasta que se cierra el suyo.
@@ -232,8 +232,8 @@ public sealed class BloqueoPeriodoTests : IClassFixture<FabricaApiPruebas>
             await JsonAsync(await c.PostAsJsonAsync("/albaranes-venta", new { ClienteId = cliente, Fecha = fecha, Lineas = new[] { new { ProductoId = aceite, Cantidad = 1m } } }));
         }
 
-        (await PendienteAsync(Ayer)).Should().Contain(("Albaranes de venta por facturar", 2));
-        (await PendienteAsync(Ayudas.Hoy)).Should().Contain(("Albaranes de venta por facturar", 3));
+        (await PendienteAsync(Ayer)).Should().Contain(("Albaranes de venta sin facturar", 2));
+        (await PendienteAsync(Ayudas.Hoy)).Should().Contain(("Albaranes de venta sin facturar", 3));
         (await PendienteAsync(Ayer.AddDays(-1))).Should().BeEmpty();
     }
 }

@@ -14,9 +14,9 @@ export type RevisionPrecios = "Ninguna" | "Porcentaje" | "Avisar";
 export type EstadoPeriodica = "Activa" | "Pausada" | "Terminada";
 
 export const PERIODICIDADES: { valor: Periodicidad; nombre: string; cada: string }[] = [
-  { valor: "Semanal", nombre: "Cada semana", cada: "semana" }, { valor: "Mensual", nombre: "Cada mes", cada: "mes" }, { valor: "Bimestral", nombre: "Cada dos meses", cada: "bimestre" },
-  { valor: "Trimestral", nombre: "Cada trimestre", cada: "trimestre" }, { valor: "Cuatrimestral", nombre: "Cada cuatro meses", cada: "cuatrimestre" }, { valor: "Semestral", nombre: "Cada semestre", cada: "semestre" },
-  { valor: "Anual", nombre: "Cada año", cada: "año" },
+  { valor: "Semanal", nombre: "Semanal", cada: "semana" }, { valor: "Mensual", nombre: "Mensual", cada: "mes" }, { valor: "Bimestral", nombre: "Bimestral", cada: "bimestre" },
+  { valor: "Trimestral", nombre: "Trimestral", cada: "trimestre" }, { valor: "Cuatrimestral", nombre: "Cuatrimestral", cada: "cuatrimestre" }, { valor: "Semestral", nombre: "Semestral", cada: "semestre" },
+  { valor: "Anual", nombre: "Anual", cada: "año" },
 ];
 export const nombrePeriodicidad = (p: string) => PERIODICIDADES.find((x) => x.valor === p)?.nombre ?? p;
 /** Qué se puede facturar cada vez: «El mes en curso», «El trimestre anterior»… */
@@ -24,7 +24,7 @@ export function periodosDe(p: Periodicidad): { valor: PeriodoFacturado; nombre: 
   const cada = PERIODICIDADES.find((x) => x.valor === p)?.cada ?? "periodo";
   const [el, un] = cada === "semana" ? ["La", "Una"] : ["El", "Un"];
   return [
-    { valor: "Ninguno", nombre: "No se dice" }, { valor: "Corriente", nombre: `${el} ${cada} en curso` }, { valor: "Anterior", nombre: `${el} ${cada} anterior` },
+    { valor: "Ninguno", nombre: "Sin indicar" }, { valor: "Corriente", nombre: `${el} ${cada} en curso` }, { valor: "Anterior", nombre: `${el} ${cada} anterior` },
     { valor: "DesdeLaFecha", nombre: `${un} ${cada} desde su fecha` }, { valor: "HastaLaFecha", nombre: `${un} ${cada} hasta su fecha` },
   ];
 }
@@ -34,8 +34,8 @@ export const ESTADOS_PERIODICA: Record<EstadoPeriodica, { nombre: string; clase:
 
 /** Lo que se puede escribir en una descripción y cambia en cada factura. */
 export const MARCAS: { marca: string; nombre: string; conPeriodo?: boolean; conTotal?: boolean }[] = [
-  { marca: "{periodo}", nombre: "El periodo", conPeriodo: true }, { marca: "{mes}", nombre: "El mes" }, { marca: "{año}", nombre: "El año" }, { marca: "{desde}", nombre: "Desde qué día", conPeriodo: true },
-  { marca: "{hasta}", nombre: "Hasta qué día", conPeriodo: true }, { marca: "{n}", nombre: "El número de cuota" }, { marca: "{total}", nombre: "Cuántas cuotas son", conTotal: true },
+  { marca: "{periodo}", nombre: "El periodo", conPeriodo: true }, { marca: "{mes}", nombre: "El mes" }, { marca: "{año}", nombre: "El año" }, { marca: "{desde}", nombre: "Con fecha de inicio", conPeriodo: true },
+  { marca: "{hasta}", nombre: "Fecha de fin", conPeriodo: true }, { marca: "{n}", nombre: "El número de cuota" }, { marca: "{total}", nombre: "Número de cuotas", conTotal: true },
 ];
 export const llevaMarcas = (texto: string | null | undefined) => /\{[^{}]+\}/.test(texto ?? "");
 
@@ -271,19 +271,19 @@ export const seCalcula = (l: LineaEnAlbaran) => Number(l.cantidad) > 0 && (!!l.p
 /** Lo que impide guardarla y en qué pestaña está; null si está bien. */
 export function faltaEnPeriodica(f: FormularioPeriodica): { mensaje: string; pestana: string } | null {
   const en = (pestana: string, mensaje: string) => ({ mensaje, pestana });
-  if (!f.nombre.trim()) return en("factura", "Ponle un nombre para reconocerla.");
-  if (!f.proxima) return en("factura", "Pon cuándo toca.");
-  if (f.lineas.length === 0) return en("factura", "Añade lo que se factura.");
+  if (!f.nombre.trim()) return en("factura", "Indica un nombre.");
+  if (!f.proxima) return en("factura", "Indica la fecha.");
+  if (f.lineas.length === 0) return en("factura", "Añade al menos una línea.");
   const sinDescribir = f.lineas.findIndex((l) => !l.productoId && !l.descripcion.trim());
-  if (sinDescribir >= 0) return en("factura", `Describe qué se factura en la línea ${sinDescribir + 1}.`);
+  if (sinDescribir >= 0) return en("factura", `Indica la descripción de la línea ${sinDescribir + 1}.`);
   const sinCantidad = f.lineas.find((l) => !(Number(l.cantidad) > 0));
-  if (sinCantidad) return en("factura", `Indica cuánto se factura de «${sinCantidad.descripcion}».`);
+  if (sinCantidad) return en("factura", `Indica la cantidad de «${sinCantidad.descripcion}».`);
   const sinPrecio = f.lineas.find((l) => l.precioUnitario === null && !l.segunTarifa);
-  if (sinPrecio) return en("factura", `Ponle precio a «${sinPrecio.descripcion}».`);
-  if (f.termina === "fecha" && !f.fechaFin) return en("calendario", "Pon hasta cuándo se factura.");
-  if (f.termina === "veces" && !(Number(f.veces) > 0)) return en("calendario", "Pon cuántas facturas son.");
-  if (f.revision === "Porcentaje" && !Number(f.revisionPorcentaje)) return en("calendario", "Pon cuánto cambian los precios en cada revisión.");
-  return f.revision !== "Ninguna" && !f.proximaRevision ? en("calendario", "Pon cuándo toca revisar los precios.") : null;
+  if (sinPrecio) return en("factura", `Indica el precio de «${sinPrecio.descripcion}».`);
+  if (f.termina === "fecha" && !f.fechaFin) return en("calendario", "Indica la fecha de finalización.");
+  if (f.termina === "veces" && !(Number(f.veces) > 0)) return en("calendario", "Indica el número de facturas.");
+  if (f.revision === "Porcentaje" && !Number(f.revisionPorcentaje)) return en("calendario", "Indica la variación de precios en cada revisión.");
+  return f.revision !== "Ninguna" && !f.proximaRevision ? en("calendario", "Indica la fecha de revisión de precios.") : null;
 }
 
 // ---------------------------------------------------------------------------- Cómo se dice

@@ -44,8 +44,8 @@ describe("Niveles de stock por almacén y temporada", () => {
   it("dice cuánto debe haber en cada almacén y cómo se repone", async () => {
     montar();
     await waitFor(() => expect(filas()).toEqual([
-      "General | Todo el año | 60 ud | 12.400,5 ud | Según el consumo | Se compra a Imprenta Sur",
-      "Tienda | Todo el año | 18 ud | 48 ud | Según el consumo | Se trae de General, de 6 en 6",
+      "General | Todo el año | 60 ud | 12.400,5 ud | Según el consumo | Compra a Imprenta Sur",
+      "Tienda | Todo el año | 18 ud | 48 ud | Según el consumo | Traspaso desde General, de 6 en 6",
     ]));
   });
 
@@ -56,7 +56,7 @@ describe("Niveles de stock por almacén y temporada", () => {
     const d = await dialogo();
     // Los dos almacenes ya tienen el suyo: propone toda la empresa, que solo se repone comprando.
     expect(d.getByLabelText("Almacén")).toHaveDisplayValue("Toda la empresa");
-    expect(within(d.getByLabelText("Se repone")).queryByRole("option", { name: "Con un traspaso" })).toBeNull();
+    expect(within(d.getByLabelText("Reposición")).queryByRole("option", { name: "Con un traspaso" })).toBeNull();
     poner(d, "Almacén", "a2");
     poner(d, "Stock mínimo", "40");
     poner(d, "Stock máximo", "30");
@@ -64,15 +64,15 @@ describe("Niveles de stock por almacén y temporada", () => {
     expect(await d.findByText("El stock máximo debe ser mayor o igual que el mínimo.")).toBeInTheDocument();
     poner(d, "Stock máximo", "80");
     fireEvent.click(d.getByText("Aceptar"));
-    expect(await d.findByText("Ya hay un nivel para Tienda todo el año: cámbialo, o ponle a este una temporada.")).toBeInTheDocument();
-    poner(d, "Cuándo", "temporada");
+    expect(await d.findByText("Ya existe un nivel para Tienda todo el año. Modifícalo o indica una temporada.")).toBeInTheDocument();
+    poner(d, "Fecha", "temporada");
     poner(d, "Desde", "11");
     poner(d, "Hasta", "1");
     poner(d, "Punto de pedido", "50");
-    poner(d, "Se repone", "Traspaso");
+    poner(d, "Reposición", "Traspaso");
     expect(d.getByLabelText("Desde el almacén")).toHaveValue("a1");
     fireEvent.click(d.getByText("Aceptar"));
-    await waitFor(() => expect(filas()[2]).toBe("Tienda | De noviembre a enero | 40 ud | 80 ud | 50 ud | Se trae de General"));
+    await waitFor(() => expect(filas()[2]).toBe("Tienda | De noviembre a enero | 40 ud | 80 ud | 50 ud | Traspaso desde General"));
 
     fireEvent.click(screen.getByRole("button", { name: "Quitar el nivel de General, todo el año" }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
@@ -90,11 +90,11 @@ describe("Niveles de stock por almacén y temporada", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ Añadir nivel" }));
     const d = await dialogo();
     poner(d, "Almacén", "a2");
-    poner(d, "Cuándo", "temporada");
+    poner(d, "Fecha", "temporada");
     poner(d, "Desde", "9");
     poner(d, "Hasta", "2");
     fireEvent.click(d.getByText("Aceptar"));
-    expect(await d.findByText("Ya hay un nivel para Tienda en septiembre.")).toBeInTheDocument();
+    expect(await d.findByText("Ya existe un nivel para Tienda en septiembre.")).toBeInTheDocument();
     poner(d, "Desde", "10");
     poner(d, "Plazo (días)", "2,5");
     fireEvent.click(d.getByText("Aceptar"));

@@ -174,7 +174,7 @@ export function Agro() {
             <span className="muted">{detalle.fincaNombre || "—"} · {detalle.fechaRecoleccion ? fecha(detalle.fechaRecoleccion) : ""}</span>
             <button className="btn small" onClick={() => abrirClasificar(detalle)} disabled={almacenes.length === 0}>Clasificar / calibrar</button>
           </div>
-          {clasifs.length === 0 ? <p className="muted">Esta partida aún no se ha clasificado. Sin clasificar no se puede vender como producto comercial.</p> : clasifs.map((c) => (
+          {clasifs.length === 0 ? <p className="muted">Partida sin clasificar: no disponible para venta.</p> : clasifs.map((c) => (
             <div key={c.id} style={{ border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 10, marginBottom: 8 }}>
               <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>{fecha(c.fecha)} · Entrada {cantidad(c.cantidadOrigen)} · Merma {cantidad(c.merma)}</div>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>

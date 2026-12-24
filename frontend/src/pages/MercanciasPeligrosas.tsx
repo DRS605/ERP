@@ -76,7 +76,7 @@ export function MercanciasPeligrosas() {
               {puedeEditar && <button className="btn small" onClick={() => abrir(null)}>+ Nueva mercancía</button>}
             </div>
           </div>
-          <div className="segmentado separado" role="group" aria-label="Qué se ve">
+          <div className="segmentado separado" role="group" aria-label="Mostrar">
             {VISTAS.map((v) => <button key={v.valor} type="button" className={vista === v.valor ? "activo" : ""} aria-pressed={vista === v.valor} onClick={() => setVista(v.valor)}>{v.nombre}</button>)}
           </div>
 
@@ -86,14 +86,14 @@ export function MercanciasPeligrosas() {
           {vista !== "articulos" && lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["mercancía", "mercancías"]} exportarComo="mercancias-peligrosas" claveFila={(m) => m.id} onFila={(m) => abrir(m)}
-                vacio={busqueda ? "Ninguna coincide con la búsqueda." : sinNada ? "No hay ninguna: importa la lista del ADR o da de alta las que uses." : "Ningún artículo es mercancía peligrosa."} />
-              {lista.total > lista.mercancias.length && <p className="nota-lista">Se muestran las {cantidad(lista.mercancias.length)} primeras de {cantidad(lista.total)}. Búscalas por su número ONU o por palabras de la designación.</p>}
+                vacio={busqueda ? "Sin resultados." : sinNada ? "Sin mercancías peligrosas." : "Sin artículos peligrosos."} />
+              {lista.total > lista.mercancias.length && <p className="nota-lista">{cantidad(lista.mercancias.length)} de {cantidad(lista.total)}. Búsqueda por número ONU o designación.</p>}
             </div>
           )}
           {vista === "articulos" && articulos && (
             <div className="tarjeta-lista">
               <DataTable tabla={tablaArticulos} nombres={["artículo", "artículos"]} exportarComo="articulos-peligrosos" claveFila={(a) => a.id} onFila={(a) => ir?.(`/productos/${a.id}?pestana=unidades`)}
-                vacio={busqueda ? "Ninguno coincide con la búsqueda." : "Ningún artículo es mercancía peligrosa."} />
+                vacio={busqueda ? "Sin resultados." : "Sin artículos peligrosos."} />
               {articulos.total > articulos.articulos.length && <p className="nota-lista">Se muestran los {cantidad(articulos.articulos.length)} primeros de {cantidad(articulos.total)}.</p>}
             </div>
           )}
@@ -121,7 +121,7 @@ const COLUMNAS: Columna<MercanciaPeligrosa>[] = [
   { clave: "grupo", titulo: "Grupo de embalaje", filtro: "opciones", valor: (m) => m.grupoEmbalaje ?? "", render: (m) => m.grupoEmbalaje ?? "—" },
   { clave: "categoria", titulo: "Categoría de transporte", numerica: true, valor: (m) => m.categoriaTransporte, render: (m) => m.categoriaTransporte ?? "—" },
   { clave: "tunel", titulo: "Túneles", filtro: "opciones", valor: (m) => m.codigoTunel ?? "", render: (m) => m.codigoTunel ?? "—" },
-  { clave: "limitada", titulo: "Cantidad limitada", valor: (m) => m.cantidadLimitada ?? "", render: (m) => (m.cantidadLimitada === "0" ? "No se admite" : m.cantidadLimitada ?? "—") },
+  { clave: "limitada", titulo: "Cantidad limitada", valor: (m) => m.cantidadLimitada ?? "", render: (m) => (m.cantidadLimitada === "0" ? "No admitida" : m.cantidadLimitada ?? "—") },
   { clave: "articulos", titulo: "Artículos", numerica: true, valor: (m) => m.articulos, render: (m) => m.articulos || "—" },
 ];
 
@@ -132,5 +132,5 @@ const COLUMNAS_ARTICULOS: Columna<ArticuloPeligroso>[] = [
   { clave: "onu", titulo: "Nº ONU", valor: (a) => nombrePeligrosa(a), render: (a) => <span className="mono codigo-mercancia">{nombrePeligrosa(a)}</span> },
   { clave: "regimen", titulo: "Transporte", filtro: "opciones", valor: (a) => nombreRegimen(a.regimen), render: (a) => nombreRegimen(a.regimen) },
   { clave: "cantidad", titulo: "Por unidad", numerica: true, valor: (a) => a.cantidad, render: (a) => (a.cantidad === null ? "—" : `${cantidad(a.cantidad)} ${unidadesMedida(a.medida)} por ${a.unidad}`) },
-  { clave: "faltan", titulo: "Le falta", valor: (a) => a.faltan.join(", "), render: (a) => (a.faltan.length ? <span className="mal">{a.faltan.join(", ")}</span> : <span className="pill ok">Nada</span>) },
+  { clave: "faltan", titulo: "Pendiente", valor: (a) => a.faltan.join(", "), render: (a) => (a.faltan.length ? <span className="mal">{a.faltan.join(", ")}</span> : <span className="pill ok">Nada</span>) },
 ];

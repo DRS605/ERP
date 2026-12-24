@@ -127,7 +127,7 @@ describe("Fabricantes", () => {
     fireEvent.click(await screen.findByText("dirección postal, email o web"));
     expect(await screen.findByText("Para vender sus artículos a distancia falta: dirección postal y email o web.")).toBeInTheDocument();
     pulsar("Eliminar");
-    expect(await screen.findByText(/Es el de la marca Folia\. Unifícalo con otro o dalo de baja/)).toBeInTheDocument();
+    expect(await screen.findByText(/Asignado a la marca Folia\. Unifícalo con otro o dalo de baja/)).toBeInTheDocument();
   });
 
   it("pide el responsable en la UE solo si está fuera de ella, y completa la provincia en España", async () => {

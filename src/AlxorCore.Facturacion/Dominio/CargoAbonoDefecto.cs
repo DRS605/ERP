@@ -186,7 +186,7 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
                 var t = (tipoClienteDestino ?? string.Empty).Trim();
                 if (t.Length == 0)
                 {
-                    return Resultado.Fallo<(string?, Guid?)>(Error.Validacion("cargo.tipo_cliente_obligatorio", "Indica el tipo de cliente al que se aplica."));
+                    return Resultado.Fallo<(string?, Guid?)>(Error.Validacion("cargo.tipo_cliente_obligatorio", "Indica el tipo de cliente."));
                 }
 
                 if (t.Length > LongitudTipoCliente)
@@ -198,7 +198,7 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
             case AmbitoCargoAbono.Cliente:
                 if (clienteDestinoId is not { } cid || cid == Guid.Empty)
                 {
-                    return Resultado.Fallo<(string?, Guid?)>(Error.Validacion("cargo.cliente_obligatorio", "Indica el cliente al que se aplica."));
+                    return Resultado.Fallo<(string?, Guid?)>(Error.Validacion("cargo.cliente_obligatorio", "Indica el cliente."));
                 }
 
                 return Resultado.Ok<(string?, Guid?)>((null, cid));

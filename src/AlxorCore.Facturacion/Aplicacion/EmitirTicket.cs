@@ -232,7 +232,7 @@ public sealed class EmitirTicket
         // Lo que solo sale en una línea ya lo dice ella con lo que hay: aquí, lo que falta entre varias o de lo que lleva dentro un kit.
         var faltan = mueve.Where(m => hay?.HayPara([], m.Key, almacen) < m.Value && !prevista.Lineas.Any(l => l.ProductoId == m.Key && l.Cantidad == m.Value)).ToList();
         var nombres = await _productos.ObtenerVariosAsync(faltan.Select(m => m.Key).ToList(), ct).ConfigureAwait(false);
-        avisos.AddRange(faltan.Select(m => $"De «{nombres.GetValueOrDefault(m.Key)?.Nombre}» quedan {Math.Max(0m, hay!.HayPara([], m.Key, almacen) ?? 0m).EnEspanol()} y salen {m.Value.EnEspanol()}."));
+        avisos.AddRange(faltan.Select(m => $"«{nombres.GetValueOrDefault(m.Key)?.Nombre}»: quedan {Math.Max(0m, hay!.HayPara([], m.Key, almacen) ?? 0m).EnEspanol()} disponibles y se entregan {m.Value.EnEspanol()}."));
         return Resultado.Ok(new TicketPrevisto(lineas, prevista.BaseImponible, prevista.CuotaIva, prevista.RecargoTotal, prevista.Total, FacturaDto.Desde(prevista).Impuestos, serie,
             comando.Completa ? null : NecesitaFactura(p.Ficha, prevista.Total), avisos) { SinEfectivo = SinEfectivo(p.Ficha, prevista.Total) });
     }
@@ -404,21 +404,21 @@ public sealed class EmitirTicket
 
     /// <summary>Lo que hay que decirle a quien quiere dejar a deber algo a un cliente que ya debe demasiado.</summary>
     internal static Error HayQueCobrarlo(string cliente, decimal pendiente) => Error.Conflicto("ticket.hay_que_cobrarlo",
-        $"«{cliente}» pasaría de su límite de riesgo si deja a deber {Redondeo.Formatear(pendiente)} €: hay que cobrárselos ahora.");
+        $"«{cliente}» superaría su límite de riesgo con {Redondeo.Formatear(pendiente)} € pendientes: se deben cobrar en el momento.");
 
     /// <summary>Por qué lo que se vende no puede ir en un ticket (Reglamento de facturación, art. 4). Null si puede.</summary>
     private static string? NecesitaFactura(ClienteDto? ficha, decimal total) =>
         total > Factura.TicketImporteMaximo
-            ? $"Un ticket no puede pasar de {Redondeo.Formatear(Factura.TicketImporteMaximo)} €, y este suma {Redondeo.Formatear(total)} €: hay que hacer una factura."
+            ? $"Un ticket no puede superar {Redondeo.Formatear(Factura.TicketImporteMaximo)} €, y este suma {Redondeo.Formatear(total)} €: emite una factura."
         : ficha is null ? null
         : ficha.RegimenIva != RegimenIvaCliente.General
-            ? $"A «{ficha.Nombre}» se le vende con un IVA especial ({RegimenIvaVenta.Nombre(ficha.RegimenIva)}): hay que hacerle una factura."
+            ? $"«{ficha.Nombre}» tiene un régimen de IVA especial ({RegimenIvaVenta.Nombre(ficha.RegimenIva)}): emite una factura."
         : total > Factura.TicketImporteMaximoEmpresa && !ficha.EsParticular && Nif.Clasificar(ficha.NifFiscal) == ClaseNif.Cif
-            ? $"«{ficha.Nombre}» es una empresa, y a una empresa no se le puede dar un ticket de más de {Redondeo.Formatear(Factura.TicketImporteMaximoEmpresa)} €: hay que hacerle una factura."
+            ? $"«{ficha.Nombre}» es una empresa, y el ticket a empresas no puede superar {Redondeo.Formatear(Factura.TicketImporteMaximoEmpresa)} €: emite una factura."
         : null;
 
     private static Error? HaCambiado(EmitirTicketComando comando, decimal total) => comando.TotalPrevisto is { } previsto && previsto != total
-        ? Error.Conflicto("ticket.total_distinto", $"Sumaba {Redondeo.Formatear(previsto)} € y ahora sumaría {Redondeo.Formatear(total)} €: algo ha cambiado. Repasa el ticket antes de cobrarlo.") : null;
+        ? Error.Conflicto("ticket.total_distinto", $"El importe ha cambiado de {Redondeo.Formatear(previsto)} € a {Redondeo.Formatear(total)} €. Revisa el ticket antes de cobrarlo.") : null;
 
     private static string? DeDonde(PrecioVentaResuelto precio) => precio.Origen switch
     {
@@ -490,7 +490,7 @@ public sealed class EmitirTicket
         }
         else if (comando.Completa)
         {
-            return Fallo(Error.Validacion("ticket.factura_sin_cliente", "Para hacer una factura hay que decir a qué cliente."));
+            return Fallo(Error.Validacion("ticket.factura_sin_cliente", "Para emitir una factura, identifica al cliente."));
         }
 
         var suyas = await _lineasDeVenta.SinIvaAsync(empresaId, comando.Lineas ?? [], ct).ConfigureAwait(false);
@@ -524,7 +524,7 @@ public sealed class EmitirTicket
             if (comando.FormaPagoId is not null)
             {
                 return Fallo(Error.Validacion("forma_pago.uso_incompatible",
-                    $"La forma de pago «{formaPago.Nombre}» es solo para pagos a proveedores; elige una de cobro."));
+                    $"La forma de pago «{formaPago.Nombre}» es solo para pagos a proveedores; selecciona una de cobro."));
             }
 
             formaPago = null;
@@ -549,7 +549,7 @@ public sealed class EmitirTicket
         {
             if (comando.ComercialId is not null)
             {
-                return Fallo(Error.Validacion("ticket.comercial_de_baja", $"El comercial «{comercial.Nombre}» está de baja: elige otro o déjalo sin comercial."));
+                return Fallo(Error.Validacion("ticket.comercial_de_baja", $"El comercial «{comercial.Nombre}» está de baja: selecciona otro o déjalo sin comercial."));
             }
 
             comercial = null;
@@ -642,7 +642,7 @@ public sealed class EmitirTicket
         if (venta.Cobros.Count > 0
             && await _pagos.RegistrarCobrosAsync(empresaId, facturaId, venta.Cobros.Select(c => (c.Metodo, c.Importe)).ToList(), fecha, venta.TurnoCajaId, ct).ConfigureAwait(false) is { EsFallo: true } noApuntado)
         {
-            _avisos.Avisar($"{numero} está emitido, pero su cobro no se ha apuntado: {noApuntado.Error.Mensaje} Apúntalo en «Cobros».");
+            _avisos.Avisar($"{numero} está emitido, pero su cobro no se ha registrado: {noApuntado.Error.Mensaje} Apúntalo en «Cobros».");
         }
     }
 

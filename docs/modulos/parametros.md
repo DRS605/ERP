@@ -146,10 +146,10 @@ hacen, no se cambian ni se anulan: es lo que ya se ha declarado o se ha entregad
 - `BloqueoDocumentoTests` (unitarias) y `BloqueoPeriodoTests` (integración): cada documento de la tabla, quién cerró y quién abrió, y lo que queda a medias.
 - `cierre-periodos.test.tsx`.
 
-## Cargos y abonos que se aplican siempre
+## Conceptos adicionales que se aplican siempre
 
 Los que la empresa pone a sus documentos de venta sin tener que escribirlos: ecotasa, gastos de gestión, seguro, descuento comercial… Cómo se calculan, a dónde van
-(aparte, dentro del precio o solo como coste) y en qué documento entran está en `cargos-abonos.md`.
+(aparte, dentro del precio o solo como coste) y en qué documento entran está en `conceptos-adicionales.md`.
 
 - **A quién.** El ámbito de cada uno decide a quién alcanza: **a todos** (`Global`), **a los de un tipo** (`TipoCliente`) o **a un cliente** (`Cliente`). A cada cliente le llegan
   los de todos, los de su tipo y los suyos, por su orden.

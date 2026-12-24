@@ -127,10 +127,10 @@ describe("Almacenes", () => {
     fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "fruta" } });
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Sol/ }));
     pestana(/Uso/);
-    fireEvent.click(screen.getByLabelText("Lo usan todas las empresas del grupo"));
+    fireEvent.click(screen.getByLabelText("Compartido con el grupo"));
     fireEvent.click(screen.getByRole("button", { name: /Guardar/ }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/almacenes", expect.objectContaining({ codigo: "DEP", tipo: "Deposito", clienteId: "cl1", proveedorId: null, esCompartido: true })));
-    expect(await screen.findByText(/la mercancía va directa al almacén/)).toBeInTheDocument();
+    expect(await screen.findByText(/la mercancía entra directamente en el almacén/)).toBeInTheDocument();
     expect(screen.getByText("Almacén dado de alta.")).toBeInTheDocument();
   });
 
@@ -207,15 +207,15 @@ describe("Ubicaciones del almacén", () => {
   it("bloquea varias a la vez con su motivo", async () => {
     post.mockResolvedValue({ ubicaciones: 2 });
     abrir("/almacenes/a1?pestana=ubicaciones");
-    fireEvent.click(await screen.findByLabelText("Elegir todas las ubicaciones"));
-    const barra = screen.getByRole("toolbar", { name: "Con las ubicaciones elegidas" });
+    fireEvent.click(await screen.findByLabelText("Seleccionar todas las ubicaciones"));
+    const barra = screen.getByRole("toolbar", { name: "Con las ubicaciones seleccionadas" });
     fireEvent.click(within(barra).getByRole("button", { name: "Bloquear" }));
     const dialogo = screen.getByRole("dialog", { name: "Bloquear 2 ubicaciones" });
     fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "obras" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Bloquear" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/ubicaciones/acciones", { ubicaciones: ["u1", "u2"], accion: "Bloquear", motivo: "obras" }));
     expect(await screen.findByText("2 bloqueadas.")).toBeInTheDocument();
-    expect(screen.queryByRole("toolbar", { name: "Con las ubicaciones elegidas" })).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Con las ubicaciones seleccionadas" })).toBeNull();
   });
 
   it("crea un pasillo entero enseñando antes cuáles salen", async () => {
@@ -224,7 +224,7 @@ describe("Ubicaciones del almacén", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Crear varias" }));
     fireEvent.change(screen.getByLabelText("Pasillos"), { target: { value: "B" } });
     fireEvent.change(screen.getByLabelText("Huecos"), { target: { value: "1-4" } });
-    expect(await screen.findByText(/y 1 que ya existe y se deja como está/)).toBeInTheDocument();
+    expect(await screen.findByText(/y 1 existente, sin cambios/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Crear 3 ubicaciones" }));
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/inventario/almacenes/a1/ubicaciones/serie", expect.objectContaining({ previsualizar: false, patron: expect.objectContaining({ pasillos: "B", huecos: "1-4" }) })));
     expect(await screen.findByText("3 ubicaciones dadas de alta.")).toBeInTheDocument();
@@ -238,7 +238,7 @@ describe("Ubicaciones del almacén", () => {
     expect(within(dialogo).getByText("Bloqueada: goteras")).toBeInTheDocument();
     expect(await within(dialogo).findByText("Tomate")).toBeInTheDocument();
     fireEvent.change(within(dialogo).getByLabelText("Tipo"), { target: { value: "Cuarentena" } });
-    expect(within(dialogo).getByText("Lo que hay aquí ni se sirve ni se reserva.")).toBeInTheDocument();
+    expect(within(dialogo).getByText("Existencias no disponibles para servir ni reservar.")).toBeInTheDocument();
     fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/inventario/ubicaciones/u2", expect.objectContaining({ codigo: "A-02", nombre: "Fondo", tipo: "Cuarentena" })));
   });
@@ -246,12 +246,12 @@ describe("Ubicaciones del almacén", () => {
   it("imprime etiquetas de las elegidas y enseña la primera", async () => {
     post.mockResolvedValue({ etiquetas: 2, hojas: 1, avisos: [], muestra: "AAAA" });
     abrir("/almacenes/a1?pestana=ubicaciones");
-    fireEvent.click(await screen.findByLabelText("Elegir A-01"));
+    fireEvent.click(await screen.findByLabelText("Seleccionar A-01"));
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(within(screen.getByRole("toolbar", { name: "Con las ubicaciones elegidas" })).getByRole("button", { name: "Etiquetas" }));
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Con las ubicaciones seleccionadas" })).getByRole("button", { name: "Etiquetas" }));
     fireEvent.change(await screen.findByLabelText("Copias de cada una"), { target: { value: "2" } });
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/inventario/ubicaciones/etiquetas/muestra", { almacenId: "a1", ubicaciones: ["u1"], formato: "70x37", posicion: 1, copias: 2, conAlmacen: true }));
-    expect(await screen.findByAltText("Así sale la primera etiqueta")).toBeInTheDocument();
+    expect(await screen.findByAltText("Vista previa de la primera etiqueta")).toBeInTheDocument();
     expect(screen.getByText("2 etiquetas")).toBeInTheDocument();
   });
 });

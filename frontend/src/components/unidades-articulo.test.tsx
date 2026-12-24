@@ -22,30 +22,30 @@ describe("Unidades del artículo", () => {
     const tabla = screen.getByRole("table", { name: "Unidades del artículo" });
     expect(within(tabla).getByText("12 ud")).toBeInTheDocument();
     expect(within(tabla).getByText("7,84")).toBeInTheDocument();
-    expect(screen.getByLabelText("Se compra por caja")).toBeChecked();
-    expect(screen.getByLabelText("Se vende por ud")).toBeChecked();
-    fireEvent.click(screen.getByLabelText("Se vende por caja"));
-    fireEvent.click(screen.getByLabelText("Se compra por ud"));
+    expect(screen.getByLabelText("Unidad de compra: caja")).toBeChecked();
+    expect(screen.getByLabelText("Unidad de venta: ud")).toBeChecked();
+    fireEvent.click(screen.getByLabelText("Unidad de venta: caja"));
+    fireEvent.click(screen.getByLabelText("Unidad de compra: ud"));
     expect(form).toMatchObject({ unidadVenta: "caja", unidadCompra: "" });
   });
 
   it("se transporta en lo que se vende mientras no se elija otro bulto", () => {
     montar(formularioDe(ARTICULO));
-    expect(screen.getByLabelText("Se transporta por ud")).toBeChecked();
-    fireEvent.click(screen.getByLabelText("Se vende por caja"));
-    expect(screen.getByLabelText("Se transporta por caja")).toBeChecked();
-    fireEvent.click(screen.getByLabelText("Se transporta por ud"));
+    expect(screen.getByLabelText("Unidad de bulto: ud")).toBeChecked();
+    fireEvent.click(screen.getByLabelText("Unidad de venta: caja"));
+    expect(screen.getByLabelText("Unidad de bulto: caja")).toBeChecked();
+    fireEvent.click(screen.getByLabelText("Unidad de bulto: ud"));
     expect(form.unidadBulto).toBe("ud");
-    fireEvent.click(screen.getByLabelText("Se transporta por caja"));
+    fireEvent.click(screen.getByLabelText("Unidad de bulto: caja"));
     expect(form.unidadBulto).toBe("");
   });
 
   it("enseña lo que ocupa cada unidad y deja escribirlo", () => {
     montar({ ...formularioDe(ARTICULO), alto: "10", ancho: "10", fondo: "20" });
-    expect(screen.getByText("Lo que contiene: 24")).toBeInTheDocument();
+    expect(screen.getByText("Contenido: 24")).toBeInTheDocument();
     poner("Volumen de caja en dm³", "26,5");
     expect(form.unidades[0].volumen).toBe("26,5");
-    expect(screen.queryByText(/Lo que contiene/)).toBeNull();
+    expect(screen.queryByText(/Contenido/)).toBeNull();
   });
 
   it("añade un palé contado en cajas", () => {
@@ -57,8 +57,8 @@ describe("Unidades del artículo", () => {
     expect(opciones).not.toContain("caja");
     expect(opciones).not.toContain("saco");
     poner("Unidad 2", "palé");
-    poner("Cuánto contiene palé", "40");
-    poner("En qué se cuenta palé", "caja");
+    poner("Contenido de palé", "40");
+    poner("Unidad de palé", "caja");
     expect(screen.getByText("480 ud")).toBeInTheDocument();
   });
 
@@ -66,7 +66,7 @@ describe("Unidades del artículo", () => {
     montar({ ...formularioVacio(), unidad: "kg" });
     pulsar("+ Añadir unidad");
     poner("Unidad 1", "t");
-    expect((screen.getByLabelText("Cuánto contiene t") as HTMLInputElement).value).toBe("1000");
+    expect((screen.getByLabelText("Contenido de t") as HTMLInputElement).value).toBe("1000");
   });
 
   it("con «Otra unidad» se escribe una propia, y reconoce las del maestro escritas de otra forma", () => {
@@ -89,7 +89,7 @@ describe("Unidades del artículo", () => {
     montar(formularioDe(ARTICULO), "ud");
     expect(screen.queryByRole("status")).toBeNull();
     poner("Unidad base", "kg");
-    expect(screen.getByRole("status")).toHaveTextContent("no se convierten las existencias");
+    expect(screen.getByRole("status")).toHaveTextContent("no se convierten existencias, precios ni documentos anteriores");
   });
 });
 
@@ -98,7 +98,7 @@ describe("Códigos de barras del artículo", () => {
     montar({ ...formularioDe(ARTICULO), codigosBarras: [] });
     pulsar("+ Añadir código");
     poner("Código de barras 1", "8412345678901");
-    expect(screen.getByText(/sería 8412345678905/)).toBeInTheDocument();
+    expect(screen.getByText(/Dígito de control incorrecto/)).toBeInTheDocument();
     // Un código propio de 13 cifras puede no llevarlo: se marca como interno.
     poner("Tipo del código 1", "Interno");
     expect(screen.queryByText(/sería/)).toBeNull();

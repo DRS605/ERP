@@ -29,16 +29,16 @@ export function CargosDefecto() {
 
   const inactivos = (cargos ?? []).filter((c) => !c.activo).length;
   const visibles = useMemo(() => (cargos ?? []).filter((c) => verInactivos || c.activo), [cargos, verInactivos]);
-  const aQuien = (c: CargoDefecto) => (c.ambito === "TipoCliente" ? `A los de tipo ${c.tipoClienteDestino}` : c.ambito === "Cliente" ? `A ${clientes.get(c.clienteDestinoId ?? "")?.nombre ?? "un cliente"}` : nombreDe(AMBITOS_CARGO, c.ambito));
+  const aQuien = (c: CargoDefecto) => (c.ambito === "TipoCliente" ? `Tipo de cliente: ${c.tipoClienteDestino}` : c.ambito === "Cliente" ? `Cliente: ${clientes.get(c.clienteDestinoId ?? "")?.nombre ?? "sin identificar"}` : nombreDe(AMBITOS_CARGO, c.ambito));
   const columnas: Columna<CargoDefecto>[] = [
     { clave: "orden", titulo: "Orden", numerica: true, valor: (c) => c.orden, render: (c) => c.orden },
     { clave: "concepto", titulo: "Concepto", valor: (c) => c.concepto, render: (c) => <><strong>{c.concepto}</strong>{!c.activo && <span className="pill err marca-baja">Desactivado</span>}</> },
-    { clave: "tipo", titulo: "Suma o resta", filtro: "opciones", valor: (c) => (c.esAbono ? "Abono" : "Cargo"), render: (c) => (c.esAbono ? "Abono" : "Cargo") },
-    { clave: "cuanto", titulo: "Cuánto", numerica: true, valor: (c) => (c.esAbono ? -c.valor : c.valor), render: (c) => cuantoEs(c) },
-    { clave: "destino", titulo: "A dónde va", filtro: "opciones", valor: (c) => nombreDe(DESTINOS_CARGO, c.destino), render: (c) => nombreDe(DESTINOS_CARGO, c.destino) },
+    { clave: "tipo", titulo: "Tipo", filtro: "opciones", valor: (c) => (c.esAbono ? "Descuento" : "Incremento"), render: (c) => (c.esAbono ? "Descuento" : "Incremento") },
+    { clave: "cuanto", titulo: "Cantidad o importe", numerica: true, valor: (c) => (c.esAbono ? -c.valor : c.valor), render: (c) => cuantoEs(c) },
+    { clave: "destino", titulo: "Destino", filtro: "opciones", valor: (c) => nombreDe(DESTINOS_CARGO, c.destino), render: (c) => nombreDe(DESTINOS_CARGO, c.destino) },
     { clave: "detalle", titulo: "Reparto, base o impuesto", valor: detalle, render: detalle },
-    { clave: "quien", titulo: "Se aplica", valor: aQuien, render: aQuien },
-    ...(visibles.some((c) => c.acreedorId) ? [{ clave: "acreedor", titulo: "Se le paga a", valor: (c: CargoDefecto) => c.acreedorNombre ?? "", render: (c: CargoDefecto) => c.acreedorNombre ?? "" }] : []),
+    { clave: "quien", titulo: "Aplicación", valor: aQuien, render: aQuien },
+    ...(visibles.some((c) => c.acreedorId) ? [{ clave: "acreedor", titulo: "Acreedor", valor: (c: CargoDefecto) => c.acreedorNombre ?? "", render: (c: CargoDefecto) => c.acreedorNombre ?? "" }] : []),
     ...(visibles.some((c) => cuerpoDetalle(c).cuenta) ? [{ clave: "cuenta", titulo: "Cuenta", valor: (c: CargoDefecto) => cuerpoDetalle(c).cuenta ?? "", render: (c: CargoDefecto) => <span className="mono">{cuerpoDetalle(c).cuenta}</span> }] : []),
   ];
   const tabla = useTabla(columnas, visibles);
@@ -53,22 +53,22 @@ export function CargosDefecto() {
       ) : (
         <div>
           <div className="cabecera-lista">
-            <h1>Cargos y abonos</h1>
+            <h1>Conceptos adicionales</h1>
             <div className="acciones-lista">
               {(inactivos > 0 || verInactivos) && (
                 <button type="button" className={verInactivos ? "btn small ghost" : "btn small secondary"} aria-pressed={verInactivos} onClick={() => setVerInactivos((v) => !v)}>
                   {verInactivos ? "Mostrando desactivados" : "Incluir desactivados"} <span className="cuenta">{inactivos}</span>
                 </button>
               )}
-              <button type="button" className="btn small" onClick={() => abrir(null)}>+ Nuevo cargo o abono</button>
+              <button type="button" className="btn small" onClick={() => abrir(null)}>+ Nuevo concepto adicional</button>
             </div>
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {cargos === null && !error && <p className="muted">Cargando…</p>}
           {cargos && (
             <div className="tarjeta-lista">
-              <DataTable tabla={tabla} nombres={["cargo o abono", "cargos y abonos"]} exportarComo="cargos-abonos" claveFila={(c) => c.id} onFila={(c) => abrir(c)}
-                vacio="No hay ninguno guardado. En cada documento se pueden añadir los que hagan falta." />
+              <DataTable tabla={tabla} nombres={["concepto adicional", "conceptos adicionales"]} exportarComo="cargos-abonos" claveFila={(c) => c.id} onFila={(c) => abrir(c)}
+                vacio="No hay conceptos adicionales." />
             </div>
           )}
         </div>

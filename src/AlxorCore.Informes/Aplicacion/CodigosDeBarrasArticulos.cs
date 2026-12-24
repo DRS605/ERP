@@ -169,7 +169,7 @@ public static class ImpresoCodigosBarras
     public static string Csv(CodigosBarrasDto datos)
     {
         ArgumentNullException.ThrowIfNull(datos);
-        var sb = new StringBuilder(Fila(["Código", "Artículo", "Familia", "Marca", "Unidad", "Unidades que lleva", "Código de barras", "Tipo", "Principal", "Revisar"])).Append('\n');
+        var sb = new StringBuilder(Fila(["Código", "Artículo", "Familia", "Marca", "Unidad", "Unidades de contenido", "Código de barras", "Tipo", "Principal", "Revisar"])).Append('\n');
         foreach (var c in datos.Codigos)
         {
             sb.Append(Fila([c.Referencia, c.Articulo, c.Familia, c.Marca, c.Unidad, Num(c.Factor), c.Codigo, Tipo(c), c.Principal ? "Sí" : "", c.Revisar ? "Sí" : ""])).Append('\n');

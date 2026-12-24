@@ -53,17 +53,17 @@ export function Presupuestos() {
   const columnas = useMemo<Columna<ResumenPresupuesto>[]>(() => [
     { clave: "fecha", titulo: "Fecha", valor: (p) => p.fecha, render: (p) => fecha(p.fecha) },
     { clave: "numero", titulo: "Número", valor: (p) => p.numeroCompleto, render: (p) => <><strong className="mono entero">{p.numeroCompleto}</strong>{p.referencia && <span className="dato-menor entero">{p.referencia}</span>}</> },
-    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (p) => p.clienteNombre, render: (p) => <>{p.clienteNombre}{p.atencionDe && <span className="dato-menor">{p.atencionDe}</span>}{p.facturarANombre && <span className="dato-menor">Se factura a {p.facturarANombre}</span>}</> },
-    { clave: "paga", titulo: "Se factura a", soloExportar: true, valor: (p) => p.facturarANombre ?? "", render: () => null },
-    { clave: "validez", titulo: "Vale hasta", valor: (p) => p.validez, render: (p) => <>{fecha(p.validez)}{caducaPronto(p) && <span className="dato-menor mal">{caducaPronto(p)}</span>}</> },
+    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (p) => p.clienteNombre, render: (p) => <>{p.clienteNombre}{p.atencionDe && <span className="dato-menor">{p.atencionDe}</span>}{p.facturarANombre && <span className="dato-menor">Facturar a {p.facturarANombre}</span>}</> },
+    { clave: "paga", titulo: "Facturar a", soloExportar: true, valor: (p) => p.facturarANombre ?? "", render: () => null },
+    { clave: "validez", titulo: "Válido hasta", valor: (p) => p.validez, render: (p) => <>{fecha(p.validez)}{caducaPronto(p) && <span className="dato-menor mal">{caducaPronto(p)}</span>}</> },
     {
       clave: "estado", titulo: "Estado", filtro: "opciones", valor: (p) => situacionPresupuesto(p).nombre,
       render: (p) => <><span className={`pill ${situacionPresupuesto(p).clase}`}>{situacionPresupuesto(p).nombre}</span>{(p.acaboEn || p.motivoRechazo) && <span className="dato-menor dos-lineas" title={p.acaboEn ?? p.motivoRechazo ?? ""}>{p.acaboEn ?? p.motivoRechazo}</span>}</>,
     },
-    { clave: "acabo", titulo: "Acabó en", soloExportar: true, valor: (p) => p.acaboEn ?? "", render: () => null },
+    { clave: "acabo", titulo: "Finalizó en", soloExportar: true, valor: (p) => p.acaboEn ?? "", render: () => null },
     { clave: "motivo", titulo: "Motivo del rechazo", soloExportar: true, valor: (p) => p.motivoRechazo ?? "", render: () => null },
     { clave: "comercial", titulo: "Comercial", filtro: "opciones", valor: (p) => p.comercialNombre ?? "", render: (p) => p.comercialNombre && <span className="una-linea" title={p.comercialNombre}>{p.comercialNombre}</span> },
-    { clave: "referencia", titulo: "Su referencia", soloExportar: true, valor: (p) => p.referencia ?? "", render: () => null },
+    { clave: "referencia", titulo: "Referencia del cliente", soloExportar: true, valor: (p) => p.referencia ?? "", render: () => null },
     { clave: "atencion", titulo: "A la atención de", soloExportar: true, valor: (p) => p.atencionDe ?? "", render: () => null },
     { clave: "enviado", titulo: "Enviado", soloExportar: true, valor: (p) => (p.enviadoEn ? fechaHora(p.enviadoEn) : ""), render: () => null },
     { clave: "pago", titulo: "Forma de pago", soloExportar: true, valor: (p) => p.formaPagoNombre ?? "", render: () => null },
@@ -102,11 +102,11 @@ export function Presupuestos() {
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {lista === null && !error && <p className="muted">Cargando…</p>}
-          {lista?.hayMas && <p className="aviso" role="note">Hay más presupuestos de los que caben. Acorta las fechas o busca algo concreto para verlos.</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
           {lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["presupuesto", "presupuestos"]} exportarComo="presupuestos" claveFila={(p) => p.id} onFila={(p) => abrir({ id: p.id })}
-                vacio={Object.values(filtros).some(Boolean) ? "Ninguno coincide con la búsqueda." : "Aún no hay presupuestos."} />
+                vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "No hay presupuestos."} />
             </div>
           )}
         </div>

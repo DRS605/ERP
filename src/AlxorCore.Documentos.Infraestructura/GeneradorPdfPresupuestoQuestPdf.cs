@@ -82,7 +82,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                 PlantillaImpreso.EscribirNota(col, t["Observaciones"], cabecera?.Observaciones);
                 PlantillaImpreso.EscribirMencion(col, presupuesto.MencionPlastico);
                 PlantillaImpreso.EscribirMencion(col, sustituido
-                    ? t["Este presupuesto ya no vale: hay una versión más nueva."]
+                    ? t["Presupuesto sustituido por una versión posterior."]
                     : t["Este documento es un presupuesto (oferta) y no tiene carácter de factura. Los importes son válidos hasta la fecha indicada."]);
                 if (presupuesto.Abierto)
                 {

@@ -77,14 +77,14 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
   async function empezar(c: Cliente, pedidos: string[] = []): Promise<ParaFactura | null> {
     setError("");
     if (c.esPotencial) {
-      setError(`${c.nombre} es un cliente potencial: solo se le hacen presupuestos.`);
+      setError(`${c.nombre} es un cliente potencial: solo admite presupuestos.`);
       return null;
     }
     try {
       const suyo = await api.get<ParaFactura>(`/facturas/nueva?clienteId=${c.id}`);
       const suyos = (suyo.documentos ?? []).filter((x) => pedidos.includes(x.id));
       const impedimentos = suyos.map((d) => d.impedimento).filter(Boolean);
-      if (suyos.length < pedidos.length) setError(pedidos.length === 1 ? "De ese documento no queda nada por facturar." : "De alguno de esos documentos ya no queda nada por facturar.");
+      if (suyos.length < pedidos.length) setError(pedidos.length === 1 ? "El documento no tiene cantidades pendientes de facturar." : "Alguno de los documentos no tiene cantidades pendientes de facturar.");
       else if (impedimentos.length > 0) setError(impedimentos.join(" "));
       setPara(suyo);
       setCliente(c);
@@ -94,7 +94,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
       }));
       return suyo;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se ha podido empezar la factura.");
+      setError(e instanceof Error ? e.message : "No se ha podido abrir la factura.");
       return null;
     }
   }
@@ -159,14 +159,14 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
   const { prevista } = previa;
 
   async function emitir() {
-    if (!cliente) throw new ErrorFicha("Elige a quién se factura.", "factura");
+    if (!cliente) throw new ErrorFicha("Selecciona el cliente de facturación.", "factura");
     const falta = faltaEnFactura(form.lineas);
     if (falta) throw new ErrorFicha(falta, "factura");
     const entera = { ...cuerpoPrevio(cliente.id, form, suIva, eligePago), ...cargos.cuerpo(), ...cuerpoFinal(form) };
     // Si acaba de cambiar algo, se calcula de nuevo: se emite por lo que hay escrito.
     const total = previa.alDia && prevista ? prevista.total : (await api.post<FacturaNuevaPrevista>("/facturas/prever", { ...entera, vencimientos: null })).total;
-    if (!form.periodoDesde !== !form.periodoHasta) throw new ErrorFicha("Pon desde qué día y hasta cuál se factura, o ninguno de los dos.", "notas");
-    if (form.plazos?.some((p) => !p.fecha)) throw new ErrorFicha("Pon la fecha de cada vencimiento.", "cobro");
+    if (!form.periodoDesde !== !form.periodoHasta) throw new ErrorFicha("Indica las dos fechas del periodo facturado, o ninguna.", "notas");
+    if (form.plazos?.some((p) => !p.fecha)) throw new ErrorFicha("Indica la fecha de cada vencimiento.", "cobro");
     if (form.plazos && faltaPorRepartir(form.plazos, total) !== 0) throw new ErrorFicha(`Los vencimientos tienen que sumar ${dinero(total)}.`, "cobro");
     try {
       await riesgo.ejecutar((cabeceras) => api.post<FacturaHecha>("/facturas", { ...entera, totalPrevisto: total }, cabeceras), onHecha);
@@ -183,7 +183,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
   // Sin «Guardar» ni su atajo: emitirla no tiene vuelta atrás y se hace pulsando su botón.
   return (
     <ContextoMoneda.Provider value={moneda}>
-      <Ficha titulo="Nueva factura" soloLectura onCerrar={onCerrar} onGuardar={() => undefined} principal={{ texto: prevista?.necesitaAprobacion ? "Pedir su aprobación" : "Emitir factura", onHacer: emitir }}
+      <Ficha titulo="Nueva factura" soloLectura onCerrar={onCerrar} onGuardar={() => undefined} principal={{ texto: prevista?.necesitaAprobacion ? "Solicitar aprobación" : "Emitir factura", onHacer: emitir }}
         subtitulo={cliente && <><span>{cliente.nombre}</span>{prevista && <span className={previa.alDia ? undefined : "calculando"}>· {dinero(prevista.total)}</span>}</>}
         pestanas={[
           {
@@ -201,20 +201,20 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
                 )}
                 {cliente && para?.facturarA && (
                   <p className="aviso" role="note">
-                    <span>Lo que se entrega a {cliente.nombre} se factura a {para.facturarA.nombre}.</span>
+                    <span>Las entregas a {cliente.nombre} se facturan a {para.facturarA.nombre}.</span>
                     <button type="button" className="btn small secondary" onClick={() => void alQueLoPaga(para.facturarA!, cliente.id).catch((e: Error) => setError(e.message))}>Facturar a {para.facturarA.nombre}</button>
                   </p>
                 )}
                 {cliente && (
                   <>
-                    <EnCurso uno="Tiene un albarán sin facturar" varios="albaranes sin facturar" ruta="/albaranes" documentos={sinTraer.map((d) => ({ ...d, referencia: d.referencia ?? null }))} detalle={(d) => `: ${dineroEn(d.divisa).dinero(d.total)}`} />
+                    <EnCurso uno="1 albarán sin facturar" varios="albaranes sin facturar" ruta="/albaranes" documentos={sinTraer.map((d) => ({ ...d, referencia: d.referencia ?? null }))} detalle={(d) => `: ${dineroEn(d.divisa).dinero(d.total)}`} />
                     <div className="rejilla">
                       <Campo etiqueta="Fecha de la factura" id="fn_emision"><input id="fn_emision" type="date" value={form.fechaEmision} onChange={(e) => poner({ fechaEmision: e.target.value })} /></Campo>
                       <Campo etiqueta="Fecha de la operación" id="fn_operacion"><input id="fn_operacion" type="date" max={form.fechaEmision} value={form.fechaOperacion} onChange={(e) => poner({ fechaOperacion: e.target.value })} /></Campo>
-                      <Campo etiqueta="Su número de pedido o referencia" id="fn_suya"><input id="fn_suya" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
+                      <Campo etiqueta="Pedido o referencia del cliente" id="fn_suya"><input id="fn_suya" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
                       <Campo etiqueta="Forma de pago" id="dv_pago">
                         {/* Con otra forma de pago vence otro día y puede ingresarse en otra cuenta. */}
-                        <SelectorMaestro id="dv_pago" valor={form.formaPagoId} opciones={maestros.formasPago} onCambio={(formaPagoId) => poner({ formaPagoId, plazos: null, cuentaId: null })} vacioTexto={eligePago ? "Elige cómo se cobra" : laDelCliente(para?.propuesta.formaPago?.nombre)} />
+                        <SelectorMaestro id="dv_pago" valor={form.formaPagoId} opciones={maestros.formasPago} onCambio={(formaPagoId) => poner({ formaPagoId, plazos: null, cuentaId: null })} vacioTexto={eligePago ? "Selecciona la forma de cobro" : laDelCliente(para?.propuesta.formaPago?.nombre)} />
                       </Campo>
                       <CampoSerie id="fn_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />
                       <CampoDivisa {...cabecera} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
@@ -223,8 +223,8 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
                       <CampoCentro {...cabecera} />
                       <CampoAlmacen {...cabecera} />
                     </div>
-                    <h3 className="seccion-ficha">Lo que se factura</h3>
-                    {copiada && <p className="aviso" role="note"><span>Es lo mismo que la {copiada.numero}{copiada.recuperada ? ": lo que salía de sus albaranes, pedidos y presupuestos se ha vuelto a recuperar de ellos." : ", con los precios de hoy."}</span></p>}
+                    <h3 className="seccion-ficha">Líneas a facturar</h3>
+                    {copiada && <p className="aviso" role="note"><span>Copia de la {copiada.numero}{copiada.recuperada ? ": las líneas de albaranes, pedidos y presupuestos se han recuperado de nuevo." : ", con precios actuales."}</span></p>}
                     {avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
                     <LineasVenta documento="factura" lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fechaEmision} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={form.recargo}
                       cargos={cargos} onRecuperar={documentos.length > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus albaranes, pedidos y presupuestos (${documentos.length})`}
@@ -238,7 +238,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
           { id: "envio", titulo: "Envío", contenido: <CamposEnvio {...cabecera} direcciones={direcciones ?? []} /> },
           { id: "notas", titulo: "Periodo y notas", contenido: (
             <>
-              <h3 className="seccion-ficha">Periodo que se factura</h3>
+              <h3 className="seccion-ficha">Periodo facturado</h3>
               <div className="rejilla">
                 <Campo etiqueta="Desde" id="fn_desde"><input id="fn_desde" type="date" value={form.periodoDesde} onChange={(e) => poner({ periodoDesde: e.target.value })} /></Campo>
                 <Campo etiqueta="Hasta" id="fn_hasta"><input id="fn_hasta" type="date" min={form.periodoDesde} value={form.periodoHasta} onChange={(e) => poner({ periodoHasta: e.target.value })} /></Campo>
@@ -282,7 +282,7 @@ function ComoQueda({ previa: { prevista: p, error, alDia }, form, poner, recargo
       </div>
       {error && error !== errorCargos && <p className="aviso error" role="alert">{error}</p>}
       {p?.impedimento && <p className="aviso error" role="alert">{p.impedimento}</p>}
-      {p?.necesitaAprobacion && <p className="aviso" role="note">Por su importe tiene que aprobarla otra persona: hasta entonces no se emite.</p>}
+      {p?.necesitaAprobacion && <p className="aviso" role="note">Requiere aprobación por su importe. No se emitirá hasta entonces.</p>}
       {p?.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
       <TotalesPrevistos previa={p} alDia={alDia} error={error} />
     </>

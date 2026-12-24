@@ -140,7 +140,7 @@ public sealed partial class Producto
     {
         if (lista.Count > MaximoUnidades)
         {
-            return Error.Validacion("producto.demasiadas_unidades", $"Un artículo admite como mucho {MaximoUnidades} unidades además de la base.");
+            return Error.Validacion("producto.demasiadas_unidades", $"Un artículo admite {MaximoUnidades} unidades además de la base, como máximo.");
         }
 
         foreach (var f in lista)
@@ -157,7 +157,7 @@ public sealed partial class Producto
 
             if (f.Cantidad <= 0m || f.Cantidad > FactorMaximo)
             {
-                return Error.Validacion("producto.unidad_cantidad", $"Indica cuánto contiene «{f.Unidad}»: tiene que ser mayor que cero.");
+                return Error.Validacion("producto.unidad_cantidad", $"Indica el contenido de «{f.Unidad}», mayor que cero.");
             }
 
             f.Cantidad = decimal.Round(f.Cantidad, 6, MidpointRounding.AwayFromZero);
@@ -172,12 +172,12 @@ public sealed partial class Producto
                 var contenida = lista.Find(x => Iguales(x.Unidad, en));
                 if (contenida is null)
                 {
-                    return Error.Validacion("producto.unidad_desconocida", $"«{f.Unidad}» se cuenta en «{en}», que no es una unidad de este artículo.");
+                    return Error.Validacion("producto.unidad_desconocida", $"«{f.Unidad}» se expresa en «{en}», que no es una unidad de este artículo.");
                 }
 
                 if (pasos > lista.Count || ReferenceEquals(contenida, f))
                 {
-                    return Error.Validacion("producto.unidad_circular", $"«{f.Unidad}» se contiene a sí misma: revisa en qué unidad se cuenta cada una.");
+                    return Error.Validacion("producto.unidad_circular", $"«{f.Unidad}» se contiene a sí misma: revisa las unidades de contenido.");
                 }
 
                 factor *= contenida.Cantidad;
@@ -192,7 +192,7 @@ public sealed partial class Producto
             factor = decimal.Round(factor, 6, MidpointRounding.AwayFromZero);
             if (factor <= 0m || factor > FactorMaximo)
             {
-                return Error.Validacion("producto.unidad_cantidad", $"Lo que contiene «{f.Unidad}» no es una cantidad razonable: revísalo.");
+                return Error.Validacion("producto.unidad_cantidad", $"El contenido de «{f.Unidad}» no es una cantidad válida: revísalo.");
             }
 
             f.Factor = factor;
@@ -266,7 +266,7 @@ public sealed partial class Producto
 
         if (filas.Count > MaximoCodigosBarras)
         {
-            return Fallo("producto.demasiados_codigos_barras", $"Un artículo admite como mucho {MaximoCodigosBarras} códigos de barras.");
+            return Fallo("producto.demasiados_codigos_barras", $"Un artículo admite {MaximoCodigosBarras} códigos de barras como máximo.");
         }
 
         if (filas.GroupBy(f => f.Codigo.Clave, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } repetido)

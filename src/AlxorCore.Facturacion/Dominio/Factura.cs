@@ -113,8 +113,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
     /// <summary>Por qué no puede ser un periodo. Null si puede.</summary>
     public static Error? ComprobarPeriodo(DateOnly? desde, DateOnly? hasta) =>
-        desde is null != hasta is null ? Error.Validacion("factura.periodo_a_medias", "Di de qué día a qué día se factura, o ninguno de los dos.")
-        : hasta < desde ? Error.Validacion("factura.periodo_al_reves", "El periodo que se factura no puede terminar antes de empezar.") : null;
+        desde is null != hasta is null ? Error.Validacion("factura.periodo_a_medias", "Indica las dos fechas del periodo facturado, o ninguna.")
+        : hasta < desde ? Error.Validacion("factura.periodo_al_reves", "El periodo facturado no puede terminar antes de empezar.") : null;
 
     /// <summary>
     /// Se ha vendido a precio de etiqueta, con el IVA dentro: la base de cada línea sale de lo que paga el cliente, y no al revés. Es así en los tickets, en las
@@ -784,7 +784,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         if (nuevos[0].Fecha < FechaEmision)
         {
-            return Resultado.Fallo(Error.Validacion("factura.vencimiento", $"El vencimiento del {nuevos[0].Fecha:dd/MM/yyyy} es anterior a la factura, que es del {FechaEmision:dd/MM/yyyy}."));
+            return Resultado.Fallo(Error.Validacion("factura.vencimiento", $"El vencimiento del {nuevos[0].Fecha:dd/MM/yyyy} es anterior a la factura, del {FechaEmision:dd/MM/yyyy}."));
         }
 
         if (TotalDocumento != 0m && nuevos.Exists(p => Math.Sign(p.Importe) != Math.Sign(TotalDocumento)))
@@ -994,12 +994,12 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         if (string.IsNullOrWhiteSpace(cliente.Nif))
         {
-            return Resultado.Fallo<Factura>(Error.Validacion("canje.sin_nif", $"Para hacerle la factura hace falta el NIF de {cliente.Nombre}: ponlo en su ficha."));
+            return Resultado.Fallo<Factura>(Error.Validacion("canje.sin_nif", $"La factura requiere el NIF de {cliente.Nombre}: indícalo en su ficha."));
         }
 
         if (tickets.MaxBy(t => t.FechaEmision) is { } ultimo && fechaEmision < ultimo.FechaEmision)
         {
-            return Resultado.Fallo<Factura>(Error.Validacion("canje.fecha", $"La factura no puede ser anterior al ticket {ultimo.NumeroCompleto}, que es del {ultimo.FechaEmision:dd/MM/yyyy}."));
+            return Resultado.Fallo<Factura>(Error.Validacion("canje.fecha", $"La factura no puede ser anterior al ticket {ultimo.NumeroCompleto}, del {ultimo.FechaEmision:dd/MM/yyyy}."));
         }
 
         var vence = tickets.Max(t => t.FechaVencimiento);
@@ -1114,7 +1114,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         ArgumentNullException.ThrowIfNull(creditos);
         if (creditos.Any(c => c.Credito <= 0m) || creditos.Count == 0)
         {
-            return Resultado.Fallo<Factura>(Error.Validacion("impago.sin_importe", "No hay nada por cobrar cuyo IVA se pueda recuperar."));
+            return Resultado.Fallo<Factura>(Error.Validacion("impago.sin_importe", "Sin IVA pendiente de cobro recuperable."));
         }
 
         var facturas = creditos.Select(c => c.Factura).ToList();
@@ -1154,21 +1154,21 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         if (cobrado is <= 0m)
         {
-            return Resultado.Fallo<Factura>(Error.Validacion("impago.cobrado", "Lo que ha pagado el cliente ha de ser mayor que cero."));
+            return Resultado.Fallo<Factura>(Error.Validacion("impago.cobrado", "El importe pagado por el cliente debe ser mayor que cero."));
         }
 
         var queda = recuperacion.LoQueQuedaRecuperado(facturas);
         var credito = queda.Sum(q => q.Credito);
         if (queda.Count == 0 || credito <= 0m)
         {
-            return Resultado.Fallo<Factura>(Error.Conflicto("impago.ya_repercutido", $"El IVA que se recuperó con la {recuperacion.NumeroCompleto} ya se ha vuelto a repercutir."));
+            return Resultado.Fallo<Factura>(Error.Conflicto("impago.ya_repercutido", $"El IVA recuperado con la {recuperacion.NumeroCompleto} ya se ha repercutido de nuevo."));
         }
 
         var parte = cobrado is { } c ? Math.Min(1m, c / credito) : 1m;
         var lineas = queda.SelectMany(q => q.Bases.Select(b => CreditoImpagado.Linea(q.Factura, b, Redondeo.Dos(b.Base * parte)))).Where(l => l.Cantidad != 0m).ToList();
         if (lineas.Count == 0)
         {
-            return Resultado.Fallo<Factura>(Error.Validacion("impago.cobrado", "Lo que ha pagado el cliente no llega a un céntimo de IVA."));
+            return Resultado.Fallo<Factura>(Error.Validacion("impago.cobrado", "El importe pagado por el cliente no alcanza un céntimo de IVA."));
         }
 
         var cliente = new ClienteFacturado(recuperacion.ClienteId, recuperacion.ClienteNombre, recuperacion.ClienteNif, recuperacion.ClienteCalle, recuperacion.ClienteCodigoPostal,
@@ -1218,7 +1218,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         if (corrige.Exists(ReglasRectificacion.EsDeTicket))
         {
-            return Resultado.Fallo<Factura>(Error.Validacion("impago.ticket", "De una factura simplificada no se puede recuperar el IVA: no dice quién es el cliente."));
+            return Resultado.Fallo<Factura>(Error.Validacion("impago.ticket", "Una factura simplificada no permite recuperar el IVA: no identifica al cliente."));
         }
 
         // Lo que se le retiene al pagar no lo ha retenido, y eso no cambia: va sin retención.
@@ -1257,7 +1257,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         if (fecha < FechaEmision)
         {
-            return Resultado.Fallo<ReclamacionCobro>(Error.Validacion("impago.fecha_reclamacion", "No se le puede haber reclamado antes de hacerle la factura."));
+            return Resultado.Fallo<ReclamacionCobro>(Error.Validacion("impago.fecha_reclamacion", "La reclamación no puede ser anterior a la factura."));
         }
 
         Impago = new SeguimientoImpago([.. (Impago?.Reclamaciones ?? []).Append(reclamacion).OrderBy(r => r.Fecha)], Impago?.Garantizado ?? 0m);
@@ -1280,7 +1280,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     {
         if (importe < 0m || importe > Math.Max(0m, TotalDocumento))
         {
-            return Resultado.Fallo(Error.Validacion("impago.garantizado", $"Lo garantizado va de 0 a lo que suma la factura ({Moneda.Formatear(Math.Max(0m, TotalDocumento))})."));
+            return Resultado.Fallo(Error.Validacion("impago.garantizado", $"El importe garantizado debe estar entre 0 y el total de la factura ({Moneda.Formatear(Math.Max(0m, TotalDocumento))})."));
         }
 
         Impago = new SeguimientoImpago(Impago?.Reclamaciones ?? [], Redondeo.Dos(importe));
@@ -1304,7 +1304,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         if (dia < FechaEmision || dia > reloj.Hoy)
         {
-            return Resultado.Fallo(Error.Validacion("impago.fecha_comunicacion", "La comunicación a Hacienda va entre la fecha de la rectificativa y hoy."));
+            return Resultado.Fallo(Error.Validacion("impago.fecha_comunicacion", "La fecha de la comunicación a la AEAT debe estar entre la de la rectificativa y hoy."));
         }
 
         var registro = string.IsNullOrWhiteSpace(justificante) ? null : justificante.Trim();
@@ -1319,7 +1319,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
     private static Error? FechaAnterior(DateOnly fechaEmision, Factura original) => fechaEmision >= original.FechaEmision ? null
         : Error.Validacion("rectificativa.fecha_anterior",
-            $"La rectificativa no puede llevar una fecha anterior a la de la factura que corrige ({original.FechaEmision.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}).");
+            $"La fecha de la rectificativa no puede ser anterior a la de la factura rectificada ({original.FechaEmision.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}).");
 
     /// <summary>
     /// Emite una <b>factura rectificativa por diferencias</b>: lleva solo lo que cambia, en negativo si baja, de una o de varias facturas del mismo cliente.
@@ -1355,7 +1355,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         if (datos.Causa == Dominio.CausaRectificacion.ErrorDatosCliente)
         {
-            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.datos_cliente", "Para corregir los datos del cliente hay que hacer la factura entera otra vez, con los buenos."));
+            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.datos_cliente", "Para corregir los datos del cliente, emite una rectificativa por sustitución con los datos correctos."));
         }
 
         var cambian = lineas.Where(l => l.Cantidad != 0m).ToList();
@@ -1364,12 +1364,12 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         {
             // Lo que se declara de una factura es su base y su impuesto: una que no los cambia no se puede declarar.
             return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.solo_suplidos",
-                "Los suplidos no son base ni llevan IVA. Si solo cambian ellos, haz la rectificativa por sustitución: la factura entera, con los importes buenos."));
+                "Los suplidos no forman parte de la base ni llevan IVA. Si solo cambian ellos, emite la rectificativa por sustitución, con los importes correctos."));
         }
 
         if (cambian.Count == 0)
         {
-            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.sin_cambios", "No se ha cambiado nada: di cómo tiene que quedar cada línea."));
+            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.sin_cambios", "Sin cambios: indica los valores corregidos de cada línea."));
         }
 
         foreach (var linea in cambian)
@@ -1411,7 +1411,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             if (corrige.DistinctBy(f => (f.FechaDevengo.Year, DevengoIva.Trimestre(f.FechaDevengo))).Count() > 1)
             {
                 return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.varios_periodos",
-                    "Lo que se cobró de menos por un error va en la declaración de IVA de cada factura, y estas son de trimestres distintos: haz una rectificativa para cada trimestre."));
+                    "El defecto de cuota por error se declara en el periodo de cada factura, y estas son de trimestres distintos: crea una rectificativa para cada trimestre."));
             }
 
             factura.FechaDevengo = ultima.FechaDevengo;
@@ -1425,7 +1425,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     private static Error? QuitaDeMas(NuevoSuplido suplido, IReadOnlyList<FacturaVigente> vigentes)
     {
         var suyo = vigentes.FirstOrDefault(f => f.Factura.Id == suplido.Rectifica?.FacturaId)?.Suplidos.FirstOrDefault(s => s.Suplido.Id == suplido.Rectifica?.LineaId);
-        return suyo is null ? Error.NoEncontrado("rectificativa.suplido_no_encontrado", $"«{suplido.Concepto}» no está en ninguna de las facturas que corriges.")
+        return suyo is null ? Error.NoEncontrado("rectificativa.suplido_no_encontrado", $"«{suplido.Concepto}» no figura en ninguna de las facturas rectificadas.")
             : suyo.Importe + suplido.Importe < 0m ? Error.Validacion("cargo.valor_invalido", $"De «{suplido.Concepto}» solo quedan {vigentes[0].Factura.Moneda.Formatear(suyo.Importe)} facturados.")
             : null;
     }

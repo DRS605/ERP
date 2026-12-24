@@ -5,9 +5,9 @@
 export type TipoTransportista = "Agencia" | "Carretera" | "Propio";
 
 export const TIPOS_TRANSPORTISTA: { valor: TipoTransportista; nombre: string; ayuda: string }[] = [
-  { valor: "Agencia", nombre: "Agencia o paquetería", ayuda: "Recoge y entrega con sus medios; factura los portes por envío." },
+  { valor: "Agencia", nombre: "Agencia o paquetería", ayuda: "Recogida y entrega con medios propios; factura los portes por envío." },
   { valor: "Carretera", nombre: "Transporte por carretera", ayuda: "Empresa o autónomo con camión: carga completa o grupaje." },
-  { valor: "Propio", nombre: "Medios propios", ayuda: "Camiones de la empresa: nadie factura los portes." },
+  { valor: "Propio", nombre: "Medios propios", ayuda: "Camiones de la empresa: sin factura de portes." },
 ];
 
 /** Clase de vehículo (enum TipoVehiculo de la API). */
@@ -227,7 +227,7 @@ export function cuerpoTransportista(f: FormularioTransportista) {
   const vehiculos = f.vehiculos.map((v, i) => {
     const matricula = normalizarMatricula(v.matricula);
     if (!matricula) throw new ErrorTransportista(`Vehículo ${i + 1}: indica la matrícula.`, "vehiculos");
-    if (matriculas.has(matricula)) throw new ErrorTransportista(`Vehículo ${i + 1}: la matrícula ${matricula} ya está en otro vehículo.`, "vehiculos");
+    if (matriculas.has(matricula)) throw new ErrorTransportista(`Vehículo ${i + 1}: la matrícula ${matricula} está repetida.`, "vehiculos");
     matriculas.add(matricula);
     const taraKg = peso(v.taraKg, `Vehículo ${matricula}, tara`);
     const mmaKg = peso(v.mmaKg, `Vehículo ${matricula}, MMA`);

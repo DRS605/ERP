@@ -233,7 +233,7 @@ public sealed class RegistrarCobro
             if (await _cambios.AEurosAsync(empresaId, factura.Divisa, pagado, fecha, ct).ConfigureAwait(false) is not { } alDia)
             {
                 return Resultado.Fallo<SaldoDto>(Error.Validacion("divisa.sin_tasa",
-                    $"No hay un tipo de cambio de {factura.Divisa} para el {fecha:dd/MM/yyyy}: di cuántos euros han entrado en el banco."));
+                    $"Sin tipo de cambio de {factura.Divisa} para el {fecha:dd/MM/yyyy}: indica el importe en euros ingresado en el banco."));
             }
 
             euros = alDia;
@@ -600,7 +600,7 @@ public sealed class DeshacerMovimiento
         if (movimiento.EsDeImpago)
         {
             return Resultado.Fallo(Error.Conflicto("movimiento.de_impago",
-                "Lo ha apuntado la rectificativa con la que se recuperó el IVA de un impago: si ya no procede, vuelve a repercutirlo desde «IVA de impagados»."));
+                "Registrado por la rectificativa que recuperó el IVA de un impago: si ya no procede, vuelve a repercutirlo desde «IVA de impagados»."));
         }
 
         if (await _cajas.YaCerradoAsync(empresaId, movimiento, ct).ConfigureAwait(false) is { } contada)

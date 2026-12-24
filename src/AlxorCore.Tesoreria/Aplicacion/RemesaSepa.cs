@@ -414,7 +414,7 @@ internal sealed record DocumentoRemesable(
 
         if (ibanAbono is not null && BancoPropio is { } banco && !string.Equals(banco.Iban, ibanAbono, StringComparison.Ordinal))
         {
-            return new EleccionMandato(null, $"se le cobra por {banco.Alias} ({CuentaIban.Formatear(banco.Iban)}): va en una remesa de esa cuenta.");
+            return new EleccionMandato(null, $"se cobra por {banco.Alias} ({CuentaIban.Formatear(banco.Iban)}): inclúyelo en una remesa de esa cuenta.");
         }
 
         if (Formato == FormatoRemesa.SepaXml)
@@ -530,7 +530,7 @@ public sealed class GenerarRemesaAdeudos
             var cuenta = _bancos is null ? null : await _bancos.ObtenerAsync(empresaId, cuentaId, ct).ConfigureAwait(false);
             if (cuenta is null || !cuenta.Activa)
             {
-                return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.cuenta_abono_no_valida", "La cuenta de abono elegida no es una cuenta bancaria activa de la empresa."));
+                return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.cuenta_abono_no_valida", "La cuenta de abono seleccionada no es una cuenta bancaria activa de la empresa."));
             }
 
             abono = new CuentaAbonoRemesa(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic);

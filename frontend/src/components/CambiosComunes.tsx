@@ -53,7 +53,7 @@ export function QueArticulos({ alcances, valor, onCambio }: { alcances: Alcances
   const opciones = alcancesDe(alcances);
   return (
     <div className="ancha">
-      <label htmlFor="fa_alcance">Qué artículos</label>
+      <label htmlFor="fa_alcance">Artículos</label>
       <select id="fa_alcance" value={valor} onChange={(e) => onCambio(e.target.value as Alcance)}>
         {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.nombre}</option>)}
       </select>
@@ -75,7 +75,7 @@ export function CambiosComunes({ campos, cambios, onCambio }: { campos: CampoFic
             <div>
               <label htmlFor={`cc_campo_${i}`}>Dato</label>
               <select id={`cc_campo_${i}`} value={c.campo} onChange={(e) => poner(i, { campo: e.target.value, valor: "", vacio: false })}>
-                <option value="">Elige</option>
+                <option value="">Seleccionar</option>
                 {grupos.map((g) => (
                   <optgroup key={g.grupo} label={g.grupo}>
                     {g.campos.filter((x) => x.clave === c.campo || !usados.has(x.clave)).map((x) => <option key={x.clave} value={x.clave}>{x.nombre}</option>)}
@@ -94,7 +94,7 @@ export function CambiosComunes({ campos, cambios, onCambio }: { campos: CampoFic
             </div>
             <div className="cambio-quitar">
               {campo && campo.clase !== "SiNo" && (
-                <label className="casilla"><input type="checkbox" checked={c.vacio} onChange={(e) => poner(i, { vacio: e.target.checked, valor: "" })} /> Dejarlo vacío</label>
+                <label className="casilla"><input type="checkbox" checked={c.vacio} onChange={(e) => poner(i, { vacio: e.target.checked, valor: "" })} /> Dejar vacío</label>
               )}
               {cambios.length > 1 && <button type="button" className="boton-icono" aria-label={`Quitar ${campo?.nombre ?? "el dato"}`} onClick={() => onCambio(cambios.filter((_, n) => n !== i))}>✕</button>}
             </div>
@@ -112,7 +112,7 @@ function ValorDeCampo({ id, campo, valor, vacio, onCambio }: { id: string; campo
   if (vacio) return <input id={id} value="" disabled readOnly />;
   const elegir = (opciones: { valor: string; nombre: string }[]) => (
     <select id={id} value={valor} onChange={(e) => onCambio(e.target.value)}>
-      <option value="">Elige</option>
+      <option value="">Seleccionar</option>
       {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.nombre}</option>)}
     </select>
   );

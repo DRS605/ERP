@@ -58,15 +58,15 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
         <Campo etiqueta="Unidad base" id="ar_unidad">
           <SelectorUnidad id="ar_unidad" valor={form.unidad} unidades={unidades} excluir={form.unidades.map((u) => u.unidad)} onCambio={(unidad) => onForm((f) => ({ ...f, unidad, unidadBulto: f.unidadBulto && mismaUnidad(f.unidadBulto, f.unidad) ? unidad : f.unidadBulto }))} />
         </Campo>
-        <p className="nota-campo nota-lado">En ella se cuentan el stock y los precios de la ficha.</p>
+        <p className="nota-campo nota-lado">Unidad del stock y de los precios de la ficha.</p>
         {baseGuardada && !mismaUnidad(baseGuardada, form.unidad) && (
           <p className="nota-campo nota-fila" role="status">
-            Al cambiar «{baseGuardada}» por «{base}» no se convierten las existencias, los precios ni los documentos ya hechos: revísalos después de guardar.
+            Al cambiar «{baseGuardada}» por «{base}» no se convierten existencias, precios ni documentos anteriores. Revísalos después de guardar.
           </p>
         )}
       </div>
       {form.unidades.length === 0 ? (
-        <p className="vacio-ficha">Se compra y se vende por {base}. Añade la caja, el palé o cualquier otra unidad en la que se maneje.</p>
+        <p className="vacio-ficha">Unidad de compra y venta: {base}. Añade la caja, el palé u otra unidad de manipulación.</p>
       ) : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha tabla-flota tabla-unidades" aria-label="Unidades del artículo">
@@ -95,14 +95,14 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
                 {conPeso && <td className="num" data-titulo="Peso bruto (kg)">{peso(numeroDeTexto(form.pesoBruto) ?? numeroDeTexto(form.pesoNeto))}</td>}
                 {conPeso && <td className="num" data-titulo="Volumen (dm³)">{peso(numeroDeTexto(form.volumen) ?? volumenDeMedidas(form))}</td>}
                 <td className="col-marca" data-titulo="Compra">
-                  <input type="radio" name="ar_ucompra" aria-label={`Se compra por ${base}`} checked={esCompra(base)} onChange={() => set({ unidadCompra: "" })} />
+                  <input type="radio" name="ar_ucompra" aria-label={`Unidad de compra: ${base}`} checked={esCompra(base)} onChange={() => set({ unidadCompra: "" })} />
                 </td>
                 <td className="col-marca" data-titulo="Venta">
-                  <input type="radio" name="ar_uventa" aria-label={`Se vende por ${base}`} checked={esVenta(base)} onChange={() => set({ unidadVenta: "" })} />
+                  <input type="radio" name="ar_uventa" aria-label={`Unidad de venta: ${base}`} checked={esVenta(base)} onChange={() => set({ unidadVenta: "" })} />
                 </td>
                 {conPeso && (
                   <td className="col-marca" data-titulo="Bulto">
-                    <input type="radio" name="ar_ubulto" aria-label={`Se transporta por ${base}`} checked={esBulto(base)} onChange={() => ponerBulto(base)} />
+                    <input type="radio" name="ar_ubulto" aria-label={`Unidad de bulto: ${base}`} checked={esBulto(base)} onChange={() => ponerBulto(base)} />
                   </td>
                 )}
                 <td />
@@ -116,10 +116,10 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
                       <SelectorUnidad id={`ar_u_${i}`} etiqueta={`Unidad ${i + 1}`} valor={u.unidad} unidades={unidades} excluir={usadas} onCambio={(v) => elegir(u.clave, v)} />
                     </td>
                     <td className="num" data-titulo="Contiene">
-                      <input className="num" inputMode="decimal" size={7} aria-label={`Cuánto contiene ${nombre}`} value={u.cantidad} onChange={(e) => cambiar(u.clave, { cantidad: e.target.value })} />
+                      <input className="num" inputMode="decimal" size={7} aria-label={`Contenido de ${nombre}`} value={u.cantidad} onChange={(e) => cambiar(u.clave, { cantidad: e.target.value })} />
                     </td>
                     <td data-titulo="De">
-                      <select aria-label={`En qué se cuenta ${nombre}`} value={u.en} onChange={(e) => cambiar(u.clave, { en: e.target.value })}>
+                      <select aria-label={`Unidad de ${nombre}`} value={u.en} onChange={(e) => cambiar(u.clave, { en: e.target.value })}>
                         <option value="">{base}</option>
                         {form.unidades.filter((x) => x.clave !== u.clave && x.unidad).map((x) => (
                           <option key={x.clave} value={x.unidad}>{x.unidad}</option>
@@ -137,19 +137,19 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
                       <td className="num" data-titulo="Volumen (dm³)">
                         <div>
                           <input className="num" inputMode="decimal" size={6} aria-label={`Volumen de ${nombre} en dm³`} value={u.volumen} onChange={(e) => cambiar(u.clave, { volumen: e.target.value })} />
-                          {!u.volumen.trim() && volumenes.get(u.clave) != null && <span className="nota-campo">Lo que contiene: {peso(volumenes.get(u.clave) ?? null)}</span>}
+                          {!u.volumen.trim() && volumenes.get(u.clave) != null && <span className="nota-campo">Contenido: {peso(volumenes.get(u.clave) ?? null)}</span>}
                         </div>
                       </td>
                     )}
                     <td className="col-marca" data-titulo="Compra">
-                      <input type="radio" name="ar_ucompra" aria-label={`Se compra por ${nombre}`} disabled={!u.unidad} checked={u.unidad !== "" && esCompra(u.unidad)} onChange={() => set({ unidadCompra: u.unidad })} />
+                      <input type="radio" name="ar_ucompra" aria-label={`Unidad de compra: ${nombre}`} disabled={!u.unidad} checked={u.unidad !== "" && esCompra(u.unidad)} onChange={() => set({ unidadCompra: u.unidad })} />
                     </td>
                     <td className="col-marca" data-titulo="Venta">
-                      <input type="radio" name="ar_uventa" aria-label={`Se vende por ${nombre}`} disabled={!u.unidad} checked={u.unidad !== "" && esVenta(u.unidad)} onChange={() => set({ unidadVenta: u.unidad })} />
+                      <input type="radio" name="ar_uventa" aria-label={`Unidad de venta: ${nombre}`} disabled={!u.unidad} checked={u.unidad !== "" && esVenta(u.unidad)} onChange={() => set({ unidadVenta: u.unidad })} />
                     </td>
                     {conPeso && (
                       <td className="col-marca" data-titulo="Bulto">
-                        <input type="radio" name="ar_ubulto" aria-label={`Se transporta por ${nombre}`} disabled={!u.unidad} checked={u.unidad !== "" && esBulto(u.unidad)} onChange={() => ponerBulto(u.unidad)} />
+                        <input type="radio" name="ar_ubulto" aria-label={`Unidad de bulto: ${nombre}`} disabled={!u.unidad} checked={u.unidad !== "" && esBulto(u.unidad)} onChange={() => ponerBulto(u.unidad)} />
                       </td>
                     )}
                     <td className="acciones-fila">
@@ -234,7 +234,7 @@ function CodigosArticulo({ form, onForm, unidades }: Pick<Props, "form" | "onFor
     <>
       <h3 className="seccion-ficha">Códigos de barras</h3>
       {filas.length === 0 ? (
-        <p className="vacio-ficha">Sin códigos de barras. Cada unidad puede llevar el suyo: el EAN en {base} y el DUN-14 en la caja o el palé.</p>
+        <p className="vacio-ficha">Sin códigos de barras. Cada unidad admite un código propio: EAN en {base}, DUN-14 en la caja o el palé.</p>
       ) : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha tabla-unidades" aria-label="Códigos de barras del artículo">
@@ -242,7 +242,7 @@ function CodigosArticulo({ form, onForm, unidades }: Pick<Props, "form" | "onFor
               <tr>
                 <th>Código</th>
                 <th>Tipo</th>
-                <th>Unidad que lo lleva</th>
+                <th>Unidad asignada</th>
                 <th className="col-marca">Principal</th>
                 <th />
               </tr>
@@ -263,7 +263,7 @@ function CodigosArticulo({ form, onForm, unidades }: Pick<Props, "form" | "onFor
                         }} />
                       {mal && (
                         <p className="ayuda-error" id={`ar_cb_${i}`}>
-                          El dígito de control no cuadra: sería {correcto}.{" "}
+                          Dígito de control incorrecto: debería ser {correcto}.{" "}
                           <button type="button" className="btn small ghost" onClick={() => cambiar(c.clave, { codigo: correcto })}>Corregir</button>
                         </p>
                       )}
@@ -278,7 +278,7 @@ function CodigosArticulo({ form, onForm, unidades }: Pick<Props, "form" | "onFor
                         </select>
                       )}
                     </td>
-                    <td data-titulo="Unidad que lo lleva">
+                    <td data-titulo="Unidad asignada">
                       <select aria-label={`Unidad del código ${i + 1}`} value={c.unidad} onChange={(e) => cambiar(c.clave, { unidad: e.target.value })}>
                         <option value="">{base}</option>
                         {form.unidades.filter((u) => u.unidad).map((u) => (

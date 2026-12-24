@@ -59,7 +59,7 @@ export function RectificarFactura({ facturas, onHecha, onCerrar }: Props) {
   if (!propuesta || !cuerpo) {
     return (
       <Ficha titulo="Rectificar" soloLectura onCerrar={onCerrar} onGuardar={() => undefined}
-        pestanas={[{ id: "corrige", titulo: "Qué se corrige", contenido: error ? <p className="aviso error" role="alert">{error}</p> : <p className="muted">Cargando…</p> }]} />
+        pestanas={[{ id: "corrige", titulo: "Corrección", contenido: error ? <p className="aviso error" role="alert">{error}</p> : <p className="muted">Cargando…</p> }]} />
     );
   }
 
@@ -79,7 +79,7 @@ export function RectificarFactura({ facturas, onHecha, onCerrar }: Props) {
         subtitulo={<><span>{propuesta.clienteNombre}</span>{prevista && <span className={previa.alDia ? undefined : "calculando"}>· {dinero(prevista.importes.total)}</span>}</>}
         pestanas={[
           {
-            id: "corrige", titulo: "Qué se corrige",
+            id: "corrige", titulo: "Corrección",
             contenido: (
               <>
                 {error && <p className="aviso error" role="alert">{error}</p>}
@@ -90,7 +90,7 @@ export function RectificarFactura({ facturas, onHecha, onCerrar }: Props) {
               </>
             ),
           },
-          { id: "sale", titulo: "Así sale", contenido: <AsiSale previa={previa} entera={cuerpo.metodo === "Sustitucion"} conCausa={!!form.causa} /> },
+          { id: "sale", titulo: "Vista previa", contenido: <AsiSale previa={previa} entera={cuerpo.metodo === "Sustitucion"} conCausa={!!form.causa} /> },
         ]} />
       {eligiendo && <ElegirFacturas clienteId={propuesta.clienteId!} divisa={propuesta.divisa} puestas={ids} onCerrar={() => setEligiendo(false)} onElegir={(mas) => { setEligiendo(false); setIds((antes) => [...antes, ...mas]); }} />}
     </ContextoMoneda.Provider>
@@ -98,8 +98,8 @@ export function RectificarFactura({ facturas, onHecha, onCerrar }: Props) {
 }
 
 const METODOS: { valor: MetodoRectificacion; nombre: string; detalle: string }[] = [
-  { valor: "Diferencias", nombre: "Solo lo que cambia", detalle: "La factura sigue valiendo. Si se le quita algo, se descuenta de lo que falte por cobrar y lo demás queda a favor del cliente." },
-  { valor: "Sustitucion", nombre: "La factura entera otra vez", detalle: "Ocupa el lugar de la original, con sus vencimientos y sus cobros." },
+  { valor: "Diferencias", nombre: "Solo modificados", detalle: "La factura original sigue vigente. El importe abonado se descuenta del pendiente de cobro y el resto queda a favor del cliente." },
+  { valor: "Sustitucion", nombre: "Factura completa por sustitución", detalle: "Sustituye a la factura original, con sus vencimientos y cobros." },
 ];
 
 /** Por qué, de qué manera, con qué clave y qué día. */
@@ -112,24 +112,24 @@ function ComoSeCorrige({ form, poner, propuesta, metodo, elegibles }: {
   return (
     <>
       <div className="rejilla">
-        <Campo etiqueta="Por qué se corrige" id="rf_causa" ancho={3}>
+        <Campo etiqueta="Causa" id="rf_causa" ancho={3}>
           <select id="rf_causa" autoFocus value={form.causa} onChange={(e) => poner({ causa: e.target.value as CausaRectificacion | "", tipo: "" })}>
             <option value=""></option>
             {CAUSAS_RECTIFICACION.map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta="Clave para Hacienda" id="rf_tipo" ancho={3}>
+        <Campo etiqueta="Clave fiscal" id="rf_tipo" ancho={3}>
           <select id="rf_tipo" disabled={!form.causa || tipos.length === 1} value={form.tipo || suClave} onChange={(e) => poner({ tipo: e.target.value as TipoRectificativa })}>
             {!suClave && <option value=""></option>}
             {tipos.map((t) => <option key={t.valor} value={t.valor}>{t.nombre}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta={form.causa === "Otra" ? "Explicación" : "Explicación, si hace falta"} id="rf_motivo" ancho={6}><input id="rf_motivo" maxLength={300} value={form.motivo} onChange={(e) => poner({ motivo: e.target.value })} /></Campo>
+        <Campo etiqueta={form.causa === "Otra" ? "Explicación" : "Explicación"} id="rf_motivo" ancho={6}><input id="rf_motivo" maxLength={300} value={form.motivo} onChange={(e) => poner({ motivo: e.target.value })} /></Campo>
         <Campo etiqueta="Fecha de la rectificativa" id="rf_fecha"><input id="rf_fecha" type="date" min={propuesta.facturas[propuesta.facturas.length - 1].fechaEmision} value={form.fechaEmision} onChange={(e) => poner({ fechaEmision: e.target.value })} /></Campo>
         <CampoSerie id="rf_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />
         {metodo === "Sustitucion" && <Campo etiqueta="Retención de IRPF, %" id="rf_irpf"><input id="rf_irpf" type="number" step="any" min={0} max={100} className="num" value={form.irpf || String(propuesta.porcentajeIrpf)} onChange={(e) => poner({ irpf: e.target.value })} /></Campo>}
       </div>
-      <div className="elegir-destino metodo-rectificar" role="radiogroup" aria-label="Qué lleva la rectificativa">
+      <div className="elegir-destino metodo-rectificar" role="radiogroup" aria-label="Contenido de la rectificativa">
         {METODOS.map((m) => (
           <label key={m.valor} className="casilla">
             <input type="radio" name="rf_metodo" checked={metodo === m.valor} disabled={imposible(m.valor)} onChange={() => poner({ metodo: m.valor })} />
@@ -139,9 +139,9 @@ function ComoSeCorrige({ form, poner, propuesta, metodo, elegibles }: {
       </div>
       {propuesta.noSePuedeRehacer && <p className="aviso" role="note">{propuesta.noSePuedeRehacer}</p>}
       {noSePuedenCorregirSusDatos(form, propuesta) ? (
-        <p className="aviso error" role="alert">Los datos del cliente van en toda la factura. {propuesta.facturas.length > 1 ? "Corrige cada una por su lado, entera." : "Quítalo todo con la causa «La venta queda sin efecto» y haz otra factura con los datos buenos."}</p>
+        <p className="aviso error" role="alert">Los datos del cliente van en toda la factura. {propuesta.facturas.length > 1 ? "Selecciona las facturas con la misma causa o corrígelas por separado." : "Usa la causa «La venta queda sin efecto» y emite otra factura con los datos correctos."}</p>
       ) : form.causa === "ErrorDatosCliente" && (
-        <p className="aviso" role="note"><span>Sale con los datos que tiene hoy {propuesta.clienteId ? <>la <Enlace a={`/clientes/${propuesta.clienteId}`}>ficha del cliente</Enlace></> : "la ficha del cliente"}: corrígelos allí antes de emitirla.</span></p>
+        <p className="aviso" role="note"><span>Con los datos actuales {propuesta.clienteId ? <>la <Enlace a={`/clientes/${propuesta.clienteId}`}>ficha del cliente</Enlace></> : "la ficha del cliente"}: corrígelos allí antes de emitirla.</span></p>
       )}
     </>
   );
@@ -150,16 +150,16 @@ function ComoSeCorrige({ form, poner, propuesta, metodo, elegibles }: {
 /** Lo que suman las facturas antes y después, y si lo que se quita vuelve al almacén. */
 function ComoQueda({ previa: { prevista: p, error, alDia }, form, poner, soloSuplidos }: { previa: ControlRectificativa; form: FormularioRectificar; poner: (cambio: Partial<FormularioRectificar>) => void; soloSuplidos: boolean }) {
   return (
-    <section aria-label="Cómo queda">
-      <h3 className="seccion-ficha">Cómo queda</h3>
+    <section aria-label="Resultado">
+      <h3 className="seccion-ficha">Resultado</h3>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {soloSuplidos ? <p className="aviso" role="note">{SOLO_SUPLIDOS}</p> : p ? (
         <>
           <CambioDeImportes antes={p.antes} despues={p.despues} diferencia={p.diferencia} calculando={!alDia} />
-          {p.quitaMercancia && <label className="casilla"><input type="checkbox" checked={form.vuelveMercancia} onChange={(e) => poner({ vuelveMercancia: e.target.checked })} />La mercancía que se quita vuelve al almacén</label>}
+          {p.quitaMercancia && <label className="casilla"><input type="checkbox" checked={form.vuelveMercancia} onChange={(e) => poner({ vuelveMercancia: e.target.checked })} />La mercancía eliminada vuelve al almacén</label>}
           {p.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
         </>
-      ) : !error && <p className="nota-corregida" role="status">Todavía no cambia nada: escribe en las líneas cómo ha de quedar.</p>}
+      ) : !error && <p className="nota-corregida" role="status">Sin cambios. Modifica las líneas.</p>}
     </section>
   );
 }
@@ -168,12 +168,12 @@ function ComoQueda({ previa: { prevista: p, error, alDia }, form, poner, soloSup
 function AsiSale({ previa: { prevista: p, error, alDia }, entera, conCausa }: { previa: ControlRectificativa; entera: boolean; conCausa: boolean }) {
   const { dinero, unitario } = useDinero();
   if (error) return <p className="aviso error" role="alert">{error}</p>;
-  if (!p) return <p className="vacio-ficha">Se verá aquí en cuanto cambies algo en las líneas.</p>;
+  if (!p) return <p className="vacio-ficha">Disponible al modificar las líneas.</p>;
   const conDto = p.lineas.some((l) => l.porcentajeDescuento);
   const conFactura = p.lineas.some((l) => l.facturaNumero);
   return (
     <>
-      <p className="nota-corregida">Serie {p.serie}, del {fecha(p.fechaEmision)}. La operación es la de la factura que corrige, del {fecha(p.fechaOperacion)}{conCausa && <>, y lo que cambia va en la declaración del {trimestre(p.fechaDevengo)}</>}.</p>
+      <p className="nota-corregida">Serie {p.serie}, del {fecha(p.fechaEmision)}. Fecha de operación de la factura corregida: {fecha(p.fechaOperacion)}{conCausa && <>, y los cambios se declaran en el {trimestre(p.fechaDevengo)}</>}.</p>
       <div className="tabla-desplazable">
         <table className={`tabla-ficha tabla-lineas${alDia ? "" : " calculando"}`} aria-label="Líneas de la rectificativa">
           <thead><tr>{conFactura && <th>Corrige</th>}<th>Descripción</th><th className="num">Cantidad</th><th className="num">Precio</th>{conDto && <th className="num">Dto. %</th>}<th className="num">Impuesto</th><th className="num">Base</th></tr></thead>
@@ -193,7 +193,7 @@ function AsiSale({ previa: { prevista: p, error, alDia }, entera, conCausa }: { 
         </table>
       </div>
       <TotalesFactura base={p.importes.base} impuestos={p.impuestos} cuota={p.importes.iva} recargo={p.importes.recargo} porcentajeIrpf={0} retencion={p.importes.retencion} suplidos={p.suplidos} total={p.importes.total} calculando={!alDia} />
-      {entera && <p className="nota-totales" role="note">En la rectificativa se dice también lo que cambia: {dinero(p.diferencia.total)}, con una base de {dinero(p.diferencia.base)}.</p>}
+      {entera && <p className="nota-totales" role="note">Cambios indicados en la rectificativa: {dinero(p.diferencia.total)}, con una base de {dinero(p.diferencia.base)}.</p>}
     </>
   );
 }

@@ -74,7 +74,7 @@ describe("pantalla", () => {
     expect(ultima().get("de")).toBeNull();
     const filas = within(tabla).getAllByRole("row").slice(2).map(texto);
     expect(filas[0]).toBe("10:05AnaFoliosFOLTarifa MayoristaDesde 01/01/2027A partir de 1024,00 € por caja25,95 € por caja+8,1 %Modificación de precios+8 %");
-    expect(filas[1]).toBe("10:05AnaPapeleríaToda la familiaBar PepeHasta 31/12/2026No lo habíaTarifa −10 %A mano");
+    expect(filas[1]).toBe("10:05AnaPapeleríaToda la familiaBar PepeHasta 31/12/2026Sin precioTarifa −10 %Manual");
     expect(filas[2]).toBe("10:05FoliosFOLFicha del artículoSiempre3,00 € por ud2,50 € por ud−16,7 %En su ficha");
     fireEvent.click(within(tabla).getByRole("button", { name: "Bar Pepe" }));
     expect(screen.getByTestId("ruta").textContent).toBe("/clientes/c1?pestana=precios");
@@ -85,7 +85,7 @@ describe("pantalla", () => {
     await screen.findByRole("table", { name: "Cambios de precio" });
     fireEvent.change(screen.getByLabelText("Precios de"), { target: { value: "Tarifa" } });
     fireEvent.change(screen.getByLabelText("Tarifa"), { target: { value: "t1" } });
-    fireEvent.change(screen.getByLabelText("Quién"), { target: { value: "Luis" } });
+    fireEvent.change(screen.getByLabelText("Usuario"), { target: { value: "Luis" } });
     fireEvent.click(screen.getByRole("button", { name: /^Suben/ }));
     await waitFor(() => expect(Object.fromEntries(ultima())).toMatchObject({ de: "Tarifa", id: "t1", usuario: "Luis", situacion: "Suben", limite: "500" }));
     fireEvent.click(screen.getByRole("button", { name: "Quitar filtros" }));
@@ -109,7 +109,7 @@ describe("pantalla", () => {
     datos = { ...DATOS, total: 1234 };
     abrir();
     const pie = (await screen.findByRole("button", { name: "Ver más" })).closest("p")!;
-    expect(texto(pie)).toBe("Se ven 3 de 1234 cambios. Ver más");
+    expect(texto(pie)).toBe("Mostrando 3 de 1234 cambios. Ver más");
     fireEvent.click(screen.getByRole("button", { name: "Ver más" }));
     await waitFor(() => expect(ultima().get("limite")).toBe("1000"));
   });
@@ -118,6 +118,6 @@ describe("pantalla", () => {
     permisos.faltan = ["cliente.leer"];
     abrir();
     await screen.findByRole("table", { name: "Cambios de precio" });
-    expect(within(screen.getByLabelText("Precios de")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todos", "Las tarifas", "La ficha del artículo"]);
+    expect(within(screen.getByLabelText("Precios de")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todos", "Tarifas", "La ficha del artículo"]);
   });
 });

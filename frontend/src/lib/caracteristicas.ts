@@ -131,7 +131,7 @@ export const seUneCon = (fila: FilaValor, filas: FilaValor[]) =>
 /** Cómo queda la lista y los valores guardados que cambian de nombre (también en los artículos), en el orden en que hay que cambiarlos. */
 export function planValores(filas: FilaValor[]): { valores: string[]; cambios: { clave: string; de: string; a: string }[] } {
   const puestas = filas.filter((f) => f.valor.trim() || f.original !== null);
-  if (puestas.some((f) => !f.valor.trim())) throw new ErrorCaracteristica("Hay un valor en blanco: escríbelo o quítalo.", "valores");
+  if (puestas.some((f) => !f.valor.trim())) throw new ErrorCaracteristica("Valor en blanco: indícalo o quítalo.", "valores");
   const valores: string[] = [];
   for (const f of puestas) {
     const v = f.valor.trim();
@@ -143,7 +143,7 @@ export function planValores(filas: FilaValor[]): { valores: string[]; cambios: {
   while (pendientes.length > 0) {
     // Antes de poner «Azul» a otro valor hay que haber cambiado el que ahora se llama «Azul».
     const listo = pendientes.find((p) => !pendientes.some((o) => o !== p && iguales(o.de, p.a)));
-    if (!listo) throw new ErrorCaracteristica("Hay valores que se intercambian el nombre: cambia uno, guarda y cambia el otro.", "valores");
+    if (!listo) throw new ErrorCaracteristica("Valores con nombres intercambiados: modifica uno, guarda y modifica el otro.", "valores");
     cambios.push(listo);
     pendientes = pendientes.filter((p) => p !== listo);
   }

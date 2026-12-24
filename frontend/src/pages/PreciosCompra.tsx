@@ -120,13 +120,13 @@ export function PreciosCompra() {
           <button type="button" className="btn secondary" onClick={() => void descargar("pdf")} disabled={!datos || descargando !== null}>{descargando === "pdf" ? "Generando…" : "Imprimir"}</button>
           {gestiona && todos.length > 0 && (
             <label className="casilla solo-movil">
-              <MarcaFilas claves={todos.map(claveCondicion)} elegidos={elegidos} onMarcar={marcar} etiqueta="Elegir todos los precios" />
-              Elegir todos
+              <MarcaFilas claves={todos.map(claveCondicion)} elegidos={elegidos} onMarcar={marcar} etiqueta="Seleccionar todos los precios" />
+              Seleccionar todos
             </label>
           )}
           {gestiona && <button type="button" className="btn secondary" onClick={() => setDialogo("importar")}>Importar tarifa</button>}
           {gestiona && (
-            <button type="button" className="btn" onClick={() => setDialogo("modificar")} disabled={condiciones.length === 0} title={condiciones.length === 0 ? "Marca antes los precios en la lista" : undefined}>
+            <button type="button" className="btn" onClick={() => setDialogo("modificar")} disabled={condiciones.length === 0} title={condiciones.length === 0 ? "Selecciona antes los precios en la lista" : undefined}>
               Modificar precios{condiciones.length > 0 && <span className="cuenta">{condiciones.length}</span>}
             </button>
           )}
@@ -202,7 +202,7 @@ export function PreciosCompra() {
       {datos && (
         <section className="tarjeta-lista tarjeta-seccion">
           {todos.length === 0 ? (
-            <p className="vacio-ficha">Ningún precio cumple los filtros.</p>
+            <p className="vacio-ficha">Sin resultados.</p>
           ) : (
             <TablaPrecios datos={datos} elegidos={gestiona ? elegidos : null} onMarcar={marcar} onAbrir={(p) => navegar(`/productos/${p.productoId}?pestana=proveedores`)} />
           )}
@@ -229,10 +229,10 @@ function TablaPrecios({ datos, elegidos, onMarcar, onAbrir }: {
       <table className="tabla-ficha tabla-clic tabla-riesgo tabla-precios" aria-label="Precios de compra">
         <thead>
           <tr>
-            {elegidos && <th className="marca-precio"><MarcaFilas claves={claves} elegidos={elegidos} onMarcar={onMarcar} etiqueta="Elegir todos" /></th>}
+            {elegidos && <th className="marca-precio"><MarcaFilas claves={claves} elegidos={elegidos} onMarcar={onMarcar} etiqueta="Seleccionar todos" /></th>}
             {verArticulo && <th>Artículo</th>}
             {verProveedor && <th>Proveedor</th>}
-            <th>Su referencia</th>
+            <th>Referencia del cliente</th>
             <th className="num">Precio</th>
             <th className="num">Neto</th>
             <th className="num">Por unidad</th>
@@ -245,7 +245,7 @@ function TablaPrecios({ datos, elegidos, onMarcar, onAbrir }: {
           <tbody key={g.clave} aria-label={datos.agrupacion === "Ninguna" ? undefined : g.nombre}>
             {datos.agrupacion !== "Ninguna" && (
               <tr className="fila-grupo">
-                {elegidos && <th className="marca-precio"><MarcaFilas claves={g.precios.map(claveCondicion)} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Elegir los de ${g.nombre}`} /></th>}
+                {elegidos && <th className="marca-precio"><MarcaFilas claves={g.precios.map(claveCondicion)} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Seleccionar los de ${g.nombre}`} /></th>}
                 <th colSpan={columnas - (elegidos ? 1 : 0)} scope="rowgroup">{g.nombre} <span className="cuenta-grupo">{cuantosPrecios(g.precios.length)}</span></th>
               </tr>
             )}
@@ -271,7 +271,7 @@ function FilaPrecioCompra({ p, verArticulo, verProveedor, elegidos, onMarcar, on
     <tr onClick={() => onAbrir(p)}>
       {elegidos && (
         <td className="marca-precio" onClick={(e) => e.stopPropagation()}>
-          <MarcaFilas claves={[claveCondicion(p)]} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Elegir ${p.articulo} de ${p.proveedor}`} />
+          <MarcaFilas claves={[claveCondicion(p)]} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Seleccionar ${p.articulo} de ${p.proveedor}`} />
         </td>
       )}
       {verArticulo && (
@@ -285,7 +285,7 @@ function FilaPrecioCompra({ p, verArticulo, verProveedor, elegidos, onMarcar, on
           {verArticulo ? p.proveedor : abrir(p.proveedor)}{p.habitual && <span className="pill info">Habitual</span>}{bajas}
         </td>
       )}
-      <td className="mono" data-titulo="Su referencia">{p.referenciaProveedor ?? "—"}</td>
+      <td className="mono" data-titulo="Referencia del cliente">{p.referenciaProveedor ?? "—"}</td>
       <td className="num" data-titulo="Precio">
         {p.tramos.length === 0 ? <span className="mal">Sin precio</span> : p.tramos.map((t, i) => (
           <span key={t.cantidadDesde} className="linea-tramo">
@@ -303,8 +303,8 @@ function FilaPrecioCompra({ p, verArticulo, verProveedor, elegidos, onMarcar, on
       </td>
       <td className="num" data-titulo="Por unidad">
         {p.precioBase !== null ? <><strong>{eurPrecio(p.precioBase)}</strong><span className="detalle-cliente">por {p.unidadBase}</span></> : p.faltaCambio ? <span className="mal">Sin cambio de {p.divisa}</span> : "—"}
-        {p.mejor && <span className="detalle-cliente bien">El más barato</span>}
-        {p.masBarato && <span className="detalle-cliente mal" title={`Cuesta un ${porcentaje(p.diferencia ?? 0)} más que en ${p.masBarato}`}>{porcentaje(p.diferencia ?? 0)} que {p.masBarato}</span>}
+        {p.mejor && <span className="detalle-cliente bien">Menor precio</span>}
+        {p.masBarato && <span className="detalle-cliente mal" title={`Un ${porcentaje(p.diferencia ?? 0)} más que en ${p.masBarato}`}>{porcentaje(p.diferencia ?? 0)} que {p.masBarato}</span>}
       </td>
       <td className="num" data-titulo="Variación">
         {p.variacion === null ? "—" : <span className={p.variacion > 0 ? "neg" : p.variacion < 0 ? "bien" : undefined}>{porcentaje(p.variacion)}</span>}

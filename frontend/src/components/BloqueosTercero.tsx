@@ -200,7 +200,7 @@ export function PestanaBloqueos({ estado, rol, prefijo, articulo, onCambio }: Pr
   async function guardar() {
     if (!form || !estado.sujetoId) return;
     if (!form.motivo.trim()) {
-      setErrorForm("Indica el motivo: es lo que verá quien intente operar.");
+      setErrorForm("Indica el motivo. Se muestra al usuario que intente operar.");
       return;
     }
     if (form.fechaInicio && form.fechaFin && form.fechaFin < form.fechaInicio) {
@@ -277,15 +277,15 @@ export function PestanaBloqueos({ estado, rol, prefijo, articulo, onCambio }: Pr
         </div>
         <p className="nota-campo">
           {form.nivel === "Bloqueo"
-            ? `Mientras esté vigente no se podrá operar con ${articulo} en lo que cubre; quien lo intente verá el motivo.`
-            : `Se podrá operar con ${articulo}, pero quien lo haga verá el motivo.`}
+            ? `Mientras esté vigente no se podrá operar con ${articulo} en los procesos seleccionados. El usuario verá el motivo.`
+            : `Permite operar con ${articulo} mostrando el motivo.`}
           {" "}Sin fechas, rige desde hoy hasta que se levante.
         </p>
         <div className="pie-lista">
           {errorForm && <span className="ficha-error" role="alert">{errorForm}</span>}
           <button type="button" className="btn small secondary" onClick={() => { setForm(null); setErrorForm(null); }}>Cancelar</button>
           <button type="button" className="btn small" onClick={guardar} disabled={guardando}>
-            {guardando ? "Guardando…" : form.id ? "Guardar cambios" : form.nivel === "Bloqueo" ? "Bloquear" : "Poner aviso"}
+            {guardando ? "Guardando…" : form.id ? "Guardar cambios" : form.nivel === "Bloqueo" ? "Bloquear" : "Añadir aviso"}
           </button>
         </div>
       </fieldset>
@@ -299,7 +299,7 @@ export function PestanaBloqueos({ estado, rol, prefijo, articulo, onCambio }: Pr
         <table className="tabla-ficha">
           <thead>
             <tr>
-              <th>Tipo</th><th style={{ whiteSpace: "nowrap" }}>Afecta a</th><th>Motivo</th><th>Vigencia</th><th>Estado</th><th>Puesto por</th>
+              <th>Tipo</th><th style={{ whiteSpace: "nowrap" }}>Afecta a</th><th>Motivo</th><th>Vigencia</th><th>Estado</th><th>Usuario</th>
               <th><span className="oculto">Acciones</span></th>
             </tr>
           </thead>
@@ -351,7 +351,7 @@ export function PestanaBloqueos({ estado, rol, prefijo, articulo, onCambio }: Pr
       {puede && !form && (
         <div className="pie-lista">
           <button type="button" className="btn small secondary" id={`${prefijo}_nuevo_bloqueo`} onClick={() => { setForm(nuevo(rol)); setErrorForm(null); }}>
-            + Bloquear o poner aviso
+            + Bloqueo o aviso
           </button>
         </div>
       )}
@@ -362,7 +362,7 @@ export function PestanaBloqueos({ estado, rol, prefijo, articulo, onCambio }: Pr
           <div className="tabla-acotada">
             <table className="tabla-ficha">
               <thead>
-                <tr><th>Tipo</th><th style={{ whiteSpace: "nowrap" }}>Afecta a</th><th>Motivo</th><th>Vigencia</th><th>Puesto por</th><th>Levantado</th></tr>
+                <tr><th>Tipo</th><th style={{ whiteSpace: "nowrap" }}>Afecta a</th><th>Motivo</th><th>Vigencia</th><th>Usuario</th><th>Levantado</th></tr>
               </thead>
               <tbody>
                 {levantados.map((b) => (
@@ -389,9 +389,9 @@ export function PestanaBloqueos({ estado, rol, prefijo, articulo, onCambio }: Pr
           onCancelar={() => setLevantando(null)}
         >
           {levantando.nivel === "Bloqueo"
-            ? `Se podrá volver a operar con ${articulo} en ${NOMBRES_PROCESO[levantando.proceso].toLowerCase()}.`
+            ? `Se vuelve a permitir operar con ${articulo} en ${NOMBRES_PROCESO[levantando.proceso].toLowerCase()}.`
             : "Dejará de mostrarse el aviso."}{" "}
-          Queda en el histórico con quién y cuándo lo levantó.
+          Se registra en el histórico con usuario y fecha.
         </Confirmacion>
       )}
     </>

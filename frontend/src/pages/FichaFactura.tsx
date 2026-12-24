@@ -87,8 +87,8 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
   const poner = (cambio: Partial<FormularioFactura>) => setForm((x) => ({ ...x, ...cambio }));
   const cambiada = puede && JSON.stringify(cuerpoFactura(form)) !== JSON.stringify(cuerpoFactura(formularioDeFactura(f)));
   async function guardar() {
-    if (edita && faltaPorRepartir(form.plazos, f.total) !== 0) throw new ErrorFicha(`Los vencimientos tienen que sumar ${dinero(f.total)}.`, "cobro");
-    if (form.plazos.some((p) => !p.fecha)) throw new ErrorFicha("Pon la fecha de cada vencimiento.", "cobro");
+    if (edita && faltaPorRepartir(form.plazos, f.total) !== 0) throw new ErrorFicha(`Los vencimientos deben sumar ${dinero(f.total)}.`, "cobro");
+    if (form.plazos.some((p) => !p.fecha)) throw new ErrorFicha("Indica la fecha de cada vencimiento.", "cobro");
     await api.put(`/facturas/${f.id}/gestion`, cuerpoFactura(form));
     await onCambio();
     toast("Factura guardada.", "ok");
@@ -122,8 +122,8 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
     ["Emisión", fecha(f.fechaEmision)],
     ["Operación", f.fechaOperacion && f.fechaOperacion !== f.fechaEmision && fecha(f.fechaOperacion)],
     ["Periodo", f.periodoDesde && f.periodoHasta && `${fecha(f.periodoDesde)} – ${fecha(f.periodoHasta)}`],
-    ["Sale de", f.facturaRecurrenteId && <Enlace a={`/facturas-recurrentes/${f.facturaRecurrenteId}`}>una factura periódica</Enlace>],
-    ["IVA", f.fechaDevengo && trimestre(f.fechaDevengo) !== trimestre(f.fechaEmision) && `Va en el ${trimestre(f.fechaDevengo)}`],
+    ["Origen", f.facturaRecurrenteId && <Enlace a={`/facturas-recurrentes/${f.facturaRecurrenteId}`}>una factura periódica</Enlace>],
+    ["IVA", f.fechaDevengo && trimestre(f.fechaDevengo) !== trimestre(f.fechaEmision) && `En el ${trimestre(f.fechaDevengo)}`],
     ["Devolución", f.devolucionVentaId && <Enlace a={`/devoluciones/${f.devolucionVentaId}`} className="mono entero">{f.devolucionVentaNumero}</Enlace>],
     ["Comercial", f.comercialNombre],
     ["Forma de pago", f.formaPagoNombre],
@@ -131,7 +131,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
     ["Emitida en", nombreDeIdioma(f.idioma).toLowerCase()],
     ["Pronto pago", !!f.descuentoProntoPago && `${cantidad(f.descuentoProntoPago)} %`],
     ["Enviada", f.tipo !== "Simplificada" && (f.enviadaEn ? <>{fechaHora(f.enviadaEn)}<span className="dato-menor">{f.enviadaA}</span></> : vale && "Sin enviar")],
-    ["Su referencia", !edita && f.referencia],
+    ["Referencia del cliente", !edita && f.referencia],
   ];
 
   return (
@@ -146,7 +146,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
             {edita && ir && esVenta && f.rectificacion?.metodo !== "Diferencias" && !ivaRecuperado && <button type="button" className="btn small terciario" onClick={() => ir(rutaRectificar([f.id]))}>Rectificar</button>}
             {edita && ir && esVenta && f.tipo !== "Rectificativa" && f.lineas.some((l) => l.productoId) && <button type="button" className="btn small terciario" onClick={() => ir(rutaDevolver("factura", f.id))}>Devolver</button>}
             {edita && ir && esVenta && f.tipo !== "Rectificativa" && <button type="button" className="btn small terciario" onClick={() => ir(rutaReclamar("factura", f.id))}>Reclamación</button>}
-            {seCambia && <button type="button" className="btn small secondary" onClick={() => setCanjear([comoTicket])}>Hacer factura</button>}
+            {seCambia && <button type="button" className="btn small secondary" onClick={() => setCanjear([comoTicket])}>Cambiar por factura</button>}
             {puede && ir && f.tipo === "Ordinaria" && esVenta && f.clienteId && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?copia=${f.id}`)}>Copiar</button>}
             {ir && conCarta && <button type="button" className="btn small terciario" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [f.id] })}`)}>Carta de porte</button>}
             {f.tipo !== "Simplificada" && f.clienteNif && <button type="button" className="btn small terciario" onClick={() => bajar("facturae.xml")}>Factura electrónica</button>}
@@ -165,17 +165,17 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
                 <NotasRectificacion factura={f} />
                 {sinSuFactura.map((c) => (
                   <p key={c.id} className="aviso" role="note">
-                    <span>Lo que corrige la {c.numero} no está en ninguna factura del cliente.</span>
-                    <button type="button" className="btn small secondary" onClick={() => setCanjear([{ id: c.id, numero: c.numero, fecha: c.fecha, clienteId: null, cliente: null, total: c.cambia?.total ?? 0, corrige: [f.numeroCompleto] }])}>Hacer su factura</button>
+                    <span>La corrección de la {c.numero} no figura en ninguna factura del cliente.</span>
+                    <button type="button" className="btn small secondary" onClick={() => setCanjear([{ id: c.id, numero: c.numero, fecha: c.fecha, clienteId: null, cliente: null, total: c.cambia?.total ?? 0, corrige: [f.numeroCompleto] }])}>Crear factura</button>
                   </p>
                 ))}
                 <DatosDocumento datos={datos} />
                 {edita && (
                   <div className="rejilla">
-                    <Campo etiqueta="Su número de pedido o referencia" id="fa_referencia" ancho={3}><input id="fa_referencia" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
+                    <Campo etiqueta="Pedido o referencia del cliente" id="fa_referencia" ancho={3}><input id="fa_referencia" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
                   </div>
                 )}
-                <h3 className="seccion-ficha">Lo que se factura</h3>
+                <h3 className="seccion-ficha">Líneas a facturar</h3>
                 <Lineas factura={f} />
                 <TotalesFactura base={f.baseImponible} impuestos={f.impuestos} cuota={f.cuotaIva} nombre={nombreImpuesto(f.lineas.map((l) => l.codigoIva))} recargo={f.recargoTotal} porcentajeIrpf={f.porcentajeIrpf} retencion={f.retencionIrpf} suplidos={f.suplidos} total={f.total} />
                 <SuplidosDeDentro suplidos={f.suplidos} />
@@ -193,7 +193,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
           ...(conEntrega ? [{
             id: "entrega", titulo: "Entrega",
             contenido: <DatosDocumento datos={[
-              ["Sale de", f.almacenNombre && (f.almacenId ? <Enlace a={`/almacenes/${f.almacenId}`}>{f.almacenNombre}</Enlace> : f.almacenNombre)], ["Dirección de envío", f.direccionEnvio],
+              ["Origen", f.almacenNombre && (f.almacenId ? <Enlace a={`/almacenes/${f.almacenId}`}>{f.almacenNombre}</Enlace> : f.almacenNombre)], ["Dirección de envío", f.direccionEnvio],
               ["Transportista", f.transportistaNombre && (f.transportistaId ? <Enlace a={`/transportistas/${f.transportistaId}`}>{f.transportistaNombre}</Enlace> : f.transportistaNombre)],
               ["Portes", f.portes !== "NoAplica" && PORTES.find((x) => x.valor === f.portes)?.nombre], ["Incoterm", nombreIncoterm(f.incoterm ?? null)],
             ]} />,
@@ -204,7 +204,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
             id: "notas", titulo: "Notas",
             contenido: (
               <>
-                {f.observaciones && <><h3 className="seccion-ficha">Observaciones que salen en la factura</h3><p className="observaciones-documento">{f.observaciones}</p></>}
+                {f.observaciones && <><h3 className="seccion-ficha">Observaciones de la factura</h3><p className="observaciones-documento">{f.observaciones}</p></>}
                 {puede ? (
                   <div className="rejilla">
                     <Campo etiqueta="Notas internas" id="fa_notas" ancho={6}><textarea id="fa_notas" rows={6} maxLength={1000} value={form.notasInternas} onChange={(e) => poner({ notasInternas: e.target.value })} /></Campo>
@@ -217,7 +217,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
       {dialogo === "anular" && (
         <DialogoMotivo titulo={`Anular ${f.numeroCompleto}`} textoAceptar="Anular factura" onCancelar={() => setDialogo(null)}
           onAceptar={async (motivo) => { await api.post(`/facturas/${f.id}/anular`, { motivo }); setDialogo(null); await onCambio(); toast("Factura anulada.", "ok"); }}>
-          La factura no se borra: queda <strong>anulada</strong>, se revierte su asiento y vuelve al almacén la mercancía vendida.{!!cobro?.cobros.length && " Antes deshaz sus cobros."}
+          La factura no se elimina: queda <strong>anulada</strong>, se revierte su asiento y la mercancía vuelve al almacén.{!!cobro?.cobros.length && " Requiere deshacer antes sus cobros."}
         </DialogoMotivo>
       )}
       {dialogo === "enviar" && <EnviarDocumento que={`la factura ${f.numeroCompleto}`} ruta={`/facturas/${f.id}`} idioma={f.idioma} onCerrar={() => setDialogo(null)} onEnviado={() => void onCambio()} />}
@@ -234,7 +234,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
 function NotasCanje({ factura: f }: { factura: Factura }) {
   const { dinero } = useDinero();
   if (f.canjeadaEnId) {
-    return <p className="aviso" role="note"><span>{f.tipo === "Rectificativa" ? "Va en la factura" : "Se cambió por la factura"} <Enlace a={`/facturas/${f.canjeadaEnId}`} className="mono">{f.canjeadaEnNumero}</Enlace>, que es la que tiene el cliente.</span></p>;
+    return <p className="aviso" role="note"><span>{f.tipo === "Rectificativa" ? "En la factura" : "Canjeado por la factura"} <Enlace a={`/facturas/${f.canjeadaEnId}`} className="mono">{f.canjeadaEnNumero}</Enlace>, en poder del cliente.</span></p>;
   }
   if (!f.esCanje) return null;
   const tickets = f.canjeados ?? [];
@@ -243,9 +243,9 @@ function NotasCanje({ factura: f }: { factura: Factura }) {
   return (
     <div className="aviso" role="note">
       <span>
-        {tickets.length === 1 ? <>Hecha a cambio {uno.esRectificativa ? "de la" : "del ticket"} {enlace(uno)} del {fecha(uno.fecha)}.</> : `Hecha a cambio de ${tickets.length} tickets:`}
+        {tickets.length === 1 ? <>Factura de canje {uno.esRectificativa ? "de la" : "del ticket"} {enlace(uno)} del {fecha(uno.fecha)}.</> : `Emitida en canje de ${tickets.length} tickets:`}
         {tickets.length > 1 && tickets.map((t) => <span key={t.id} className="dato-menor">{enlace(t)} del {fecha(t.fecha)}: {dinero(t.total)}</span>)}
-        <span className="dato-menor">No es otra venta: se cobra, se devuelve y se corrige en {tickets.length === 1 ? "él" : "ellos"}.</span>
+        <span className="dato-menor">Factura de tickets: los cobros, las devoluciones y las correcciones se gestionan en {tickets.length === 1 ? "él" : "ellos"}.</span>
       </span>
     </div>
   );
@@ -266,8 +266,8 @@ function NotasRectificacion({ factura: f }: { factura: Factura }) {
     const suIva = recuperaciones.length > 0 && (
       <p className="aviso" role="note">
         <span>
-          {recuperaciones.map((c, i) => <Fragment key={c.id}>{i > 0 && " "}{(c.cambia?.base ?? 0) < 0 ? "Su IVA se recuperó con" : "Se volvió a repercutir con"} la {enlace(c)} del {fecha(c.fecha)}: {dinero(Math.abs((c.cambia?.iva ?? 0) + (c.cambia?.recargo ?? 0)))}.</Fragment>)}
-          <span className="dato-menor">La venta no cambia y el cliente sigue debiendo la base. <Enlace a="/iva-impagados?ver=recuperado">IVA de impagados</Enlace></span>
+          {recuperaciones.map((c, i) => <Fragment key={c.id}>{i > 0 && " "}{(c.cambia?.base ?? 0) < 0 ? "IVA recuperado con" : "IVA repercutido de nuevo con"} la {enlace(c)} del {fecha(c.fecha)}: {dinero(Math.abs((c.cambia?.iva ?? 0) + (c.cambia?.recargo ?? 0)))}.</Fragment>)}
+          <span className="dato-menor">El cliente sigue debiendo la base. <Enlace a="/iva-impagados?ver=recuperado">IVA de impagados</Enlace></span>
         </span>
       </p>
     );
@@ -276,8 +276,8 @@ function NotasRectificacion({ factura: f }: { factura: Factura }) {
       <>
       <p className="aviso" role="note">
         <span>
-          Corregida en parte por {correcciones.map((c, i) => <Fragment key={c.id}>{i > 0 && (i === correcciones.length - 1 ? " y " : ", ")}la {enlace(c)} del {fecha(c.fecha)}, de {dinero(c.cambia?.total)}</Fragment>)}. Lo demás sigue valiendo.
-          <span className="dato-menor">Con todo, quedan {dinero(redondear(correcciones.reduce((t, c) => t + (c.cambia?.total ?? 0), f.total)))}.</span>
+          Corregida en parte por {correcciones.map((c, i) => <Fragment key={c.id}>{i > 0 && (i === correcciones.length - 1 ? " y " : ", ")}la {enlace(c)} del {fecha(c.fecha)}, de {dinero(c.cambia?.total)}</Fragment>)}. El resto de la factura no cambia.
+          <span className="dato-menor">Saldo previsto: {dinero(redondear(correcciones.reduce((t, c) => t + (c.cambia?.total ?? 0), f.total)))}.</span>
         </span>
       </p>
       {suIva}
@@ -291,9 +291,9 @@ function NotasRectificacion({ factura: f }: { factura: Factura }) {
     return (
       <div className="aviso" role="note">
         <span>
-          {r.vuelveARepercutirId ? "Vuelve a repercutir el IVA que se había recuperado" : "Recupera el IVA que el cliente no ha pagado"} de {r.facturas.length === 1 ? <>la factura {enlace(r.facturas[0])} del {fecha(r.facturas[0].fecha)}</> : `${r.facturas.length} facturas`}: {dinero(Math.abs(r.importe.iva + r.importe.recargo))}. La venta no cambia.{motivo && ` Motivo: ${motivo}`}
+          {r.vuelveARepercutirId ? "Repercute de nuevo el IVA recuperado" : "Recuperación del IVA impagado"} de {r.facturas.length === 1 ? <>la factura {enlace(r.facturas[0])} del {fecha(r.facturas[0].fecha)}</> : `${r.facturas.length} facturas`}: {dinero(Math.abs(r.importe.iva + r.importe.recargo))}. La venta no cambia.{motivo && ` Motivo: ${motivo}`}
           {r.facturas.length > 1 && r.facturas.map((x) => <span key={x.id} className="dato-menor">{enlace(x)} del {fecha(x.fecha)}: {dinero(Math.abs((x.cambia?.iva ?? 0) + (x.cambia?.recargo ?? 0)))}</span>)}
-          <span className="dato-menor">Se declara con la clave {r.tipo}.{!r.vuelveARepercutirId && (r.comunicacionAeat ? ` Comunicada a Hacienda el ${fecha(r.comunicacionAeat.fecha)}${r.comunicacionAeat.justificante ? `, justificante ${r.comunicacionAeat.justificante}` : ""}.` : " Falta anotar que se ha comunicado a Hacienda.")} <Enlace a="/iva-impagados?ver=recuperado">IVA de impagados</Enlace></span>
+          <span className="dato-menor">Clave de declaración: {r.tipo}.{!r.vuelveARepercutirId && (r.comunicacionAeat ? ` Comunicada a la AEAT el ${fecha(r.comunicacionAeat.fecha)}${r.comunicacionAeat.justificante ? `, justificante ${r.comunicacionAeat.justificante}` : ""}.` : " Pendiente de registrar la comunicación a la AEAT.")} <Enlace a="/iva-impagados?ver=recuperado">IVA de impagados</Enlace></span>
         </span>
       </div>
     );
@@ -303,9 +303,9 @@ function NotasRectificacion({ factura: f }: { factura: Factura }) {
     return (
       <div className="aviso" role="note">
         <span>
-          Lleva solo lo que cambia de {r.facturas.length === 1 ? <>la factura {enlace(r.facturas[0])} del {fecha(r.facturas[0].fecha)}, que por lo demás sigue valiendo</> : `${r.facturas.length} facturas, que por lo demás siguen valiendo`}.{motivo && ` Motivo: ${motivo}`}
+          Incluye solo los cambios de {r.facturas.length === 1 ? <>la factura {enlace(r.facturas[0])} del {fecha(r.facturas[0].fecha)}, cuyo resto no cambia</> : `${r.facturas.length} facturas, cuyo resto no cambia`}.{motivo && ` Motivo: ${motivo}`}
           {r.facturas.length > 1 && r.facturas.map((x) => <span key={x.id} className="dato-menor">{enlace(x)} del {fecha(x.fecha)}: {dinero(x.cambia?.total)}</span>)}
-          <span className="dato-menor">Se declara con la clave {r.tipo}.{f.vuelveMercancia === false && " La mercancía no ha vuelto al almacén."}</span>
+          <span className="dato-menor">Clave de declaración: {r.tipo}.{f.vuelveMercancia === false && " La mercancía no ha vuelto al almacén."}</span>
         </span>
       </div>
     );
@@ -316,7 +316,7 @@ function NotasRectificacion({ factura: f }: { factura: Factura }) {
       <span>
         Rectifica a la factura {f.rectificaNumero && f.rectificaFacturaId ? enlace({ id: f.rectificaFacturaId, numero: f.rectificaNumero }) : f.rectificaNumero ?? "anterior"}
         {f.rectificaFecha && ` del ${fecha(f.rectificaFecha)}`}.{motivo && ` Motivo: ${motivo}`}
-        {r && <span className="dato-menor">Importe de la rectificación: {dinero(r.importe.total)}, con una base de {dinero(r.importe.base)}. Se declara con la clave {r.tipo}.{f.vuelveMercancia === false && " La mercancía no ha vuelto al almacén."}</span>}
+        {r && <span className="dato-menor">Importe de la rectificación: {dinero(r.importe.total)}, con una base de {dinero(r.importe.base)}. Clave de declaración: {r.tipo}.{f.vuelveMercancia === false && " La mercancía no ha vuelto al almacén."}</span>}
       </span>
     </p>
   );
@@ -328,7 +328,7 @@ function Lineas({ factura: f }: { factura: Factura }) {
   const conDto = f.lineas.some((l) => l.porcentajeDescuento);
   return (
     <div className="tabla-desplazable">
-      <table className="tabla-ficha tabla-lineas" aria-label="Lo que se factura">
+      <table className="tabla-ficha tabla-lineas" aria-label="Líneas a facturar">
         <thead>
           <tr><th>Descripción</th><th className="num">Cantidad</th><th className="num">Precio</th>{conDto && <th className="num">Dto. %</th>}<th>{nombreImpuesto(f.lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th></tr>
         </thead>
@@ -355,13 +355,13 @@ function Lineas({ factura: f }: { factura: Factura }) {
 /** A quién se le pagó cada suplido y en qué cuenta está. */
 function SuplidosDeDentro({ suplidos = [] }: { suplidos: SuplidoFactura[] | undefined }) {
   const partes = suplidos.map((s) => ({ s, suyas: partesDetalle({ ...s, cuenta: s.cuentaContable, destino: "Suplido" }) })).filter((x) => x.suyas.length > 0);
-  return partes.length === 0 ? null : <p className="nota-totales" role="note">El cliente no lo ve: {partes.map(({ s, suyas }) => `${s.concepto}, ${suyas.join(", ")}`).join("; ")}.</p>;
+  return partes.length === 0 ? null : <p className="nota-totales" role="note">Datos internos: {partes.map(({ s, suyas }) => `${s.concepto}, ${suyas.join(", ")}`).join("; ")}.</p>;
 }
 
 /** Lo que tiene la línea de un cargo o abono de puertas adentro. */
 function DeDentro({ linea }: { linea: LineaFactura }) {
   const partes = partesDetalle({ ...linea, cuenta: linea.cuentaContable, destino: "Aparte" });
-  return partes.length === 0 ? null : <span className="dato-menor">El cliente no lo ve: {partes.join(", ")}</span>;
+  return partes.length === 0 ? null : <span className="dato-menor">Datos internos: {partes.join(", ")}</span>;
 }
 
 /** @param conReceptor Lo recibieron varios clientes: se dice cuál en cada parte. */

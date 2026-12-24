@@ -77,7 +77,7 @@ public sealed class CrearEmpresa
         if (comando.GrupoId is { } ajeno && (_contexto.GrupoId != ajeno || !_permisos.Tiene(Permisos.EmpresaAjustes)))
         {
             return Resultado.Fallo<EmpresaDto>(Error.Prohibido(
-                "grupo.sin_acceso", "Para añadir una empresa a un grupo tienes que estar en una de sus empresas y poder cambiar sus ajustes."));
+                "grupo.sin_acceso", "Para añadir una empresa a un grupo se requiere pertenecer a una de sus empresas y tener permiso para modificar sus ajustes."));
         }
 
         // El grupo (holding) es el tenant de los maestros compartidos: se une a uno existente o se

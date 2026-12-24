@@ -187,7 +187,7 @@ public sealed class CrearVariante
         var cuantas = ejes.Aggregate(1L, (n, e) => n * e.Valores.Count);
         if (cuantas > MaximoCombinaciones)
         {
-            return Resultado.Fallo<VariantesCreadasDto>(Error.Validacion("variante.demasiadas", $"Son {cuantas} combinaciones y se crean {MaximoCombinaciones} de una vez como mucho: elige menos valores."));
+            return Resultado.Fallo<VariantesCreadasDto>(Error.Validacion("variante.demasiadas", $"Son {cuantas} combinaciones y se pueden crear {MaximoCombinaciones} como máximo: selecciona menos valores."));
         }
 
         IEnumerable<IReadOnlyList<AtributoComando>> combinaciones = [[]];

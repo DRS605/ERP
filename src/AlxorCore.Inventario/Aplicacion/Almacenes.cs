@@ -234,17 +234,17 @@ public sealed class LugaresStock
         {
             if (!almacen.Activo)
             {
-                return Error.Validacion("almacen.inactivo", $"El almacén {almacen.Nombre} está de baja: no puede entrar nada en él.");
+                return Error.Validacion("almacen.inactivo", $"El almacén {almacen.Nombre} está de baja: no admite entradas.");
             }
 
             if (almacen.Bloqueado)
             {
-                return Error.Validacion("almacen.bloqueado", $"El almacén {almacen.Nombre} está bloqueado ({almacen.MotivoBloqueo}): no puede entrar nada en él.");
+                return Error.Validacion("almacen.bloqueado", $"El almacén {almacen.Nombre} está bloqueado ({almacen.MotivoBloqueo}): no admite entradas.");
             }
 
             if (deFuera && almacen.Tipo == TipoAlmacen.Transito)
             {
-                return Error.Validacion("almacen.transito", $"El almacén {almacen.Nombre} es de tránsito: solo le llega lo que se traspasa de otro.");
+                return Error.Validacion("almacen.transito", $"El almacén {almacen.Nombre} es de tránsito: solo admite traspasos.");
             }
         }
 
@@ -256,8 +256,8 @@ public sealed class LugaresStock
         return await UbicacionAsync(almacenId, id, ct).ConfigureAwait(false) switch
         {
             { EsFallo: true } fallo => fallo.Error,
-            { Valor: { Activa: false } u } => Error.Validacion("ubicacion.inactiva", $"La ubicación {u.Codigo} está de baja: no se puede guardar nada en ella."),
-            { Valor: { Bloqueada: true } u } => Error.Validacion("ubicacion.bloqueada", $"La ubicación {u.Codigo} está bloqueada ({u.MotivoBloqueo}): no se puede guardar nada en ella."),
+            { Valor: { Activa: false } u } => Error.Validacion("ubicacion.inactiva", $"La ubicación {u.Codigo} está de baja: no admite mercancía."),
+            { Valor: { Bloqueada: true } u } => Error.Validacion("ubicacion.bloqueada", $"La ubicación {u.Codigo} está bloqueada ({u.MotivoBloqueo}): no admite mercancía."),
             _ => null,
         };
     }
@@ -584,7 +584,7 @@ public sealed class GestionAlmacenes
         (await _repo.ObtenerPorDefectoAsync(empresaId, ct).ConfigureAwait(false))?.Id == id;
 
     private static Error EsPrincipal(Almacen almacen, string que) =>
-        Error.Conflicto("almacen.es_principal", $"{almacen.Nombre} es el almacén principal de la empresa, al que va lo que no dice almacén. Antes de {que}, elige otro como principal.");
+        Error.Conflicto("almacen.es_principal", $"{almacen.Nombre} es el almacén principal de la empresa. Antes de {que}, selecciona otro como principal.");
 
     private static AlmacenDto Completo(AlmacenDto a, Guid empresaId, Guid? principal, IReadOnlyDictionary<Guid, RecuentoAlmacen> recuentos)
     {
@@ -769,7 +769,7 @@ public sealed class GestionUbicaciones
         var ids = (c.Ubicaciones ?? []).Distinct().ToList();
         if (ids.Count == 0 || !Enum.IsDefined(c.Accion))
         {
-            return Resultado.Fallo<int>(Error.Validacion("ubicacion.sin_elegir", "Elige qué ubicaciones y qué hacer con ellas."));
+            return Resultado.Fallo<int>(Error.Validacion("ubicacion.sin_elegir", "Selecciona las ubicaciones y la acción."));
         }
 
         var ubicaciones = await _repo.UbicacionesAsync(ids, ct).ConfigureAwait(false);
@@ -823,7 +823,7 @@ public sealed class GestionUbicaciones
                 if (await _repo.StockEnAsync(grupo.Key, suyas, ct).ConfigureAwait(false) is { Count: > 0 } stock)
                 {
                     return Error.Conflicto("ubicacion.con_existencias",
-                        $"En {(suyas.Count == 1 ? $"la ubicación {grupo.First().Codigo}" : "alguna de esas ubicaciones")} hay existencias o reservas de {Textos.Articulos(stock, empresaId)}: cámbialas de sitio antes.");
+                        $"En {(suyas.Count == 1 ? $"la ubicación {grupo.First().Codigo}" : "alguna de esas ubicaciones")} hay existencias o reservas de {Textos.Articulos(stock, empresaId)}: reubícalas antes.");
                 }
             }
         }

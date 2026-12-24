@@ -167,7 +167,7 @@ public sealed class Financiacion : RaizAgregadoEmpresa<Guid>
     {
         if (CuotasPagadas <= 0)
         {
-            return Resultado.Fallo(Error.Conflicto("financiacion.sin_cuotas", "No hay cuotas pagadas que deshacer."));
+            return Resultado.Fallo(Error.Conflicto("financiacion.sin_cuotas", "Sin cuotas pagadas que revertir."));
         }
 
         CuotasPagadas--;

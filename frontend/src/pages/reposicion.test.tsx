@@ -38,8 +38,8 @@ describe("Reposición", () => {
     montar(Reposicion, { "/compras/reposicion": [GENERAL, TIENDA, agua], "/inventario/motivos": motivos });
     expect(await screen.findByText("Faltan 2 botellas para los otros almacenes")).toBeInTheDocument();
     expect(screen.getAllByText("Quedarán 5 y el mínimo es 18")).toHaveLength(2);
-    expect(screen.getByText(/No hay más libre: faltarán 2 botellas/)).toBeInTheDocument();
-    expect(within(screen.getByLabelText("Pedidos que se crearán")).getByText("Para General")).toBeInTheDocument();
+    expect(screen.getByText(/Sin más existencias disponibles: faltarán 2 botellas/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Pedidos a crear")).getByText("Para General")).toBeInTheDocument();
 
     // Los dos artículos van en el mismo viaje: un traspaso en borrador, que se envía al cargarlo.
     post.mockResolvedValue({ id: "t1", almacen: "General", almacenDestino: "Tienda" });
@@ -59,7 +59,7 @@ describe("Reposición", () => {
 
   it("se puede traer de otro almacén y no pasa de lo que tiene libre", async () => {
     montar(Reposicion, { "/compras/reposicion": [TIENDA] });
-    fireEvent.change(await screen.findByLabelText("Cómo se repone Zumo en Tienda"), { target: { value: "traspaso:nave" } });
+    fireEvent.change(await screen.findByLabelText("Reposición de Zumo en Tienda"), { target: { value: "traspaso:nave" } });
     expect(screen.getByLabelText("Cantidad de Zumo en Tienda")).toHaveValue(7);
     expect(screen.getByText(/faltarán 35 botellas/)).toBeInTheDocument();
     expect(screen.getByText("Crear pedido")).toBeDisabled();
@@ -77,7 +77,7 @@ describe("Reposición", () => {
     expect(await screen.findByLabelText("Reponer Zumo en General")).not.toBeChecked();
     expect(screen.getByText("y 24 en pedidos en borrador")).toBeInTheDocument();
     expect(screen.getByLabelText("Reponer Zumo en Tienda")).toBeDisabled();
-    expect(screen.getByText("Se trae de otro almacén, que hoy no tiene.")).toBeInTheDocument();
+    expect(screen.getByText("Reposición desde otro almacén, hoy sin existencias.")).toBeInTheDocument();
     expect(screen.getByText("Crear pedido")).toBeDisabled();
   });
 
@@ -95,7 +95,7 @@ describe("Reposición", () => {
 
   it("quien no puede traspasar ni fabricar solo ve cómo comprar, y dice lo que ha fallado", async () => {
     montar(Reposicion, { "/compras/reposicion": [{ ...TIENDA, sePuedeFabricar: true, ofertas: [oferta] }] }, ["inventario.gestionar", "produccion.gestionar"]);
-    const como = await screen.findByLabelText("Cómo se repone Zumo en Tienda");
+    const como = await screen.findByLabelText("Reposición de Zumo en Tienda");
     expect([...como.querySelectorAll("option")].map((o) => o.value)).toEqual(["", "compra:v1"]);
     fireEvent.change(como, { target: { value: "compra:v1" } });
     post.mockRejectedValue(new Error("Mayorista SL está bloqueado."));
@@ -132,6 +132,6 @@ describe("Niveles de stock", () => {
 
   it("dice dónde se ponen si no hay ninguno", async () => {
     montar(NivelesDeStock, {});
-    expect(await screen.findByText(/Se ponen en su ficha, en la pestaña Almacén/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sin niveles de stock/)).toBeInTheDocument();
   });
 });

@@ -16,7 +16,7 @@ export const SITUACIONES_PRESUPUESTO: Record<SituacionPresupuesto, { nombre: str
   Caducado: { nombre: "Caducado", clase: "warn" },
   Rechazado: { nombre: "Rechazado", clase: "err" },
   Sustituido: { nombre: "Sustituido", clase: "" },
-  PedidoParcial: { nombre: "Pedido en parte", clase: "warn" },
+  PedidoParcial: { nombre: "Pedido parcialmente", clase: "warn" },
   EnPedido: { nombre: "En pedido", clase: "ok" },
   Facturado: { nombre: "Facturado", clase: "ok" },
   EntregadoParcial: { nombre: "Entregado en parte", clase: "warn" },
@@ -235,13 +235,13 @@ export const escritoEn = (f: FormularioPresupuesto, iva: (l: LineaEnAlbaran) => 
 
 /** Lo que impide guardar las líneas; null si están bien. */
 export function faltaEnPresupuesto(lineas: LineaEnAlbaran[]): string | null {
-  if (lineas.length === 0) return "Añade lo que se ofrece.";
+  if (lineas.length === 0) return "Añade al menos una línea.";
   const sinDescribir = lineas.findIndex((l) => !l.productoId && !l.descripcion.trim());
-  if (sinDescribir >= 0) return `Describe qué se ofrece en la línea ${sinDescribir + 1}.`;
+  if (sinDescribir >= 0) return `Indica la descripción de la línea ${sinDescribir + 1}.`;
   const sinCantidad = lineas.find((l) => !(Number(l.cantidad) > 0));
-  if (sinCantidad) return `Indica cuánto se ofrece de «${sinCantidad.descripcion}».`;
+  if (sinCantidad) return `Indica la cantidad de «${sinCantidad.descripcion}».`;
   const sinPrecio = lineas.find((l) => l.precioUnitario === null);
-  return sinPrecio ? `Ponle precio a «${sinPrecio.descripcion}».` : null;
+  return sinPrecio ? `Indica el precio de «${sinPrecio.descripcion}».` : null;
 }
 
 /** Al cambiar la fecha sigue valiendo los mismos días. */

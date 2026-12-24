@@ -27,11 +27,11 @@ export function CopiarDeOtro({ dueno, titulo, nota, copiar, onCopiado, onCerrar 
   }, []);
   async function guardar() {
     if (de === "cliente") {
-      if (!cliente) throw new Error("Elige el cliente.");
+      if (!cliente) throw new Error("Selecciona el cliente.");
       onCopiado(await copiar({ deClienteId: cliente.id }, cliente.nombre));
       return;
     }
-    if (!tipoId) throw new Error("Elige el tipo de cliente.");
+    if (!tipoId) throw new Error("Selecciona el tipo de cliente.");
     onCopiado(await copiar({ deTipoClienteId: tipoId }, tipos.find((t) => t.id === tipoId)?.nombre ?? ""));
   }
   return (
@@ -55,7 +55,7 @@ export function CopiarDeOtro({ dueno, titulo, nota, copiar, onCopiado, onCerrar 
         ) : (
           <Campo etiqueta="Tipo de cliente" id="pc_tipo" ancho={4}>
             <select id="pc_tipo" value={tipoId} onChange={(e) => setTipoId(e.target.value)}>
-              <option value="">Elige tipo</option>
+              <option value="">Selecciona tipo</option>
               {tipos.filter((t) => t.id !== dueno.tipoClienteId).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
             </select>
           </Campo>

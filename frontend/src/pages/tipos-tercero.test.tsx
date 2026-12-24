@@ -68,7 +68,7 @@ describe("Tipos de cliente/proveedor: lógica", () => {
       .toEqual({ codigo: "HOR", nombre: "Hostelería", ambito: "Ambos", observaciones: null, activo: true });
     expect(cuerpoTipo({ ...formularioTipoVacio(), nombre: "Mayorista" }).codigo).toBeNull();
     expect(() => cuerpoTipo(formularioTipoVacio())).toThrow("necesita un nombre");
-    expect(() => cuerpoTipo({ ...formularioTipoVacio(), nombre: "X", codigo: "MA Y" })).toThrow("no lleva espacios");
+    expect(() => cuerpoTipo({ ...formularioTipoVacio(), nombre: "X", codigo: "MA Y" })).toThrow("no admite espacios");
   });
 
   it("el ámbito no puede dejar fuera un lado en uso (también por reglas y cargos)", () => {
@@ -81,8 +81,8 @@ describe("Tipos de cliente/proveedor: lógica", () => {
     expect(describirTerceros(2, 1)).toBe("2 clientes y 1 proveedor");
     expect(describirTerceros(0, 0)).toBe("");
     // El verbo concuerda: uno solo va en singular; uno de cada, en plural.
-    expect(quienLoLleva(0, 1)).toBe("Lo lleva 1 proveedor");
-    expect(quienLoLleva(1, 1)).toBe("Lo llevan 1 cliente y 1 proveedor");
+    expect(quienLoLleva(0, 1)).toBe("Asignado a 1 proveedor");
+    expect(quienLoLleva(1, 1)).toBe("Asignado a 1 cliente y 1 proveedor");
     expect(quienLoLleva(0, 0)).toBe("");
     expect(verboTerceros(1, 0, "pasa", "pasan")).toBe("pasa");
     expect(enumerar(["2 clientes", "", "1 proveedor", "1 regla"])).toBe("2 clientes, 1 proveedor y 1 regla");
@@ -113,16 +113,16 @@ describe("Tipos de cliente/proveedor: lista y ficha", () => {
   it("la ficha avisa de que renombrar cambia el nombre en todo lo que lo lleva y lo guarda", async () => {
     put.mockResolvedValue({ ...HOSTELERIA, nombre: "Horeca" });
     await abrir("Hostelería");
-    expect(screen.getByText("· Lo llevan 2 clientes y 1 proveedor")).toBeInTheDocument();
+    expect(screen.getByText("· Asignado a 2 clientes y 1 proveedor")).toBeInTheDocument();
     expect(screen.getByLabelText("Criterio de uso")).toHaveValue("Bares, restaurantes y hoteles.");
     expect(screen.getByLabelText("Fecha de alta")).toHaveValue("02/03/2026");
     fireEvent.change(screen.getByLabelText(/^Nombre/), { target: { value: "Horeca" } });
-    const aviso = await screen.findByText(/sustituye a «Hostelería»/);
-    expect(aviso.textContent).toContain("en todas las empresas del grupo: en 2 clientes, 1 proveedor y 1 regla de contabilización de ventas (Map Technology SL)");
+    const aviso = await screen.findByText(/El nuevo nombre se aplicará en todas las empresas/);
+    expect(aviso.textContent).toContain("en todas las empresas del grupo: 2 clientes, 1 proveedor y 1 regla de contabilización de ventas (Map Technology SL)");
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/tipos-tercero/t1",
       { codigo: "HOS", nombre: "Horeca", ambito: "Ambos", observaciones: "Bares, restaurantes y hoteles.", activo: true }));
-    expect(await screen.findByText("Tipo renombrado a «Horeca» en todo lo que lo lleva.")).toBeInTheDocument();
+    expect(await screen.findByText("Tipo renombrado a «Horeca» en todos los registros.")).toBeInTheDocument();
   });
 
   it("tiene precios especiales si se aplica a clientes", async () => {
@@ -138,7 +138,7 @@ describe("Tipos de cliente/proveedor: lista y ficha", () => {
   it("no deja elegir un ámbito que dejaría fuera a quien ya lo lleva", async () => {
     await abrir("Hostelería");
     await screen.findByRole("tab", { name: /^Uso \(4\)/ });
-    const ambito = screen.getByLabelText("Se aplica a");
+    const ambito = screen.getByLabelText("Aplicable a");
     expect(within(ambito).getByRole("option", { name: "Solo proveedores" })).toBeDisabled();
     expect(within(ambito).getByRole("option", { name: "Solo clientes" })).toBeDisabled();
     expect(within(ambito).getByRole("option", { name: "Clientes y proveedores" })).not.toBeDisabled();
@@ -155,11 +155,11 @@ describe("Tipos de cliente/proveedor: lista y ficha", () => {
     const clientes = await screen.findByRole("table", { name: "Clientes" });
     expect(within(clientes).getByText("Hotel Ebro").closest("tr")!.textContent).toContain("De baja");
     expect(within(screen.getByRole("table", { name: "Proveedores y acreedores" })).getByText("Acreedor")).toBeInTheDocument();
-    const otros = screen.getByRole("table", { name: "Reglas, cargos y precios que lo usan" });
+    const otros = screen.getByRole("table", { name: "Reglas, conceptos y precios asignados" });
     expect(otros.textContent).toContain("Regla de contabilización de ventas");
     expect(otros.textContent).toContain("Map Technology SL");
     // Solo destinos activos que valen para clientes y proveedores.
-    const destino = screen.getByLabelText("Pasar sus clientes y proveedores a");
+    const destino = screen.getByLabelText("Traspasar clientes y proveedores a");
     expect(within(destino).queryByText(/Mayorista/)).toBeNull();
     expect(within(destino).queryByText(/Fabricante/)).toBeNull();
     expect(within(destino).queryByText(/Canal antiguo/)).toBeNull();
@@ -178,7 +178,7 @@ describe("Tipos de cliente/proveedor: lista y ficha", () => {
     await abrir("Hostelería");
     fireEvent.click(await screen.findByRole("tab", { name: /^Uso/ }));
     await screen.findByRole("table", { name: "Clientes" });
-    expect(screen.queryByLabelText("Pasar sus clientes y proveedores a")).toBeNull();
+    expect(screen.queryByLabelText("Traspasar clientes y proveedores a")).toBeNull();
   });
 
   it("eliminar un tipo en uso explica dónde está; uno sin uso se elimina", async () => {
@@ -198,7 +198,7 @@ describe("Tipos de cliente/proveedor: lista y ficha", () => {
     await waitFor(() => expect(get).toHaveBeenCalledWith("/tipos-tercero/t2/uso"));
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
     const dialogo = await screen.findByRole("alertdialog");
-    expect(dialogo.textContent).toContain("Se elimina del todo");
+    expect(dialogo.textContent).toContain("se elimina definitivamente");
     fireEvent.click(within(dialogo).getByRole("button", { name: "Eliminar" }));
     await waitFor(() => expect(del).toHaveBeenCalledWith("/tipos-tercero/t2"));
     expect(await screen.findByText("Tipo «Mayorista» eliminado.")).toBeInTheDocument();
@@ -209,7 +209,7 @@ describe("Tipos de cliente/proveedor: lista y ficha", () => {
     await abrir("Hostelería");
     fireEvent.click(screen.getByRole("button", { name: "Desactivar" }));
     const dialogo = await screen.findByRole("alertdialog");
-    expect(dialogo.textContent).toContain("Quien ya lo lleva (2 clientes y 1 proveedor) lo conserva");
+    expect(dialogo.textContent).toContain("Los registros existentes (2 clientes y 1 proveedor) lo conservan");
     fireEvent.click(within(dialogo).getByRole("button", { name: "Desactivar" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/tipos-tercero/t1", { activo: false }));
     expect(await screen.findByRole("button", { name: "Activar" })).toBeInTheDocument();
@@ -224,7 +224,7 @@ describe("Tipos de cliente/proveedor: lista y ficha", () => {
     expect(screen.queryByRole("tab", { name: /^Uso/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Código"), { target: { value: "DIS" } });
     fireEvent.change(screen.getByLabelText(/^Nombre/), { target: { value: "Distribuidor" } });
-    fireEvent.change(screen.getByLabelText("Se aplica a"), { target: { value: "Ambos" } });
+    fireEvent.change(screen.getByLabelText("Aplicable a"), { target: { value: "Ambos" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/tipos-tercero", { codigo: "DIS", nombre: "Distribuidor", ambito: "Ambos", observaciones: null, activo: true }));
     expect(await screen.findByText("Tipo dado de alta.")).toBeInTheDocument();

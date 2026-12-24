@@ -90,7 +90,7 @@ export function CambiarPorFactura({ tickets: primeros, alEmitir, onHecha, onCerr
   if (hecha) {
     const falla = (e: Error) => toast(e.message, "err");
     return (
-      <Modal conEscape titulo="Factura hecha" ancho={560} onCerrar={onCerrar}>
+      <Modal conEscape titulo="Factura emitida" ancho={560} onCerrar={onCerrar}>
         <p><Enlace a={`/facturas/${hecha.id}`} className="mono entero">{hecha.numeroCompleto}</Enlace> a nombre de {hecha.clienteNombre}, de {eur(hecha.total)}.</p>
         <div className="pie-modal pie-caja">
           <button type="button" className="btn small secondary" onClick={() => setEnviar(true)}>Enviar</button>
@@ -116,21 +116,21 @@ export function CambiarPorFactura({ tickets: primeros, alEmitir, onHecha, onCerr
           <p className="cobro-quien">
             <span>A nombre de <strong>{cliente.nombre}</strong>{(alDia ? prevista?.nif : cliente.nif) && <span className="dato-menor">{alDia ? prevista?.nif : cliente.nif}</span>}</span>
             <button type="button" className="enlace" onClick={() => setBuscaCliente(true)}>Cambiar</button>
-            {puedeCompletar && <button type="button" className="enlace" onClick={() => setDatos(true)}>Sus datos</button>}
+            {puedeCompletar && <button type="button" className="enlace" onClick={() => setDatos(true)}>Datos del cliente</button>}
           </p>
         )}
 
-      <ul className="lista-tickets" aria-label="Tickets que lleva">
+      <ul className="lista-tickets" aria-label="Tickets incluidos">
         {lleva.map((t) => (
           <li key={t.id}>
-            <div><span className="mono">{t.numero}</span><span className="dato-menor">{fecha(t.fecha)}{t.esRectificativa && " · Lo que se ha corregido"}</span></div>
+            <div><span className="mono">{t.numero}</span><span className="dato-menor">{fecha(t.fecha)}{t.esRectificativa && " · Correcciones"}</span></div>
             <span className="num">{eur(t.total)}</span>
             {tickets.length > 1 && tickets.some((x) => x.id === t.id) && <button type="button" className="btn small terciario" aria-label={`Quitar ${t.numero}`} onClick={() => setTickets((antes) => antes.filter((x) => x.id !== t.id))}>Quitar</button>}
           </li>
         ))}
       </ul>
       {otros.length > 0 && (
-        <section className="otros-tickets" aria-label="Otros tickets suyos">
+        <section className="otros-tickets" aria-label="Otros tickets del cliente">
           <p>
             <span>{cliente?.nombre} tiene {otros.length === 1 ? "otro ticket" : `otros ${otros.length} tickets`} sin factura.</span>
             {otros.length > 1 && <button type="button" className="enlace" onClick={() => anadir(otros)}>Añadirlos todos</button>}
@@ -148,26 +148,26 @@ export function CambiarPorFactura({ tickets: primeros, alEmitir, onHecha, onCerr
       )}
       <div className="rejilla buscador-en-linea">
         <Campo etiqueta="Añadir otro ticket" id="cf-ticket" ancho={6}>
-          <Buscador key={busqueda} id="cf-ticket" buscar={canjeablesPorTexto} etiqueta="Tickets encontrados" nada="Ninguno sin factura coincide." fila={filaDe} onElegir={(t) => { anadir([t]); setBusqueda((n) => n + 1); }} />
+          <Buscador key={busqueda} id="cf-ticket" buscar={canjeablesPorTexto} etiqueta="Tickets encontrados" nada="Sin tickets sin factura." fila={filaDe} onElegir={(t) => { anadir([t]); setBusqueda((n) => n + 1); }} />
         </Campo>
       </div>
 
       {fallo && (
         <p className="aviso error" role="alert">
           <span>{fallo}</span>
-          {!errorAlEmitir && codigo === "canje.sin_nif" && puedeCompletar && <button type="button" className="btn small secondary" onClick={() => setDatos(true)}>Poner su NIF</button>}
+          {!errorAlEmitir && codigo === "canje.sin_nif" && puedeCompletar && <button type="button" className="btn small secondary" onClick={() => setDatos(true)}>Indicar NIF</button>}
         </p>
       )}
       {alDia && prevista?.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
       {prevista && (
         <>
           <TotalesFactura base={prevista.importes.base} impuestos={prevista.impuestos} cuota={prevista.importes.iva} recargo={prevista.importes.recargo} porcentajeIrpf={0} retencion={prevista.importes.retencion} total={prevista.importes.total} calculando={!alDia} />
-          {alDia && prevista.pendiente > 0 && <p className="nota-campo" role="note">Quedan {eur(prevista.pendiente)} por cobrar: se siguen cobrando en {prevista.tickets.length === 1 ? "su ticket" : "sus tickets"}.</p>}
+          {alDia && prevista.pendiente > 0 && <p className="nota-campo" role="note">Pendiente de cobro: {eur(prevista.pendiente)}, que se cobra en {prevista.tickets.length === 1 ? "su ticket" : "sus tickets"}.</p>}
         </>
       )}
       <div className="pie-modal pie-caja">
         <button type="button" className="btn secondary" onClick={onCerrar} disabled={emitiendo}>Cancelar</button>
-        <button type="button" className="btn" disabled={!alDia || !prevista || emitiendo || buscaCliente} onClick={() => void emitir()}>{emitiendo ? "Emitiendo…" : "Hacer la factura"}</button>
+        <button type="button" className="btn" disabled={!alDia || !prevista || emitiendo || buscaCliente} onClick={() => void emitir()}>{emitiendo ? "Emitiendo…" : "Crear factura"}</button>
       </div>
       {datos && cliente && <DatosParaFactura clienteId={cliente.id} onCerrar={() => setDatos(false)} onHecho={(c) => { setDatos(false); setCliente({ id: c.id, nombre: c.nombre, nif: c.nifFiscal ?? null }); repetir(); }} />}
     </Modal>

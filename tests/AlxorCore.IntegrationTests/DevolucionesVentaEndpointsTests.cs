@@ -144,7 +144,7 @@ public sealed class DevolucionesVentaEndpointsTests : IClassFixture<FabricaApiPr
 
         var dv = await DevolverAsync(c, [Vuelve(albaran, 3m, lote: "Q-2")]);
         T(dv, "numeroCompleto").Should().Be($"DV{Ayudas.Hoy.Year}/00001");
-        (T(dv, "estado"), T(dv, "motivoNombre"), N(dv, "base"), N(dv, "basePorAbonar"), T(dv, "clienteNombre")).Should().Be(("PorAbonar", "Ya no lo quiere", 30m, 30m, "Bar La Plaza SL"));
+        (T(dv, "estado"), T(dv, "motivoNombre"), N(dv, "base"), N(dv, "basePorAbonar"), T(dv, "clienteNombre")).Should().Be(("PorAbonar", "Desistimiento del cliente", 30m, 30m, "Bar La Plaza SL"));
         (await HuecosAsync(c, queso)).Where(h => h.Lote == "Q-2").Sum(h => h.Cantidad).Should().Be(5m);
         var trasDevolver = await AlbaranAsync(c, Id(albaran));
         (T(trasDevolver, "estado"), N(L(trasDevolver, "lineas")[0], "cantidadDevuelta")).Should().Be(("Facturado", 3m));
@@ -470,7 +470,7 @@ public sealed class DevolucionesVentaEndpointsTests : IClassFixture<FabricaApiPr
 
         var texto = await TextoAsync(c, $"/devoluciones-venta/{Id(dv)}/pdf");
         texto.Should().Contain("Warenrücksendung").And.Contain("Olivenöl").And.Contain(T(dv, "numeroCompleto")!);
-        (await TextoAsync(c, $"/devoluciones-venta/{Id(dv)}/pdf?idioma=es")).Should().Contain("Justificante de devolución").And.Contain("Aceite").And.Contain("Ya no lo quiere");
+        (await TextoAsync(c, $"/devoluciones-venta/{Id(dv)}/pdf?idioma=es")).Should().Contain("Justificante de devolución").And.Contain("Aceite").And.Contain("Desistimiento del cliente");
         (await TextoAsync(c, $"/devoluciones-venta/{Id(otra)}/pdf?idioma=es")).Should().Contain("Pendiente de recibir");
         (await TextoAsync(c, "/devoluciones-venta/lista.pdf")).Should().Contain("Devoluciones de venta").And.Contain("Por recibir");
         (await c.GetStringAsync(new Uri("/devoluciones-venta/lista.csv", UriKind.Relative))).Should().Contain("Descontada antes de facturar").And.Contain(T(albaran, "numeroCompleto"));

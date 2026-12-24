@@ -327,7 +327,7 @@ public sealed class ResolutorCartaPorte
             if (transportista is { Activo: false } && cambiaTransportista)
             {
                 return Fallo(Error.Validacion("cartaporte.transportista_de_baja",
-                    $"El transportista «{transportista.Nombre}» está de baja: elige otro."));
+                    $"El transportista «{transportista.Nombre}» está de baja: selecciona otro."));
             }
         }
         else if (alta && completada.ProponerTransportista && string.IsNullOrWhiteSpace(c.TransportistaNombre))
@@ -345,7 +345,7 @@ public sealed class ResolutorCartaPorte
             transportista = propuestos is [var unico] ? unico : null;
             if (propuestos.Count > 1)
             {
-                avisos.Add($"Los clientes tienen transportistas distintos ({string.Join(", ", propuestos.Select(p => p.Nombre))}): elige el que hace este transporte.");
+                avisos.Add($"Los clientes tienen transportistas distintos ({string.Join(", ", propuestos.Select(p => p.Nombre))}): selecciona el de este transporte.");
             }
         }
 
@@ -417,7 +417,7 @@ public sealed class ResolutorCartaPorte
         {
             if (transportista is null)
             {
-                return Fallo(Error.Validacion("cartaporte.conductor_sin_transportista", "El conductor se elige de la ficha de un transportista: indícalo antes."));
+                return Fallo(Error.Validacion("cartaporte.conductor_sin_transportista", "El conductor se selecciona de la ficha de un transportista: indícalo antes."));
             }
 
             var conductor = transportista.Conductores.FirstOrDefault(x => x.Id == idConductor);
@@ -557,25 +557,25 @@ public sealed class ResolutorCartaPorte
             if (transportista is null)
             {
                 return FalloVehiculo(remolque ? "remolque_sin_transportista" : "vehiculo_sin_transportista",
-                    $"{que} se elige de la ficha de un transportista: indícalo antes.");
+                    $"{que} se selecciona de la ficha de un transportista: indícalo antes.");
             }
 
             var v = transportista.Vehiculos.FirstOrDefault(x => x.Id == vid);
             if (v is null)
             {
-                return FalloVehiculo(remolque ? "remolque_ajeno" : "vehiculo_ajeno", $"{que} no es de {transportista.Nombre}.");
+                return FalloVehiculo(remolque ? "remolque_ajeno" : "vehiculo_ajeno", $"{que} no pertenece a {transportista.Nombre}.");
             }
 
             if (remolque && !TiposVehiculo.EsRemolque(v.Tipo))
             {
                 return FalloVehiculo("remolque_no_es_remolque",
-                    $"{v.Matricula} es un vehículo con motor ({TiposVehiculo.Nombre(v.Tipo).ToLowerInvariant()}): como remolque va un semirremolque o un remolque.");
+                    $"{v.Matricula} es un vehículo con motor ({TiposVehiculo.Nombre(v.Tipo).ToLowerInvariant()}): el remolque debe ser un semirremolque o un remolque.");
             }
 
             if (!remolque && TiposVehiculo.EsRemolque(v.Tipo))
             {
                 return FalloVehiculo("vehiculo_es_remolque",
-                    $"{v.Matricula} es un {TiposVehiculo.Nombre(v.Tipo).ToLowerInvariant()}: ponlo como remolque y elige el vehículo que lo arrastra.");
+                    $"{v.Matricula} es un {TiposVehiculo.Nombre(v.Tipo).ToLowerInvariant()}: indícalo como remolque y selecciona el vehículo tractor.");
             }
 
             if (!v.Activo && v.Matricula != matriculaActual)

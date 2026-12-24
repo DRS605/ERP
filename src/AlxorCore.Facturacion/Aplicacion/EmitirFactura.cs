@@ -497,7 +497,7 @@ public sealed class EmitirFactura
 
     /// <summary>Una factura completa lleva el NIF de quien la recibe (Reglamento de facturación, art. 6.1.d).</summary>
     private static string? AvisoSinNif(Factura f) =>
-        string.IsNullOrWhiteSpace(f.ClienteNif) ? $"«{f.ClienteNombre}» no tiene NIF en su ficha, y una factura tiene que llevarlo." : null;
+        string.IsNullOrWhiteSpace(f.ClienteNif) ? $"«{f.ClienteNombre}» no tiene NIF en su ficha, obligatorio en la factura." : null;
 
     /// <summary>Cuándo y cómo se cobra.</summary>
     /// <param name="Elegidos">Los vencimientos que se han puesto a mano. Null = los que salen de los plazos.</param>
@@ -638,7 +638,7 @@ public sealed class EmitirFactura
             {
                 if (comando.ComercialId is not null)
                 {
-                    return Resultado.Fallo<FacturaPreparada>(Error.Validacion("factura.comercial_de_baja", $"El comercial «{comercial.Nombre}» está de baja: elige otro o déjala sin comercial."));
+                    return Resultado.Fallo<FacturaPreparada>(Error.Validacion("factura.comercial_de_baja", $"El comercial «{comercial.Nombre}» está de baja: selecciona otro o déjala sin comercial."));
                 }
 
                 comercial = null;
@@ -742,7 +742,7 @@ public sealed class EmitirFactura
             if (formaElegida is not null)
             {
                 return Resultado.Fallo<FacturaPreparada>(Error.Validacion("forma_pago.uso_incompatible",
-                    $"La forma de pago «{formaPago.Nombre}» es solo para pagos a proveedores; elige una de cobro."));
+                    $"La forma de pago «{formaPago.Nombre}» es solo para pagos a proveedores; selecciona una de cobro."));
             }
 
             formaPago = null;
@@ -750,7 +750,7 @@ public sealed class EmitirFactura
 
         if (formaPago is { Activo: false } && formaElegida is not null && solicitanteUsuarioId != Guid.Empty && origen?.EsSuyo(formaPago.Id) != true)
         {
-            return Resultado.Fallo<FacturaPreparada>(Error.Validacion("forma_pago.de_baja", $"La forma de pago «{formaPago.Nombre}» está de baja: elige otra o deja la del cliente."));
+            return Resultado.Fallo<FacturaPreparada>(Error.Validacion("forma_pago.de_baja", $"La forma de pago «{formaPago.Nombre}» está de baja: selecciona otra o deja la del cliente."));
         }
 
         // Plazos (los mismos que en los gastos, ver PlazosPago.Resolver): días, plazos y separación de la forma
@@ -796,7 +796,7 @@ public sealed class EmitirFactura
         if (comando.TransportistaId is not null && transportista is { Activo: false } && origen?.EsSuyo(transportista.Id) != true)
         {
             return Resultado.Fallo<FacturaPreparada>(Error.Validacion("factura.transportista_de_baja",
-                $"El transportista «{transportista.Nombre}» está de baja: elige otro o deja la factura sin transportista."));
+                $"El transportista «{transportista.Nombre}» está de baja: selecciona otro o deja la factura sin transportista."));
         }
 
         var intracomunitaria = await ResolucionLineasFactura.EsEntregaIntracomunitariaAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
@@ -835,7 +835,7 @@ public sealed class EmitirFactura
         if ((origen?.TotalPrevisto ?? comando.TotalPrevisto) is { } previsto && previsto != aPagar)
         {
             return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.total_distinto",
-                $"Al prepararla sumaba {p.Moneda.Formatear(previsto)} y ahora sumaría {p.Moneda.Formatear(aPagar)}: algo ha cambiado. Vuelve a prepararla."));
+                $"El importe ha cambiado desde la preparación: de {p.Moneda.Formatear(previsto)} a {p.Moneda.Formatear(aPagar)}. Vuelve a prepararla."));
         }
 
         if (solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, total, ct).ConfigureAwait(false))
@@ -843,7 +843,7 @@ public sealed class EmitirFactura
             if (origen?.Mostrador is not null)
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("ticket.factura_con_aprobacion",
-                    $"Una factura de {Redondeo.Formatear(total)} € la tiene que aprobar otra persona: hazla en «Facturas» y cóbrala cuando se apruebe."));
+                    $"Una factura de {Redondeo.Formatear(total)} € requiere aprobación: créala en «Facturas» y cóbrala una vez aprobada."));
             }
 
             // Se guarda con los precios y los cargos de hoy: es lo que se aprueba, aunque al emitirla la tarifa haya cambiado.

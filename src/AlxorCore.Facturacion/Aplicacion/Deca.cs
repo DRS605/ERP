@@ -42,7 +42,7 @@ public sealed class FicherosDeca
         var contenido = _generador.Generar(CartaPorteDto.Desde(carta), empresa);
         if (contenido.Length > FicheroDeca.TamanoMaximo)
         {
-            return Resultado.Fallo(Error.Validacion("cartaporte.deca_grande", "El PDF del DeCA pasa de los 5 MB que se admiten: usa un logotipo que ocupe menos en los datos de la empresa."));
+            return Resultado.Fallo(Error.Validacion("cartaporte.deca_grande", "El PDF del DeCA supera los 5 MB admitidos: usa un logotipo de menor tamaño en los datos de la empresa."));
         }
 
         _cartas.Agregar(new FicheroDeca(carta.EmpresaId, carta.Id, carta.DecaVersion, contenido, _reloj.AhoraUtc));
@@ -122,7 +122,7 @@ public sealed class EmitirDeca
         if (string.IsNullOrWhiteSpace(direccion))
         {
             return Resultado.Fallo<CartaPorteDto>(Error.Validacion("cartaporte.deca_sin_direccion",
-                "Falta la dirección de internet desde la que se descargan los DeCA: ponla en Parámetros › Ajustes › Transporte."));
+                "Falta la dirección pública de descarga de los DeCA: indícala en Parámetros › Ajustes › Transporte."));
         }
 
         var clave = DireccionDeca.NuevaClave();
@@ -158,7 +158,7 @@ public sealed class DescargarDeca
     }
 
     /// <summary>Lo mismo si la dirección está mal que si ya ha pasado su plazo.</summary>
-    public static Error NoSePuede() => Error.NoEncontrado("deca.no_encontrado", "Este documento no existe o ya no se puede descargar.");
+    public static Error NoSePuede() => Error.NoEncontrado("deca.no_encontrado", "El documento no existe o ya no se puede descargar.");
 
     /// <summary>El que está en vigor, sin identificarse: basta con tener su dirección.</summary>
     public async Task<Resultado<DescargaDeca>> PublicaAsync(string clave, CancellationToken ct = default)

@@ -17,7 +17,7 @@ const INICIALES: Opciones = {
 const LLEVA: [keyof Opciones, string][] = [
   ["precios", "Precio"], ["codigo", "Código"], ["conMarca", "Marca"], ["descripcion", "Descripción"], ["caracteristicas", "Características"], ["unidades", "Cajas y peso"], ["codigoBarras", "Código de barras"],
 ];
-const ASPECTO: [keyof Opciones, string][] = [["portada", "Con portada"], ["paginaPorFamilia", "Cada familia en página nueva"], ["soloConFoto", "Solo los que tienen foto"]];
+const ASPECTO: [keyof Opciones, string][] = [["portada", "Con portada"], ["paginaPorFamilia", "Cada familia en página nueva"], ["soloConFoto", "Solo artículos con foto"]];
 
 /** Con qué se piden al servidor las opciones, detrás de los filtros de la lista. */
 export function consultaCatalogo(consulta: string, o: Opciones): string {
@@ -71,11 +71,11 @@ export function CatalogoArticulos({ consulta, archivo, emails, envia, agrupado, 
         <input id="ca_titulo" maxLength={80} placeholder="Catálogo" value={o.titulo} onChange={(e) => cambiar("titulo", e.target.value)} />
         <span className="etiqueta-bloque" id="ca_formato">Artículos por fila</span>
         <div className="segmentado" role="group" aria-labelledby="ca_formato">
-          {([["DosColumnas", "Dos"], ["TresColumnas", "Tres"], ["Lista", "Uno, en lista"]] as [FormatoCatalogo, string][]).map(([valor, nombre]) => (
+          {([["DosColumnas", "Dos"], ["TresColumnas", "Tres"], ["Lista", "En lista"]] as [FormatoCatalogo, string][]).map(([valor, nombre]) => (
             <button key={valor} type="button" className={o.formato === valor ? "activo" : ""} aria-pressed={o.formato === valor} onClick={() => cambiar("formato", valor)}>{nombre}</button>
           ))}
         </div>
-        <span className="etiqueta-bloque" id="ca_lleva">De cada artículo</span>
+        <span className="etiqueta-bloque" id="ca_lleva">Datos del artículo</span>
         <div className="opciones-etiquetas" role="group" aria-labelledby="ca_lleva">{casillas(LLEVA)}</div>
         <span className="etiqueta-bloque" id="ca_aspecto">Páginas</span>
         <div className="opciones-etiquetas" role="group" aria-labelledby="ca_aspecto">{casillas(ASPECTO.filter(([clave]) => clave !== "paginaPorFamilia" || agrupado))}</div>

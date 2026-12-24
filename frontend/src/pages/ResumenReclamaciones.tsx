@@ -37,9 +37,9 @@ export function ResumenReclamaciones() {
     { clave: "sin", titulo: "Sin contestar", numerica: true, valor: (g) => g.sinContestar, render: (g) => (g.sinContestar ? cantidad(g.sinContestar) : "") },
     { clave: "si", titulo: "Aceptadas", numerica: true, valor: (g) => g.aceptadas, render: (g) => (g.aceptadas ? cantidad(g.aceptadas) : "") },
     { clave: "no", titulo: "No aceptadas", numerica: true, valor: (g) => g.rechazadas, render: (g) => (g.rechazadas ? cantidad(g.rechazadas) : "") },
-    { clave: "dias", titulo: "Días en contestar", numerica: true, valor: (g) => g.diasMedios ?? 0, render: (g) => (g.diasMedios === null ? "" : cantidad(g.diasMedios)) },
+    { clave: "dias", titulo: "Días de respuesta", numerica: true, valor: (g) => g.diasMedios ?? 0, render: (g) => (g.diasMedios === null ? "" : cantidad(g.diasMedios)) },
     { clave: "reclamado", titulo: "Reclaman", numerica: true, valor: (g) => g.reclamado, render: (g) => (g.reclamado ? eur(g.reclamado) : "") },
-    { clave: "reconocido", titulo: "Se les reconoce", numerica: true, valor: (g) => g.reconocido, render: (g) => (g.reconocido ? eur(g.reconocido) : "") },
+    { clave: "reconocido", titulo: "Importe reconocido", numerica: true, valor: (g) => g.reconocido, render: (g) => (g.reconocido ? eur(g.reconocido) : "") },
   ], [por, total]);
 
   return (
@@ -63,9 +63,9 @@ export function ResumenReclamaciones() {
           <div><dt>Reclamaciones</dt><dd>{cantidad(total.total)}</dd></div>
           <div><dt>Sin contestar</dt><dd>{cantidad(total.sinContestar)}</dd></div>
           <div><dt>Aceptadas</dt><dd>{cantidad(total.aceptadas)} de {cantidad(total.aceptadas + total.rechazadas)} contestadas</dd></div>
-          <div><dt>Se tarda en contestar</dt><dd>{total.diasMedios === null ? "Aún ninguna contestada" : `${cantidad(total.diasMedios)} ${total.diasMedios === 1 ? "día" : "días"} de media`}</dd></div>
+          <div><dt>Plazo medio de respuesta</dt><dd>{total.diasMedios === null ? "Sin reclamaciones contestadas" : `${cantidad(total.diasMedios)} ${total.diasMedios === 1 ? "día" : "días"} de media`}</dd></div>
           <div><dt>Reclaman</dt><dd>{eur(total.reclamado)}</dd></div>
-          <div><dt>Se les reconoce</dt><dd>{eur(total.reconocido)}</dd></div>
+          <div><dt>Importe reconocido</dt><dd>{eur(total.reconocido)}</dd></div>
         </dl>
       )}
       {resumen && (
@@ -73,7 +73,7 @@ export function ResumenReclamaciones() {
           <DataTable key={por} nombres={["grupo", "grupos"]} exportarComo="resumen-reclamaciones" columnas={columnas} filas={resumen.grupos} claveFila={(g) => g.id ?? g.nombre} vacio="No hay reclamaciones entre esos días." />
         </div>
       )}
-      {por === "Articulo" && resumen && resumen.grupos.length > 0 && <p className="nota-corregida">Una reclamación por varios artículos cuenta en cada uno.</p>}
+      {por === "Articulo" && resumen && resumen.grupos.length > 0 && <p className="nota-corregida">Una reclamación con varios artículos se cuenta en cada uno.</p>}
     </div>
   );
 }

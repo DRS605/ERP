@@ -105,14 +105,14 @@ describe("Lista de recuentos", () => {
     abrir("/recuentos");
     await waitFor(() => expect(screen.getByRole("button", { name: "+ Nuevo recuento" })).toBeEnabled());
     pulsar("+ Nuevo recuento");
-    expect(await screen.findByText("Salen 12 líneas de 9 artículos en 4 ubicaciones. 2 no se han contado nunca.")).toBeInTheDocument();
+    expect(await screen.findByText("12 líneas de 9 artículos en 4 ubicaciones. 2 sin recuentos anteriores.")).toBeInTheDocument();
     await screen.findByRole("option", { name: "Seco" });
     escribir("Zona", "Seco");
     escribir("Desde la ubicación", "A-01");
     escribir("Familias", "f1");
-    escribir("Cuántos artículos, los que hace más que no se cuentan", "20");
-    fireEvent.click(screen.getByLabelText(/^A ciegas/));
-    fireEvent.click(screen.getByLabelText(/^Con el almacén trabajando/));
+    escribir("Artículos con el recuento más antiguo", "20");
+    fireEvent.click(screen.getByLabelText(/^Recuento a ciegas/));
+    fireEvent.click(screen.getByLabelText(/^Con el almacén en funcionamiento/));
     const elegido = { almacenId: "a1", zona: "Seco", ubicacionDesde: "A-01", ubicacionHasta: null, familias: ["f1"], articulos: [], cuantos: 20, ciego: true, almacenEnMarcha: true };
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/inventario/recuentos/calcular", expect.objectContaining(elegido)));
 
@@ -148,7 +148,7 @@ describe("Contar", () => {
     // Una cantidad negativa no se manda.
     escribir("Contado Naranja, A-02", "-1");
     pulsar(/Guardar conteo/);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Lo contado de NAR no puede ser menos que cero.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("La cantidad contada de NAR no puede ser negativa.");
     expect(put).toHaveBeenCalledTimes(1);
   });
 
@@ -157,16 +157,16 @@ describe("Contar", () => {
     abrir("/recuentos/r1");
     await screen.findByRole("table", { name: "Líneas del recuento" });
     leer("NAR");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Naranja: Está en varias ubicaciones: elige en cuál estás.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Naranja: Existencias en varias ubicaciones: selecciona una.");
     leer("a-02");
-    expect(await screen.findByText("Contando en A-02.")).toBeInTheDocument();
+    expect(await screen.findByText("Recuento en A-02.")).toBeInTheDocument();
     leer("NAR");
     await waitFor(() => expect(valor("Contado Naranja, A-02")).toBe("2"));
     leer("NAR");
     await waitFor(() => expect(valor("Contado Naranja, A-02")).toBe("4"));
 
     leer("OTRO");
-    const d = within(await screen.findByRole("dialog", { name: "Añadir algo que ha aparecido" }));
+    const d = within(await screen.findByRole("dialog", { name: "Añadir sobrante" }));
     expect(d.getByText("Queso")).toBeInTheDocument();
     await waitFor(() => expect((d.getByLabelText("Ubicación") as HTMLSelectElement).value).toBe("u2"));
     fireEvent.click(d.getByRole("button", { name: "Añadir" }));
@@ -182,19 +182,19 @@ describe("Contar", () => {
     abrir("/recuentos/r1");
     const tabla = await screen.findByRole("table", { name: "Líneas del recuento" });
     expect(within(tabla).getAllByRole("columnheader").map(texto)).toEqual(["Ubicación", "Artículo", "Contado", "Observaciones"]);
-    expect(screen.queryByRole("button", { name: "Lo que no cuadra" })).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "Lo que no cuadra" }));
-    expect(screen.getByText(/Se cuenta a ciegas/)).toBeInTheDocument();
-    pulsar("Hoja para contar");
-    expect(screen.queryByLabelText("Con lo que dice el programa")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Con diferencias" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Con diferencias" }));
+    expect(screen.getByText(/Recuento a ciegas/)).toBeInTheDocument();
+    pulsar("Hoja de recuento");
+    expect(screen.queryByLabelText("Con existencias teóricas")).toBeNull();
     pulsar("Imprimir");
     await waitFor(() => expect(descargar).toHaveBeenCalledWith("/inventario/recuentos/r1/hoja.pdf?teorico=false&pendientes=false", "hoja-REC2026-000001.pdf"));
     fireEvent.click(screen.getByRole("tab", { name: "Contar" }));
     escribir("Contado Naranja, A-01", "7");
-    pulsar("He terminado de contar");
+    pulsar("Terminar recuento");
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/recuentos/r1/contado", undefined));
     expect(put).toHaveBeenCalled();
-    expect(await screen.findByRole("table", { name: "Lo que no cuadra" })).toBeInTheDocument();
+    expect(await screen.findByRole("table", { name: "Con diferencias" })).toBeInTheDocument();
   });
 
   it("cerrar con algo escrito lo guarda antes", async () => {
@@ -211,21 +211,21 @@ describe("Revisar y regularizar", () => {
   it("se manda contar otra vez lo que no convence", async () => {
     rutas["/inventario/recuentos/r1"] = REVISAR();
     abrir("/recuentos/r1");
-    const tabla = await screen.findByRole("table", { name: "Lo que no cuadra" });
+    const tabla = await screen.findByRole("table", { name: "Con diferencias" });
     expect(filas(tabla)).toEqual(["NaranjaNAR | A-01 | 10 kg | 7 kgantes 8 | −3 kg | −6,00 € | Luis"]);
-    fireEvent.click(screen.getByLabelText("Contar otra vez Naranja, A-01"));
-    pulsar("Contar otra vez la marcada");
+    fireEvent.click(screen.getByLabelText("Repetir recuento de Naranja, A-01"));
+    pulsar("Repetir recuento de la línea seleccionada");
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/recuentos/r1/reabrir", { lineas: ["l1"] }));
   });
 
   it("al regularizar dice lo que va a pasar y qué se hace con lo que no se ha contado", async () => {
     rutas["/inventario/recuentos/r1"] = REVISAR();
     abrir("/recuentos/r1");
-    await screen.findByRole("table", { name: "Lo que no cuadra" });
+    await screen.findByRole("table", { name: "Con diferencias" });
     pulsar("Regularizar");
     const d = within(await screen.findByRole("alertdialog", { name: "Regularizar las existencias" }));
-    expect(texto(d.getByText(/Se corrige una línea/))).toMatch(/Se corrige una línea: faltan 6,00 € y sobran 0,00 €. Se hace con fecha de hoy.*Hay una línea sin contar. Se quedan como están./);
-    fireEvent.click(d.getByLabelText(/^Lo que no se ha contado no está/));
+    expect(texto(d.getByText(/con diferencias/))).toMatch(/1 línea con diferencias: faltante de 6,00 € y sobrante de 0,00 €. Fecha de regularización: hoy.*1 línea sin contar. Sin cambios./);
+    fireEvent.click(d.getByLabelText(/Poner a cero lo no contado/));
     post.mockResolvedValue({ ...REVISAR(), estado: "Aplicado", aplicadoEn: "2026-12-20T12:00:00Z", regularizacionId: "d1", regularizacionNumero: "REG2026/000004" });
     fireEvent.click(d.getByRole("button", { name: "Regularizar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/recuentos/r1/aplicar", { sinContarACero: true }));
@@ -240,7 +240,7 @@ describe("Revisar y regularizar", () => {
     await screen.findByRole("table", { name: "Líneas del recuento" });
     expect(screen.queryByLabelText("Contado Naranja, A-01")).toBeNull();
     for (const boton of [/Guardar/, /terminado/, "Anular"]) expect(screen.queryByRole("button", { name: boton })).toBeNull();
-    expect(screen.getByRole("button", { name: "Hoja para contar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hoja de recuento" })).toBeInTheDocument();
   });
 });
 
@@ -256,14 +256,14 @@ describe("Reglas", () => {
   it("una lectura se apunta en su lote, o dice por qué no se sabe", () => {
     const lineas = [linea("a", { lote: "L1" }), linea("b", { lote: "L2" }), linea("c", { productoId: "p2", ubicacionCodigo: null })];
     expect(lineaLeida(lineas, "p1", "L2", "")).toMatchObject({ id: "b" });
-    expect(lineaLeida(lineas, "p1", null, "")).toBe("Tiene varios lotes: anota el suyo a mano.");
+    expect(lineaLeida(lineas, "p1", null, "")).toBe("Varios lotes: indica el que corresponda.");
     expect(lineaLeida(lineas, "p1", "L9", "")).toBeNull();
     expect(lineaLeida(lineas, "p2", null, "A-01")).toBeNull();
   });
 
   it("lo que sale se dice en singular y en plural", () => {
-    expect(textoAlcance({ lineas: 1, articulos: 1, ubicaciones: 0, nuncaContados: 1, alcance: null })).toBe("Sale 1 línea de 1 artículo. No se ha contado nunca.");
-    expect(textoAlcance({ lineas: 5, articulos: 3, ubicaciones: 1, nuncaContados: 0, alcance: null })).toBe("Salen 5 líneas de 3 artículos en 1 ubicación.");
-    expect(textoAlcance({ lineas: 0, articulos: 0, ubicaciones: 0, nuncaContados: 0, alcance: null })).toBe("No hay nada que contar con lo elegido.");
+    expect(textoAlcance({ lineas: 1, articulos: 1, ubicaciones: 0, nuncaContados: 1, alcance: null })).toBe("1 línea de 1 artículo. Sin recuentos anteriores.");
+    expect(textoAlcance({ lineas: 5, articulos: 3, ubicaciones: 1, nuncaContados: 0, alcance: null })).toBe("5 líneas de 3 artículos en 1 ubicación.");
+    expect(textoAlcance({ lineas: 0, articulos: 0, ubicaciones: 0, nuncaContados: 0, alcance: null })).toBe("Sin artículos en la selección.");
   });
 });

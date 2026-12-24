@@ -186,7 +186,7 @@ public static class EndpointsFichasArticulo
 
             var falta = fichero.Columnas.Count == 0 ? "El fichero está vacío."
                 : !mapa.ContainsKey(CamposArticulo.Codigo) && !mapa.ContainsKey(CamposArticulo.CodigoDeBarras) && (p.SoloExistentes || !mapa.ContainsKey("nombre"))
-                    ? p.SoloExistentes ? "Elige en qué columna viene el código o el código de barras." : "Elige en qué columna viene el código, el código de barras o el nombre."
+                    ? p.SoloExistentes ? "Selecciona la columna del código o del código de barras." : "Selecciona la columna del código, del código de barras o del nombre."
                 : null;
             var r = await importar.EjecutarAsync(grupoId, empresaId, falta is null ? fichero.Leer(mapa) : [],
                 new OpcionesImportacionArticulos(p.SiYaExiste, p.SoloExistentes, p.VaciosBorran, fichero.PuntoDeMillares, p.Nombre), p.Previsualizar || falta is not null,
@@ -223,12 +223,12 @@ public static class EndpointsFichasArticulo
             // Aquí hay que decir cuáles: «todos los de la búsqueda» es demasiado fácil de pedir sin querer.
             if (p.Seleccion?.Ids is not { Count: > 0 })
             {
-                return Resultado.Fallo<EliminadosDto>(Error.Validacion("articulos.ninguno", "Elige al menos un artículo."));
+                return Resultado.Fallo<EliminadosDto>(Error.Validacion("articulos.ninguno", "Selecciona al menos un artículo."));
             }
 
             if (p.Seleccion.Ids.Count > MaximoEliminar)
             {
-                return Resultado.Fallo<EliminadosDto>(Error.Validacion("articulos.demasiados", $"Elige como mucho {MaximoEliminar} artículos."));
+                return Resultado.Fallo<EliminadosDto>(Error.Validacion("articulos.demasiados", $"Selecciona {MaximoEliminar} artículos como máximo."));
             }
 
             var elegidos = await ElegirAsync(p.Seleccion, ct).ConfigureAwait(false);
@@ -290,8 +290,8 @@ public static class EndpointsFichasArticulo
             _ => c.Opciones,
         };
 
-        private static HojaExcel Explicacion(LibroDeFichas libro) => new("Qué se escribe",
-            [new ColumnaExcel("Columna", 34), new ColumnaExcel("Grupo", 24), new ColumnaExcel("Qué se escribe", 70)],
+        private static HojaExcel Explicacion(LibroDeFichas libro) => new("Contenido",
+            [new ColumnaExcel("Columna", 34), new ColumnaExcel("Grupo", 24), new ColumnaExcel("Contenido", 70)],
             libro.Campos.Select(c => (IReadOnlyList<object?>)[c.Nombre, c.Grupo, Explicacion(c, libro.Maestros)]).ToList());
 
         private static string Explicacion(CampoArticulo c, MaestrosDeFicha maestros)

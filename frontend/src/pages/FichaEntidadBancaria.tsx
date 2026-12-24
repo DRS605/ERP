@@ -110,7 +110,7 @@ export function FichaEntidadBancaria({ entidad, onCerrar, onGuardado, onCambio, 
       {editando.codigo && <span>· <span className="mono">{editando.codigo}</span></span>}
       {editando.bic && <span>· <span className="mono">{editando.bic}</span></span>}
       <span>· {estandar ? "Lista estándar" : "Del grupo"}</span>
-      {editando.cambiadaRespectoDeLaLista && <span className="pill warn">Cambiada respecto de la lista</span>}
+      {editando.cambiadaRespectoDeLaLista && <span className="pill warn">Modificada respecto de la lista</span>}
       {!editando.activa && <span className="pill err">De baja</span>}
     </>
   ) : undefined;
@@ -168,8 +168,7 @@ export function FichaEntidadBancaria({ entidad, onCerrar, onGuardado, onCambio, 
             <div className="campo ancho-6">
               <p className="nota-fila" role="note">
                 En la lista estándar: <strong>{editando.nombreEstandar ?? editando.nombre}</strong>
-                {editando.bicEstandar ? <> · <span className="mono">{editando.bicEstandar}</span></> : null}.
-                El país y el código no cambian; el nombre y el BIC se pueden ajustar y restablecer.
+                {editando.bicEstandar ? <> · <span className="mono">{editando.bicEstandar}</span></> : null}. El país y el código no se modifican. El nombre y el BIC se pueden modificar y restablecer.
               </p>
             </div>
           )}
@@ -212,9 +211,8 @@ export function FichaEntidadBancaria({ entidad, onCerrar, onGuardado, onCambio, 
         soloLectura={!puedeEditar} inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {dialogo === "baja" && editando && (
         <Confirmacion titulo={`Dar de baja «${editando.nombre}»`} textoAceptar="Dar de baja" onAceptar={() => cambiarEstado(false)} onCancelar={() => setDialogo(null)}>
-          Deja de proponerse al teclear un IBAN de {nombrePais(editando.pais)} con el código {editando.codigo ?? "—"}: las cuentas nuevas
-          quedan sin entidad ni BIC hasta que se escriban a mano.
-          {textoUso ? ` Las que ya hay (${textoUso}) conservan lo que tienen guardado.` : ""}
+          Deja de proponerse al teclear un IBAN de {nombrePais(editando.pais)} con el código {editando.codigo ?? "—"}: las cuentas nuevas quedarán sin entidad ni BIC.
+          {textoUso ? ` Las existentes (${textoUso}) conservan los datos guardados.` : ""}
         </Confirmacion>
       )}
       {dialogo === "restablecer" && editando && (
@@ -226,11 +224,11 @@ export function FichaEntidadBancaria({ entidad, onCerrar, onGuardado, onCambio, 
       {dialogo === "eliminar" && editando && (
         totalUso > 0 ? (
           <Confirmacion titulo={`No se puede eliminar «${editando.nombre}»`} onCancelar={() => setDialogo(null)}>
-            Tiene {textoUso}. Dala de baja para que no se proponga en cuentas nuevas.
+            En uso: {textoUso}. Para no proponerla en cuentas nuevas, dala de baja.
           </Confirmacion>
         ) : (
           <Confirmacion titulo={`Eliminar «${editando.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-            Ninguna cuenta de terceros ni de la empresa está en esta entidad. Se elimina del todo.
+            Sin cuentas asignadas: se elimina definitivamente.
           </Confirmacion>
         )
       )}
@@ -243,7 +241,7 @@ function PestanaCuentas({ uso, error }: { uso: UsoEntidadBancaria | null; error:
   if (error) return <p className="aviso error" role="alert">{error}</p>;
   if (!uso) return <p className="muted">Cargando…</p>;
   if (uso.terceros.length === 0 && uso.propias.length === 0) {
-    return <p className="vacio-ficha">Ninguna cuenta de terceros ni de la empresa está en esta entidad.</p>;
+    return <p className="vacio-ficha">Sin cuentas asignadas.</p>;
   }
   return (
     <>

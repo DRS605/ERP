@@ -208,7 +208,7 @@ public sealed class PreparacionAlbaranes
             var linea = datos[i].Datos;
             if (linea is { Lote: not null, Instantanea.Kit: not null })
             {
-                return Resultado.Fallo<LineasPreparadas>(Error.Validacion("albaranventa.lote_kit", $"«{linea.Descripcion}» es un kit: de sus componentes sale el lote que toque."));
+                return Resultado.Fallo<LineasPreparadas>(Error.Validacion("albaranventa.lote_kit", $"«{linea.Descripcion}» es un kit: el lote se asigna en sus componentes."));
             }
 
             if (datos[i].LineaId is null && linea.ProductoId is { } id)
@@ -571,7 +571,7 @@ public sealed class PreparacionAlbaranes
             {
                 var linea = preparadas.Lineas.Select(l => l.Datos).First(l => MercanciaDeLinea.De(l.ProductoId, l.Instantanea?.Kit, l.Cantidad).Any(m => m.ProductoId == articulo));
                 var nombre = linea.Instantanea?.Kit?.Componentes.FirstOrDefault(c => c.ProductoId == articulo)?.Descripcion ?? linea.Descripcion;
-                return Error.Conflicto("albaranventa.no_hay_bastante", $"De «{nombre}» hay {hay.EnEspanol()} para esta entrega y lleva {cantidad.EnEspanol()}.");
+                return Error.Conflicto("albaranventa.no_hay_bastante", $"«{nombre}»: hay {hay.EnEspanol()} disponibles para esta entrega y se indican {cantidad.EnEspanol()}.");
             }
         }
 

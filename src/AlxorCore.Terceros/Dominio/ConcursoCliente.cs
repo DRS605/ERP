@@ -60,12 +60,12 @@ public sealed record ConcursoCliente(
 
         if (concurso.FechaAuto == default || concurso.FechaPublicacion == default)
         {
-            return No("Del concurso hacen falta la fecha del auto y la de su publicación en el BOE.");
+            return No("El concurso requiere la fecha del auto y la de su publicación en el BOE.");
         }
 
         if (concurso.FechaPublicacion < concurso.FechaAuto)
         {
-            return No("El concurso no puede haberse publicado antes que el auto que lo declara.");
+            return No("La publicación del concurso no puede ser anterior al auto que lo declara.");
         }
 
         if (concurso.FechaConclusion < concurso.FechaAuto)

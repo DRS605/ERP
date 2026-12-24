@@ -136,7 +136,7 @@ public sealed class ReclamacionesVentaEndpointsTests : IClassFixture<FabricaApiP
             Lineas = new[] { DeAlbaran(albaran, 10m, importe: 20m) },
         });
         (T(r, "numeroCompleto"), T(r, "estado"), T(r, "motivoNombre"), T(r, "canal"), T(r, "clienteNombre"), N(r, "reclamado"), r.GetProperty("contestarAntesDe").GetDateTime()).Should()
-            .Be(($"RC{Ayudas.Hoy.Year}/00001", "Abierta", "Llegó tarde", "Correo", "Bar La Plaza SL", 20m, Ayudas.Hoy.AddDays(15).ToDateTime(default)));
+            .Be(($"RC{Ayudas.Hoy.Year}/00001", "Abierta", "Retraso en la entrega", "Correo", "Bar La Plaza SL", 20m, Ayudas.Hoy.AddDays(15).ToDateTime(default)));
         L(r, "albaranes").Select(a => T(a, "numero")).Should().Equal(T(albaran, "numeroCompleto"));
         L(r, "facturas").Select(f => T(f, "numero")).Should().Equal(T(factura, "numeroCompleto"));
         T(L(L(await LeerAsync(c, $"/reclamaciones-venta/reclamable?albaranId={Id(albaran)}"), "lineas").Single(), "reclamaciones").Single(), "numero").Should().Be(T(r, "numeroCompleto"));
@@ -144,7 +144,7 @@ public sealed class ReclamacionesVentaEndpointsTests : IClassFixture<FabricaApiP
         // Mientras no se le contesta, el documento es el acuse de recibo; sin las notas de dentro.
         var acuse = await TextoAsync(c, $"/reclamaciones-venta/{Id(r)}/pdf");
         acuse.Should().Contain("INC-77").And.Contain("perdió la venta").And.NotContain("Es buen cliente");
-        (await TextoAsync(c, $"/reclamaciones-venta/{Id(r)}/pdf?interna=true")).Should().Contain("Es buen cliente").And.Contain("La da de alta.");
+        (await TextoAsync(c, $"/reclamaciones-venta/{Id(r)}/pdf?interna=true")).Should().Contain("Es buen cliente").And.Contain("Alta.");
         (await RechazoAsync(c, $"/reclamaciones-venta/{Id(r)}/abonar", new { })).Should().Be("reclamacion.sin_resolver");
 
         r = await AceptarAsync(c, r, "Abono", importe: 15m);
@@ -286,7 +286,7 @@ public sealed class ReclamacionesVentaEndpointsTests : IClassFixture<FabricaApiP
         // Le faltaban: no entra nada en el almacén, y esa parte de la venta queda sin efecto.
         var dv = await CrearAsync(c, "/devoluciones-venta", Devuelve(0, 2m));
         (T(dv, "numeroCompleto"), T(dv, "motivoNombre"), T(dv, "estado"), T(dv.GetProperty("reclamacion"), "numero"), await StockAsync(c, aceite)).Should()
-            .Be(($"DV{Ayudas.Hoy.Year}/00001", "Le falta mercancía", "PorAbonar", T(r, "numeroCompleto"), 90m));
+            .Be(($"DV{Ayudas.Hoy.Year}/00001", "Falta de mercancía", "PorAbonar", T(r, "numeroCompleto"), 90m));
         (T(await VerAsync(c, r), "estado"), T(L(await VerAsync(c, r), "compensaciones").Single(), "documento")).Should().Be(("Cerrada", "Devolucion"));
         var abonada = await CrearAsync(c, $"/devoluciones-venta/{Id(dv)}/abonar", new { });
         var rect = await LeerAsync(c, $"/facturas/{Id(L(abonada, "abonos").Single())}");

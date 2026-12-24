@@ -74,7 +74,7 @@ public sealed class FacturarProyecto
 
         if (lineas.Count == 0)
         {
-            return Resultado.Fallo<FacturaDto>(Error.Validacion("proyecto.sin_coste", "El proyecto no tiene coste imputado que facturar."));
+            return Resultado.Fallo<FacturaDto>(Error.Validacion("proyecto.sin_coste", "El proyecto no tiene coste imputado pendiente de facturar."));
         }
 
         var comandoFactura = new EmitirFacturaComando(clienteId, lineas, comando.FechaEmision,

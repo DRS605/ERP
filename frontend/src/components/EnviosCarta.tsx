@@ -21,7 +21,7 @@ export function DestinatarioEnvio({ envio: e, n, clientes, onCliente, onCambio, 
   return (
     <>
       <Campo etiqueta="Cliente" id={id("cliente")} ancho={4}>
-        <SelectorMaestro id={id("cliente")} valor={e.destinatarioClienteId} opciones={clientes} onCambio={onCliente} vacioTexto="Otro destinatario: escribir sus datos" />
+        <SelectorMaestro id={id("cliente")} valor={e.destinatarioClienteId} opciones={clientes} onCambio={onCliente} vacioTexto="Otro destinatario" />
       </Campo>
       {children}
       {!deFicha && (
@@ -91,7 +91,7 @@ export function EnviosCarta({ form, camposEnvio, abiertos, onAbrir, onEnvios, on
                 </span>
                 <span className="envio-documento">
                   {documentoDe(e)}
-                  {e.referencia && <span className="dato-menor">Su ref. {e.referencia}</span>}
+                  {e.referencia && <span className="dato-menor">Ref. cliente {e.referencia}</span>}
                 </span>
                 <span className="envio-carga">
                   {bultos(suma(e.lineas, "bultos"))}
@@ -111,22 +111,22 @@ export function EnviosCarta({ form, camposEnvio, abiertos, onAbrir, onEnvios, on
                 <fieldset className="ficha-campos" disabled={soloLectura}>
                   <div className="rejilla">
                     <DestinatarioEnvio {...campos} onCambio={onCambio}>
-                      <Campo etiqueta="Su pedido o referencia" id={id("ref")}>
+                      <Campo etiqueta="Pedido o referencia" id={id("ref")}>
                         <input id={id("ref")} maxLength={60} value={e.referencia} onChange={(x) => onCambio({ referencia: x.target.value })} />
                       </Campo>
                     </DestinatarioEnvio>
                     <Campo etiqueta="Lugar de destino (entrega)" id={id("destino")} ancho={6}>
                       <input id={id("destino")} maxLength={200} value={e.lugarDestino} onChange={(x) => onCambio({ lugarDestino: x.target.value })} />
                     </Campo>
-                    <Campo etiqueta="Se carga en, si es otro sitio" id={id("origen")}>
+                    <Campo etiqueta="Lugar de carga" id={id("origen")}>
                       <input id={id("origen")} maxLength={200} value={e.lugarOrigen} onChange={(x) => onCambio({ lugarOrigen: x.target.value })} />
                     </Campo>
-                    <Campo etiqueta="Se entrega, si es otro día" id={id("entrega")}>
+                    <Campo etiqueta="Fecha de entrega" id={id("entrega")}>
                       <input id={id("entrega")} type="date" min={form.fechaCarga || undefined} value={e.fechaEntrega} onChange={(x) => onCambio({ fechaEntrega: x.target.value })} />
                     </Campo>
                     <Campo etiqueta="Portes" id={id("portes")}>
                       <select id={id("portes")} value={e.portes} onChange={(x) => onCambio({ portes: x.target.value as CondicionPortes | "" })}>
-                        <option value="">Los de la carta: {deLaCarta}</option>
+                        <option value="">En la carta de porte: {deLaCarta}</option>
                         {PORTES.map((p) => <option key={p.valor} value={p.valor}>{p.nombre}</option>)}
                       </select>
                     </Campo>
@@ -138,7 +138,7 @@ export function EnviosCarta({ form, camposEnvio, abiertos, onAbrir, onEnvios, on
           </section>
         );
       })}
-      <p className="total-envios"><strong>Lleva el vehículo</strong> {bultos(suma(lineas, "bultos"))} · {kilos(suma(lineas, "pesoKg"))}</p>
+      <p className="total-envios"><strong>Ocupa el vehículo completo</strong> {bultos(suma(lineas, "bultos"))} · {kilos(suma(lineas, "pesoKg"))}</p>
     </div>
   );
 }

@@ -137,7 +137,7 @@ export function useRiesgoCliente(clienteId: string | null | undefined, apertura:
 
   function revisar(esAlta: boolean): FalloRiesgo | null {
     const n = limiteNuevo();
-    if (n !== null && (Number.isNaN(n) || n < 0)) return { mensaje: "El límite de riesgo debe ser un importe positivo (vacío o 0 = sin límite).", pestana: "riesgo" };
+    if (n !== null && (Number.isNaN(n) || n < 0)) return { mensaje: "El límite de riesgo debe ser un importe positivo. Vacío o 0, sin límite.", pestana: "riesgo" };
     if (!esAlta && cambiaLimite() && !motivo.trim()) return { mensaje: "Indica el motivo del cambio de límite de riesgo.", pestana: "riesgo" };
     for (const [i, a] of avales.entries()) {
       if (!a.entidad.trim()) return { mensaje: `Aval ${i + 1}: indica la entidad que lo concede.`, pestana: "avales" };
@@ -199,7 +199,7 @@ export function PestanaRiesgo({ riesgo, prefijo, esAlta }: PropsPestana) {
           </Campo>
         )}
       </div>
-      {!riesgo.puedeGestionar && <p className="vacio-ficha">El límite y los avales los cambia quien tiene permiso para gestionar el riesgo de clientes.</p>}
+      {!riesgo.puedeGestionar && <p className="vacio-ficha">El límite y los avales requieren permiso para gestionar el riesgo de clientes.</p>}
       {riesgo.error && <p className="aviso error" role="alert">{riesgo.error}</p>}
       {riesgo.cargando && <p className="vacio-ficha">Calculando el riesgo…</p>}
 
@@ -226,7 +226,7 @@ export function PestanaRiesgo({ riesgo, prefijo, esAlta }: PropsPestana) {
             </div>
           )}
 
-          <h3 className="seccion-ficha">Qué forma el riesgo</h3>
+          <h3 className="seccion-ficha">Composición del riesgo</h3>
           <table className="tabla-ficha tabla-desglose">
             <tbody>
               <tr><td>Facturas vencidas</td><td className="num">{eur(d.vencido)}</td></tr>
@@ -234,11 +234,11 @@ export function PestanaRiesgo({ riesgo, prefijo, esAlta }: PropsPestana) {
               {d.abonosPendientes !== 0 && <tr><td>Abonos sin compensar</td><td className="num">{eur(d.abonosPendientes)}</td></tr>}
               {d.carteraInicial !== 0 && <tr><td>Cartera inicial pendiente</td><td className="num">{eur(d.carteraInicial)}</td></tr>}
               <tr>
-                <td>Servido sin facturar{!d.incluyeServidoSinFacturar && <span className="pill">No suma</span>}</td>
+                <td>Servido sin facturar{!d.incluyeServidoSinFacturar && <span className="pill">No computa</span>}</td>
                 <td className="num">{eur(d.servidoSinFacturar)}</td>
               </tr>
               <tr>
-                <td>Pedido sin servir{!d.incluyePedidosSinServir && <span className="pill">No suma</span>}</td>
+                <td>Pedido sin servir{!d.incluyePedidosSinServir && <span className="pill">No computa</span>}</td>
                 <td className="num">{eur(d.pedidoSinServir)}</td>
               </tr>
               <tr className="fila-total"><td>Riesgo</td><td className="num">{eur(d.riesgo)}</td></tr>
@@ -351,7 +351,7 @@ export function PestanaAvales({ riesgo, prefijo }: PropsPestana) {
         <div className="tabla-acotada">
           <table className="tabla-ficha">
             <thead>
-              <tr><th>Fecha</th><th className="num">Antes</th><th className="num">Después</th><th>Motivo</th><th>Quién</th></tr>
+              <tr><th>Fecha</th><th className="num">Anterior</th><th className="num">Nuevo</th><th>Motivo</th><th>Usuario</th></tr>
             </thead>
             <tbody>
               {historial.map((h, i) => (

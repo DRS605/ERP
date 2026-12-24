@@ -49,12 +49,12 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
   }, [cargo]);
 
   async function guardar() {
-    if (form.ambito === "TipoCliente" && !form.tipoCliente) throw new ErrorFicha("Elige el tipo de cliente.", "a-quien");
-    if (form.ambito === "Cliente" && !form.clienteId) throw new ErrorFicha("Elige el cliente.", "a-quien");
+    if (form.ambito === "TipoCliente" && !form.tipoCliente) throw new ErrorFicha("Selecciona el tipo de cliente.", "a-quien");
+    if (form.ambito === "Cliente" && !form.clienteId) throw new ErrorFicha("Selecciona el cliente.", "a-quien");
     const cuerpo = { ...cuerpoCargoDefecto(form), codigoIva };
     try {
       const guardado = cargo ? await api.put<CargoDefecto>(`/parametros/cargos-defecto/${cargo.id}`, cuerpo) : await api.post<CargoDefecto>("/parametros/cargos-defecto", cuerpo);
-      onGuardado(guardado, cargo ? "Cambios guardados." : form.ambito === "AMano" ? `«${cuerpo.concepto}» ya se puede elegir en los documentos.` : `«${cuerpo.concepto}» se aplicará desde ahora.`);
+      onGuardado(guardado, cargo ? "Cambios guardados." : form.ambito === "AMano" ? `«${cuerpo.concepto}» disponible en los documentos.` : `«${cuerpo.concepto}» se aplica desde hoy.`);
     } catch (e) {
       const codigo = (e as { codigo?: string })?.codigo ?? "";
       throw new ErrorFicha(e instanceof Error ? e.message : "No se pudo guardar.", /^cargo\.(cuenta|acreedor)_/.test(codigo) ? "interno" : "datos");
@@ -76,24 +76,24 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
       contenido: (
         <div className="rejilla">
           <Campo etiqueta="Concepto" id="cd_concepto" ancho={4} obligatorio><input id="cd_concepto" maxLength={200} value={form.concepto} onChange={(e) => set("concepto", e.target.value)} /></Campo>
-          <Campo etiqueta="Suma o resta" id="cd_signo" ancho={2}><Elegir id="cd_signo" valor={form.esAbono ? "abono" : "cargo"} opciones={form.destino === "Suplido" ? [{ valor: "cargo", nombre: "Cargo" }] : [{ valor: "cargo", nombre: "Cargo" }, { valor: "abono", nombre: "Abono" }]} onCambio={(v) => set("esAbono", v === "abono")} /></Campo>
+          <Campo etiqueta="Tipo" id="cd_signo" ancho={2}><Elegir id="cd_signo" valor={form.esAbono ? "abono" : "cargo"} opciones={form.destino === "Suplido" ? [{ valor: "cargo", nombre: "Incremento" }] : [{ valor: "cargo", nombre: "Incremento" }, { valor: "abono", nombre: "Descuento" }]} onCambio={(v) => set("esAbono", v === "abono")} /></Campo>
           <Campo etiqueta="Valor" id="cd_valor" ancho={2} obligatorio><input id="cd_valor" type="number" step="any" min={0} value={form.valor} onChange={(e) => set("valor", e.target.value)} /></Campo>
-          <Campo etiqueta="Cómo se calcula" id="cd_calculo" ancho={2}><Elegir id="cd_calculo" valor={form.calculo} opciones={form.destino === "Suplido" ? CALCULOS_CARGO.slice(0, 1) : CALCULOS_CARGO} onCambio={(v) => set("calculo", v)} /></Campo>
-          <Campo etiqueta="Orden en que se aplica" id="cd_orden" ancho={2}><input id="cd_orden" type="number" step={1} min={0} value={form.orden} onChange={(e) => set("orden", e.target.value)} /></Campo>
-          <Campo etiqueta="A dónde va" id="cd_destino" ancho={3}><Elegir id="cd_destino" valor={form.destino} opciones={DESTINOS_CARGO} onCambio={(v) => setForm((f) => ({ ...f, ...conDestino(v) }))} /></Campo>
+          <Campo etiqueta="Cálculo" id="cd_calculo" ancho={2}><Elegir id="cd_calculo" valor={form.calculo} opciones={form.destino === "Suplido" ? CALCULOS_CARGO.slice(0, 1) : CALCULOS_CARGO} onCambio={(v) => set("calculo", v)} /></Campo>
+          <Campo etiqueta="Orden de aplicación" id="cd_orden" ancho={2}><input id="cd_orden" type="number" step={1} min={0} value={form.orden} onChange={(e) => set("orden", e.target.value)} /></Campo>
+          <Campo etiqueta="Destino" id="cd_destino" ancho={3}><Elegir id="cd_destino" valor={form.destino} opciones={DESTINOS_CARGO} onCambio={(v) => setForm((f) => ({ ...f, ...conDestino(v) }))} /></Campo>
           {form.destino === "Aparte" && <Campo etiqueta="Impuesto" id="cd_iva" ancho={3}><SelectorIva id="cd_iva" valor={codigoIva} opciones={deVenta} onCambio={(v) => set("codigoIva", v)} /></Campo>}
           {form.calculo === "Importe" && vaEnLaMercancia(form) && <Campo etiqueta="Entre las líneas" id="cd_reparto" ancho={3}><Elegir id="cd_reparto" valor={form.reparto} opciones={REPARTOS_CARGO} onCambio={(v) => set("reparto", v)} /></Campo>}
-          {form.calculo === "Porcentaje" && <Campo etiqueta="Sobre qué se calcula" id="cd_base" ancho={3}><Elegir id="cd_base" valor={form.base} opciones={BASES_CARGO} onCambio={(v) => set("base", v)} /></Campo>}
+          {form.calculo === "Porcentaje" && <Campo etiqueta="Base de cálculo" id="cd_base" ancho={3}><Elegir id="cd_base" valor={form.base} opciones={BASES_CARGO} onCambio={(v) => set("base", v)} /></Campo>}
           {!vaEnLaMercancia(form) && <NombresEnIdiomas id="cd_concepto" que="Concepto" valor={form.conceptoEnIdiomas} maxLength={200} onCambio={(v) => set("conceptoEnIdiomas", v)} />}
           <p className="nota-campo nota-fila" role="note">{cuandoSeAplica(form)}</p>
         </div>
       ),
     },
     {
-      id: "a-quien", titulo: "A quién se aplica",
+      id: "a-quien", titulo: "Ámbito",
       contenido: (
         <div className="rejilla">
-          <Campo etiqueta="Se aplica" id="cd_ambito" ancho={3}><Elegir<AmbitoCargo> id="cd_ambito" valor={form.ambito} opciones={AMBITOS_CARGO} onCambio={(v) => set("ambito", v)} /></Campo>
+          <Campo etiqueta="Aplicación" id="cd_ambito" ancho={3}><Elegir<AmbitoCargo> id="cd_ambito" valor={form.ambito} opciones={AMBITOS_CARGO} onCambio={(v) => set("ambito", v)} /></Campo>
           {form.ambito === "TipoCliente" && (
             <Campo etiqueta="Tipo de cliente" id="cd_tipo" ancho={3} obligatorio>
               <SelectorMaestro id="cd_tipo" valor={form.tipoCliente} onCambio={(v) => set("tipoCliente", v)} opciones={[...new Set([...tipos.map((t) => t.nombre), form.tipoCliente].filter(Boolean))].map((nombre) => ({ id: nombre, nombre, activo: true }))} />
@@ -101,12 +101,12 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
           )}
           {form.ambito === "Cliente" && (form.clienteId ? (
             <p className="elegido-documento campo ancho-6">
-              <span>Cliente</span> <strong><Enlace a={`/clientes/${form.clienteId}`}>{cliente?.nombre ?? "Ver su ficha"}</Enlace></strong> <span className="mono">{cliente?.codigo}</span>
+              <span>Cliente</span> <strong><Enlace a={`/clientes/${form.clienteId}`}>{cliente?.nombre ?? "Ver ficha"}</Enlace></strong> <span className="mono">{cliente?.codigo}</span>
               <button type="button" className="btn small ghost" onClick={() => { setCliente(null); set("clienteId", ""); }}>Cambiar</button>
             </p>
           ) : <Campo etiqueta="Cliente" id="cd_cliente" ancho={3} obligatorio><BuscadorCliente id="cd_cliente" onElegir={(c) => { setCliente(c); set("clienteId", c.id); }} /></Campo>)}
           <p className="nota-campo nota-fila" role="note">
-            {form.ambito === "AMano" ? "No se pone solo: sale en «Añadir uno guardado» al escribir los cargos y abonos de un documento." : "A un cliente le llegan los de todos, los de su tipo y los suyos. En cada documento se pueden cambiar o quitar."}
+            {form.ambito === "AMano" ? "No se aplica automáticamente. Disponible en «Añadir concepto guardado» de los documentos." : "Cada cliente recibe los generales, los de su tipo y los propios. Se pueden modificar o quitar en cada documento."}
           </p>
         </div>
       ),
@@ -117,8 +117,8 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
         <>
           <CamposDetalleCargo id="cd" deSiempre valor={form} onCambio={(detalle) => setForm((f) => ({ ...f, ...detalle }))} />
           <p className="nota-campo nota-fila" role="note">
-            {form.destino === "Aparte" ? "Sin cuenta, va a la que digan las reglas de contabilización. " : form.destino === "EnElPrecio" ? "Dentro del precio va a la cuenta de cada artículo. " : form.destino === "Suplido" ? "Un suplido no es un ingreso: salda la cuenta en la que se apuntó al pagarlo. " : ""}
-            Lo de cada acreedor se ve en <Enlace a="/cargos-acreedor">Cargos por acreedor</Enlace>.
+            {form.destino === "Aparte" ? "Sin cuenta, se aplican las reglas de contabilización. " : form.destino === "EnElPrecio" ? "Dentro del precio, se usa la cuenta de cada artículo. " : form.destino === "Suplido" ? "Un suplido no es un ingreso: salda la cuenta de su pago. " : ""}
+            Detalle por acreedor en <Enlace a="/cargos-acreedor">Conceptos por acreedor</Enlace>.
           </p>
         </>
       ),
@@ -126,7 +126,7 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
   ];
   return (
     <>
-      <Ficha titulo={cargo ? cargo.concepto : "Nuevo cargo o abono"} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined}
+      <Ficha titulo={cargo ? cargo.concepto : "Nuevo concepto adicional"} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined}
         subtitulo={cargo ? <><span>{cuantoEs(cargo)}</span>{!activo && <span className="pill err">Desactivado</span>}</> : undefined}
         acciones={cargo ? (
           <>
@@ -136,7 +136,7 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
         ) : undefined} />
       {eliminando && (
         <Confirmacion titulo={`Eliminar «${cargo!.concepto}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setEliminando(false)}>
-          Deja de aplicarse a los documentos nuevos. Los que ya lo llevan se quedan como están.
+          Deja de aplicarse a documentos nuevos. Los existentes no cambian.
         </Confirmacion>
       )}
     </>

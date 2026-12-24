@@ -105,7 +105,7 @@ describe("Transportista: lógica de la ficha", () => {
     const v = (m: string, tara = "", mma = "") => ({ ...vehiculoVacio(), matricula: m, taraKg: tara, mmaKg: mma });
     expect(fallo({ nombre: " " })?.[0]).toBe("datos");
     expect(fallo({ vehiculos: [v(" ")] })).toEqual(["vehiculos", "Vehículo 1: indica la matrícula."]);
-    expect(fallo({ vehiculos: [v("1234 BCD"), v("1234-bcd")] })?.[1]).toContain("ya está en otro vehículo");
+    expect(fallo({ vehiculos: [v("1234 BCD"), v("1234-bcd")] })?.[1]).toContain("está repetida");
     expect(fallo({ vehiculos: [v("1234BCD", "8000", "7000")] })?.[1]).toContain("la MMA no puede ser menor que la tara");
     expect(fallo({ vehiculos: [v("1234BCD", "7,5")] })?.[0]).toBe("vehiculos");
     expect(fallo({ conductores: [{ clave: "x", id: null, nombre: " ", documento: "", telefono: "", permiso: "", adrHasta: "", activo: true }] })?.[0]).toBe("conductores");
@@ -114,7 +114,7 @@ describe("Transportista: lógica de la ficha", () => {
 
   it("normaliza matrículas y lleva los errores del servidor a su pestaña", () => {
     expect(normalizarMatricula(" r-5678 bbb ")).toBe("R5678BBB");
-    expect(pestanaTransportista("Vehículo 2: la matrícula 1234BCD ya está en otro vehículo.")).toBe("vehiculos");
+    expect(pestanaTransportista("Vehículo 2: la matrícula 1234BCD está repetida.")).toBe("vehiculos");
     expect(pestanaTransportista("Conductor Pepe: el DNI o NIE «12345678A» no es válido (revisa la letra).")).toBe("conductores");
     expect(pestanaTransportista("El email de tráfico «x» no es válido.")).toBe("contacto");
     expect(pestanaTransportista("El teléfono de tráfico no puede pasar de 30 caracteres.")).toBe("datos");
@@ -156,7 +156,7 @@ describe("Transportistas: lista y ficha", () => {
     for (const t of ["Datos", "Contacto", "Personas", "Vehículos", "Conductores", "Rutas y clientes", "Notas"]) expect(pestana(t)).toBeInTheDocument();
     expect(within(ficha).getByLabelText("Código")).toHaveValue("TBA");
     expect(within(ficha).getByLabelText("Autorización de transporte")).toHaveValue("MDP-44123");
-    expect(within(ficha).getByLabelText("Factura los portes como")).toHaveValue("p1");
+    expect(within(ficha).getByLabelText("Facturación de portes como")).toHaveValue("p1");
 
     fireEvent.click(pestana("Vehículos"));
     const tabla = screen.getByRole("table", { name: "Vehículos" });
@@ -208,28 +208,28 @@ describe("Transportistas: lista y ficha", () => {
   it("con medios propios no ofrece acreedor de portes; al pasar a agencia puede crear su ficha de acreedor transportista", async () => {
     post.mockResolvedValue({ id: "p7", codigo: "41", nombre: "Flota propia" });
     await abrir("Flota propia");
-    expect(screen.queryByLabelText("Factura los portes como")).toBeNull();
+    expect(screen.queryByLabelText("Facturación de portes como")).toBeNull();
     fireEvent.change(screen.getByLabelText("Clase"), { target: { value: "Agencia" } });
-    expect(screen.getByLabelText("Factura los portes como")).toHaveValue("");
+    expect(screen.getByLabelText("Facturación de portes como")).toHaveValue("");
     fireEvent.change(screen.getByLabelText("NIF"), { target: { value: "12345678Z" } });
     fireEvent.click(screen.getByRole("button", { name: "Crear su ficha de acreedor" }));
     await waitFor(() => expect(post).toHaveBeenCalled());
     const [ruta, cuerpo] = post.mock.calls[0];
     expect(ruta).toBe("/proveedores");
     expect(cuerpo).toMatchObject({ nombre: "Flota propia", nifFiscal: "12345678Z", esAcreedor: true, tipoAcreedor: "Transportista", porcentajeIrpfDefecto: 1, claveRetencion: "G03" });
-    await waitFor(() => expect(screen.getByLabelText("Factura los portes como")).toHaveValue("p7"));
+    await waitFor(() => expect(screen.getByLabelText("Facturación de portes como")).toHaveValue("p7"));
   });
 
   it("enseña sus rutas y habituales y los traspasa a otro transportista", async () => {
     post.mockResolvedValue({ rutas: 1, clientes: 2, proveedores: 0, destinoId: "t2", destino: "Flota propia" });
     await abrir("Transportes Bajo Aragón SL");
     fireEvent.click(pestana("Rutas y clientes"));
-    const rutas = await screen.findByRole("table", { name: "Rutas que cubre" });
+    const rutas = await screen.findByRole("table", { name: "Rutas de reparto" });
     expect(rutas.textContent).toContain("lunes, miércoles y viernes");
-    const clientes = screen.getByRole("table", { name: "Clientes que lo tienen como habitual" });
+    const clientes = screen.getByRole("table", { name: "Clientes con este transportista habitual" });
     expect(within(clientes).getByText("Conservas Calanda").closest("tr")!.textContent).toContain("De baja");
     // Solo se ofrecen como destino los de alta.
-    const destino = screen.getByLabelText("Pasar todo a");
+    const destino = screen.getByLabelText("Traspasar todo a");
     expect(within(destino).queryByText(/Seur/)).toBeNull();
     fireEvent.change(destino, { target: { value: "t2" } });
     fireEvent.click(screen.getByRole("button", { name: "Traspasar" }));

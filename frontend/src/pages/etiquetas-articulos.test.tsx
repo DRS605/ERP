@@ -71,14 +71,14 @@ describe("Etiquetas de artículos", () => {
   const abrir = async () => {
     const onCerrar = vi.fn();
     render(<EtiquetasArticulos ids={["z", "t"]} onCerrar={onCerrar} />);
-    await screen.findByRole("table", { name: "Artículos que se etiquetan" });
+    await screen.findByRole("table", { name: "Artículos a etiquetar" });
     return onCerrar;
   };
   const ultima = () => post.mock.calls.filter(([r]) => r === "/productos/etiquetas/muestra").slice(-1)[0][1];
 
   it("enseña la primera, cuántas salen y lo que no va a salir como se espera", async () => {
     await abrir();
-    expect(await screen.findByAltText("Así sale la primera etiqueta")).toHaveAttribute("src", "data:image/png;base64,AAAA");
+    expect(await screen.findByAltText("Vista previa de la primera etiqueta")).toHaveAttribute("src", "data:image/png;base64,AAAA");
     expect(screen.getByText("2 etiquetas")).toBeInTheDocument();
     expect(screen.getByText(/lleva su código de artículo en barras: Tornillo/)).toBeInTheDocument();
     expect(screen.getByLabelText("Lote de Zumo de naranja")).toBeInTheDocument();
@@ -86,9 +86,9 @@ describe("Etiquetas de artículos", () => {
 
   it("imprime cuántas se quieren de cada unidad, con su lote, y recuerda cómo se han impreso", async () => {
     const onCerrar = await abrir();
-    fireEvent.change(screen.getByLabelText("Qué se etiqueta de Zumo de naranja"), { target: { value: "caja" } });
+    fireEvent.change(screen.getByLabelText("Unidad a etiquetar de Zumo de naranja"), { target: { value: "caja" } });
     fireEvent.change(screen.getByLabelText("Lote de Zumo de naranja"), { target: { value: "L25" } });
-    fireEvent.click(screen.getByRole("button", { name: "Tantas como existencias" }));
+    fireEvent.click(screen.getByRole("button", { name: "Según existencias" }));
     fireEvent.change(await screen.findByLabelText("Hoja o rollo"), { target: { value: "rollo-58x40" } });
     fireEvent.change(screen.getByLabelText("Precio"), { target: { value: "Ninguno" } });
     fireEvent.click(screen.getByRole("button", { name: "Imprimir etiquetas" }));
@@ -117,7 +117,7 @@ describe("Etiquetas de artículos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Quitar Tornillo" }));
     fireEvent.change(screen.getByLabelText("Etiquetas de Zumo de naranja"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Imprimir etiquetas" }));
-    expect(await screen.findByText("Pon cuántas etiquetas quieres de algún artículo.")).toBeInTheDocument();
+    expect(await screen.findByText("Indica el número de etiquetas de algún artículo.")).toBeInTheDocument();
     expect(archivo).not.toHaveBeenCalled();
 
     post.mockRejectedValue(new Error("Ese formato de etiquetas no existe."));
@@ -143,7 +143,7 @@ describe("Códigos de barras", () => {
     await abrir();
     const situacion = screen.getByRole("group", { name: "Situación" });
     expect(within(situacion).getByRole("button", { name: /Todos/ })).toHaveTextContent("Todos 4");
-    expect(screen.getByText("No tiene")).toBeInTheDocument();
+    expect(screen.getByText("Sin código")).toBeInTheDocument();
     expect(screen.getByText("caja de 12 ud")).toBeInTheDocument();
     fireEvent.click(within(situacion).getByRole("button", { name: /Artículos sin código/ }));
     await waitFor(() => expect(get).toHaveBeenCalledWith("/informes/codigos-barras?situacion=SinCodigo"));
@@ -151,7 +151,7 @@ describe("Códigos de barras", () => {
 
   it("de los elegidos se imprimen etiquetas: una por unidad aunque tenga dos códigos", async () => {
     await abrir();
-    fireEvent.click(screen.getByLabelText("Elegir todos"));
+    fireEvent.click(screen.getByLabelText("Seleccionar todos"));
     fireEvent.click(screen.getByRole("button", { name: "Imprimir etiquetas" }));
     const dialogo = await screen.findByRole("dialog", { name: "Etiquetas de artículos" });
     expect(await within(dialogo).findAllByLabelText(/^Etiquetas de /)).toHaveLength(3);

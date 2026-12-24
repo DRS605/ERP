@@ -33,7 +33,7 @@ const COLUMNAS: Columna<MovimientoLote>[] = [
   { clave: "motivo", titulo: "Motivo", render: (m) => m.motivo },
   { clave: "documento", titulo: "Documento", render: (m) => m.referencia },
   { clave: "cantidad", titulo: "Cantidad", numerica: true, valor: (m) => m.cantidad, render: (m) => <span className={m.cantidad < 0 ? "neg" : undefined}>{cantidad(m.cantidad)}</span> },
-  { clave: "queda", titulo: "Quedaba", numerica: true, valor: (m) => m.queda, render: (m) => cantidad(m.queda) },
+  { clave: "queda", titulo: "Saldo", numerica: true, valor: (m) => m.queda, render: (m) => cantidad(m.queda) },
 ];
 
 const formularioDe = (l: Lote) => ({ caducidad: l.caducidad ?? "", fechaFabricacion: l.fechaFabricacion ?? "", loteProveedor: l.loteProveedor ?? "", observaciones: l.observaciones ?? "" });
@@ -89,7 +89,7 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
       {puede && (b
         ? <button type="button" className="btn small terciario" onClick={() => setDialogo("desbloquear")}>Desbloquear</button>
         : <button type="button" className="btn small terciario" onClick={() => setDialogo("bloquear")}>Bloquear</button>)}
-      {puede && actual.stock > 0 && <button type="button" className="btn small terciario" onClick={() => setDialogo("baja")}>Dar de baja lo que queda</button>}
+      {puede && actual.stock > 0 && <button type="button" className="btn small terciario" onClick={() => setDialogo("baja")}>Dar de baja las existencias</button>}
       <button type="button" className="btn small terciario" onClick={() => setDialogo("etiquetas")}>Etiquetas</button>
     </>
   );
@@ -102,19 +102,19 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
         <div className="rejilla">
           {b && (
             <p className="aviso error campo ancho-6" role="note">
-              {nombreBloqueo(b.tipo)} desde el {fecha(b.desde)}{b.hasta && ` hasta el ${fecha(b.hasta)}`}: {b.motivo}. No se sirve, ni se reserva, ni se usa para fabricar.
+              {nombreBloqueo(b.tipo)} desde el {fecha(b.desde)}{b.hasta && ` hasta el ${fecha(b.hasta)}`}: {b.motivo}. No disponible para servir, reservar ni fabricar.
             </p>
           )}
-          {!b && actual.situacion === "PocaVida" && <p className="aviso campo ancho-6" role="note">{vidaQueQueda(actual.diasParaCaducar)} y para servirlo hacen falta {actual.diasMinimosVida}.</p>}
+          {!b && actual.situacion === "PocaVida" && <p className="aviso campo ancho-6" role="note">{vidaQueQueda(actual.diasParaCaducar)} y se requieren para servirlo {actual.diasMinimosVida}.</p>}
           <Campo etiqueta="Fabricado el" id="lo_fab"><input id="lo_fab" type="date" value={form.fechaFabricacion} onChange={escribir("fechaFabricacion")} /></Campo>
           <Campo etiqueta="Caducidad" id="lo_cad"><input id="lo_cad" type="date" value={form.caducidad} onChange={escribir("caducidad")} /></Campo>
           <Campo etiqueta="Lote del proveedor" id="lo_prov"><input id="lo_prov" className="mono" maxLength={80} value={form.loteProveedor} onChange={escribir("loteProveedor")} /></Campo>
           <Campo etiqueta="Observaciones" id="lo_obs" ancho={6}><textarea id="lo_obs" rows={3} maxLength={500} value={form.observaciones} onChange={escribir("observaciones")} /></Campo>
           <dl className="datos-lote campo ancho-6">
-            <div><dt>Entró el</dt><dd>{fecha(actual.fechaAlta)}</dd></div>
+            <div><dt>Fecha de entrada</dt><dd>{fecha(actual.fechaAlta)}</dd></div>
             <div><dt>Procedencia</dt><dd>{actual.origen ?? "Sin indicar"}</dd></div>
             {actual.caducidad && <div><dt>Vida</dt><dd>{vidaQueQueda(actual.diasParaCaducar)}</dd></div>}
-            <div><dt>Hay</dt><dd>{cantidadCon(actual.stock, actual.unidad)}{actual.reservado > 0 && `, ${cantidad(actual.reservado)} en reservas`}</dd></div>
+            <div><dt>Existencias</dt><dd>{cantidadCon(actual.stock, actual.unidad)}{actual.reservado > 0 && `, ${cantidad(actual.reservado)} en reservas`}</dd></div>
             <div><dt>Coste</dt><dd>{eurPrecio(actual.costeUnitario)}</dd></div>
             <div><dt>Valor</dt><dd>{eur(actual.valor)}</dd></div>
           </dl>
@@ -129,16 +129,16 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
       id: "existencias", titulo: "Existencias",
       contenido: !ficha ? espera : (
         <>
-          {ficha.existencias.length === 0 ? <p className="vacio-ficha">Ya no queda nada de este lote.</p> : (
-            <table className="tabla-ficha" aria-label="Dónde está">
-              <thead><tr><th>Almacén</th><th>Ubicación</th><th className="num">Hay</th><th>No se sirve</th></tr></thead>
+          {ficha.existencias.length === 0 ? <p className="vacio-ficha">Lote sin existencias.</p> : (
+            <table className="tabla-ficha" aria-label="Ubicación">
+              <thead><tr><th>Almacén</th><th>Ubicación</th><th className="num">Existencias</th><th>No disponible</th></tr></thead>
               <tbody>
                 {ficha.existencias.map((e) => (
                   <tr key={`${e.almacenId}|${e.ubicacionId}`}>
                     <td data-titulo="Almacén">{enlace(e.almacen, `/almacenes/${e.almacenId}?pestana=existencias`)}</td>
                     <td data-titulo="Ubicación" className="mono">{e.ubicacion}</td>
-                    <td className={e.cantidad < 0 ? "num neg" : "num"} data-titulo="Hay">{cantidadCon(e.cantidad, actual.unidad)}</td>
-                    <td data-titulo="No se sirve">{e.retenido && e.retenido.charAt(0).toUpperCase() + e.retenido.slice(1)}</td>
+                    <td className={e.cantidad < 0 ? "num neg" : "num"} data-titulo="Existencias">{cantidadCon(e.cantidad, actual.unidad)}</td>
+                    <td data-titulo="No disponible">{e.retenido && e.retenido.charAt(0).toUpperCase() + e.retenido.slice(1)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -161,9 +161,9 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
     },
     {
       id: "bloqueos", titulo: ficha && ficha.bloqueos.length > 0 ? `Bloqueos (${ficha.bloqueos.length})` : "Bloqueos",
-      contenido: !ficha ? espera : ficha.bloqueos.length === 0 ? <p className="vacio-ficha">No se ha bloqueado nunca.</p> : (
+      contenido: !ficha ? espera : ficha.bloqueos.length === 0 ? <p className="vacio-ficha">Sin bloqueos registrados.</p> : (
         <table className="tabla-ficha" aria-label="Bloqueos del lote">
-          <thead><tr><th>Tipo</th><th>Desde</th><th>Hasta</th><th>Motivo</th><th>Cómo acabó</th></tr></thead>
+          <thead><tr><th>Tipo</th><th>Desde</th><th>Hasta</th><th>Motivo</th><th>Resultado</th></tr></thead>
           <tbody>
             {ficha.bloqueos.map((x) => (
               <tr key={x.id}>
@@ -171,8 +171,8 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
                 <td data-titulo="Desde">{fecha(x.desde)}{x.usuario && <span className="dato-menor">{x.usuario}</span>}</td>
                 <td data-titulo="Hasta">{x.hasta ? fecha(x.hasta) : x.levantadoEn ? "" : "Sin fecha"}</td>
                 <td data-titulo="Motivo">{x.motivo}</td>
-                <td data-titulo="Cómo acabó">
-                  {x.vigente ? "Sigue bloqueado" : x.levantadoEn ? <>{x.resultado ?? "Se levantó"}<span className="dato-menor">{[x.levantadoPorNombre, fechaHora(x.levantadoEn)].filter(Boolean).join(" · ")}</span></> : "Acabó en su fecha"}
+                <td data-titulo="Resultado">
+                  {x.vigente ? "Bloqueado" : x.levantadoEn ? <>{x.resultado ?? "Levantado"}<span className="dato-menor">{[x.levantadoPorNombre, fechaHora(x.levantadoEn)].filter(Boolean).join(" · ")}</span></> : "Finalizada en su fecha"}
                 </td>
               </tr>
             ))}

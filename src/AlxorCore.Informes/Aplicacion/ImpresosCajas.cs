@@ -42,7 +42,7 @@ public static class ImpresosCajas
 
         var bloques = new List<BloqueParte>
         {
-            new("Arqueo", ["Forma de pago", "Debía haber", "Contado", "Diferencia"],
+            new("Arqueo", ["Forma de pago", "Efectivo teórico", "Contado", "Diferencia"],
             [
                 .. t.Formas.Select(f => new FilaParte([f.Metodo, Euros(f.Esperado), Euros(f.Contado), Euros(f.Diferencia)])),
                 .. t.Formas.Count > 1 ? [new FilaParte(["Total", Euros(Suma(t.Formas.Select(f => f.Esperado))), Euros(Suma(t.Formas.Select(f => f.Contado))), Euros(t.Diferencia)], true)] : Array.Empty<FilaParte>(),
@@ -50,10 +50,10 @@ public static class ImpresosCajas
         };
 
         var efectivo = t.Formas.FirstOrDefault(f => f.Metodo == TurnoCaja.Efectivo);
-        var cajon = new List<FilaParte> { new(["Al abrir", Euros(t.Fondo)]) };
+        var cajon = new List<FilaParte> { new(["Fondo inicial", Euros(t.Fondo)]) };
         if (t.DiferenciaAlAbrir != 0m)
         {
-            cajon.Add(new FilaParte([$"Se habían dejado {Euros(t.FondoAnterior)}", Euros(t.DiferenciaAlAbrir)]));
+            cajon.Add(new FilaParte([$"Cierre anterior: {Euros(t.FondoAnterior)}", Euros(t.DiferenciaAlAbrir)]));
         }
 
         if (efectivo?.Cobrado is { } cobrado)
@@ -64,14 +64,14 @@ public static class ImpresosCajas
         cajon.AddRange(t.Apuntes.Select(a => new FilaParte([$"{Motivo(a.Tipo, a.Motivo)}{(a.Concepto is null ? "" : $": {a.Concepto}")}", Euros(a.Tipo == TipoApunteCaja.Entrada ? a.Importe : -a.Importe)])));
         if (t.CerradoEn is not null)
         {
-            cajon.Add(new FilaParte(["Se retira", Euros(t.Retirado)], true));
-            cajon.Add(new FilaParte(["Se deja en el cajón", Euros(t.FondoFinal)], true));
+            cajon.Add(new FilaParte(["Retirada", Euros(t.Retirado)], true));
+            cajon.Add(new FilaParte(["Efectivo en caja", Euros(t.FondoFinal)], true));
         }
 
-        bloques.Add(new BloqueParte("Efectivo del cajón", ["", ""], cajon));
+        bloques.Add(new BloqueParte("Efectivo de caja", ["", ""], cajon));
         if (t.Desglose.Count > 0)
         {
-            bloques.Add(new BloqueParte("Billetes y monedas", ["Valor", "Cuántos", "Importe"],
+            bloques.Add(new BloqueParte("Billetes y monedas", ["Valor", "Cantidad", "Importe"],
                 t.Desglose.OrderByDescending(p => p.Valor).Select(p => new FilaParte([Euros(p.Valor), p.Cuantas.ToString(CultureInfo.InvariantCulture), Euros(p.Valor * p.Cuantas)])).ToList()));
         }
 
@@ -102,7 +102,7 @@ public static class ImpresosCajas
         ArgumentNullException.ThrowIfNull(turnos);
         ArgumentNullException.ThrowIfNull(zona);
         return new InformePdf("Cierres de caja", subtitulo,
-            [Col("Caja", 1.6f), Col("Nº", 0.6f), Col("Abierta", 1.7f), Col("Cerrada", 1.7f), Col("Cerrada por", 1.7f), Cifra("Al abrir"), Cifra("Cobrado"), Cifra("Efectivo"), Cifra("Se retira"), Cifra("Se deja"), Cifra("Diferencia")],
+            [Col("Caja", 1.6f), Col("Nº", 0.6f), Col("Abierta", 1.7f), Col("Cerrada", 1.7f), Col("Cerrada por", 1.7f), Cifra("Fondo inicial"), Cifra("Cobrado"), Cifra("Efectivo"), Cifra("Retirada"), Cifra("Fondo final"), Cifra("Diferencia")],
             turnos.Select(t => Celdas(t.Caja, t.Numero.ToString(CultureInfo.InvariantCulture), Cuando(t.AbiertoEn, zona), t.CerradoEn is { } c ? Cuando(c, zona) : "Abierta", t.CerradoPor ?? "", Cifras(t.Fondo), Cifras(t.Cobrado),
                 Cifras(t.Efectivo), Cifras(t.Retirado), Cifras(t.FondoFinal), Cifras(t.Diferencia))).ToList(),
             ["Total", "", "", "", "", "", Cifras(turnos.Sum(t => t.Cobrado ?? 0m)), "", Cifras(turnos.Sum(t => t.Retirado ?? 0m)), "", Cifras(turnos.Sum(t => t.Diferencia ?? 0m))]);
@@ -112,7 +112,7 @@ public static class ImpresosCajas
     {
         ArgumentNullException.ThrowIfNull(turnos);
         ArgumentNullException.ThrowIfNull(zona);
-        return Csv(["Caja", "Número", "Abierta", "Abierta por", "Cerrada", "Cerrada por", "Al abrir", "Diferencia al abrir", "Cobrado", "Efectivo contado", "Se retira", "Se deja", "Diferencia", "Nota"],
+        return Csv(["Caja", "Número", "Abierta", "Abierta por", "Cerrada", "Cerrada por", "Fondo inicial", "Diferencia de apertura", "Cobrado", "Efectivo contado", "Retirada", "Fondo final", "Diferencia", "Nota"],
             turnos.Select(t => new string?[] { t.Caja, Num(t.Numero), Cuando(t.AbiertoEn, zona), t.AbiertoPor, t.CerradoEn is { } c ? Cuando(c, zona) : null, t.CerradoPor, Num(t.Fondo), Num(t.DiferenciaAlAbrir),
                 Num(t.Cobrado), Num(t.Efectivo), Num(t.Retirado), Num(t.FondoFinal), Num(t.Diferencia), t.Nota }));
     }
@@ -130,7 +130,7 @@ public static class ImpresosCajas
 
         if (v.Pendiente != 0m)
         {
-            filas.Add(new FilaParte(["De ellas, quedaron a deber", Euros(v.Pendiente)]));
+            filas.Add(new FilaParte(["De ellas, pendientes de cobro", Euros(v.Pendiente)]));
         }
 
         if (v.Anuladas.Count > 0)
@@ -152,7 +152,7 @@ public static class ImpresosCajas
 
         if (v.Personas.Count > 1)
         {
-            bloques.Add(new BloqueParte("Por persona", ["", "Ventas", "Importe"], v.Personas.Select(p => new FilaParte([p.Nombre ?? "Sin decir", p.Cuantas.ToString(CultureInfo.InvariantCulture), Euros(p.Total)])).ToList()));
+            bloques.Add(new BloqueParte("Por usuario", ["", "Ventas", "Importe"], v.Personas.Select(p => new FilaParte([p.Nombre ?? "Sin indicar", p.Cuantas.ToString(CultureInfo.InvariantCulture), Euros(p.Total)])).ToList()));
         }
     }
 

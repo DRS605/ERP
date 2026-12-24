@@ -55,7 +55,7 @@ Se puede volver a abrir mientras no se le haya compensado nada. Si pasa el día 
 - **Fotos y documentos**: hasta 20 por reclamación (JPG, PNG, WEBP o PDF de hasta 5 MB). Las fotos de más de 1 MB se reducen antes de subirlas.
 - **Impreso** en el idioma del cliente: mientras no se ha contestado es un **acuse de recibo**; después, la **respuesta**, con lo que se le reconoce y cómo se le compensa. Lleva las fotos. La **hoja interna** añade el
   seguimiento y las notas, y no se manda.
-- **Enviar** lo manda al correo escrito en «Quién reclama» o, si no hay, al general del cliente, y queda apuntado.
+- **Enviar** lo manda al correo escrito en «Reclamante» o, si no hay, al general del cliente, y queda apuntado.
 - **Lista** en PDF o en hoja de cálculo, con los filtros de la pantalla.
 
 ## Resumen

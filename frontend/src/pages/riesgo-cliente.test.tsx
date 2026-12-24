@@ -112,7 +112,7 @@ describe("Riesgo en la ficha del cliente", () => {
     expect(within(cifras).getByText("17.830,00 €")).toBeInTheDocument();
     expect(screen.getByRole("meter", { name: "Límite consumido" })).toHaveAttribute("aria-valuenow", "92.8");
     // Lo pedido sin servir se ve, pero esta empresa no lo suma.
-    expect(screen.getByText("Pedido sin servir").querySelector(".pill")?.textContent).toBe("No suma");
+    expect(screen.getByText("Pedido sin servir").querySelector(".pill")?.textContent).toBe("No computa");
     expect(screen.getByText("F2026/000010")).toBeInTheDocument();
     expect(screen.getByText(/50 d/)).toBeInTheDocument();
     expect(screen.getByText("PV2026/000004")).toBeInTheDocument();
@@ -217,7 +217,7 @@ describe("Control de riesgo al vender", () => {
 
     const dialogo = await screen.findByRole("alertdialog", { name: "Límite de riesgo superado" });
     expect(dialogo).toHaveTextContent("supera su límite de riesgo");
-    fireEvent.click(within(dialogo).getByText("Vender igualmente"));
+    fireEvent.click(within(dialogo).getByText("Continuar con la venta"));
 
     await waitFor(() => expect(put).toHaveBeenLastCalledWith("/pedidos-venta/pv1", expect.objectContaining({ confirmar: true }), { "X-Forzar-Riesgo": "true" }));
     expect(await screen.findByRole("alertdialog", { name: "Aviso de riesgo" })).toHaveTextContent("forzar el riesgo");
@@ -229,7 +229,7 @@ describe("Control de riesgo al vender", () => {
     await confirmarPedido();
 
     const dialogo = await screen.findByRole("alertdialog", { name: "Límite de riesgo superado" });
-    expect(within(dialogo).queryByText("Vender igualmente")).not.toBeInTheDocument();
+    expect(within(dialogo).queryByText("Continuar con la venta")).not.toBeInTheDocument();
     fireEvent.click(within(dialogo).getByText("Cerrar"));
     expect(put).toHaveBeenCalledTimes(1);
   });
@@ -255,13 +255,13 @@ describe("Riesgo en la empresa", () => {
     };
     get.mockResolvedValue(EMP);
     montar(<Empresa />);
-    const pedidos = await screen.findByLabelText("Sumar al riesgo los pedidos confirmados aún sin servir");
+    const pedidos = await screen.findByLabelText("Incluir en el riesgo los pedidos sin servir");
     expect(pedidos).toBeChecked();
     fireEvent.click(pedidos);
     await waitFor(() => expect(put).toHaveBeenCalledWith("/empresas/actual/control-riesgo", { controlRiesgo: "Aviso", incluirServidoSinFacturar: true, incluirPedidosSinServir: false }));
 
     fireEvent.change(screen.getByLabelText("Al superar el límite de riesgo"), { target: { value: "Bloqueo" } });
     await waitFor(() => expect(put).toHaveBeenLastCalledWith("/empresas/actual/control-riesgo", { controlRiesgo: "Bloqueo", incluirServidoSinFacturar: true, incluirPedidosSinServir: false }));
-    expect(screen.getByText(/salvo que lo fuerce un usuario con permiso/)).toBeInTheDocument();
+    expect(screen.getByText(/Impide confirmar pedidos y emitir facturas por encima del límite/)).toBeInTheDocument();
   });
 });

@@ -49,7 +49,7 @@ export function TablaLineas({ lineas, alCobrar, etiqueta, importeTitulo = "A liq
           <th className="num">Base</th>
           <th className="num">Comisión</th>
           {alCobrar && <th className="num">Cobrado</th>}
-          <th className="num">Ya liquidado</th>
+          <th className="num">Liquidado</th>
           <th className="num">{importeTitulo}</th>
         </tr>
       </thead>
@@ -112,11 +112,11 @@ export function DetalleLiquidacion({ id, onCambio, onCerrar }: { id: string; onC
   }
 
   async function anular() {
-    if (!motivo.trim()) throw new Error("Indica por qué se anula la liquidación.");
+    if (!motivo.trim()) throw new Error("Indica el motivo de la anulación.");
     const r = await api.post<LiquidacionComisiones>(`/comisiones/liquidaciones/${id}/anular`, { motivo: motivo.trim() });
     setL(r ?? null);
     setAnulando(false);
-    setAviso("Liquidación anulada: sus facturas vuelven a estar pendientes.");
+    setAviso("Liquidación anulada: las facturas vuelven a quedar pendientes.");
     onCambio();
   }
 
@@ -142,20 +142,20 @@ export function DetalleLiquidacion({ id, onCambio, onCerrar }: { id: string; onC
             <span className="mono">{l.numero}</span> · {l.comercial} {estadoPill(l)}
           </h3>
           <p className="nota-campo">
-            {fecha(l.fecha)} · periodo {fecha(l.desde)} a {fecha(l.hasta)} · se gana {l.devengo === "AlCobrar" ? "al cobrar" : "al facturar"}
+            {fecha(l.fecha)} · periodo {fecha(l.desde)} a {fecha(l.hasta)} · devengo {l.devengo === "AlCobrar" ? "al cobro" : "a la factura"}
             {l.observaciones && <> · {l.observaciones}</>}
           </p>
         </div>
         <div className="acciones-fila">
           <button type="button" className="btn small secondary" onClick={imprimir}>Imprimir</button>
-          {puedeFacturar && <button type="button" className="btn small secondary" onClick={() => setFacturando(true)}>Registrar su factura</button>}
+          {puedeFacturar && <button type="button" className="btn small secondary" onClick={() => setFacturando(true)}>Registrar factura</button>}
           {puedeLiquidar() && l.estado === "Emitida" && <button type="button" className="btn small ghost" onClick={() => { setMotivo(""); setAnulando(true); }}>Anular</button>}
           <button type="button" className="btn small ghost" onClick={onCerrar}>Cerrar</button>
         </div>
       </div>
       {aviso && <div className="aviso" role="status">{aviso}</div>}
       {error && <div className="aviso error" role="alert">{error}</div>}
-      {l.estado === "Anulada" && <div className="aviso error">Anulada{l.motivoAnulacion ? `: ${l.motivoAnulacion}` : ""}. Lo que liquidaba vuelve a estar pendiente.</div>}
+      {l.estado === "Anulada" && <div className="aviso error">Anulada{l.motivoAnulacion ? `: ${l.motivoAnulacion}` : ""}. Las facturas liquidadas vuelven a quedar pendientes.</div>}
       <TablaLineas lineas={l.lineas} alCobrar={l.devengo === "AlCobrar"} etiqueta={`Facturas de la liquidación ${l.numero}`} importeTitulo="Liquida" />
       {fa ? (
         <p className="nota-campo">
@@ -164,11 +164,11 @@ export function DetalleLiquidacion({ id, onCambio, onCerrar }: { id: string; onC
           {fa.estado === "Anulado" && <span className="pill err">Anulada</span>}
         </p>
       ) : l.agente && l.estado === "Emitida" && l.importe > 0 ? (
-        <p className="nota-campo">Sin la factura del agente: regístrala cuando la envíe para pagarla desde gastos.</p>
+        <p className="nota-campo">Factura del agente pendiente: regístrala al recibirla para pagarla desde Gastos.</p>
       ) : null}
       {anulando && (
         <Confirmacion titulo={`Anular la liquidación ${l.numero}`} textoAceptar="Anular" peligro onAceptar={anular} onCancelar={() => setAnulando(false)}>
-          Sus facturas vuelven a estar pendientes{facturaVigente ? " y la factura del agente se anula en gastos" : ""}.
+          Las facturas vuelven a quedar pendientes{facturaVigente ? " y la factura del agente se anula en gastos" : ""}.
           <label htmlFor="liq_motivo" className="etiqueta-bloque">Motivo</label>
           <textarea id="liq_motivo" rows={2} maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
         </Confirmacion>
@@ -176,9 +176,9 @@ export function DetalleLiquidacion({ id, onCambio, onCerrar }: { id: string; onC
       {facturando && (
         <Confirmacion titulo="Factura de comisiones del agente" textoAceptar="Registrar" onAceptar={registrarFactura} onCancelar={() => setFacturando(false)}>
           Se registra como gasto de {eur(l.importe)} a su ficha de acreedor, con el IVA y la retención de la ficha.
-          <label htmlFor="liq_numfac" className="etiqueta-bloque">Número de su factura</label>
+          <label htmlFor="liq_numfac" className="etiqueta-bloque">Número de la factura</label>
           <input id="liq_numfac" value={numeroFactura} maxLength={60} onChange={(e) => setNumeroFactura(e.target.value)} />
-          <label htmlFor="liq_fecfac" className="etiqueta-bloque">Fecha de su factura</label>
+          <label htmlFor="liq_fecfac" className="etiqueta-bloque">Fecha de la factura</label>
           <input id="liq_fecfac" type="date" value={fechaFactura} onChange={(e) => setFechaFactura(e.target.value)} />
         </Confirmacion>
       )}
@@ -307,13 +307,13 @@ export function PestanaLiquidaciones({ comercialId, periodoInicial, onCambio }: 
       {pendiente && (
         <p className="nota-campo">
           {alCobrar
-            ? "Gana la comisión al cobrar: de cada factura emitida hasta el final del periodo, la parte cobrada hasta ese día."
-            : "Gana la comisión al facturar: las facturas emitidas en el periodo, con toda su comisión."}{" "}
-          Se descuenta lo ya liquidado, y lo liquidado de una factura anulada o rectificada después resta aquí.
+            ? "Devengo al cobro: importe cobrado hasta el final del periodo de cada factura emitida."
+            : "Devengo a la factura: facturas emitidas en el periodo."}{" "}
+          Se descuentan los importes ya liquidados y los de facturas anuladas o rectificadas.
         </p>
       )}
       {hecho && <div className="aviso" role="status">{hecho}</div>}
-      {pendiente && !conPendiente && <p className="vacio-ficha">Nada pendiente de liquidar en este periodo.</p>}
+      {pendiente && !conPendiente && <p className="vacio-ficha">Sin importes pendientes de liquidar en el periodo.</p>}
       {conPendiente && (
         <>
           <TablaLineas lineas={pendiente.lineas} alCobrar={alCobrar} etiqueta="Comisiones pendientes" />
@@ -330,15 +330,15 @@ export function PestanaLiquidaciones({ comercialId, periodoInicial, onCambio }: 
                   <div className="campo campo-casilla">
                     <label className="casilla" htmlFor="liq_regfac">
                       <input id="liq_regfac" type="checkbox" checked={form.registrarFactura} onChange={(e) => set("registrarFactura", e.target.checked)} />
-                      Registrar su factura de comisiones
+                      Registrar factura de comisiones
                     </label>
                   </div>
                   {form.registrarFactura && (
                     <>
-                      <Campo etiqueta="Número de su factura" id="liq_numfac">
+                      <Campo etiqueta="Número de la factura" id="liq_numfac">
                         <input id="liq_numfac" maxLength={60} value={form.numeroFactura} onChange={(e) => set("numeroFactura", e.target.value)} />
                       </Campo>
-                      <Campo etiqueta="Fecha de su factura" id="liq_fecfac">
+                      <Campo etiqueta="Fecha de la factura" id="liq_fecfac">
                         <input id="liq_fecfac" type="date" value={form.fechaFactura} onChange={(e) => set("fechaFactura", e.target.value)} />
                       </Campo>
                     </>
@@ -346,7 +346,7 @@ export function PestanaLiquidaciones({ comercialId, periodoInicial, onCambio }: 
                 </>
               )}
               {pendiente.tipo === "Agente" && !pendiente.facturaAgente && (
-                <p className="nota-fila">Sin ficha de acreedor no se puede registrar su factura: enlázala en la pestaña Datos.</p>
+                <p className="nota-fila">Sin ficha de acreedor no se puede registrar la factura. Vincúlala en la pestaña Datos.</p>
               )}
             </div>
           )}
@@ -361,7 +361,7 @@ export function PestanaLiquidaciones({ comercialId, periodoInicial, onCambio }: 
         </>
       )}
       <h3 className="seccion-ficha">Liquidaciones</h3>
-      {lista && lista.length === 0 && <p className="vacio-ficha">Aún no se le ha liquidado nada.</p>}
+      {lista && lista.length === 0 && <p className="vacio-ficha">Sin liquidaciones.</p>}
       {lista && lista.length > 0 && (
         <TablaLiquidaciones lista={lista} abierta={abierta} onAbrir={(id) => setAbierta((a) => (a === id ? null : id))} conComercial={false} etiqueta="Liquidaciones del comercial" />
       )}

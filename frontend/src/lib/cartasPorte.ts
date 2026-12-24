@@ -423,7 +423,7 @@ const texto = (v: string) => (v.trim() ? v.trim() : null);
 /** Las mercancías de un envío. `cual` es «Envío 2, mercancía» o «Mercancía», según cuántos lleve la carta. */
 function cuerpoMercancias(filas: FilaMercancia[], cual: string) {
   return filas.filter((l) => !mercanciaSinDatos(l)).map((l, i) => {
-    if (!l.descripcion.trim()) throw new ErrorCarta(`${cual} ${i + 1}: escribe qué es.`, "mercancias");
+    if (!l.descripcion.trim()) throw new ErrorCarta(`${cual} ${i + 1}: indica la descripción.`, "mercancias");
     const bultos = leerNumero(l.bultos);
     const peso = leerNumero(l.pesoKg);
     if (Number.isNaN(bultos) || !Number.isInteger(bultos) || bultos < 0) throw new ErrorCarta(`${cual} ${i + 1}: los bultos han de ser un número entero.`, "mercancias");
@@ -437,7 +437,7 @@ function cuerpoMercancias(filas: FilaMercancia[], cual: string) {
     const cantidad = positivo(l.cantidad, "la cantidad");
     const volumenM3 = positivo(l.volumenM3, "el volumen");
     if (l.adr && !l.adr.texto.trim())
-      throw new ErrorCarta(`${cual} ${i + 1}: escribe la mercancía peligrosa como va en la carta de porte: «UN 1263 PINTURA, 3, II, (D/E)».`, "mercancias");
+      throw new ErrorCarta(`${cual} ${i + 1}: indica la mercancía peligrosa con el formato de la carta de porte: «UN 1263 PINTURA, 3, II, (D/E)».`, "mercancias");
     const adr = l.adr && {
       texto: l.adr.texto.trim(), numeroOnu: onuDe(l.adr), categoria: l.adr.categoria === "" ? null : Number(l.adr.categoria),
       cantidad: positivo(l.adr.cantidad, "la cantidad de mercancía peligrosa"), medida: l.adr.medida, regimen: l.adr.regimen,
@@ -458,7 +458,7 @@ export function cuerpoCarta(f: FormularioCarta) {
   const envios = f.envios.map((e, i) => {
     const envio = varios ? `Envío ${i + 1}: ` : "";
     const mayuscula = (t: string) => (varios ? t : t[0].toUpperCase() + t.slice(1));
-    if (!e.destinatarioClienteId && !e.destinatarioNombre.trim()) throw new ErrorCarta(envio + mayuscula("indica el destinatario: elige un cliente o escribe su nombre."), donde);
+    if (!e.destinatarioClienteId && !e.destinatarioNombre.trim()) throw new ErrorCarta(envio + mayuscula("indica el destinatario: selecciona un cliente o escribe su nombre."), donde);
     if (f.fechaCarga && e.fechaEntrega && e.fechaEntrega < f.fechaCarga) throw new ErrorCarta(envio + mayuscula("la entrega no puede ser anterior a la carga."), donde);
     if (!e.lineas.some((l) => l.descripcion.trim() || !mercanciaSinDatos(l))) throw new ErrorCarta(envio + mayuscula("añade al menos una mercancía con su descripción."), "mercancias");
     const maestro = !!e.destinatarioClienteId;

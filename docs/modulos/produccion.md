@@ -19,7 +19,7 @@ Si lo fabricado va por **lotes**, entra en el que se diga al terminar (se propon
 que se indique o la de su vida útil desde el día de fabricación; si lleva **número de serie**, hace falta uno por unidad. La orden guarda
 con qué lotes terminó y el lote, de qué orden viene. La fecha de fabricación puede ser anterior a hoy, no futura.
 
-**Lo que cuesta** (AL6b): al terminar se suma lo que valen los componentes gastados y los **otros costes** que se digan (mano de obra, energía…), y lo
+**Costes** (AL6b): al terminar se suma lo que valen los componentes gastados y los **otros costes** que se digan (mano de obra, energía…), y lo
 fabricado entra en el almacén a ese coste por unidad. La orden lo guarda y se ve en la lista. Un montaje sin orden admite lo mismo. Lo fabricado antes
 de AL6b no lo tiene: sigue valiendo como hasta entonces.
 

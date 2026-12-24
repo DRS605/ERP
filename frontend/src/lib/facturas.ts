@@ -80,7 +80,7 @@ export function situacionFactura(f: { situacion: SituacionFactura; cobrado: numb
     case "Cobrada": return { nombre: "Cobrada", clase: "ok" };
     case "AFavor": return { nombre: "A favor del cliente", clase: "info" };
     case "Vencida": return { nombre: "Vencida", clase: "err" };
-    default: return f.cobrado > 0 ? { nombre: "Cobrada en parte", clase: "info" } : { nombre: "Por cobrar", clase: "warn" };
+    default: return f.cobrado > 0 ? { nombre: "Cobrada en parte", clase: "info" } : { nombre: "Pendiente de cobro", clase: "warn" };
   }
 }
 
@@ -97,8 +97,8 @@ export interface FiltrosFacturas {
   hasta: string;
 }
 export const SITUACIONES_FILTRO_FACTURA = [
-  { valor: "PorCobrar", nombre: "Por cobrar" }, { valor: "Vencida", nombre: "Vencidas" }, { valor: "Cobrada", nombre: "Cobradas" }, { valor: "AFavor", nombre: "A favor del cliente" },
-  { valor: "sinEnviar", nombre: "Sin enviar al cliente" }, { valor: "EnTickets", nombre: "A cambio de tickets" }, { valor: "Rectificada", nombre: "Rectificadas" }, { valor: "Anulada", nombre: "Anuladas" },
+  { valor: "PorCobrar", nombre: "Pendiente de cobro" }, { valor: "Vencida", nombre: "Vencidas" }, { valor: "Cobrada", nombre: "Cobradas" }, { valor: "AFavor", nombre: "A favor del cliente" },
+  { valor: "sinEnviar", nombre: "Sin enviar al cliente" }, { valor: "EnTickets", nombre: "En canje de tickets" }, { valor: "Rectificada", nombre: "Rectificadas" }, { valor: "Anulada", nombre: "Anuladas" },
 ];
 /** Lo que no vuelve a sumar: vale lo que ha ocupado su lugar, o los tickets a cambio de los que se hizo. */
 export const noCuenta = (f: Pick<FacturaEnLista, "situacion">) => f.situacion === "Anulada" || f.situacion === "Rectificada" || f.situacion === "EnTickets";
@@ -290,12 +290,12 @@ export const CAUSAS_RECTIFICACION: { valor: CausaRectificacion; nombre: string; 
   { valor: "DevolucionMercancia", nombre: "Devolución de mercancía", tipo: "R1" },
   { valor: "DevolucionEnvases", nombre: "Devolución de envases", tipo: "R1" },
   { valor: "DescuentoPosterior", nombre: "Descuento posterior a la venta", tipo: "R1" },
-  { valor: "CambioDePrecio", nombre: "Cambio de precio acordado después de la venta", tipo: "R1" },
+  { valor: "CambioDePrecio", nombre: "Modificación del precio posterior a la venta", tipo: "R1" },
   { valor: "OperacionSinEfecto", nombre: "La venta queda sin efecto", tipo: "R1" },
   { valor: "Otra", nombre: "Otra causa", tipo: "R4" },
 ];
 const DE_TICKET = [{ valor: "R5" as const, nombre: "R5 · Corrige una factura simplificada" }];
-const DE_FACTURA = [{ valor: "R1" as const, nombre: "R1 · Error de derecho o cambia lo que vale la venta" }, { valor: "R4" as const, nombre: "R4 · Las demás" }];
+const DE_FACTURA = [{ valor: "R1" as const, nombre: "R1 · Error de derecho o modificación del valor de la venta" }, { valor: "R4" as const, nombre: "R4 · Las demás" }];
 /** Las claves que se pueden elegir al corregir una factura. Un ticket, y lo que lo corrige, siempre con la suya. */
 export const tiposRectificativa = (deTicket: boolean): { valor: TipoRectificativa; nombre: string }[] => (deTicket ? DE_TICKET : DE_FACTURA);
 /** Con la factura entera otra vez, que ocupa el lugar de la original, o solo con lo que cambia. */

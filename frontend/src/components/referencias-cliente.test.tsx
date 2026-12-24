@@ -45,7 +45,7 @@ describe("referencias de un cliente", () => {
   it("dice cuántas le vienen de su tipo, avisa de la repetida y las cuenta", async () => {
     const contar = vi.fn();
     render(<ReferenciasDelCliente dueno={{ clienteId: "c1" }} onContar={contar} />);
-    expect(await screen.findByText(/valen las de su tipo, Horeca: 2 referencias/)).toBeInTheDocument();
+    expect(await screen.findByText(/se aplican las de su tipo, Horeca: 2 referencias/)).toBeInTheDocument();
     expect(within(screen.getByText("Vinagre").closest("tr")!).getByText("También Aceite")).toBeInTheDocument();
     expect(contar).toHaveBeenCalledWith(2);
   });
@@ -55,10 +55,10 @@ describe("referencias de un cliente", () => {
     fireEvent.click(await screen.findByRole("button", { name: "+ Añadir referencia" }));
     const dialogo = within(screen.getByRole("dialog", { name: "Referencia de Bar Pepe" }));
     fireEvent.click(dialogo.getByRole("button", { name: "Guardar" }));
-    expect(await dialogo.findByText("Elige el artículo.")).toBeInTheDocument();
+    expect(await dialogo.findByText("Selecciona el artículo.")).toBeInTheDocument();
     fireEvent.change(dialogo.getByLabelText("Artículo"), { target: { value: "ace" } });
     fireEvent.mouseDown(await dialogo.findByRole("option", { name: /Aceite/ }));
-    fireEvent.change(dialogo.getByLabelText("Su código"), { target: { value: " 77-A " } });
+    fireEvent.change(dialogo.getByLabelText("Código del cliente"), { target: { value: " 77-A " } });
     fireEvent.change(dialogo.getByLabelText("Desde"), { target: { value: "2027-01-01" } });
     fireEvent.click(dialogo.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/referencias-cliente", { clienteId: "c1", productoId: "p1", codigo: "77-A", nombre: null, codigoBarras: null, desde: "2027-01-01", hasta: null, notas: null }));
@@ -69,7 +69,7 @@ describe("referencias de un cliente", () => {
     render(<ReferenciasDelCliente dueno={{ clienteId: "c1" }} />);
     fireEvent.click(await screen.findByText("Aceite", { selector: "td" }));
     let dialogo = within(screen.getByRole("dialog", { name: "77-A, de Bar Pepe" }));
-    fireEvent.change(dialogo.getByLabelText("Su nombre"), { target: { value: "" } });
+    fireEvent.change(dialogo.getByLabelText("Nombre del cliente"), { target: { value: "" } });
     fireEvent.click(dialogo.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/referencias-cliente/r1", expect.objectContaining({ codigo: "77-A", nombre: null, productoId: "p1" })));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -87,9 +87,9 @@ describe("referencias de un cliente", () => {
     fireEvent.change(dialogo.getByLabelText("Fichero de Excel o CSV"), { target: { files: [new File(["a;b"], "refs.csv")] } });
     expect(await dialogo.findByText("No hay ningún artículo con ese código.")).toBeInTheDocument();
     expect(post).toHaveBeenLastCalledWith("/referencias-cliente/importar", expect.objectContaining({ clienteId: "c1", desde: null, previsualizar: true }));
-    fireEvent.click(dialogo.getByRole("button", { name: "Poner en 1 artículo" }));
+    fireEvent.click(dialogo.getByRole("button", { name: "Asignar a 1 artículo" }));
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/referencias-cliente/importar", expect.objectContaining({ previsualizar: false, mapa: { CodigoCliente: 0, Codigo: 1 } })));
-    expect(await screen.findByText("Referencias puestas en 1 artículo.")).toBeInTheDocument();
+    expect(await screen.findByText("Referencias asignadas en 1 artículo.")).toBeInTheDocument();
   });
 
   it("copia las de otro y dice cuántas se quedan como estaban", async () => {
@@ -100,7 +100,7 @@ describe("referencias de un cliente", () => {
     fireEvent.change(dialogo.getByLabelText("Cliente"), { target: { value: "hotel" } });
     fireEvent.mouseDown(await dialogo.findByRole("option", { name: /Hotel Mar/ }));
     fireEvent.click(dialogo.getByRole("button", { name: "Copiar" }));
-    expect(await screen.findByText("Copiadas 3 referencias de Hotel Mar. Otro artículo se queda como estaba: ya tenía la suya.")).toBeInTheDocument();
+    expect(await screen.findByText("Copiadas 3 referencias de Hotel Mar. 1 artículo sin cambios: con referencia propia.")).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith("/referencias-cliente/copia", { clienteId: "c1", deClienteId: "c2" });
   });
 
@@ -119,11 +119,11 @@ describe("cómo llaman los clientes a un artículo", () => {
     const deTipo = within((await screen.findByText("H-1")).closest("tr")!);
     expect(deTipo.getByText("Tipo de cliente")).toBeInTheDocument();
     expect(deTipo.getByText("Hasta el 31/01/2020")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "+ Añadir la de un cliente" }));
-    fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "hotel" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ Añadir referencia de cliente" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Cliente" }), { target: { value: "hotel" } });
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Hotel Mar/ }));
     const dialogo = within(screen.getByRole("dialog", { name: "Referencia de Hotel Mar" }));
-    fireEvent.change(dialogo.getByLabelText("Su código"), { target: { value: "HM-9" } });
+    fireEvent.change(dialogo.getByLabelText("Código del cliente"), { target: { value: "HM-9" } });
     fireEvent.click(dialogo.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/referencias-cliente", expect.objectContaining({ clienteId: "c2", productoId: "p1", codigo: "HM-9" })));
   });
@@ -166,6 +166,6 @@ describe("en las líneas de venta", () => {
 
   it("en el documento hecho sale debajo de la descripción", () => {
     render(<DescripcionLinea linea={{ descripcion: "Aceite", cantidad: 1, referenciaCliente: "77-A" }} />);
-    expect(screen.getByText("Su ref. 77-A")).toBeInTheDocument();
+    expect(screen.getByText("Ref. cliente 77-A")).toBeInTheDocument();
   });
 });

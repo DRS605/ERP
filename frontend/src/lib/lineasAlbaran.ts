@@ -168,7 +168,7 @@ export const lineaRecuperada = (d: Pick<DocumentoRecuperable, "id" | "tipo" | "n
 export function avisoVariosPedidos(albaranes: AgrupacionAlbaran | undefined, lineas: Pick<LineaEnAlbaran, "origen">[]): string | null {
   if (albaranes !== "UnoPorPedido") return null;
   const pedidos = [...new Set(lineas.flatMap((l) => (l.origen?.tipo === "Pedido" ? [l.origen.numero] : [])))];
-  return pedidos.length > 1 ? `Este cliente quiere un albarán por pedido, y aquí van ${pedidos.slice(0, -1).join(", ")} y ${pedidos.slice(-1)[0]}.` : null;
+  return pedidos.length > 1 ? `El cliente tiene configurado un albarán por pedido y este incluye ${pedidos.slice(0, -1).join(", ")} y ${pedidos.slice(-1)[0]}.` : null;
 }
 
 const redondo = (n: number) => redondear(n, 3);
@@ -305,16 +305,16 @@ export const lineasPorCalcular = (lineas: LineaEnAlbaran[], iva: (l: LineaEnAlba
   lineas.map((l) => {
     const { productoId, descripcion, precioUnitario, porcentajeDescuento, codigoIva, sinPrecio } = cuerpoLineaAlbaran(l, iva(l));
     return {
-      productoId, descripcion: descripcion ?? (productoId ? null : "Sin describir"), cantidad: seCobran(l), precioUnitario: precioUnitario === null ? null : precioConLosSuyos(l), porcentajeDescuento, codigoIva, sinPrecio,
+      productoId, descripcion: descripcion ?? (productoId ? null : "Sin descripción"), cantidad: seCobran(l), precioUnitario: precioUnitario === null ? null : precioConLosSuyos(l), porcentajeDescuento, codigoIva, sinPrecio,
       deOtroDocumento: l.conLosDeSiempre ?? !!l.origen, ...(l.origen?.tipo === "Albarán" && { precioFijo: true }),
     };
   });
 
 /** Lo que impide guardar las líneas; null si están bien. */
 export function faltaEnLineas(lineas: LineaEnAlbaran[]): string | null {
-  if (lineas.length === 0) return "Añade lo que se entrega: un artículo o las líneas de un pedido.";
+  if (lineas.length === 0) return "Añade un artículo o las líneas de un pedido.";
   const sinDescribir = lineas.findIndex((l) => !l.productoId && !l.descripcion.trim());
-  if (sinDescribir >= 0) return `Describe qué se entrega en la línea ${sinDescribir + 1}.`;
+  if (sinDescribir >= 0) return `Indica la descripción de la línea ${sinDescribir + 1}.`;
   const sinCantidad = lineas.find((l) => !(Number(l.cantidad) > 0));
-  return sinCantidad ? `Indica cuánto se entrega de «${sinCantidad.descripcion}».` : null;
+  return sinCantidad ? `Indica la cantidad de «${sinCantidad.descripcion}».` : null;
 }

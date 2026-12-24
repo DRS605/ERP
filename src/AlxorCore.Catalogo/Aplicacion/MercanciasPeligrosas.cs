@@ -138,7 +138,7 @@ public sealed class MaestroPeligrosas
 
         if ((await _repositorio.UsosAsync(ct).ConfigureAwait(false)).GetValueOrDefault(id) is var articulos and > 0)
         {
-            return Resultado.Fallo(Error.Conflicto("peligrosa.en_uso", $"{m.Nombre} la {(articulos == 1 ? "lleva 1 artículo" : $"llevan {articulos} artículos")}: dala de baja o pon otra en su ficha."));
+            return Resultado.Fallo(Error.Conflicto("peligrosa.en_uso", $"{m.Nombre} la {(articulos == 1 ? "lleva 1 artículo" : $"llevan {articulos} artículos")}: dala de baja o asigna otra en su ficha."));
         }
 
         _repositorio.Eliminar(m);
@@ -202,8 +202,8 @@ public sealed class MaestroPeligrosas
         if ((adr.MercanciaId, adr.Regimen) != (anterior?.MercanciaId, anterior?.Regimen))
         {
             var m = await _repositorio.ObtenerAsync(adr.MercanciaId, ct).ConfigureAwait(false);
-            if ((m is null ? Error.Validacion("peligrosa.no_encontrada", "La mercancía peligrosa elegida no existe.") : m.Activa || m.Id == anterior?.MercanciaId ? RegimenNoAdmitido(m, adr.Regimen)
-                : Error.Validacion("peligrosa.de_baja", $"{m.Nombre} está de baja en la lista de mercancías peligrosas: elige otra.")) is { } error)
+            if ((m is null ? Error.Validacion("peligrosa.no_encontrada", "La mercancía peligrosa seleccionada no existe.") : m.Activa || m.Id == anterior?.MercanciaId ? RegimenNoAdmitido(m, adr.Regimen)
+                : Error.Validacion("peligrosa.de_baja", $"{m.Nombre} está de baja en la lista de mercancías peligrosas: selecciona otra.")) is { } error)
             {
                 return Resultado.Fallo(error);
             }
@@ -243,7 +243,7 @@ public sealed class MaestroPeligrosas
     private static Error? RegimenNoAdmitido(MercanciaPeligrosa m, RegimenAdr regimen) => regimen switch
     {
         RegimenAdr.CantidadLimitada when !m.AdmiteCantidadLimitada => Error.Validacion("peligrosa.sin_cantidad_limitada", $"{m.Nombre} no se puede transportar como cantidad limitada."),
-        RegimenAdr.Exento when !m.AdmiteExencion375 => Error.Validacion("peligrosa.sin_exencion", $"A {m.Nombre} no se le aplica la disposición especial 375: solo a lo que es peligroso únicamente para el medio ambiente."),
+        RegimenAdr.Exento when !m.AdmiteExencion375 => Error.Validacion("peligrosa.sin_exencion", $"La disposición especial 375 no se aplica a {m.Nombre}: solo a las materias peligrosas únicamente para el medio ambiente."),
         _ => null,
     };
 

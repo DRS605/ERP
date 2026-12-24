@@ -158,11 +158,11 @@ public sealed class ImportarClientes
             var otro = delFichero?.Cliente ?? paga.En(deAlta, c => c.NifFiscal, c => c.Codigo);
             var error = otro switch
             {
-                null => $"No hay ningún cliente con el código o el NIF «{v.Fila.FacturarA!.Trim()}» al que facturar lo suyo.",
-                { Activo: false } => $"«{otro.Nombre}» está dado de baja: no se le puede facturar lo de otro cliente.",
-                { EsPotencial: true } => $"«{otro.Nombre}» es un cliente potencial: no se le puede facturar lo de otro cliente.",
+                null => $"No hay ningún cliente con el código o el NIF «{v.Fila.FacturarA!.Trim()}», indicado como cliente de facturación.",
+                { Activo: false } => $"«{otro.Nombre}» está de baja: no puede ser cliente de facturación.",
+                { EsPotencial: true } => $"«{otro.Nombre}» es un cliente potencial: no puede ser cliente de facturación.",
                 _ when otro.FacturarAId is not null || (delFichero is not null && ReferenciaACliente.De(delFichero.Fila.FacturarA) is { } suya && !suya.EsSuNif(otro.NifFiscal) && !suya.EsSuCodigo(delFichero.Codigo)) =>
-                    $"Lo de «{otro.Nombre}» se factura a su vez a otro cliente: indica aquel al que se factura.",
+                    $"«{otro.Nombre}» se factura a su vez a otro cliente: indica el cliente de facturación final.",
                 _ => null,
             };
             if (error is null)
@@ -178,7 +178,7 @@ public sealed class ImportarClientes
         // Los que se facturaban a una fila que al final no entra tampoco pueden entrar.
         while (validos.Find(v => v.Cliente.FacturarAId is { } suyo && !deAlta.Any(c => c.Id == suyo) && !validos.Exists(x => x.Cliente.Id == suyo)) is { } huerfano)
         {
-            errores.Add(new ErrorFila(huerfano.Fila.Fila, $"El cliente «{huerfano.Fila.FacturarA!.Trim()}», al que se factura lo suyo, tiene un error en su fila."));
+            errores.Add(new ErrorFila(huerfano.Fila.Fila, $"El cliente de facturación «{huerfano.Fila.FacturarA!.Trim()}» tiene un error en su fila."));
             validos.Remove(huerfano);
         }
     }

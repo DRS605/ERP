@@ -57,16 +57,16 @@ describe("El plástico en la ficha del artículo", () => {
     let form = formularioDe(ARTICULO);
     expect(cuerpoArticulo(form).plastico).toBeNull();
     render(<Bloque de={form} onForm={(f) => { form = f; }} />);
-    expect(screen.queryByLabelText("Cómo tributa")).toBeNull();
+    expect(screen.queryByLabelText("Tratamiento fiscal")).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Plástico no reutilizable"), { target: { value: "Cierre" } });
     fireEvent.change(screen.getByLabelText("Kilos por ud"), { target: { value: "0,025" } });
     fireEvent.change(screen.getByLabelText("Reciclados (kg)"), { target: { value: "0,005" } });
     fireEvent.change(screen.getByLabelText("Certificado del plástico reciclado"), { target: { value: " AENOR A-1 " } });
-    expect(normal(screen.getAllByRole("note").pop()?.textContent)).toBe("Ya va en su precio de compra: 0,009 € por ud. Se le dice al cliente que lo pida en su ficha.");
+    expect(normal(screen.getAllByRole("note").pop()?.textContent)).toBe("Incluido en el precio de compra: 0,009 € por ud. Se indica en la ficha del cliente.");
     fireEvent.click(screen.getByLabelText("El envase lo fabricamos nosotros"));
-    expect(normal(screen.getAllByRole("note").pop()?.textContent)).toBe("Al facturar se añaden 0,009 € por ud: 0,02 kg a 0,45 €.");
-    fireEvent.change(screen.getByLabelText("Cómo tributa"), { target: { value: "OtroDestino" } });
+    expect(normal(screen.getAllByRole("note").pop()?.textContent)).toBe("Impuesto en factura: 0,009 € por ud: 0,02 kg a 0,45 €.");
+    fireEvent.change(screen.getByLabelText("Tratamiento fiscal"), { target: { value: "OtroDestino" } });
     expect(cuerpoArticulo(form).plastico).toEqual({ clave: "Cierre", kg: 0.025, kgReciclado: 0.005, regimen: "OtroDestino", certificado: "AENOR A-1", fabricado: true });
 
     // Un envase no puede ir exento por usarse en otra cosa.
@@ -114,10 +114,10 @@ describe("El cliente en el impuesto del plástico", () => {
   it("lo exento lleva la fecha de su declaración, y sin exención se quita", async () => {
     render(<ProveedorToast><FichaCliente cliente={CLIENTE} onCerrar={() => undefined} onGuardado={() => undefined} onCambio={() => undefined} /></ProveedorToast>);
     fireEvent.click(await screen.findByRole("tab", { name: /Fiscal/ }));
-    expect((screen.getByLabelText(/^Pide que la factura diga/) as HTMLInputElement).checked).toBe(true);
-    expect(screen.queryByLabelText(/^Fecha de su declaración previa/)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Exención de lo que nos compra"), { target: { value: "Sanitario" } });
-    fireEvent.change(screen.getByLabelText(/^Fecha de su declaración previa/), { target: { value: "2026-03-01" } });
+    expect((screen.getByLabelText(/Indicar en factura el impuesto/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText(/^Fecha de la declaración previa/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Exención en sus compras"), { target: { value: "Sanitario" } });
+    fireEvent.change(screen.getByLabelText(/^Fecha de la declaración previa/), { target: { value: "2026-03-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/clientes/c1", expect.objectContaining({ informarPlastico: true, exencionPlastico: "Sanitario", declaracionPlastico: "2026-03-01" })));
   });

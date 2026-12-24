@@ -82,7 +82,7 @@ export function EtiquetasArticulos({ ids, pedidas, onCerrar }: Props) {
   const hoja = { prefijo: "ea", formatos, formato: o.formato, posicion: o.posicion, onCambio: (c: Partial<Pick<OpcionesEtiquetasArticulos, "formato" | "posicion">>) => setO((x) => ({ ...x, ...c })) };
 
   async function imprimir() {
-    if (total === 0) throw new Error("Pon cuántas etiquetas quieres de algún artículo.");
+    if (total === 0) throw new Error("Indica el número de etiquetas de algún artículo.");
     await descargarListado("/productos/etiquetas/pdf", `etiquetas-articulos-${hoyIso().replace(/-/g, "")}.pdf`, JSON.parse(cuerpo));
     recordarOpciones(o);
     onCerrar();
@@ -111,41 +111,41 @@ export function EtiquetasArticulos({ ids, pedidas, onCerrar }: Props) {
             <div>
               <label htmlFor="ea_tarifa">Tarifa</label>
               <select id="ea_tarifa" value={o.tarifaId} onChange={(e) => cambiar("tarifaId", e.target.value)}>
-                <option value="">La de por defecto</option>
+                <option value="">Tarifa por defecto</option>
                 {tarifas.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
               </select>
             </div>
           )}
         </div>
-        <div className="opciones-etiquetas" role="group" aria-label="Qué llevan">
+        <div className="opciones-etiquetas" role="group" aria-label="Contenido">
           {casilla("nombre", "Nombre")}
           {casilla("codigo", "Código")}
           {casilla("codigoBarras", "Código de barras")}
-          {casilla("codigoSiFalta", "Si no tiene, su código en barras", o.codigoBarras)}
+          {casilla("codigoSiFalta", "Código del artículo si no tiene código de barras", o.codigoBarras)}
           {casilla("marca", "Marca")}
           {casilla("precioPorKilo", "Precio por kilo", o.precio !== "Ninguno")}
         </div>
 
         {falloArticulos && <p className="aviso error" role="alert">{falloArticulos}</p>}
         {!filas && !falloArticulos && <p className="vacio-ficha">Cargando…</p>}
-        {filas && filas.length === 0 && <p className="vacio-ficha">No queda ningún artículo.</p>}
+        {filas && filas.length === 0 && <p className="vacio-ficha">Sin artículos.</p>}
         {filas && filas.length > 0 && (
           <>
             {(filas.length > 1 || conStock) && (
               <div className="acciones-lista">
                 <button type="button" className="btn small secondary" onClick={() => setFilas(filas.map((f) => ({ ...f, copias: "1" })))}>{filas.length > 1 ? "Una de cada" : "Una"}</button>
-                {conStock && <button type="button" className="btn small secondary" onClick={() => setFilas(filas.map((f) => ({ ...f, copias: String(copiasPorExistencias(f)) })))}>Tantas como existencias</button>}
+                {conStock && <button type="button" className="btn small secondary" onClick={() => setFilas(filas.map((f) => ({ ...f, copias: String(copiasPorExistencias(f)) })))}>Según existencias</button>}
               </div>
             )}
             <div className="tabla-desplazable previo-precios">
-              <table className="tabla-ficha tabla-lineas tabla-etiquetas" aria-label="Artículos que se etiquetan">
+              <table className="tabla-ficha tabla-lineas tabla-etiquetas" aria-label="Artículos a etiquetar">
                 <thead>
                   <tr>
                     <th>Artículo</th>
-                    <th>Se etiqueta</th>
+                    <th>Unidad</th>
                     {conLotes && <th>Lote</th>}
                     {conLotes && <th>Caducidad</th>}
-                    <th className="num">Hay</th>
+                    <th className="num">Existencias</th>
                     <th className="num">Etiquetas</th>
                     <th aria-label="Quitar" />
                   </tr>
@@ -158,16 +158,16 @@ export function EtiquetasArticulos({ ids, pedidas, onCerrar }: Props) {
                         <td className="texto" data-titulo="Artículo">
                           <span>{f.articulo.nombre}<span className="dato-menor mono">{suya?.codigoBarras ?? f.articulo.codigo}</span></span>
                         </td>
-                        <td data-titulo="Se etiqueta">
+                        <td data-titulo="Unidad">
                           {f.articulo.unidades.length > 1 ? (
-                            <select aria-label={`Qué se etiqueta de ${f.articulo.nombre}`} value={f.unidad} onChange={(e) => poner(f.clave, { unidad: e.target.value })}>
+                            <select aria-label={`Unidad a etiquetar de ${f.articulo.nombre}`} value={f.unidad} onChange={(e) => poner(f.clave, { unidad: e.target.value })}>
                               {f.articulo.unidades.map((u) => <option key={u.unidad} value={u.unidad}>{u.factor === 1 ? u.unidad : `${u.unidad} de ${cantidad(u.factor)}`}</option>)}
                             </select>
                           ) : f.unidad}
                         </td>
                         {conLotes && <td data-titulo="Lote"><input aria-label={`Lote de ${f.articulo.nombre}`} maxLength={80} value={f.lote} onChange={(e) => poner(f.clave, { lote: e.target.value })} /></td>}
                         {conLotes && <td data-titulo="Caducidad"><input type="date" aria-label={`Caducidad de ${f.articulo.nombre}`} value={f.caducidad} onChange={(e) => poner(f.clave, { caducidad: e.target.value })} /></td>}
-                        <td className="num" data-titulo="Hay">{f.articulo.stock === 0 ? "—" : cantidadCon(f.articulo.stock, f.articulo.unidades[0]?.unidad)}</td>
+                        <td className="num" data-titulo="Existencias">{f.articulo.stock === 0 ? "—" : cantidadCon(f.articulo.stock, f.articulo.unidades[0]?.unidad)}</td>
                         <td className="num" data-titulo="Etiquetas">
                           <input className="num" type="number" min={0} max={MAXIMO_ETIQUETAS} step={1} aria-label={`Etiquetas de ${f.articulo.nombre}`} value={f.copias} onChange={(e) => poner(f.clave, { copias: e.target.value })} />
                         </td>
@@ -184,7 +184,7 @@ export function EtiquetasArticulos({ ids, pedidas, onCerrar }: Props) {
         <PosicionYMuestra {...hoja} muestra={vista?.muestra} vacio={error || total === 0 ? "Sin etiquetas." : "Preparando…"} />
 
         {error && <p className="aviso error" role="alert">{error}</p>}
-        {total > MAXIMO_ETIQUETAS && <p className="aviso error" role="alert">Son {cuantasEtiquetas(total)}: como mucho {MAXIMO_ETIQUETAS.toLocaleString("es-ES")} de una vez.</p>}
+        {total > MAXIMO_ETIQUETAS && <p className="aviso error" role="alert">{cuantasEtiquetas(total)} solicitadas: el máximo por impresión es {MAXIMO_ETIQUETAS.toLocaleString("es-ES")}.</p>}
         {vista && (
           <p className="resumen-etiquetas" aria-live="polite">
             <strong>{cuantasEtiquetas(vista.etiquetas)}</strong>{formato && !formato.esRollo && ` en ${vista.hojas === 1 ? "1 hoja" : `${vista.hojas} hojas`}`}

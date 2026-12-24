@@ -82,8 +82,8 @@ public static class EndpointsReferenciasCliente
 
         var lector = abierto.Valor;
         var mapa = p.Mapa ?? lector.Reconocidas;
-        var falta = !mapa.ContainsKey(CampoTarifa.CodigoCliente) ? "Indica en qué columna está el código que da el cliente."
-            : !mapa.ContainsKey(CampoTarifa.Codigo) && !mapa.ContainsKey(CampoTarifa.CodigoBarras) ? "Indica en qué columna está nuestro código o el código de barras del artículo." : null;
+        var falta = !mapa.ContainsKey(CampoTarifa.CodigoCliente) ? "Indica la columna del código del cliente."
+            : !mapa.ContainsKey(CampoTarifa.Codigo) && !mapa.ContainsKey(CampoTarifa.CodigoBarras) ? "Indica la columna de nuestro código o del código de barras del artículo." : null;
         if (falta is not null)
         {
             return p.Previsualizar ? Results.Ok(new LecturaReferenciasDto(lector.Columnas, mapa, falta, null)) : ResultadosHttp.AProblema(Error.Validacion("referencia_cliente.falta_columna", falta));

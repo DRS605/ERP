@@ -208,7 +208,7 @@ public sealed class EdicionPedidosVenta
     /// <summary>Otro pedido del mismo cliente con el número que él le da a este: casi siempre es que se ha apuntado dos veces.</summary>
     internal static async Task<string?> RepetidoAsync(IRepositorioPedidosVenta pedidos, PedidoVenta pedido, CancellationToken ct) =>
         pedido.Referencia is { } suya && await pedidos.OtroConReferenciaAsync(pedido.EmpresaId, pedido.ClienteId, suya, pedido.Id, ct).ConfigureAwait(false) is { } otro
-            ? $"El pedido {otro} de {pedido.ClienteNombre} ya lleva la referencia «{suya}»: comprueba que no esté repetido." : null;
+            ? $"El pedido {otro} de {pedido.ClienteNombre} ya tiene la referencia «{suya}»: comprueba que no esté duplicado." : null;
 
     private static Resultado Cambiar(PedidoVenta pedido, ModificarPedidoVentaComando d, DateOnly fecha, PedidoPreparado? lineas) =>
         pedido.CambiarFecha(fecha) is { EsFallo: true } otraFecha ? otraFecha

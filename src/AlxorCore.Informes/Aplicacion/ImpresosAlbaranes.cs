@@ -36,7 +36,7 @@ public static class ImpresosAlbaranes
     public static string CsvLista(ListaAlbaranesVenta lista)
     {
         ArgumentNullException.ThrowIfNull(lista);
-        return Csv(["Fecha", "Número", "Cliente", "Se factura a", "Referencia", "Estado", "Pedidos", "Facturas", "Comercial", "Almacén", "Transportista", "Dirección de envío", "Líneas", "Líneas sin precio", "Base", "Sin facturar"],
+        return Csv(["Fecha", "Número", "Cliente", "Cliente de facturación", "Referencia", "Estado", "Pedidos", "Facturas", "Comercial", "Almacén", "Transportista", "Dirección de envío", "Líneas", "Líneas sin precio", "Base", "Sin facturar"],
             lista.Albaranes.Select(a => new string?[] { Fecha(a.Fecha), a.NumeroCompleto, a.ClienteNombre, a.FacturarANombre ?? a.ClienteNombre, a.Referencia, Estado(a.Estado), Numeros(a.Pedidos), Numeros(a.Facturas),
                 a.ComercialNombre, a.AlmacenNombre, a.TransportistaNombre, a.DireccionEnvio, Num(a.Lineas), Num(a.SinPrecio), Num(a.Base), Num(a.BasePendiente) }));
     }

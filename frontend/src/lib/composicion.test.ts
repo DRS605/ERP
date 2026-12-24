@@ -33,7 +33,7 @@ describe("lib/composicion", () => {
   it("exige cantidades positivas y componentes sin repetir, y descarta las filas vacías", () => {
     expect(cuerpoComposicion(con([{ componenteId: "p1", cantidad: "2,5" }, {}])).componentes).toEqual([{ componenteId: "p1", cantidad: 2.5, merma: 0, ajustePrecio: 0 }]);
     expect(() => cuerpoComposicion(con([{ componenteId: "p1", cantidad: "0" }]))).toThrow("mayor que cero");
-    expect(() => cuerpoComposicion(con([{ componenteId: "p1" }, { componenteId: "p1" }]))).toThrow("dos veces");
+    expect(() => cuerpoComposicion(con([{ componenteId: "p1" }, { componenteId: "p1" }]))).toThrow("Componente repetido");
     expect(() => cuerpoComposicion(con([{ componenteId: "p1", merma: "-3" }]))).toThrow("Merma");
     expect(cuerpoComposicion(con([{}]))).toEqual({ componentes: [] });
   });

@@ -209,5 +209,5 @@ public sealed class TicketsAparcados
     public async Task<Resultado> BorrarAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
         await _tickets.QuitarAsync(empresaId, id, ct).ConfigureAwait(false) ? Resultado.Ok() : Resultado.Fallo(YaNoEsta());
 
-    private static Error YaNoEsta() => Error.NoEncontrado("ticket.aparcado_no_encontrado", "Ese ticket ya no está guardado: lo ha recuperado o borrado otra persona.");
+    private static Error YaNoEsta() => Error.NoEncontrado("ticket.aparcado_no_encontrado", "El ticket aparcado ya no existe: otro usuario lo ha recuperado o eliminado.");
 }

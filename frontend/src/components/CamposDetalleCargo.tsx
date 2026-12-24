@@ -41,7 +41,7 @@ export function CamposDetalleCargo({ id, que, valor, onCambio, deSiempre }: Prop
   const opciones = useMemo(() => (valor.acreedorId && !proveedores.some((p) => p.id === valor.acreedorId)
     ? [...proveedores, { id: valor.acreedorId, nombre: valor.acreedorNombre || "Proveedor", activo: proveedores.length === 0 }] : proveedores), [proveedores, valor.acreedorId, valor.acreedorNombre]);
   const cuenta = valor.cuenta?.trim() ?? "";
-  const nombre = cuenta.length >= 3 && plan.length > 0 ? (describirCuenta(cuenta, plan)?.nombre ?? "No está en el plan ni cuelga de ninguna de sus cuentas") : "";
+  const nombre = cuenta.length >= 3 && plan.length > 0 ? (describirCuenta(cuenta, plan)?.nombre ?? "La cuenta no existe en el plan contable") : "";
   return (
     <div className="rejilla detalle-cargo" role="group" aria-label={que ? `${queSeDice(valor)} de ${que}` : queSeDice(valor)}>
       {suplido && !deSiempre && (
@@ -49,21 +49,21 @@ export function CamposDetalleCargo({ id, que, valor, onCambio, deSiempre }: Prop
           <input id={`${id}_justificante`} maxLength={60} value={valor.justificante ?? ""} onChange={(e) => onCambio({ justificante: e.target.value })} />
         </Campo>
       )}
-      <Campo etiqueta={suplido ? "Se le pagó a" : valor.esAbono ? "Lo abona" : "Se le paga a"} id={`${id}_acreedor`} ancho={3}>
-        <SelectorMaestro id={`${id}_acreedor`} valor={valor.acreedorId ?? ""} opciones={opciones} vacioTexto="Nadie"
+      <Campo etiqueta={suplido ? "Acreedor" : valor.esAbono ? "Acreedor" : "Acreedor"} id={`${id}_acreedor`} ancho={3}>
+        <SelectorMaestro id={`${id}_acreedor`} valor={valor.acreedorId ?? ""} opciones={opciones} vacioTexto="Sin acreedor"
           onCambio={(v) => onCambio({ acreedorId: v || null, acreedorNombre: opciones.find((p) => p.id === v)?.nombre ?? null })} />
       </Campo>
       {(suplido || valor.destino === "Aparte") && (
         <Campo etiqueta="Cuenta contable" id={`${id}_cuenta`} ancho={3}>
           <input id={`${id}_cuenta`} className="mono" inputMode="numeric" maxLength={12} list={`${id}_plan`} value={valor.cuenta ?? ""} onChange={(e) => onCambio({ cuenta: e.target.value })} />
           <datalist id={`${id}_plan`}>{(suplido ? ["5", "4"] : ["7", "6"]).flatMap((g) => plan.filter((c) => c.codigo.startsWith(g))).map((c) => <option key={c.codigo} value={c.codigo}>{c.nombre}</option>)}</datalist>
-          {(nombre || suplido) && <span className="nota-campo">{nombre || "Sin otra, la 555 «Partidas pendientes de aplicación»"}</span>}
+          {(nombre || suplido) && <span className="nota-campo">{nombre || "Por defecto, 555 «Partidas pendientes de aplicación»"}</span>}
         </Campo>
       )}
       {cuentaParaComision(valor) && (
         <label className="casilla campo ancho-6">
           <input type="checkbox" checked={!valor.sinComision} onChange={(e) => onCambio({ sinComision: !e.target.checked })} />
-          Cuenta para la comisión del comercial
+          Computa para la comisión del comercial
         </label>
       )}
     </div>

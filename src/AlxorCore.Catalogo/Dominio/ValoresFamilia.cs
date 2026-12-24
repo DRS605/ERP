@@ -79,7 +79,7 @@ public sealed record ValoresFamilia(
         {
             if (prefijo.Length > LongitudMaximaPrefijo || prefijo.Any(char.IsControl))
             {
-                return Error.Validacion("familia.prefijo_no_valido", $"El prefijo de los artículos tiene como mucho {LongitudMaximaPrefijo} caracteres.");
+                return Error.Validacion("familia.prefijo_no_valido", $"El prefijo de los artículos admite {LongitudMaximaPrefijo} caracteres como máximo.");
             }
 
             if (char.IsAsciiDigit(prefijo[^1]))
@@ -100,18 +100,18 @@ public sealed record ValoresFamilia(
 
         if (Unidad is { Length: > LongitudMaximaUnidad })
         {
-            return Error.Validacion("familia.unidad_larga", $"La unidad tiene como mucho {LongitudMaximaUnidad} caracteres.");
+            return Error.Validacion("familia.unidad_larga", $"La unidad admite {LongitudMaximaUnidad} caracteres como máximo.");
         }
 
         var conLote = Seguimiento is SeguimientoArticulo.Lote or SeguimientoArticulo.Serie;
         if (Clase == ClaseArticulo.Servicio && (ControlarStock == true || conLote))
         {
-            return Error.Validacion("familia.servicio_con_stock", "Los servicios no llevan existencias: quita el control de stock y la trazabilidad, o elige otra clase.");
+            return Error.Validacion("familia.servicio_con_stock", "Los servicios no tienen existencias: quita el control de stock y la trazabilidad, o selecciona otra clase.");
         }
 
         if (ControlarStock == false && conLote)
         {
-            return Error.Validacion("familia.seguimiento_sin_stock", "Para llevar lote o número de serie hay que controlar el stock.");
+            return Error.Validacion("familia.seguimiento_sin_stock", "La gestión por lote o número de serie requiere control de stock.");
         }
 
         if (ReglasLote.Fallo(VidaUtilDias, DiasMinimosVida) is { } diasNoValidos)

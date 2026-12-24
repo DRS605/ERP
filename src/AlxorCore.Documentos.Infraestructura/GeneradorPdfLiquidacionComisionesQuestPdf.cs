@@ -45,12 +45,12 @@ internal sealed class GeneradorPdfLiquidacionComisionesQuestPdf : IGeneradorPdfL
                             string.IsNullOrWhiteSpace(l.ComercialCodigo) ? comercial.Nombre : $"{comercial.Nombre} ({l.ComercialCodigo})",
                             [string.IsNullOrWhiteSpace(comercial.Nif) ? null : $"NIF {comercial.Nif}", comercial.Domicilio, comercial.Email]));
                         fila.ConstantItem(20);
-                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirParte(c, "Cómo se calcula", null,
+                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirParte(c, "Base de cálculo", null,
                         [
                             alCobrar
-                                ? "La comisión se gana al cobrar: de cada factura emitida hasta el fin del periodo, la parte cobrada hasta ese día."
-                                : "La comisión se gana al facturar: las facturas emitidas en el periodo, con toda su comisión.",
-                            "Se descuenta lo ya liquidado en liquidaciones anteriores; una factura anulada o rectificada después de liquidarse resta su comisión.",
+                                ? "Devengo al cobro: importe cobrado hasta el final del periodo de cada factura emitida."
+                                : "Devengo a la factura: facturas emitidas en el periodo.",
+                            "Se descuentan los importes ya liquidados y los de facturas anuladas o rectificadas.",
                         ]));
                     });
 
@@ -90,7 +90,7 @@ internal sealed class GeneradorPdfLiquidacionComisionesQuestPdf : IGeneradorPdfL
                                 Cab("% cobr.", true);
                             }
 
-                            Cab("Ya liq.", true);
+                            Cab("Liquidado", true);
                             Cab("Liquida", true);
                         });
 

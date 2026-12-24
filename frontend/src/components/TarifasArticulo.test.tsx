@@ -38,7 +38,7 @@ describe("precio de un artículo en cada tarifa", () => {
     expect(mayorista).toContain("2 precios por cantidad");
     expect(mayorista).toContain("33,33 %");
     const tienda = texto(await filaDe("Tienda"));
-    expect(tienda).toContain("Por su familia");
+    expect(tienda).toContain("De la familia");
     expect(tienda).toContain("9,15 €");
   });
 
@@ -46,7 +46,7 @@ describe("precio de un artículo en cada tarifa", () => {
     montar();
     const fila = texto(await filaDe("Exportación"));
     expect(fila).toContain("Sin cambio de USD");
-    expect(fila).toContain("No vale hoy");
+    expect(fila).toContain("No vigente");
     expect(fila).not.toContain("0,00 €");
   });
 

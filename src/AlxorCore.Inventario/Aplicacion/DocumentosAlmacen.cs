@@ -246,7 +246,7 @@ public sealed class GestionDocumentosAlmacen
 
             if (documento.Tipo != d.Tipo)
             {
-                return Fallo(Error.Validacion("documento_almacen.otro_tipo", "El tipo de un documento no se cambia: elimina este y haz otro."));
+                return Fallo(Error.Validacion("documento_almacen.otro_tipo", "El tipo de un documento no se cambia: elimina este y crea otro."));
             }
         }
 
@@ -268,7 +268,7 @@ public sealed class GestionDocumentosAlmacen
         {
             if (articulos.GetValueOrDefault(l.ProductoId) is not { } articulo)
             {
-                return Fallo(Error.Validacion("documento_almacen.linea_no_valida", $"Línea {lineas.Count + 1}: elige el artículo."));
+                return Fallo(Error.Validacion("documento_almacen.linea_no_valida", $"Línea {lineas.Count + 1}: selecciona el artículo."));
             }
 
             lineas.Add(new DatosLineaAlmacen(l.ProductoId, articulo.Nombre, articulo.Referencia, articulo.Unidad, l.Cantidad, l.UbicacionId, l.Lote, l.Caducidad, l.FechaFabricacion,
@@ -469,12 +469,12 @@ public sealed class GestionDocumentosAlmacen
     {
         if (motivo is null)
         {
-            return Error.Validacion("documento_almacen.sin_motivo", "Elige el motivo.");
+            return Error.Validacion("documento_almacen.sin_motivo", "Selecciona el motivo.");
         }
 
         if (!motivo.Activo && actual?.MotivoId != motivo.Id)
         {
-            return Error.Validacion("documento_almacen.motivo_de_baja", $"El motivo «{motivo.Nombre}» está de baja: elige otro.");
+            return Error.Validacion("documento_almacen.motivo_de_baja", $"El motivo «{motivo.Nombre}» está de baja: selecciona otro.");
         }
 
         if (d.Tipo == TipoDocumentoAlmacen.Consumo && await _imputacion.ComprobarAsync(empresaId, d.CentroCosteId, actual?.CentroCosteId, ct).ConfigureAwait(false) is { } centro)

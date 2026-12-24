@@ -123,7 +123,7 @@ public sealed class DetalleDeCargosEndpointsTests : IClassFixture<FabricaApiPrue
         (await c.GetStringAsync($"/facturas/{factura.Id}/facturae.xml")).Should().Contain("Portes").And.NotContain("Vega").And.NotContain("759001");
 
         var csv = await c.GetStringAsync("/informes/cargos-acreedor/csv");
-        csv.Should().Contain($"Transportes Vega;{Ayudas.Hoy:dd/MM/yyyy};Factura;{factura.NumeroCompleto};Frutas del Turia SL;Portes;Aparte;30");
+        csv.Should().Contain($"Transportes Vega;{Ayudas.Hoy:dd/MM/yyyy};Factura;{factura.NumeroCompleto};Frutas del Turia SL;Portes;Línea aparte;30");
         using var papel = PdfDocument.Open(await c.GetByteArrayAsync("/informes/cargos-acreedor/pdf"));
         string.Join(" ", papel.GetPages().SelectMany(p => p.GetWords()).Select(w => w.Text)).Should().Contain("Total de Transportes Vega 45,00").And.Contain("Total 46,10");
     }

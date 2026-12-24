@@ -265,8 +265,8 @@ internal static class ReglasFamilia
             return null;
         }
 
-        return !porId.TryGetValue(id, out var padre) ? Error.Validacion("familia.padre_no_encontrado", "La familia de la que cuelga no existe.")
-            : activa && !padre.Activo ? Error.Validacion("familia.padre_de_baja", $"«{padre.Nombre}» está de baja: reactívala antes o cuelga la familia de otra.")
+        return !porId.TryGetValue(id, out var padre) ? Error.Validacion("familia.padre_no_encontrado", "La familia superior no existe.")
+            : activa && !padre.Activo ? Error.Validacion("familia.padre_de_baja", $"«{padre.Nombre}» está de baja: reactívala antes o selecciona otra familia superior.")
             : null;
     }
 
@@ -578,7 +578,7 @@ public sealed class BajasFamilias
         if (uso is not null)
         {
             return Resultado.Fallo<BajaDto>(Error.Conflicto("familia" + Bajas.SufijoEnUso,
-                $"No se puede eliminar la familia porque tiene {uso}. Puedes darla de baja: deja de ofrecerse a los artículos nuevos y los que la tienen la conservan."));
+                $"No se puede eliminar la familia porque tiene {uso}. Dala de baja: no estará disponible para artículos nuevos y los actuales la conservan."));
         }
 
         // Sus cuentas contables y su centro de coste en cada empresa van con ella.

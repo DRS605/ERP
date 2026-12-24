@@ -253,7 +253,7 @@ public class FacturaRecurrenteTests
 
         (r.Estado, r.ProximaEmision).Should().Be((EstadoPeriodica.Activa, Dia("2026-04-01")));
         r.SinFacturar.Should().BeEmpty();
-        r.Sucesos[0].Texto.Should().Be("Se reanuda: la próxima, el 01/04/2026. Mientras ha estado parada han pasado 3 que no se facturan.");
+        r.Sucesos[0].Texto.Should().Be("Se reanuda: la próxima, el 01/04/2026. 3 periodos de la pausa quedan sin facturar.");
 
         // La que toca el mismo día en que se reanuda sí se factura.
         r.Pausar(Marta, Ahora);

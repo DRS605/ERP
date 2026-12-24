@@ -19,7 +19,7 @@ export function DejarACero({ almacenId, almacen, onCerrar }: { almacenId?: strin
   if (hechos) {
     return (
       <Modal titulo="Regularizaciones preparadas" ancho={520} onCerrar={onCerrar}>
-        <p style={{ marginTop: 0 }}>Hay una por almacén, en borrador. Revísalas y regístralas.</p>
+        <p style={{ marginTop: 0 }}>Una por almacén, en borrador. Revísalas y regístralas.</p>
         <ul className="lista-enlaces">
           {hechos.map((d) => (
             <li key={d.documentoId}>
@@ -32,15 +32,15 @@ export function DejarACero({ almacenId, almacen, onCerrar }: { almacenId?: strin
   }
 
   return (
-    <Modal titulo="Dejar a cero lo que está en negativo" ancho={560} onGuardar={preparar} onCerrar={onCerrar} textoGuardar="Preparar regularización">
+    <Modal titulo="Regularizar existencias negativas" ancho={560} onGuardar={preparar} onCerrar={onCerrar} textoGuardar="Preparar regularización">
       <p style={{ marginTop: 0 }}>
-        Se prepara una regularización {almacen ? `de «${almacen}»` : "por cada almacén"}, en borrador: nada cambia hasta que la revises y la registres. Si falta por apuntar una entrada, apúntala antes.
+        Se genera una regularización {almacen ? `de «${almacen}»` : "por cada almacén"}, en borrador, sin efecto hasta que se registre. Si hay entradas pendientes de registrar, regístralas antes.
       </p>
       <label className="casilla" htmlFor="dc_compensar">
         <input id="dc_compensar" type="checkbox" checked={compensar} onChange={(e) => setCompensar(e.target.checked)} />
-        Descontarlo antes de lo que hay del mismo artículo en otros lotes y ubicaciones del almacén
+        Descontar antes de otros lotes y ubicaciones del mismo artículo en el almacén
       </label>
-      <p className="nota-campo">Se empieza por los lotes que antes caducan. Sin marcarlo, lo que falta se da por aparecido y las existencias suben.</p>
+      <p className="nota-campo">Se regularizan primero los lotes de caducidad más próxima. Sin marcar, la diferencia se registra como entrada.</p>
     </Modal>
   );
 }

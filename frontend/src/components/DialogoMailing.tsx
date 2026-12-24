@@ -55,9 +55,9 @@ export function DialogoMailing({ clase, consulta, fecha, onCerrar }: Props) {
     if (!mailing) return;
     try {
       await navigator.clipboard.writeText(listaEmails(mailing));
-      setAviso(`${mailing.destinatarios.length} emails copiados. Pégalos en «CCO» para que nadie vea los de los demás.`);
+      setAviso(`${mailing.destinatarios.length} emails copiados. Pégalos en «CCO» para ocultar los destinatarios.`);
     } catch {
-      setError("El navegador no deja copiar; usa la exportación a CSV.");
+      setError("El navegador no permite copiar. Usa la exportación a CSV.");
     }
   }
 
@@ -81,9 +81,9 @@ export function DialogoMailing({ clase, consulta, fecha, onCerrar }: Props) {
           n: x.sinConsentimiento,
           texto: clientes && mailing?.incluyeSinIndicar
             ? ["potencial sin indicar", "potenciales sin indicar"]
-            : ["no lo ha indicado", "no lo han indicado"],
+            : ["sin indicar", "sin indicar"],
         },
-        { n: x.sinEmail, texto: ["no tiene email", "no tienen email"] },
+        { n: x.sinEmail, texto: ["sin email", "sin email"] },
         { n: x.repetidos, texto: ["repite un email", "repiten un email"] },
       ]
         .filter((m) => m.n > 0)
@@ -96,7 +96,7 @@ export function DialogoMailing({ clase, consulta, fecha, onCerrar }: Props) {
         {clientes && (
           <label className="casilla">
             <input type="checkbox" checked={incluirSinIndicar} onChange={(e) => setIncluirSinIndicar(e.target.checked)} />
-            Incluir clientes que no lo han indicado (con compras previas, art. 21.2 LSSI)
+            Incluir clientes sin indicar (con compras previas, art. 21.2 LSSI)
           </label>
         )}
         {error && <p className="aviso error" role="alert">{error}</p>}
@@ -106,7 +106,7 @@ export function DialogoMailing({ clase, consulta, fecha, onCerrar }: Props) {
               <strong>{mailing.destinatarios.length} {mailing.destinatarios.length === 1 ? "destinatario" : "destinatarios"}</strong> de {mailing.total} {plural(clase)} del listado
             </p>
             {motivos.length > 0 && (
-              <ul className="motivos-mailing" aria-label="Fuera del mailing">
+              <ul className="motivos-mailing" aria-label="Excluidos del mailing">
                 {motivos.map((m) => (
                   <li key={m.texto}><strong>{m.n}</strong> {m.texto}</li>
                 ))}

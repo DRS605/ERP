@@ -319,7 +319,7 @@ export function AvisoCompartido({ fichas, idFicha }: { fichas: RolSujeto[]; idFi
   const lista = otras.map((f) => `${ETIQUETA_ROL[f.rol] ?? f.rol} ${f.codigo ?? ""}`.trim() + (f.nombreComercial ? ` (${f.nombreComercial})` : "")).join(", ");
   return (
     <p className="aviso" role="note">
-      Común a todas las fichas de este NIF ({lista}): lo que cambies aquí lo verán también ellas.
+      Común a todas las fichas de este NIF ({lista}): los cambios se aplican en todas.
     </p>
   );
 }
@@ -380,8 +380,8 @@ export function PestanaContacto({ contacto, prefijo, idFicha, emailFicha, etique
           <thead>
             <tr>
               <th>Email</th>
-              <th>Se le envía</th>
-              <th>A quién</th>
+              <th>Documentos</th>
+              <th>Persona</th>
               <th><span className="oculto">Acciones</span></th>
             </tr>
           </thead>
@@ -394,7 +394,7 @@ export function PestanaContacto({ contacto, prefijo, idFicha, emailFicha, etique
                     {USOS_CORREO.map((u) => <option key={u.valor} value={u.valor}>{u.nombre}</option>)}
                   </select>
                 </td>
-                <td><input aria-label={`A quién corresponde el email ${i + 1}`} value={e.descripcion} onChange={(ev) => email(e.clave, { descripcion: ev.target.value })} /></td>
+                <td><input aria-label={`Persona del email ${i + 1}`} value={e.descripcion} onChange={(ev) => email(e.clave, { descripcion: ev.target.value })} /></td>
                 <td className="acciones-fila">
                   <button type="button" className="btn small ghost" aria-label={`Quitar email ${i + 1}`}
                     onClick={() => cambiar((b) => ({ ...b, emails: b.emails.filter((x) => x.clave !== e.clave) }))}>✕</button>
@@ -429,7 +429,7 @@ export function PestanaContacto({ contacto, prefijo, idFicha, emailFicha, etique
           <input id={`${prefijo}_com_fecha`} type="date" max={hoyIso()} disabled={sinIndicar} value={bloque.fechaComunicaciones}
             onChange={(e) => cambiar((b) => ({ ...b, fechaComunicaciones: e.target.value }))} />
         </Campo>
-        <Campo etiqueta="Cómo consta" id={`${prefijo}_com_origen`}>
+        <Campo etiqueta="Origen del consentimiento" id={`${prefijo}_com_origen`}>
           <input id={`${prefijo}_com_origen`} maxLength={200} disabled={sinIndicar} value={bloque.origenComunicaciones}
             onChange={(e) => cambiar((b) => ({ ...b, origenComunicaciones: e.target.value }))} />
         </Campo>
@@ -492,7 +492,7 @@ export function PestanaPersonas({ contacto, prefijo, idFicha }: PestanaProps) {
           </tbody>
         </table>
       ) : (
-        <p className="vacio-ficha">Aún no hay personas de contacto.</p>
+        <p className="vacio-ficha">No hay personas de contacto.</p>
       )}
 
       {persona && (
@@ -663,7 +663,7 @@ export function PestanaDirecciones({ contacto, prefijo, idFicha, sinDirecciones,
               <>
                 <Campo etiqueta="Zona / ruta de reparto" id={`${prefijo}_dir_zona`}>
                   <SelectorMaestro id={`${prefijo}_dir_zona`} valor={dir.zonaRepartoId} opciones={zonas} onCambio={(v) => editar({ zonaRepartoId: v })}
-                    vacioTexto="La de la ficha del cliente" />
+                    vacioTexto="Según ficha del cliente" />
                 </Campo>
                 <Campo etiqueta="Horario e instrucciones de entrega" id={`${prefijo}_dir_obs`} ancho={4}>
                   <input id={`${prefijo}_dir_obs`} value={dir.observaciones} onChange={(e) => editar({ observaciones: e.target.value })} />

@@ -93,7 +93,7 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, cajaId, poner,
     <Modal conEscape titulo="Cobrar" ancho={600} onCerrar={volver}>
       <form className="cobro-mostrador" onSubmit={(e) => { e.preventDefault(); void cobrar(); }}>
         <div className="cobro-cabecera">
-          <div className="segmentado" role="group" aria-label="Qué se le da">
+          <div className="segmentado" role="group" aria-label="Documento">
             <button type="button" className={ticket.conFactura ? "" : "activo"} aria-pressed={!ticket.conFactura} onClick={() => poner({ conFactura: false })}>Ticket</button>
             <button type="button" className={ticket.conFactura ? "activo" : ""} aria-pressed={ticket.conFactura} onClick={() => poner({ conFactura: true })}>Factura</button>
           </div>
@@ -108,21 +108,21 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, cajaId, poner,
         ) : (
           <p className="cobro-quien">
             {ticket.cliente ? <>{ticket.cliente.nombre}{ticket.cliente.nif && <span className="dato-menor">{ticket.cliente.nif}</span>}</> : "Sin identificar al cliente"}
-            <button type="button" className="enlace" onClick={() => setBuscaCliente(true)}>{ticket.cliente ? "Cambiar" : "Decir quién es"}</button>
-            {ticket.cliente && ticket.conFactura && sesion.tienePermiso("cliente.gestionar") && <button type="button" className="enlace" onClick={() => setDatos(true)}>Sus datos</button>}
+            <button type="button" className="enlace" onClick={() => setBuscaCliente(true)}>{ticket.cliente ? "Cambiar" : "Identificar cliente"}</button>
+            {ticket.cliente && ticket.conFactura && sesion.tienePermiso("cliente.gestionar") && <button type="button" className="enlace" onClick={() => setDatos(true)}>Datos del cliente</button>}
           </p>
         )}
 
         {previsto.necesitaFactura && !ticket.conFactura && (
           <div className="aviso" role="note">
             <p>{previsto.necesitaFactura}</p>
-            <button type="button" className="btn small secondary" onClick={() => poner({ conFactura: true })}>Hacer factura</button>
+            <button type="button" className="btn small secondary" onClick={() => poner({ conFactura: true })}>Crear factura</button>
           </div>
         )}
 
         {puedeCobrar ? (
           <>
-            <div className="cobro-metodos" role="group" aria-label="Con qué paga">
+            <div className="cobro-metodos" role="group" aria-label="Forma de pago">
               {metodos.map((m) => (
                 <button key={m} type="button" className={pagos.some((p) => p.metodo === m) ? "activo" : ""} disabled={falta <= 0 && pagos.length > 1} onClick={() => pagarCon(m)}>{m}</button>
               ))}
@@ -135,7 +135,7 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, cajaId, poner,
                 {p.metodo === EFECTIVO && (
                   <label>Entregado<input type="number" step="0.01" min="0" autoFocus={i === 0} aria-label="Entregado" value={p.entregado} onChange={(e) => cambiar(p.clave, { entregado: e.target.value })} /></label>
                 )}
-                {pagos.length > 1 && <button type="button" className="btn small ghost" aria-label={`Quitar lo pagado en ${p.metodo.toLowerCase()}`} onClick={() => setEscritos(pagos.filter((x) => x.clave !== p.clave))}>✕</button>}
+                {pagos.length > 1 && <button type="button" className="btn small ghost" aria-label={`Eliminar el pago en ${p.metodo.toLowerCase()}`} onClick={() => setEscritos(pagos.filter((x) => x.clave !== p.clave))}>✕</button>}
                 {p.metodo === EFECTIVO && (
                   <div className="cobro-billetes" role="group" aria-label="Billetes">
                     <button type="button" onClick={() => cambiar(p.clave, { entregado: p.importe })}>Justo</button>
@@ -146,12 +146,12 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, cajaId, poner,
             ))}
             {cambio !== null && <p className="cobro-cambio" role="status">Cambio <strong>{eur(cambio)}</strong></p>}
             {falta > 0 && ticket.cliente && (
-              <label className="casilla"><input type="checkbox" checked={fiar} onChange={(e) => setFiar(e.target.checked)} /><span>{ticket.cliente.nombre} queda a deber {eur(falta)}</span></label>
+              <label className="casilla"><input type="checkbox" checked={fiar} onChange={(e) => setFiar(e.target.checked)} /><span>{ticket.cliente.nombre} queda pendiente {eur(falta)}</span></label>
             )}
-            {falta > 0 && !fiar && <p className="mal">Faltan {eur(falta)}{!ticket.cliente && ". Para dejarlos a deber, di qué cliente es"}.</p>}
-            {falta < 0 && <p className="mal">Sobran {eur(-falta)}.</p>}
+            {falta > 0 && !fiar && <p className="mal">Faltan {eur(falta)}{!ticket.cliente && ". Para dejar importe pendiente, identifica al cliente"}.</p>}
+            {falta < 0 && <p className="mal">Exceso de {eur(-falta)}.</p>}
           </>
-        ) : <p className="aviso" role="note">No tienes permiso para cobrar: queda pendiente de cobro.</p>}
+        ) : <p className="aviso" role="note">Sin permiso para cobrar: la venta queda pendiente de cobro.</p>}
 
         {error && <p className="aviso error" role="alert">{error}</p>}
         <div className="pie-modal">

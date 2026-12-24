@@ -288,7 +288,7 @@ public sealed class Sujeto : RaizAgregadoGrupo<Guid>
         if (texto is { Length: > LongitudMaximaOrigenComunicaciones })
         {
             return Resultado.Fallo(Error.Validacion("sujeto.comunicaciones_origen_largo",
-                $"Cómo consta el consentimiento no puede pasar de {LongitudMaximaOrigenComunicaciones} caracteres."));
+                $"El origen del consentimiento no puede superar {LongitudMaximaOrigenComunicaciones} caracteres."));
         }
 
         FechaComunicaciones = fecha ?? (estado == Comunicaciones ? FechaComunicaciones ?? hoy : hoy);

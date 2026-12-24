@@ -115,7 +115,7 @@ export function PestanaCamposPersonalizados({ estado, prefijo }: { estado: Estad
           return (
             <Campo key={c.clave} etiqueta={c.etiqueta} id={id} ancho={3} obligatorio={c.obligatorio}>
               <select id={id} value={v} onChange={(e) => set(c.clave, e.target.value)}>
-                <option value="">{c.obligatorio ? "Elige una opción" : "Sin indicar"}</option>
+                <option value="">{c.obligatorio ? "Selecciona una opción" : "Sin indicar"}</option>
                 {c.opciones.map((o) => (
                   <option key={o} value={o}>{o}</option>
                 ))}

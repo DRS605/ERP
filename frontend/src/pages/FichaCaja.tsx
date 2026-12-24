@@ -53,7 +53,7 @@ export function FichaCaja({ caja, codigo, pestana, onCerrar, onGuardado, onCambi
 
   async function guardar() {
     const cifra = (texto: string) => (texto.trim() === "" ? null : Number(texto));
-    if (!form.codigo.trim() || !form.nombre.trim()) throw new ErrorFicha("Escribe el código y el nombre.", "datos");
+    if (!form.codigo.trim() || !form.nombre.trim()) throw new ErrorFicha("Indica el código y el nombre.", "datos");
     const datos = {
       codigo: form.codigo.trim(), nombre: form.nombre.trim(), almacenId: form.almacenId || null, centroCosteId: form.centroCosteId || null, serieTickets: form.serieTickets.trim() || null, serieFacturas: form.serieFacturas.trim() || null,
       fondoHabitual: cifra(form.fondoHabitual) ?? 0, efectivoMaximo: cifra(form.efectivoMaximo), metodos: form.metodos, arqueoCiego: form.arqueoCiego, observaciones: form.observaciones.trim() || null,
@@ -90,12 +90,12 @@ export function FichaCaja({ caja, codigo, pestana, onCerrar, onGuardado, onCambi
         <div className="rejilla">
           <Campo etiqueta="Código" id="cj_codigo" ancho={1} obligatorio><input id="cj_codigo" maxLength={20} value={form.codigo} onChange={(e) => set("codigo", e.target.value)} /></Campo>
           <Campo etiqueta="Nombre" id="cj_nombre" ancho={3} obligatorio><input id="cj_nombre" maxLength={80} value={form.nombre} onChange={(e) => set("nombre", e.target.value)} /></Campo>
-          <Campo etiqueta="Vende del almacén" id="cj_almacen">
+          <Campo etiqueta="Almacén de venta" id="cj_almacen">
             <SelectorMaestro id="cj_almacen" valor={form.almacenId} onCambio={(v) => set("almacenId", v)} vacioTexto="El principal" opciones={almacenes.map((a) => ({ id: a.id, nombre: a.nombre }))} />
           </Campo>
           {(centros.length > 0 || form.centroCosteId) && (
             <Campo etiqueta="Centro de coste" id="cj_centro" ancho={3}>
-              <SelectorMaestro id="cj_centro" valor={form.centroCosteId} onCambio={(v) => set("centroCosteId", v)} vacioTexto="El de cada artículo" opciones={centros.map((c) => ({ id: c.id, nombre: textoCentro(c) }))} />
+              <SelectorMaestro id="cj_centro" valor={form.centroCosteId} onCambio={(v) => set("centroCosteId", v)} vacioTexto="Según artículo" opciones={centros.map((c) => ({ id: c.id, nombre: textoCentro(c) }))} />
             </Campo>
           )}
           <Campo etiqueta="Observaciones" id="cj_obs" ancho={6}><textarea id="cj_obs" rows={3} maxLength={1000} value={form.observaciones} onChange={(e) => set("observaciones", e.target.value)} /></Campo>
@@ -107,16 +107,16 @@ export function FichaCaja({ caja, codigo, pestana, onCerrar, onGuardado, onCambi
       contenido: (
         <div className="rejilla">
           <Campo etiqueta="Fondo habitual (€)" id="cj_fondo"><input id="cj_fondo" type="number" step="0.01" min="0" value={form.fondoHabitual} onChange={(e) => set("fondoHabitual", e.target.value)} /></Campo>
-          <Campo etiqueta="Avisar si hay más de (€)" id="cj_maximo"><input id="cj_maximo" type="number" step="0.01" min="0" value={form.efectivoMaximo} onChange={(e) => set("efectivoMaximo", e.target.value)} /></Campo>
+          <Campo etiqueta="Avisar si supera (€)" id="cj_maximo"><input id="cj_maximo" type="number" step="0.01" min="0" value={form.efectivoMaximo} onChange={(e) => set("efectivoMaximo", e.target.value)} /></Campo>
           <Campo etiqueta="Serie de los tickets" id="cj_tickets"><SelectorSerie id="cj_tickets" series={series.filter((s) => s.tipoDocumento === "Ticket")} valor={form.serieTickets} onCambio={(v) => set("serieTickets", v)} vacio="La general" /></Campo>
           <Campo etiqueta="Serie de las facturas" id="cj_facturas"><SelectorSerie id="cj_facturas" series={series.filter((s) => s.tipoDocumento === "Factura")} valor={form.serieFacturas} onCambio={(v) => set("serieFacturas", v)} vacio="La general" /></Campo>
-          {sesion.tienePermiso("empresa.ajustes") && <p className="nota-campo nota-fila" role="note">Para que esta caja lleve su propia numeración, crea antes sus <Enlace a="/series">series</Enlace>.</p>}
+          {sesion.tienePermiso("empresa.ajustes") && <p className="nota-campo nota-fila" role="note">Para numerar por separado los documentos de esta caja, crea antes sus <Enlace a="/series">series</Enlace>.</p>}
           <fieldset className="campo ancho-6 grupo-casillas">
-            <legend>Con qué se cobra</legend>
+            <legend>Formas de pago admitidas</legend>
             {metodos.map((m) => <label key={m} className="casilla"><input type="checkbox" checked={marcado(m)} onChange={(e) => marcar(m, e.target.checked)} /><span>{m}</span></label>)}
           </fieldset>
           <div className="campo campo-casilla ancho-6">
-            <label className="casilla" htmlFor="cj_ciegas"><input id="cj_ciegas" type="checkbox" checked={form.arqueoCiego} onChange={(e) => set("arqueoCiego", e.target.checked)} />Se cierra a ciegas: quien cuenta no ve lo que debería haber hasta que la cierra</label>
+            <label className="casilla" htmlFor="cj_ciegas"><input id="cj_ciegas" type="checkbox" checked={form.arqueoCiego} onChange={(e) => set("arqueoCiego", e.target.checked)} />Arqueo a ciegas</label>
           </div>
         </div>
       ),
@@ -139,16 +139,16 @@ export function FichaCaja({ caja, codigo, pestana, onCerrar, onGuardado, onCambi
             {gestiona && !actual.turno && actual.activa && <button type="button" className="btn small terciario" onClick={() => setDialogo("baja")}>Dar de baja</button>}
             {gestiona && !actual.activa && <button type="button" className="btn small terciario" onClick={() => void estado("reactivar")}>Reactivar</button>}
             {gestiona && !actual.turno && actual.cierres === 0 && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("eliminar")}>Eliminar</button>}
-            {cobra && actual.turno && <Enlace a={`/cierres-caja/${actual.turno.id}`} className="btn small secondary">Ver cómo va</Enlace>}
+            {cobra && actual.turno && <Enlace a={`/cierres-caja/${actual.turno.id}`} className="btn small secondary">Ver progreso</Enlace>}
             {cobra && !actual.turno && actual.activa && <button type="button" className="btn small secondary" onClick={() => setDialogo("abrir")}>Abrir la caja</button>}
           </>
         ) : undefined} />
       {dialogo === "abrir" && actual && <AbrirCaja caja={actual} onCerrar={() => setDialogo(null)} onHecho={(c) => { setActual(c); setDialogo(null); onCambio(); toast(`Caja «${c.nombre}» abierta.`, "ok"); }} />}
       {dialogo === "baja" && actual && (
-        <Confirmacion titulo={`Dar de baja «${actual.nombre}»`} textoAceptar="Dar de baja" onAceptar={() => estado("baja")} onCancelar={() => setDialogo(null)}>No se puede volver a abrir hasta que se reactive. Sus cierres se conservan.</Confirmacion>
+        <Confirmacion titulo={`Dar de baja «${actual.nombre}»`} textoAceptar="Dar de baja" onAceptar={() => estado("baja")} onCancelar={() => setDialogo(null)}>No se puede abrir hasta que se reactive. Los cierres se conservan.</Confirmacion>
       )}
       {dialogo === "eliminar" && actual && (
-        <Confirmacion titulo={`Eliminar «${actual.nombre}»`} textoAceptar="Eliminar" onAceptar={async () => { await api.del(`/cajas/${actual.id}`); onGuardado(`Caja «${actual.nombre}» eliminada.`); }} onCancelar={() => setDialogo(null)}>No se ha abierto nunca: se borra del todo.</Confirmacion>
+        <Confirmacion titulo={`Eliminar «${actual.nombre}»`} textoAceptar="Eliminar" onAceptar={async () => { await api.del(`/cajas/${actual.id}`); onGuardado(`Caja «${actual.nombre}» eliminada.`); }} onCancelar={() => setDialogo(null)}>Caja sin uso: se elimina definitivamente.</Confirmacion>
       )}
     </>
   );
@@ -167,7 +167,7 @@ function UltimosCierres({ cajaId }: { cajaId: string }) {
         <tbody>
           {turnos.slice(0, 15).map((t) => (
             <tr key={t.id}>
-              <td data-titulo="Cierre"><Enlace a={`/cierres-caja/${t.id}`} className="entero">{t.numero}</Enlace></td><td data-titulo="Abierta">{fechaHora(t.abiertoEn)}</td><td data-titulo="Cerrada">{t.cerradoEn ? fechaHora(t.cerradoEn) : "Sigue abierta"}</td>
+              <td data-titulo="Cierre"><Enlace a={`/cierres-caja/${t.id}`} className="entero">{t.numero}</Enlace></td><td data-titulo="Abierta">{fechaHora(t.abiertoEn)}</td><td data-titulo="Cerrada">{t.cerradoEn ? fechaHora(t.cerradoEn) : "Abierta"}</td>
               <td data-titulo="Cobrado" className="num">{t.cobrado === null ? "" : eur(t.cobrado)}</td><td data-titulo="Diferencia" className={`num${t.diferencia ? " mal" : ""}`}>{t.diferencia === null ? "" : textoDiferencia(t.diferencia, eur)}</td>
             </tr>
           ))}

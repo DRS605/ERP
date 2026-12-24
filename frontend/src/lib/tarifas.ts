@@ -160,7 +160,7 @@ export function explicaPrecio(p: Pick<PrecioResuelto, "origen" | "tarifaNombre" 
   }
 }
 
-export const PROCESOS: Record<ProcesoPrecio, string> = { Manual: "A mano", Copia: "Copia", Modificacion: "Modificación de precios", Importacion: "Fichero", Compra: "Al recibir la compra", Componentes: "Por sus componentes" };
+export const PROCESOS: Record<ProcesoPrecio, string> = { Manual: "Manual", Copia: "Copia", Modificacion: "Modificación de precios", Importacion: "Fichero", Compra: "Precio de compra al recibir", Componentes: "Por sus componentes" };
 export const AMBITOS: Record<AmbitoPrecio, string> = { Articulo: "Artículo", Familia: "Familia", Todos: "Todos" };
 
 /** Cuándo vale la tarifa: «», «Desde 01/01/2026», «Hasta…» o «01/01/2026 – 31/03/2026». */
@@ -172,7 +172,7 @@ export function vigencia(t: Pick<Tarifa, "fechaInicio" | "fechaFin">): string {
 /** Por qué no se aplica hoy; vacío si se aplica. */
 export function sinAplicar(t: Pick<Tarifa, "activa" | "fechaInicio" | "fechaFin">, hoy = hoyIso()): string {
   if (!t.activa) return "De baja";
-  if (t.fechaInicio && t.fechaInicio > hoy) return "Aún no vale";
+  if (t.fechaInicio && t.fechaInicio > hoy) return "Aún no vigente";
   return t.fechaFin && t.fechaFin < hoy ? "Terminada" : "";
 }
 
@@ -201,7 +201,7 @@ export const formularioTarifaDe = (t: Tarifa): FormularioTarifa => ({
 });
 
 export function cuerpoTarifa(f: FormularioTarifa, activa: boolean, empresaId: string | null) {
-  if (!f.nombre.trim()) throw new Error("Escribe el nombre de la tarifa.");
+  if (!f.nombre.trim()) throw new Error("Indica el nombre de la tarifa.");
   if (f.fechaInicio && f.fechaFin && f.fechaFin < f.fechaInicio) throw new Error("La tarifa no puede terminar antes de empezar.");
   return {
     nombre: f.nombre.trim(), codigo: f.codigo.trim() || null, descripcion: f.descripcion.trim() || null, esDefecto: f.esDefecto, fechaInicio: f.fechaInicio || null, fechaFin: f.fechaFin || null,
@@ -297,9 +297,9 @@ export function cuerpoPrecios(f: FormularioPrecios) {
       case "Recargo": return { ...comun, precio: null, descuento: -numero(p.valor, "El recargo"), variacion: 0 };
     }
   });
-  if (precios.length === 0) throw new Error("Escribe al menos un precio o un descuento.");
+  if (precios.length === 0) throw new Error("Indica al menos un precio o un descuento.");
   const tramos = precios.map((p) => `${p.desde}/${p.cantidadDesde}`);
-  if (new Set(tramos).size !== tramos.length) throw new Error("Hay dos precios que empiezan el mismo día para la misma cantidad: deja uno.");
+  if (new Set(tramos).size !== tramos.length) throw new Error("Dos precios empiezan el mismo día para la misma cantidad. Elimina uno.");
   return { unidad: f.unidad || null, precioPor: f.precioPor.trim() ? numero(f.precioPor, "La cantidad del precio") : 1, precios };
 }
 

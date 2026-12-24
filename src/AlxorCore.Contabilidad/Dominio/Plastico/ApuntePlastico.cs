@@ -96,21 +96,21 @@ public sealed class ApuntePlastico : RaizAgregadoEmpresa<Guid>
         var motivo = d.Actividad == ActividadPlastico.Devolucion ? d.Motivo?.Trim().ToLowerInvariant() : null;
 
         Error? error =
-            !Enum.IsDefined(d.Actividad) || !Enum.IsDefined(d.Clave) || !Enum.IsDefined(d.Regimen) ? Mal("datos", "Elige la declaración, la clase de producto y cómo tributa.")
-            : !decision && !ReglasLibroPlastico.Conceptos(d.Actividad).Contains(d.Concepto) ? Mal("concepto", "Ese concepto no se apunta a mano en esta declaración.")
+            !Enum.IsDefined(d.Actividad) || !Enum.IsDefined(d.Clave) || !Enum.IsDefined(d.Regimen) ? Mal("datos", "Selecciona la declaración, la clase de producto y su tributación.")
+            : !decision && !ReglasLibroPlastico.Conceptos(d.Actividad).Contains(d.Concepto) ? Mal("concepto", "El concepto no se registra manualmente en esta declaración.")
             : !ReglasLibroPlastico.Admite(d.Actividad, d.Concepto, d.Regimen, d.Clave) ? Mal("regimen", "Esa forma de tributar no va con ese concepto y esa clase de producto.")
-            : d.Fecha < ImpuestoPlastico.EnVigorDesde ? Mal("fecha", "El impuesto existe desde el 1 de enero de 2023: pon una fecha posterior.")
+            : d.Fecha < ImpuestoPlastico.EnVigorDesde ? Mal("fecha", "El impuesto está en vigor desde el 1 de enero de 2023: indica una fecha posterior.")
             : d.Fecha > reloj.Hoy ? Mal("fecha", "La fecha del apunte no puede ser futura.")
-            : articulo.Length == 0 ? Mal("articulo", "Di qué producto es.")
+            : articulo.Length == 0 ? Mal("articulo", "Indica el producto.")
             : articulo.Length > LongitudMaximaArticulo ? Mal("articulo", $"La descripción del producto no puede pasar de {LongitudMaximaArticulo} caracteres.")
-            : justificante.Length == 0 ? Mal("justificante", "Pon el número o la referencia del documento que lo justifica.")
+            : justificante.Length == 0 ? Mal("justificante", "Indica el número o la referencia del documento justificativo.")
             : justificante.Length > LongitudMaximaJustificante ? Mal("justificante", $"El justificante no puede pasar de {LongitudMaximaJustificante} caracteres.")
             : kg <= 0m || kg > KgMaximos ? Mal("kg", "Los kilos de plástico han de ser más de cero.")
-            : noReciclado < 0m || noReciclado > kg ? Mal("kg_no_reciclado", "Los kilos no reciclados no pueden ser más que los de plástico ni negativos.")
+            : noReciclado < 0m || noReciclado > kg ? Mal("kg_no_reciclado", "Los kilos no reciclados no pueden superar los de plástico ni ser negativos.")
             : tercero?.Length > LongitudMaximaTercero ? Mal("tercero", $"El nombre no puede pasar de {LongitudMaximaTercero} caracteres.")
             : nif?.Length > LongitudMaximaNif ? Mal("nif", $"El NIF no puede pasar de {LongitudMaximaNif} caracteres.")
-            : d.Actividad == ActividadPlastico.Devolucion && (motivo is null || !ReglasLibroPlastico.MotivosDevolucion.ContainsKey(motivo)) ? Mal("motivo", "Di por qué se pide la devolución.")
-            : motivo == "g" && d.Clave == ClavePlastico.Envase ? Mal("motivo", "Ese motivo es para semielaborados y cierres que no se usan en envases, no para envases.")
+            : d.Actividad == ActividadPlastico.Devolucion && (motivo is null || !ReglasLibroPlastico.MotivosDevolucion.ContainsKey(motivo)) ? Mal("motivo", "Indica el motivo de la solicitud de devolución.")
+            : motivo == "g" && d.Clave == ClavePlastico.Envase ? Mal("motivo", "El motivo es para semielaborados y cierres no usados en envases, no para envases.")
             : null;
         if (error is not null)
         {

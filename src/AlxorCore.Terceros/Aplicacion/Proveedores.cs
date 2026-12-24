@@ -146,7 +146,7 @@ internal static class CondicionesProveedor
             if (iva.EsFallo)
             {
                 return Resultado.Fallo(Error.Validacion("proveedor.iva_desconocido",
-                    $"El tipo de IVA «{codigoIva}» no existe en la empresa: elige uno de Tipos de IVA."));
+                    $"El tipo de IVA «{codigoIva}» no existe en la empresa: selecciona uno de Tipos de IVA."));
             }
         }
 
@@ -287,7 +287,7 @@ public sealed class ActualizarProveedor
         if (agricultor is not null && CambiaFiscal(proveedor, datos))
         {
             return Resultado.Fallo<ProveedorDto>(Error.Conflicto("proveedor.fiscal_de_agricultor",
-                $"El régimen, el IVA y la retención de este proveedor se llevan en la ficha del agricultor «{agricultor.Nombre}»: cámbialos allí."));
+                $"El régimen, el IVA y la retención de este proveedor se gestionan en la ficha del agricultor «{agricultor.Nombre}»: modifícalos allí."));
         }
 
         var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, proveedor.GrupoId, datos.Tipo, AmbitoCategoria.Proveedor, ct, proveedor.Tipo).ConfigureAwait(false);

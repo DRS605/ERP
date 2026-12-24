@@ -20,15 +20,15 @@ public static class ImpresoCambiosPrecio
         var conArticulo = datos.Articulo is null && datos.Agrupacion != AgrupacionCambiosPrecio.Articulo;
         var conQuien = datos.Agrupacion != AgrupacionCambiosPrecio.Usuario && cambios.Exists(c => c.Cambio.Usuario is not null);
         List<(InformePdfColumna Columna, Func<CambioPrecioListaDto, string> Valor)> columnas = 
-            datos.Agrupacion == AgrupacionCambiosPrecio.Dia ? [(new("Hora", false, 0.6f), c => Cuando(c.Cambio.RegistradoEn, "HH:mm"))] : [(new("Cuándo", false, 1.5f), c => Cuando(c.Cambio.RegistradoEn, "dd/MM/yyyy HH:mm"))];
+            datos.Agrupacion == AgrupacionCambiosPrecio.Dia ? [(new("Hora", false, 0.6f), c => Cuando(c.Cambio.RegistradoEn, "HH:mm"))] : [(new("Fecha y hora", false, 1.5f), c => Cuando(c.Cambio.RegistradoEn, "dd/MM/yyyy HH:mm"))];
         if (conQuien)
         {
-            columnas.Add((new("Quién", false, 1.2f), c => c.Cambio.Usuario ?? ""));
+            columnas.Add((new("Usuario", false, 1.2f), c => c.Cambio.Usuario ?? ""));
         }
 
         if (conArticulo)
         {
-            columnas.AddRange([(new("Código", false, 1f), c => c.Cambio.Codigo ?? ""), (new("Artículo", false, 2.4f), c => c.Cambio.Nombre)]);
+            columnas.AddRange([(new("Código", false, 1f), c => c.Cambio.Codigo ?? ""), (new("Artículo", false, 2.3f), c => c.Cambio.Nombre)]);
         }
 
         if (conDe)
@@ -38,11 +38,11 @@ public static class ImpresoCambiosPrecio
 
         columnas.AddRange(
         [
-            (new("Vale", false, 1.6f), Vale),
-            (new("Antes", true, 1.5f), c => EnPalabras(c, c.Cambio.Anterior) ?? "No lo había"),
-            (new("Ahora", true, 1.5f), c => EnPalabras(c, c.Cambio.Nuevo) ?? "Quitado"),
+            (new("Vigencia", false, 1.6f), Vale),
+            (new("Precio anterior", true, 1.5f), c => EnPalabras(c, c.Cambio.Anterior) ?? "Sin precio"),
+            (new("Precio nuevo", true, 1.5f), c => EnPalabras(c, c.Cambio.Nuevo) ?? "Quitado"),
             (new("Variación", true, 0.9f), c => c.Cambio.Variacion is { } v and not 0m ? Porcentaje(v) : ""),
-            (new("Cómo", false, 1.8f), c => string.Join('\n', new[] { c is { De: OrigenCambioPrecio.Ficha, Cambio.Proceso: ProcesoPrecio.Manual } ? "En su ficha" : Proceso(c.Cambio.Proceso), c.Cambio.Detalle }.OfType<string>())),
+            (new("Origen", false, 1.8f), c => string.Join('\n', new[] { c is { De: OrigenCambioPrecio.Ficha, Cambio.Proceso: ProcesoPrecio.Manual } ? "Ficha" : Proceso(c.Cambio.Proceso), c.Cambio.Detalle }.OfType<string>())),
         ]);
 
         var filas = new List<IReadOnlyList<string>>();
@@ -99,7 +99,7 @@ public static class ImpresoCambiosPrecio
         ProcesoPrecio.Importacion => "Fichero",
         ProcesoPrecio.Compra => "Al recibir la compra",
         ProcesoPrecio.Componentes => "Por sus componentes",
-        _ => "A mano",
+        _ => "Manual",
     };
 
     private static string Situacion(SituacionCambioPrecio s) => s switch

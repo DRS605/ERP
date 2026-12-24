@@ -22,7 +22,7 @@ function PorPiezas({ contadas, onCambio }: { contadas: Contadas; onCambio: (cont
       {PIEZAS.map((p, i) => (
         <label key={p}>
           <span>{nombrePieza(p)}</span>
-          <input type="number" min="0" step="1" inputMode="numeric" autoFocus={i === 0} aria-label={`Cuántos de ${nombrePieza(p)}`} value={contadas[p] ?? ""} onChange={(e) => onCambio({ ...contadas, [p]: e.target.value })} />
+          <input type="number" min="0" step="1" inputMode="numeric" autoFocus={i === 0} aria-label={`Cantidad de ${nombrePieza(p)}`} value={contadas[p] ?? ""} onChange={(e) => onCambio({ ...contadas, [p]: e.target.value })} />
         </label>
       ))}
     </div>
@@ -38,7 +38,7 @@ function Efectivo({ id, etiqueta, contadas, onContadas, total, onTotal }: { id: 
           <input id={id} type="number" step="0.01" min="0" autoFocus={!contadas} readOnly={!!contadas} value={contadas ? String(sumaPiezas(contadas)) : total} onChange={(e) => onTotal(e.target.value)} />
         </Campo>
         <button type="button" className="btn small secondary" onClick={() => { if (contadas) onTotal(sumaPiezas(contadas) ? String(sumaPiezas(contadas)) : total); onContadas(contadas ? null : {}); }}>
-          {contadas ? "Escribir el total" : "Contar billetes y monedas"}
+          {contadas ? "Indicar el total" : "Desglose de billetes y monedas"}
         </button>
       </div>
       {contadas && <PorPiezas contadas={contadas} onCambio={onContadas} />}
@@ -55,12 +55,12 @@ export function AbrirCaja({ caja, onHecho, onCerrar }: { caja: Caja; onHecho: (c
   const diferencia = caja.cierres > 0 && vale(fondo) ? redondear(fondo - caja.fondoPropuesto) : 0;
   return (
     <Modal conEscape titulo={`Abrir la caja «${caja.nombre}»`} ancho={560} textoGuardar="Abrir la caja" onCerrar={onCerrar} onGuardar={async () => {
-      if (!vale(fondo)) throw new Error("Escribe cuánto dinero hay en el cajón.");
+      if (!vale(fondo)) throw new Error("Indica el efectivo contado.");
       onHecho(await api.post<Caja>(`/cajas/${caja.id}/abrir`, { fondo, nota: nota.trim() || null }));
     }}>
-      <Efectivo id="ca_fondo" etiqueta="Hay en el cajón (€)" contadas={contadas} onContadas={setContadas} total={total} onTotal={setTotal} />
-      {caja.cierres > 0 && caja.ultimoCierre && <p className="nota-campo" role="note">Al cerrarla el {fechaHora(caja.ultimoCierre)} se dejaron {eur(caja.fondoPropuesto)}.</p>}
-      {diferencia !== 0 && <p className="mal" role="status">{textoDiferencia(diferencia, eur)}. Queda escrito en el cierre.</p>}
+      <Efectivo id="ca_fondo" etiqueta="Efectivo contado (€)" contadas={contadas} onContadas={setContadas} total={total} onTotal={setTotal} />
+      {caja.cierres > 0 && caja.ultimoCierre && <p className="nota-campo" role="note">Último cierre: {fechaHora(caja.ultimoCierre)}, con {eur(caja.fondoPropuesto)} en caja.</p>}
+      {diferencia !== 0 && <p className="mal" role="status">{textoDiferencia(diferencia, eur)}. Se registra en el cierre.</p>}
       <div className="rejilla"><Campo etiqueta="Nota" id="ca_nota" ancho={6}><input id="ca_nota" maxLength={1000} value={nota} onChange={(e) => setNota(e.target.value)} /></Campo></div>
     </Modal>
   );
@@ -74,22 +74,22 @@ export function ApunteDeCaja({ cajaId, tipo: suyo = "Salida", onHecho, onCerrar 
   const [concepto, setConcepto] = useState("");
   const cambiar = (t: TipoApunte) => { setTipo(t); if (!motivosDe(t).some((m) => m.valor === motivo)) setMotivo(motivosDe(t)[0].valor); };
   return (
-    <Modal conEscape titulo="Entrada o salida de dinero" textoGuardar={tipo === "Entrada" ? "Apuntar la entrada" : "Apuntar la salida"} onCerrar={onCerrar} onGuardar={async () => {
-      if (!(numero(importe) > 0)) throw new Error("Escribe el importe.");
-      if (pideConcepto(motivo) && !concepto.trim()) throw new Error(motivo === "Compra" ? "Escribe qué se ha comprado." : motivo === "Anticipo" ? "Escribe para quién es." : "Escribe para qué es.");
+    <Modal conEscape titulo="Entrada o salida de dinero" textoGuardar={tipo === "Entrada" ? "Registrar entrada" : "Registrar salida"} onCerrar={onCerrar} onGuardar={async () => {
+      if (!(numero(importe) > 0)) throw new Error("Indica el importe.");
+      if (pideConcepto(motivo) && !concepto.trim()) throw new Error(motivo === "Compra" ? "Indica el concepto de la compra." : motivo === "Anticipo" ? "Indica el destinatario." : "Indica el destino.");
       onHecho(await api.post<TurnoCaja>(`/cajas/${cajaId}/turno/apuntes`, { tipo, motivo, importe: numero(importe), concepto: concepto.trim() || null }));
     }}>
-      <div className="segmentado separado" role="group" aria-label="Entra o sale">
-        {(["Salida", "Entrada"] as const).map((t) => <button key={t} type="button" className={tipo === t ? "activo" : ""} aria-pressed={tipo === t} onClick={() => cambiar(t)}>{t === "Salida" ? "Sale del cajón" : "Entra en el cajón"}</button>)}
+      <div className="segmentado separado" role="group" aria-label="Entrada o salida">
+        {(["Salida", "Entrada"] as const).map((t) => <button key={t} type="button" className={tipo === t ? "activo" : ""} aria-pressed={tipo === t} onClick={() => cambiar(t)}>{t === "Salida" ? "Salida de caja" : "Entrada en caja"}</button>)}
       </div>
       <div className="rejilla">
         <Campo etiqueta="Importe (€)" id="cp_importe" ancho={2}><input id="cp_importe" type="number" step="0.01" min="0" autoFocus value={importe} onChange={(e) => setImporte(e.target.value)} /></Campo>
         <Campo etiqueta="Motivo" id="cp_motivo" ancho={4}>
           <select id="cp_motivo" value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoApunte)}>{motivosDe(tipo).map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
         </Campo>
-        <Campo etiqueta={motivo === "Compra" ? "Qué se ha comprado" : motivo === "Anticipo" ? "Para quién es" : "Concepto"} id="cp_concepto" ancho={6}><input id="cp_concepto" maxLength={200} value={concepto} onChange={(e) => setConcepto(e.target.value)} /></Campo>
+        <Campo etiqueta={motivo === "Compra" ? "Concepto" : motivo === "Anticipo" ? "Destinatario" : "Concepto"} id="cp_concepto" ancho={6}><input id="cp_concepto" maxLength={200} value={concepto} onChange={(e) => setConcepto(e.target.value)} /></Campo>
       </div>
-      {motivo === "Compra" && <p className="nota-campo" role="note">Si te han dado factura, apúntala en Gastos y págala desde esta caja: así cuenta en el IVA.</p>}
+      {motivo === "Compra" && <p className="nota-campo" role="note">Con factura, regístrala en Gastos y págala desde esta caja para deducir el IVA.</p>}
     </Modal>
   );
 }
@@ -98,12 +98,12 @@ export function ApunteDeCaja({ cajaId, tipo: suyo = "Salida", onHecho, onCerrar 
 export function CorregirFondo({ turno, onHecho, onCerrar }: { turno: TurnoCaja; onHecho: (turno: TurnoCaja) => void; onCerrar: () => void }) {
   const [fondo, setFondo] = useState(String(turno.fondo));
   return (
-    <Modal conEscape titulo="Corregir lo que había al abrir" onCerrar={onCerrar} onGuardar={async () => {
-      if (!vale(numero(fondo))) throw new Error("Escribe cuánto dinero había.");
+    <Modal conEscape titulo="Corregir fondo de apertura" onCerrar={onCerrar} onGuardar={async () => {
+      if (!vale(numero(fondo))) throw new Error("Indica el efectivo.");
       onHecho(await api.put<TurnoCaja>(`/cajas/${turno.cajaId}/turno/fondo`, { fondo: numero(fondo) }));
     }}>
-      <div className="rejilla"><Campo etiqueta="Había en el cajón (€)" id="cf_fondo" ancho={3}><input id="cf_fondo" type="number" step="0.01" min="0" autoFocus value={fondo} onChange={(e) => setFondo(e.target.value)} /></Campo></div>
-      <p className="nota-campo" role="note">Queda escrito quién lo cambia y lo que había antes.</p>
+      <div className="rejilla"><Campo etiqueta="Efectivo inicial (€)" id="cf_fondo" ancho={3}><input id="cf_fondo" type="number" step="0.01" min="0" autoFocus value={fondo} onChange={(e) => setFondo(e.target.value)} /></Campo></div>
+      <p className="nota-campo" role="note">Se registran el usuario y el importe anterior.</p>
     </Modal>
   );
 }
@@ -139,11 +139,11 @@ export function CerrarCaja({ caja, onHecho, onCerrar }: { caja: Pick<Caja, "id" 
   const queDiferencia = (d: number | null) => d !== null && <span className={d === 0 ? "bien" : "mal"} role="status">{textoDiferencia(d, eur)}</span>;
 
   async function cerrar() {
-    if (!turno) throw new Error("Todavía no se sabe lo que se ha cobrado.");
-    if (!conEfectivo || !vale(efectivo)) throw new Error("Cuenta el efectivo que hay. Si no hay nada, escribe 0.");
+    if (!turno) throw new Error("Importe cobrado sin determinar.");
+    if (!conEfectivo || !vale(efectivo)) throw new Error("Indica el efectivo contado. Si no hay, 0.");
     const sinContar = deOtros.find((f) => f.esperado !== 0 && !Number.isFinite(numero(otros[f.metodo] ?? "")));
-    if (sinContar) throw new Error(`Escribe lo que suma ${sinContar.metodo.toLowerCase()}.`);
-    if (!vale(fondoFinal) || retirado < 0) throw new Error("No se puede dejar en el cajón más de lo que hay.");
+    if (sinContar) throw new Error(`Indica el importe de ${sinContar.metodo.toLowerCase()}.`);
+    if (!vale(fondoFinal) || retirado < 0) throw new Error("El importe supera el efectivo en caja.");
     const desglose = contadas ? desgloseDe(contadas) : [];
     setCerrado(await api.post<TurnoCaja>(`/cajas/${caja.id}/cerrar`, {
       contado: [{ metodo: EFECTIVO, importe: efectivo }, ...deOtros.map((f) => ({ metodo: f.metodo, importe: numero(otros[f.metodo] ?? "") || 0 }))], fondoFinal, desglose: desglose.length > 0 ? desglose : null, nota: nota.trim() || null,
@@ -156,14 +156,14 @@ export function CerrarCaja({ caja, onHecho, onCerrar }: { caja: Pick<Caja, "id" 
       <Modal conEscape titulo={`Caja «${caja.nombre}» cerrada`} onCerrar={terminar}>
         <p className={`resultado-caja ${cerrado.diferencia ? "mal" : "bien"}`} role="status">{textoDiferencia(cerrado.diferencia ?? 0, eur)}</p>
         <table className="tabla-ficha" aria-label="Resultado">
-          <thead><tr><th>Forma de pago</th><th className="num">Debía haber</th><th className="num">Contado</th></tr></thead>
+          <thead><tr><th>Forma de pago</th><th className="num">Efectivo teórico</th><th className="num">Contado</th></tr></thead>
           <tbody>{cerrado.formas.map((f) => <tr key={f.metodo}><td>{f.metodo}</td><td className="num">{eur(f.esperado ?? 0)}</td><td className="num">{eur(f.contado ?? 0)}</td></tr>)}</tbody>
         </table>
-        <p>{cerrado.retirado > 0 && <>Te llevas <strong>{eur(cerrado.retirado)}</strong>. </>}En el cajón se quedan <strong>{eur(cerrado.fondoFinal)}</strong>.</p>
+        <p>{cerrado.retirado > 0 && <>Retirada <strong>{eur(cerrado.retirado)}</strong>. </>}Efectivo en caja: <strong>{eur(cerrado.fondoFinal)}</strong>.</p>
         <div className="pie-modal pie-caja">
           <button type="button" className="btn small secondary" onClick={() => void imprimirRollo(cerrado.id, "cierre").catch((e: Error) => toast(e.message, "err"))}>Imprimir</button>
           <Enlace a={`/cierres-caja/${cerrado.id}`} className="btn small secondary">Ver el cierre</Enlace>
-          <button type="button" className="btn small" autoFocus onClick={terminar}>Hecho</button>
+          <button type="button" className="btn small" autoFocus onClick={terminar}>Aceptar</button>
         </div>
       </Modal>
     );
@@ -175,9 +175,9 @@ export function CerrarCaja({ caja, onHecho, onCerrar }: { caja: Pick<Caja, "id" 
       {!turno && !error && <p className="muted">Cargando…</p>}
       {turno && (
         <>
-          {turno.aCiegas && <p className="nota-campo" role="note">Cuenta lo que hay. Al cerrarla se dice lo que tendría que haber.</p>}
+          {turno.aCiegas && <p className="nota-campo" role="note">Indica el efectivo contado. El teórico se muestra al cerrar.</p>}
           <Efectivo id="cc_efectivo" etiqueta="Efectivo (€)" contadas={contadas} onContadas={setContadas} total={total} onTotal={setTotal} />
-          {deEfectivo?.esperado != null && <p className="esperado-caja">Tiene que haber {eur(deEfectivo.esperado)} {queDiferencia(diferencia(efectivo, deEfectivo.esperado, conEfectivo))}</p>}
+          {deEfectivo?.esperado != null && <p className="esperado-caja">Efectivo teórico {eur(deEfectivo.esperado)} {queDiferencia(diferencia(efectivo, deEfectivo.esperado, conEfectivo))}</p>}
           {deOtros.map((f) => (
             <div key={f.metodo} className="efectivo-caja">
               <Campo etiqueta={`${f.metodo} (€)`} id={`cc_${f.metodo}`} ancho={2}><input id={`cc_${f.metodo}`} type="number" step="0.01" value={otros[f.metodo] ?? ""} onChange={(e) => setOtros((o) => ({ ...o, [f.metodo]: e.target.value }))} /></Campo>
@@ -190,8 +190,8 @@ export function CerrarCaja({ caja, onHecho, onCerrar }: { caja: Pick<Caja, "id" 
             </div>
           ))}
           <div className="efectivo-caja aparte">
-            <Campo etiqueta="Se deja en el cajón (€)" id="cc_queda" ancho={2}><input id="cc_queda" type="number" step="0.01" min="0" value={queda ?? String(propuesto)} onChange={(e) => setQueda(e.target.value)} /></Campo>
-            {conEfectivo && retirado >= 0 && <span>Te llevas <strong>{eur(retirado)}</strong></span>}
+            <Campo etiqueta="Efectivo que queda en caja (€)" id="cc_queda" ancho={2}><input id="cc_queda" type="number" step="0.01" min="0" value={queda ?? String(propuesto)} onChange={(e) => setQueda(e.target.value)} /></Campo>
+            {conEfectivo && retirado >= 0 && <span>Retirada <strong>{eur(retirado)}</strong></span>}
           </div>
           <div className="rejilla"><Campo etiqueta="Nota" id="cc_nota" ancho={6}><input id="cc_nota" maxLength={1000} value={nota} onChange={(e) => setNota(e.target.value)} /></Campo></div>
         </>

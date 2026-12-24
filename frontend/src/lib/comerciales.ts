@@ -6,8 +6,8 @@ import type { Devengo } from "./comisiones";
 export type TipoComercial = "Vendedor" | "Agente";
 
 export const TIPOS_COMERCIAL: { valor: TipoComercial; nombre: string; ayuda: string }[] = [
-  { valor: "Vendedor", nombre: "Vendedor de la casa", ayuda: "Empleado: su comisión es un informe para la nómina." },
-  { valor: "Agente", nombre: "Agente externo (comisionista)", ayuda: "Factura sus comisiones como acreedor, con su IVA y su retención." },
+  { valor: "Vendedor", nombre: "Vendedor de la empresa", ayuda: "Empleado: comisión informativa para la nómina." },
+  { valor: "Agente", nombre: "Agente externo (comisionista)", ayuda: "Factura las comisiones como acreedor, con IVA y retención." },
 ];
 
 /** Comisión particular pactada para un cliente, una familia (y sus subfamilias) o un cliente en una familia. */
@@ -144,7 +144,7 @@ export function cuerpoComercial(f: FormularioComercial) {
   const general = porcentaje(f.comisionPorcentaje, "Comisión general", "datos");
   const vistas = new Set<string>();
   const comisiones = f.comisiones.map((r, i) => {
-    if (!r.clienteId && !r.familiaId) throw new ErrorComercial(`Comisión particular ${i + 1}: elige el cliente, la familia o los dos.`, "comisiones");
+    if (!r.clienteId && !r.familiaId) throw new ErrorComercial(`Comisión particular ${i + 1}: selecciona el cliente, la familia o ambos.`, "comisiones");
     const clave = `${r.clienteId}|${r.familiaId}`;
     if (vistas.has(clave)) throw new ErrorComercial(`Comisión particular ${i + 1}: ya hay otra para el mismo cliente y familia.`, "comisiones");
     vistas.add(clave);
@@ -174,7 +174,7 @@ export function cuerpoComercial(f: FormularioComercial) {
 /** Qué regla es: «Cliente y familia», «Cliente» o «Familia» (gana la más concreta). */
 export function ambitoRegla(r: { clienteId: string; familiaId: string }): string {
   if (r.clienteId && r.familiaId) return "Cliente en la familia";
-  if (r.clienteId) return "Todo lo del cliente";
+  if (r.clienteId) return "Todas las ventas del cliente";
   if (r.familiaId) return "La familia y sus subfamilias";
   return "Sin ámbito";
 }

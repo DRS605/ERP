@@ -84,12 +84,12 @@ const ficha = async () => (await screen.findByRole("heading", { name: /^Pedido P
 async function elegirCliente() {
   escribir("Cliente", "fru");
   fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Pérez/ }));
-  await screen.findByLabelText("Ha llegado por");
+  await screen.findByLabelText("Vía de recepción");
 }
 async function anadirNaranja() {
   escribir("Añadir un artículo", "nar");
   fireEvent.mouseDown(await screen.findByRole("option", { name: /Naranja/ }));
-  return screen.findByRole("table", { name: "Lo que se pide" });
+  return screen.findByRole("table", { name: "Líneas" });
 }
 
 describe("La lista de pedidos", () => {
@@ -106,7 +106,7 @@ describe("La lista de pedidos", () => {
     expect(await fila("PV2026/000001")).toHaveTextContent("PO-77");
     expect(await fila("PV2026/000002")).not.toHaveTextContent("Con retraso");
     expect(liso(screen.getByRole("table").textContent)).toContain("200,00 €");
-    expect(screen.getByText(/Hay más pedidos de los que caben/)).toBeInTheDocument();
+    expect(screen.getByText(/Demasiados resultados/)).toBeInTheDocument();
     pulsar("Entregar en bloque");
     await waitFor(() => expect(router.state.location.pathname).toBe("/entregas-bloque"));
   });
@@ -136,28 +136,28 @@ describe("Pedido nuevo", () => {
     fireEvent.click(await screen.findByRole("button", { name: "+ Nuevo pedido" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/pedidos-venta/nuevo"));
     pulsar("Confirmar pedido");
-    expect(await screen.findByText("Elige de quién es el pedido.")).toBeInTheDocument();
+    expect(await screen.findByText("Selecciona el cliente.")).toBeInTheDocument();
     await elegirCliente();
     await waitFor(() => expect(screen.getByLabelText("Comercial")).toHaveValue("co1"));
     expect(screen.getByLabelText("Fecha de entrega")).toHaveValue("2099-01-07");
     expect(screen.getByLabelText("Fecha de entrega")).toHaveAttribute("min", hoyIso());
-    expect(screen.getByRole("option", { name: "La del cliente · Giro 30 días" })).toBeInTheDocument();
-    expect(liso(screen.getByText(/Ya tiene un pedido por entregar/).textContent)).toContain("PV2026/000004 (PO-90) del 02/12/2026, para el 02/01/2099: 100,00 €, servido en parte");
+    expect(screen.getByRole("option", { name: "Según cliente · Giro 30 días" })).toBeInTheDocument();
+    expect(liso(screen.getByText(/Existe un pedido pendiente de entregar/).textContent)).toContain("PV2026/000004 (PO-90) del 02/12/2026, para el 02/01/2099: 100,00 €, servido en parte");
 
     pulsar("Confirmar pedido");
-    expect(await screen.findByText("Añade lo que se pide.")).toBeInTheDocument();
-    escribir("Su número de pedido", "po-90");
-    expect(screen.getByText(/ya está en el pedido/)).toHaveTextContent("Su número PO-90 ya está en el pedido PV2026/000004: comprueba que no esté repetido.");
-    escribir("Su número de pedido", "PO-91");
-    expect(screen.queryByText(/ya está en el pedido/)).toBeNull();
+    expect(await screen.findByText("Añade al menos una línea.")).toBeInTheDocument();
+    escribir("Pedido del cliente", "po-90");
+    expect(screen.getByText(/posible duplicado/)).toHaveTextContent("El número PO-90 figura en el pedido PV2026/000004: posible duplicado.");
+    escribir("Pedido del cliente", "PO-91");
+    expect(screen.queryByText(/posible duplicado/)).toBeNull();
     escribir("Solicitado por", "Pepa Ruiz");
-    escribir("Ha llegado por", "WhatsApp");
+    escribir("Vía de recepción", "WhatsApp");
     escribir("Forma de pago", "fp2");
     fireEvent.click(screen.getByLabelText("Urgente"));
     const tabla = await anadirNaranja();
     escribir("Cantidad de Naranja", "12");
     // Es un pedido: dice lo que queda libre, sin lotes ni entregas.
-    expect(await within(tabla).findByText(/^Quedan 8 libres: faltan 4/)).toBeInTheDocument();
+    expect(await within(tabla).findByText(/^Disponible: 8. Faltan 4/)).toBeInTheDocument();
     pulsar("Confirmar pedido");
     await waitFor(() => expect(mandado(post, "/pedidos-venta")).toBeDefined());
     expect(mandado(post, "/pedidos-venta")).toMatchObject({
@@ -174,10 +174,10 @@ describe("Pedido nuevo", () => {
     montar("/pedidos-venta/nuevo");
     fireEvent.change(await screen.findByLabelText("Cliente"), { target: { value: "qui" } });
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Quizá SL/ }));
-    expect(await screen.findByText("Quizá SL es un cliente potencial: solo se le hacen presupuestos.")).toBeInTheDocument();
+    expect(await screen.findByText("Quizá SL es un cliente potencial: solo admite presupuestos.")).toBeInTheDocument();
     await elegirCliente();
     await anadirNaranja();
-    pulsar("Dejar en borrador");
+    pulsar("Guardar en borrador");
     await waitFor(() => expect(mandado(post, "/pedidos-venta")).toMatchObject({ confirmar: false }));
     expect(await screen.findByText("Pedido PV2026/000009 guardado en borrador.")).toBeInTheDocument();
   });
@@ -185,11 +185,11 @@ describe("Pedido nuevo", () => {
   it("se repite otro con los precios de hoy; lo que se describió a mano conserva el suyo", async () => {
     const original = pedido({ lineas: [linea("l1", "Naranja", { cantidad: 7, precioUnitario: 1 }), linea("l2", "Montaje", { productoId: null, precioUnitario: 40, cantidad: 1 })] });
     montar("/pedidos-venta/nuevo?copia=p1", { "/pedidos-venta/p1": original });
-    const tabla = await screen.findByRole("table", { name: "Lo que se pide" });
-    expect(screen.getByText(/Es lo mismo que el PV2026\/000001, con los precios de hoy/)).toBeInTheDocument();
+    const tabla = await screen.findByRole("table", { name: "Líneas" });
+    expect(screen.getByText(/Copia del? .*PV2026\/000001, con precios actuales/)).toBeInTheDocument();
     expect(within(tabla).getByLabelText("Cantidad de Naranja")).toHaveValue(7);
     // Ni su número ni sus fechas se copian: son de aquel pedido.
-    expect(screen.getByLabelText("Su número de pedido")).toHaveValue("");
+    expect(screen.getByLabelText("Pedido del cliente")).toHaveValue("");
     expect(screen.getByLabelText("Solicitado por")).toHaveValue("Pepa");
     pulsar("Confirmar pedido");
     await waitFor(() => expect(mandado(post, "/pedidos-venta")?.lineas).toMatchObject([{ productoId: "nar", cantidad: 7, precioUnitario: null }, { productoId: null, descripcion: "Montaje", precioUnitario: 40 }]));
@@ -221,24 +221,24 @@ describe("La ficha del pedido", () => {
     put.mockRejectedValueOnce(new ApiError("El cliente supera su límite de riesgo.", 409, "riesgo.superado"));
     fireEvent.click(await screen.findByRole("button", { name: "Confirmar pedido" }));
     const aviso = await screen.findByRole("alertdialog", { name: "Límite de riesgo superado" });
-    fireEvent.click(within(aviso).getByText("Vender igualmente"));
+    fireEvent.click(within(aviso).getByText("Continuar con la venta"));
     await waitFor(() => expect(put).toHaveBeenLastCalledWith("/pedidos-venta/p1", expect.objectContaining({ confirmar: true }), { "X-Forzar-Riesgo": "true" }));
     expect(await screen.findByText("Pedido confirmado.")).toBeInTheDocument();
   });
 
   it("servido en parte: lo que ha salido no se cambia y se entrega lo que falta, guardando antes lo escrito", async () => {
     const router = montar("/pedidos-venta/p1", { "/pedidos-venta/p1": servido() });
-    const tabla = await screen.findByRole("table", { name: "Lo que se pide" });
+    const tabla = await screen.findByRole("table", { name: "Líneas" });
     expect(screen.getByLabelText("Fecha")).toBeDisabled();
     expect(within(tabla).getByRole("columnheader", { name: "Servido" })).toBeInTheDocument();
     expect(within(tabla).queryByLabelText("Precio de Naranja")).toBeNull();
     expect(within(tabla).getByLabelText("Precio de Limón")).toBeInTheDocument();
     expect(within(tabla).queryByRole("button", { name: /Quitar Naranja/ })).toBeNull();
     escribir("Cantidad de Naranja", "5");
-    expect(within(tabla).getByText(/^Ya han salido 6/)).toBeInTheDocument();
+    expect(within(tabla).getByText(/^Entregado 6/)).toBeInTheDocument();
     escribir("Cantidad de Naranja", "8");
     put.mockResolvedValue(servido());
-    pulsar("Entregar lo que falta");
+    pulsar("Entregar pendiente");
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/albaranes/nuevo?pedido=p1"));
     // Con algo entregado, los cargos no se tocan.
     expect(mandado(put, "/pedidos-venta/p1")).toMatchObject({ cargos: null, lineas: [{ id: "l1", cantidad: 8 }, { id: "l2" }] });
@@ -246,7 +246,7 @@ describe("La ficha del pedido", () => {
 
   it("si no se ha cambiado nada, se entrega sin guardar", async () => {
     const router = montar("/pedidos-venta/p1");
-    await screen.findByRole("table", { name: "Lo que se pide" });
+    await screen.findByRole("table", { name: "Líneas" });
     fireEvent.click(await screen.findByRole("button", { name: "Entregar" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/albaranes/nuevo"));
     expect(put).not.toHaveBeenCalled();
@@ -254,16 +254,16 @@ describe("La ficha del pedido", () => {
 
   it("lo que ya no se va a entregar se da por servido, y se puede volver a abrir", async () => {
     montar("/pedidos-venta/p1", { "/pedidos-venta/p1": servido() });
-    fireEvent.click(await screen.findByRole("button", { name: "Dar por servido" }));
-    const dialogo = await screen.findByRole("dialog", { name: "Dar por servido PV2026/000001" });
+    fireEvent.click(await screen.findByRole("button", { name: "Cerrar pendiente" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Cerrar pendiente de PV2026/000001" });
     expect(within(dialogo).getByRole("table")).toHaveTextContent("6 de 10");
     fireEvent.click(within(dialogo).getByLabelText("Limón"));
-    fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "No queda" } });
-    const cerrada = pedido({ estado: "Servido", situacion: "ServidoParcial", conMovimiento: true, lineas: [linea("l1", "Naranja", { cantidadServida: 6, cantidadAnulada: 4, motivoAnulada: "No queda", pendienteServir: 0, conMovimiento: true, base: 18 }), linea("l2", "Limón", { productoId: "lim" })] });
+    fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "Sin existencias" } });
+    const cerrada = pedido({ estado: "Servido", situacion: "ServidoParcial", conMovimiento: true, lineas: [linea("l1", "Naranja", { cantidadServida: 6, cantidadAnulada: 4, motivoAnulada: "Sin existencias", pendienteServir: 0, conMovimiento: true, base: 18 }), linea("l2", "Limón", { productoId: "lim" })] });
     post.mockResolvedValue(cerrada);
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Dar por servido" }));
-    await waitFor(() => expect(mandado(post, "/pedidos-venta/p1/dar-por-servido")).toEqual({ lineas: ["l1"], motivo: "No queda" }));
-    expect(await screen.findByText(/Ya no se entregan 4.*: No queda/)).toBeInTheDocument();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cerrar pendiente" }));
+    await waitFor(() => expect(mandado(post, "/pedidos-venta/p1/dar-por-servido")).toEqual({ lineas: ["l1"], motivo: "Sin existencias" }));
+    expect(await screen.findByText(/4 canceladas/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Cantidad de Naranja")).toBeNull();
     post.mockResolvedValue(servido());
     pulsar("Volver a abrir");
@@ -274,7 +274,7 @@ describe("La ficha del pedido", () => {
   it("con albaranes sin facturar ofrece facturar lo entregado", async () => {
     montar("/pedidos-venta/p1", { "/pedidos-venta/p1": servido() });
     post.mockImplementation((r: string) => Promise.resolve(r.endsWith("/facturar") ? { id: "f1", numeroCompleto: "F2026/000003", total: 18.72 } : []));
-    fireEvent.click(await screen.findByRole("button", { name: "Facturar lo entregado" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Facturar entregas" }));
     expect(screen.queryByRole("button", { name: "Cancelar pedido" })).toBeNull(); // Con algo entregado, lo que no se quiera se da por servido.
     await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta/p1/facturar", {}, undefined));
     expect(liso((await screen.findByText(/^Factura F2026\/000003 emitida/)).textContent)).toBe("Factura F2026/000003 emitida: 18,72 €.");
@@ -284,7 +284,7 @@ describe("La ficha del pedido", () => {
     montar("/pedidos-venta/p1", { "/pedidos-venta/p1": pedido({ presupuestos: [{ id: "q1", numero: "P2026/000001" }] }) });
     fireEvent.click(await screen.findByRole("button", { name: "Cancelar pedido" }));
     const dialogo = await screen.findByRole("alertdialog", { name: "Cancelar PV2026/000001" });
-    expect(dialogo).toHaveTextContent("Lo que salía del presupuesto P2026/000001 se podrá volver a pedir.");
+    expect(dialogo).toHaveTextContent("Las líneas del presupuesto P2026/000001 vuelven a estar pendientes.");
     post.mockResolvedValue(pedido({ estado: "Cancelado", situacion: "Cancelado", puedeCambiarse: false, hayQueFacturar: false }));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar pedido" }));
     expect(await screen.findByText("Este pedido está cancelado.")).toBeInTheDocument();
@@ -295,11 +295,11 @@ describe("La ficha del pedido", () => {
     if (cual === "ajeno") permisos.sin = "factura.emitir";
     archivo.mockRejectedValue(new Error("Sin conexión."));
     montar("/pedidos-venta/p1", { "/pedidos-venta/p1": p });
-    const tabla = await screen.findByRole("table", { name: "Lo que se pidió" });
+    const tabla = await screen.findByRole("table", { name: "Líneas" });
     expect(tabla).toHaveTextContent("Naranja");
     const escrito = liso((await ficha()).textContent);
-    ["Ha llegado porTeléfono", "Solicitado porPepa", "Forma de pagoGiro 30 días", "Base imponible30,00 €", "IVA 4 %1,20 €", "Total31,20 €"].forEach((t) => expect(escrito).toContain(t));
-    expect(screen.queryByLabelText("Su número de pedido")).toBeNull();
+    ["Vía de recepciónTeléfono", "Solicitado porPepa", "Forma de pagoGiro 30 días", "Base imponible30,00 €", "IVA 4 %1,20 €", "Total31,20 €"].forEach((t) => expect(escrito).toContain(t));
+    expect(screen.queryByLabelText("Pedido del cliente")).toBeNull();
     pulsar("Imprimir");
     await waitFor(() => expect(archivo).toHaveBeenCalledWith("/pedidos-venta/p1/pdf"));
     expect(await screen.findByText("Sin conexión.")).toBeInTheDocument();
@@ -320,19 +320,19 @@ describe("Lo que se pide de un presupuesto", () => {
     pulsar("Recuperar de sus presupuestos (2)");
     const dialogo = await screen.findByRole("dialog", { name: "Recuperar de presupuestos" });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
-    expect(await within(dialogo).findByText("Elige qué se pide.")).toBeInTheDocument();
-    const suya = within(dialogo).getByRole("table", { name: "Por pedir del P2026/000001" });
-    expect(within(suya).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["", "Artículo", "Presupuestado", "Falta", "Se pide", "Precio"]);
-    fireEvent.change(within(suya).getByLabelText("Cuánto se pide de Naranja"), { target: { value: "6" } });
+    expect(await within(dialogo).findByText("Selecciona las líneas a pedir.")).toBeInTheDocument();
+    const suya = within(dialogo).getByRole("table", { name: "Pendiente del P2026/000001" });
+    expect(within(suya).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["", "Artículo", "Presupuestado", "Pendiente", "A pedir", "Precio"]);
+    fireEvent.change(within(suya).getByLabelText("Cantidad a pedir de Naranja"), { target: { value: "6" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
 
-    const tabla = await screen.findByRole("table", { name: "Lo que se pide" });
-    expect(liso(tabla.textContent)).toMatch(/Del presupuesto P2026\/000001, donde quedaban 4: el resto va al mismo precio/);
+    const tabla = await screen.findByRole("table", { name: "Líneas" });
+    expect(liso(tabla.textContent)).toMatch(/Del presupuesto P2026\/000001\. Pendiente: 4; el exceso mantiene el precio/);
     expect(screen.getByLabelText("Cantidad de Naranja")).not.toHaveAttribute("aria-invalid");
-    expect(screen.getByLabelText("Su número de pedido")).toHaveValue("OF-1");
+    expect(screen.getByLabelText("Pedido del cliente")).toHaveValue("OF-1");
     expect(screen.getByLabelText("Solicitado por")).toHaveValue("Pepa");
     expect(screen.getByLabelText("Comercial")).toHaveValue("co2");
-    escribir("Su número de pedido", "PO-12");
+    escribir("Pedido del cliente", "PO-12");
     escribir("Solicitado por", "");
     pulsar("Confirmar pedido");
     await waitFor(() => expect(mandado(post, "/pedidos-venta")).toMatchObject({
@@ -356,14 +356,14 @@ describe("Lo que se pide de un presupuesto", () => {
 
   it("si ya no le queda nada lo dice, y al quitar la última línea de un presupuesto salen sus cargos", async () => {
     montar("/pedidos-venta/nuevo?presupuesto=q7", { "/presupuestos/q7": { clienteId: "c1" }, "/pedidos-venta/nuevo": { ...PARA, documentos: [oferta(1)] } });
-    expect(await screen.findByText("A ese presupuesto no le queda nada por pedir.")).toBeInTheDocument();
+    expect(await screen.findByText("El presupuesto no tiene cantidades pendientes de pedir.")).toBeInTheDocument();
     pulsar("Recuperar de sus presupuestos (1)");
     const dialogo = await screen.findByRole("dialog", { name: "Recuperar de presupuestos" });
-    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del presupuesto P2026/000001"));
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar todas las líneas del presupuesto P2026/000001"));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
     await waitFor(() => expect(screen.getByDisplayValue("Montaje")).toBeInTheDocument());
     pulsar("Quitar Naranja");
-    await screen.findByText("Todavía no se ha pedido nada.");
+    await screen.findByText("Sin líneas.");
     escribir("Añadir un artículo", "nar");
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Naranja/ }));
     await screen.findByLabelText("Cantidad de Naranja");
@@ -376,9 +376,9 @@ describe("Lo que se pide de un presupuesto", () => {
     expect(await screen.findByText("P2026/000001")).toBeInTheDocument();
     pulsar("Recuperar de sus presupuestos");
     const dialogo = await screen.findByRole("dialog", { name: "Recuperar de presupuestos" });
-    expect(within(within(dialogo).getByRole("table", { name: "Por pedir del P2026/000001" })).getByLabelText("Cuánto se pide de Naranja")).toHaveValue(2);
-    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del presupuesto P2026/000001"));
-    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del presupuesto P2026/000002"));
+    expect(within(within(dialogo).getByRole("table", { name: "Pendiente del P2026/000001" })).getByLabelText("Cantidad a pedir de Naranja")).toHaveValue(2);
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar todas las líneas del presupuesto P2026/000001"));
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar todas las líneas del presupuesto P2026/000002"));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
     await waitFor(() => expect(screen.getByDisplayValue("Montaje")).toBeInTheDocument());
     pulsar("Guardar");

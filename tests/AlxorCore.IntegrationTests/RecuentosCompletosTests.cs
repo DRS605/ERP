@@ -122,7 +122,7 @@ public sealed class RecuentosCompletosTests : IClassFixture<FabricaApiPruebas>
         var documento = (await c.GetFromJsonAsync<DocumentoResp>($"/inventario/documentos/{r.RegularizacionId}"))!;
         (documento.Tipo, documento.Motivo, documento.Referencia, documento.Importe, documento.RecuentoId).Should().Be(("Regularizacion", "Diferencia de inventario", r.Numero, 1m, r.Id));
         documento.Lineas.Select(l => (l.Codigo, l.Lote, l.Habia, l.Cantidad, l.CosteUnitario, l.Importe)).Should().Equal(("CAJA", null, 9m, 8m, 3m, -3m), ("ZUMO", "PERDIDO", 0m, 2m, 2m, 4m));
-        (await TextoAsync(c, $"/inventario/recuentos/{r.Id}/diferencias.pdf")).Should().Contain("DIFERENCIAS DE INVENTARIO").And.Contain("Detrás del palé").And.Contain("Apareció al contar").And.Contain("1,00");
+        (await TextoAsync(c, $"/inventario/recuentos/{r.Id}/diferencias.pdf")).Should().Contain("DIFERENCIAS DE INVENTARIO").And.Contain("Detrás del palé").And.Contain("Sobrante de recuento").And.Contain("1,00");
         (await c.GetStringAsync($"/inventario/recuentos/{r.Id}/lineas.csv")).Should().Contain("CAJA;Caja;;ud;10;9;-1;3;-3;7;No");
 
         // En la lista, lo mismo sin abrir cada uno; y al anular su documento, todo vuelve y el recuento lo dice.
@@ -173,8 +173,8 @@ public sealed class RecuentosCompletosTests : IClassFixture<FabricaApiPruebas>
         r = await PasoAsync(c, r, "aplicar");
         (r.Estado, r.RegularizacionId, r.ConDiferencia).Should().Be(("Aplicado", null, 0), "todo cuadraba: no hay nada que corregir");
         (await CalcularAsync(new { AlmacenId = almacen, SinContarDesde = Ayudas.Hoy })).Should().Be((1, 1, 1, 1, $"Sin contar desde el {Ayudas.Hoy:dd/MM/yyyy}"));
-        (await CalcularAsync(new { AlmacenId = almacen, Cuantos = 1 })).Should().Be((1, 1, 1, 1, "El artículo que hace más que no se cuenta"));
-        (await CalcularAsync(new { AlmacenId = almacen, Cuantos = 2 })).Should().Be((2, 2, 2, 1, "Los 2 artículos que hace más que no se cuentan"));
+        (await CalcularAsync(new { AlmacenId = almacen, Cuantos = 1 })).Should().Be((1, 1, 1, 1, "Artículo con el recuento más antiguo"));
+        (await CalcularAsync(new { AlmacenId = almacen, Cuantos = 2 })).Should().Be((2, 2, 2, 1, "Los 2 artículos con el recuento más antiguo"));
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public sealed class RecuentosCompletosTests : IClassFixture<FabricaApiPruebas>
         (await ErrorAsync(c.PostAsJsonAsync($"/inventario/recuentos/{r.Id}/lineas", new { ProductoId = bascula, Cantidad = 2m, Lote = "S1" }))).Should().Be("inventario.series_no_cuadran");
         r = await LeerAsync<RecuentoResp>(c.PostAsJsonAsync($"/inventario/recuentos/{r.Id}/lineas", new { ProductoId = bascula, Cantidad = 1m, Lote = "S1" }));
         (await ErrorAsync(c.PostAsync($"/inventario/recuentos/{r.Id}/aplicar", null), HttpStatusCode.Conflict)).Should().Be("recuento.serie_repetida");
-        (await StockAsync(c, bascula)).Should().ContainSingle("no se ha movido nada");
+        (await StockAsync(c, bascula)).Should().ContainSingle("sin efecto en las existencias");
 
         r = await LeerAsync<RecuentoResp>(c.DeleteAsync($"/inventario/recuentos/{r.Id}/lineas/{r.Detalle!.Single(l => l.Anadida).Id}"));
         r.Lineas.Should().Be(1);

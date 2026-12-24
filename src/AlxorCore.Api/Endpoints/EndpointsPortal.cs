@@ -58,7 +58,7 @@ public static class AvisoPedidoPortal
         $"Nuevo pedido del portal: {numero}",
         $"{clienteNombre} ha realizado un pedido desde el portal del cliente.\n\n" +
         $"Pedido: {numero}\nImporte (base imponible): {totalBase.ToString("N2", FormatoEs)} {(DivisasConocidas.EsEuro(divisa) ? "€" : divisa)}\n\n" +
-        "El pedido ha entrado como borrador en Pedidos de venta. Revísalo y confírmalo para reservar stock.");
+        "El pedido se ha registrado como borrador en Pedidos de venta. Revísalo y confírmalo para reservar stock.");
 }
 
 /// <summary>

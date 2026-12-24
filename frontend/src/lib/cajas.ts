@@ -42,7 +42,7 @@ export interface ResumenTurno {
 }
 
 const MOTIVOS: Record<TipoApunte, [MotivoApunte, string][]> = {
-  Entrada: [["Cambio", "Cambio"], ["Banco", "Sacado del banco"], ["CajaFuerte", "De la caja fuerte"], ["Otro", "Otro"]],
+  Entrada: [["Cambio", "Cambio"], ["Banco", "Sacado del banco"], ["CajaFuerte", "Desde la caja fuerte"], ["Otro", "Otro"]],
   Salida: [["Banco", "Ingreso en el banco"], ["CajaFuerte", "A la caja fuerte"], ["Compra", "Compra"], ["Anticipo", "Anticipo"], ["Cambio", "Cambio"], ["Otro", "Otro"]],
 };
 export const motivosDe = (tipo: TipoApunte) => MOTIVOS[tipo].map(([valor, nombre]) => ({ valor, nombre }));

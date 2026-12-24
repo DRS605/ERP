@@ -68,7 +68,7 @@ export function DevolverEnMostrador({ venta, metodos, cajaId, almacenId, imprimi
   const todo = () => setPartes(Object.fromEntries(lineas.map((l) => [claveDevolvible(l), { ...(partes[claveDevolvible(l)] ?? parteNueva(l)), cantidad: String(l.devolvible) }])));
 
   const deMas = puestas.find((p) => cuanto(p) > p.origen.devolvible);
-  const falta = puestas.length === 0 ? "" : deMas ? `De «${deMas.origen.descripcion}» solo puede devolver ${cantidad(deMas.origen.devolvible)}.` : !motivo ? "Di por qué lo devuelve." : motivo.pideExplicacion && !explicacion.trim() ? "Explica qué ha pasado." : "";
+  const falta = puestas.length === 0 ? "" : deMas ? `«${deMas.origen.descripcion}»: solo se pueden devolver ${cantidad(deMas.origen.devolvible)}.` : !motivo ? "Indica el motivo de la devolución." : motivo.pideExplicacion && !explicacion.trim() ? "Indica la explicación." : "";
   const cuerpo = puestas.length > 0 && !falta ? {
     lineas: lineasDevueltas(puestas.map((p) => ({ ...p, destino }))), motivoId, explicacion: explicacion.trim() || null, metodo: metodo === A_FAVOR ? null : metodo, cajaId: cajaId ?? null, almacenId: almacenId ?? null,
   } : null;
@@ -97,9 +97,9 @@ export function DevolverEnMostrador({ venta, metodos, cajaId, almacenId, imprimi
 
   if (hecha) {
     return (
-      <Modal conEscape titulo="Devolución hecha" ancho={520} onCerrar={onCerrar}>
+      <Modal conEscape titulo="Devolución realizada" ancho={520} onCerrar={onCerrar}>
         {hecha.devuelto > 0 && <p className="cobro-cambio" role="status">Dale <strong>{eur(hecha.devuelto)}</strong> {metodo === "Efectivo" ? "en efectivo" : `por ${metodo.toLowerCase()}`}</p>}
-        {hecha.aFavor > 0 && <p className="aviso" role="note">Le quedan {eur(hecha.aFavor)} a su favor.</p>}
+        {hecha.aFavor > 0 && <p className="aviso" role="note">Saldo {eur(hecha.aFavor)} a su favor.</p>}
         {hecha.error && <p className="aviso error" role="alert">{hecha.error}</p>}
         <ul className="lista-tickets">
           {[...hecha.abonos.map((p) => ({ ...p, que: "Abono" })), ...hecha.facturas.map((p) => ({ ...p, que: "Factura del abono" }))].map((p) => (
@@ -120,11 +120,11 @@ export function DevolverEnMostrador({ venta, metodos, cajaId, almacenId, imprimi
     <Modal conEscape titulo={`Devolución de ${venta.numero}`} ancho={620} onCerrar={() => { if (!haciendo) onCerrar(); }}>
       <p className="cobro-quien">
         <span>{[fecha(venta.fecha), venta.cliente, eur(venta.total), venta.metodos].filter(Boolean).join(" · ")}</span>
-        {lineas.length > 0 && <button type="button" className="enlace" onClick={todo}>Lo devuelve todo</button>}
+        {lineas.length > 0 && <button type="button" className="enlace" onClick={todo}>Devolver todo</button>}
       </p>
       {!leido && !errorAlLeer && <p className="muted">Cargando…</p>}
-      {leido && lineas.length === 0 && <p className="vacio-ficha">No queda nada que pueda devolver.</p>}
-      <ul className="lista-tickets lo-que-devuelve" aria-label="Lo que se llevó">
+      {leido && lineas.length === 0 && <p className="vacio-ficha">Sin cantidades pendientes de devolver.</p>}
+      <ul className="lista-tickets lo-que-devuelve" aria-label="Líneas del ticket">
         {lineas.map((l) => {
           const clave = claveDevolvible(l);
           const suyos = lotes[clave] ?? [];
@@ -132,18 +132,18 @@ export function DevolverEnMostrador({ venta, metodos, cajaId, almacenId, imprimi
             <li key={clave}>
               <div>
                 {l.descripcion}
-                <span className="dato-menor">Se llevó {cantidad(l.entregada)}{l.devuelta > 0 && ` · ya ha devuelto ${cantidad(l.devuelta)}`}</span>
+                <span className="dato-menor">Entregado {cantidad(l.entregada)}{l.devuelta > 0 && ` · devuelto ${cantidad(l.devuelta)}`}</span>
                 {suyos.length > 1 && cuantas(l) > 0 && (
                   <select aria-label={`Lote de ${l.descripcion}`} value={partes[clave].lote} onChange={(e) => poner(l, { lote: e.target.value })}>
-                    <option value="">El último lote que salió</option>
+                    <option value="">Último lote entregado</option>
                     {suyos.map((x) => <option key={x.lote} value={x.lote}>Lote {x.lote}</option>)}
                   </select>
                 )}
               </div>
               <span className="cuantas">
-                <button type="button" aria-label={`Una menos de ${l.descripcion}`} disabled={cuantas(l) <= 0} onClick={() => poner(l, { cantidad: String(tope(l, cuantas(l) - 1)) })}>−</button>
-                <input type="number" min={0} max={l.devolvible} step="any" aria-label={`Cuánto devuelve de ${l.descripcion}`} value={partes[clave]?.cantidad ?? ""} onChange={(e) => poner(l, { cantidad: e.target.value })} />
-                <button type="button" aria-label={`Una más de ${l.descripcion}`} disabled={cuantas(l) >= l.devolvible} onClick={() => poner(l, { cantidad: String(tope(l, cuantas(l) + 1)) })}>+</button>
+                <button type="button" aria-label={`Restar 1 de ${l.descripcion}`} disabled={cuantas(l) <= 0} onClick={() => poner(l, { cantidad: String(tope(l, cuantas(l) - 1)) })}>−</button>
+                <input type="number" min={0} max={l.devolvible} step="any" aria-label={`Cantidad a devolver de ${l.descripcion}`} value={partes[clave]?.cantidad ?? ""} onChange={(e) => poner(l, { cantidad: e.target.value })} />
+                <button type="button" aria-label={`Sumar 1 de ${l.descripcion}`} disabled={cuantas(l) >= l.devolvible} onClick={() => poner(l, { cantidad: String(tope(l, cuantas(l) + 1)) })}>+</button>
               </span>
             </li>
           );
@@ -157,33 +157,33 @@ export function DevolverEnMostrador({ venta, metodos, cajaId, almacenId, imprimi
       {lineas.length > 0 && (
         <>
           <div className="rejilla">
-            <Campo etiqueta="Por qué" id="dm-motivo" ancho={3}>
+            <Campo etiqueta="Motivo" id="dm-motivo" ancho={3}>
               <select id="dm-motivo" value={motivoId} onChange={(e) => { setMotivoId(e.target.value); setDestino(""); }}>
                 <option value="" />
                 {motivos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
               </select>
             </Campo>
-            <Campo etiqueta="Qué se hace con ello" id="dm-destino" ancho={3}>
+            <Campo etiqueta="Destino" id="dm-destino" ancho={3}>
               <select id="dm-destino" value={destino || motivo?.destino || ""} disabled={!motivo} onChange={(e) => setDestino(e.target.value as DestinoDevolucion)}>
                 {!motivo && <option value="" />}
                 {DESTINOS.map((d) => <option key={d.valor} value={d.valor} title={d.detalle}>{d.nombre}</option>)}
               </select>
             </Campo>
-            {motivo?.pideExplicacion && <Campo etiqueta="Qué ha pasado" id="dm-explicacion" ancho={6}><input id="dm-explicacion" maxLength={500} value={explicacion} onChange={(e) => setExplicacion(e.target.value)} /></Campo>}
+            {motivo?.pideExplicacion && <Campo etiqueta="Descripción" id="dm-explicacion" ancho={6}><input id="dm-explicacion" maxLength={500} value={explicacion} onChange={(e) => setExplicacion(e.target.value)} /></Campo>}
           </div>
           {maneras.length > 0 && (
             <>
-              <h3 className="seccion-ficha">Cómo se le devuelve el dinero</h3>
-              <div className="cobro-metodos" role="group" aria-label="Cómo se le devuelve el dinero">
-                {maneras.map((m) => <button key={m} type="button" className={metodo === m ? "activo" : ""} aria-pressed={metodo === m} onClick={() => setMetodo(m)}>{m === A_FAVOR ? "Lo deja a su favor" : m}</button>)}
+              <h3 className="seccion-ficha">Forma de devolución</h3>
+              <div className="cobro-metodos" role="group" aria-label="Forma de devolución">
+                {maneras.map((m) => <button key={m} type="button" className={metodo === m ? "activo" : ""} aria-pressed={metodo === m} onClick={() => setMetodo(m)}>{m === A_FAVOR ? "Dejar a favor del cliente" : m}</button>)}
               </div>
             </>
           )}
           {fallo && <p className="aviso error" role="alert">{fallo}</p>}
           {alDia && prevista?.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
-          {sinPermiso && <p className="aviso" role="note">No tienes permiso para devolver dinero: pídeselo a quien lleva los usuarios.</p>}
+          {sinPermiso && <p className="aviso" role="note">Sin permiso para devolver dinero.</p>}
           {prevista && prevista.descontado > 0 && (
-            <p className={alDia ? "" : "apagado"}>Lo que devuelve vale {eur(prevista.abono)}, y se descuentan {eur(prevista.descontado)} que debe.</p>
+            <p className={alDia ? "" : "apagado"}>Valor de la devolución: {eur(prevista.abono)}. Se descuenta la deuda de {eur(prevista.descontado)}.</p>
           )}
           <div className="pie-modal pie-caja">
             {falta && !deMas && <span className="muted">{falta}</span>}

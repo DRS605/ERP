@@ -45,7 +45,7 @@ export function NuevoPresupuesto({ consulta, onHecho, onCerrar }: Props) {
   }, []);
 
   const guardar = async (enviar: boolean) => onHecho(await api.post<Presupuesto>("/presupuestos", { ...edicion.cuerpo(), serie: numeracion.serie }), enviar);
-  const { presupuesto, envio, notas } = pestanasEditables(edicion, { serie: numeracion.campo, aviso: copiado ? `Es lo mismo que el ${copiado.numeroCompleto}, con los precios de hoy.` : undefined });
+  const { presupuesto, envio, notas } = pestanasEditables(edicion, { serie: numeracion.campo, aviso: copiado ? `Copia del ${copiado.numeroCompleto}, con precios actuales.` : undefined });
   return (
     <ContextoMoneda.Provider value={edicion.moneda}>
       <Ficha titulo="Nuevo presupuesto" sigueAbierta onCerrar={onCerrar} onGuardar={() => guardar(false)} principal={{ texto: "Guardar y enviar", onHacer: () => guardar(true) }}

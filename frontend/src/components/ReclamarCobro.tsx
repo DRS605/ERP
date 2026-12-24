@@ -20,19 +20,19 @@ export function ReclamarCobro({ facturas, onHecho, onCerrar }: { facturas: Factu
   const [notas, setNotas] = useState("");
   const titulo = facturas.length === 1 ? `Reclamación de la ${facturas[0].numero}` : `Reclamación de ${facturas.length} facturas`;
   if (entes.length > 0 && entes.length < facturas.length) {
-    return <Modal titulo={titulo} onCerrar={onCerrar}><p>A los entes públicos no se les reclama: hace falta su certificado. Anota aparte {entes.length === 1 ? `la ${entes[0].numero}` : `las ${entes.length} que son suyas`}.</p></Modal>;
+    return <Modal titulo={titulo} onCerrar={onCerrar}><p>Los entes públicos no requieren reclamación, sino su certificado. Registra aparte {entes.length === 1 ? `la ${entes[0].numero}` : `las ${entes.length} de entes públicos`}.</p></Modal>;
   }
 
   async function guardar() {
-    if (!fecha) throw new Error("Pon la fecha.");
+    if (!fecha) throw new Error("Indica la fecha.");
     await api.post("/iva-impagados/reclamaciones", { facturaIds: facturas.map((f) => f.facturaId), fecha, medio, referencia: referencia.trim() || null, notas: notas.trim() || null });
-    toast(facturas.length === 1 ? "Reclamación anotada." : `Reclamación anotada en ${facturas.length} facturas.`, "ok");
+    toast(facturas.length === 1 ? "Reclamación registrada." : `Reclamación registrada en ${facturas.length} facturas.`, "ok");
     onHecho();
   }
   return (
     <Modal titulo={titulo} textoGuardar="Anotar" onGuardar={guardar} onCerrar={onCerrar} ancho={600}>
       <div className="rejilla">
-        <Campo etiqueta="Cómo se ha reclamado" id="rc_medio" ancho={6}>
+        <Campo etiqueta="Medio de reclamación" id="rc_medio" ancho={6}>
           <select id="rc_medio" value={medio} onChange={(e) => setMedio(e.target.value as MedioReclamacion)}>{medios.map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
         </Campo>
         <Campo etiqueta="Fecha" id="rc_fecha" ancho={2} obligatorio><input id="rc_fecha" type="date" max={hoyIso()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo>

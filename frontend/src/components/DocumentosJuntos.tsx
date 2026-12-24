@@ -11,16 +11,16 @@ interface NoEnviado extends DocumentoElegido { motivo: string }
 /** De cada clase de documento, su ruta en la API y en la pantalla, y cómo se nombra. */
 const CLASES = {
   factura: {
-    api: "/facturas", ficha: "/facturas", archivo: (n: string) => n, varios: "facturas", el: "la factura", uno: "1 factura enviada", muchos: "facturas enviadas", juntos: "Imprimir juntas",
-    fallo: "Una no se ha enviado:", cada: "Cada una va a los emails para facturas que tiene su cliente en la ficha.", emails: "emails para facturas",
+    api: "/facturas", ficha: "/facturas", archivo: (n: string) => n, varios: "facturas", el: "la factura", uno: "1 factura enviada", muchos: "facturas enviadas", juntos: "Imprimir en un PDF",
+    fallo: "1 no enviada:", cada: "Cada factura se envía a los emails para facturas de su cliente.", emails: "emails para facturas",
   },
   albaran: {
-    api: "/albaranes-venta", ficha: "/albaranes", archivo: (n: string) => `albaran-${n}`, varios: "albaranes", el: "el albarán", uno: "1 albarán enviado", muchos: "albaranes enviados", juntos: "Imprimir juntos",
-    fallo: "Uno no se ha enviado:", cada: "Cada uno va a los emails para albaranes que tiene su cliente en la ficha.", emails: "emails para albaranes",
+    api: "/albaranes-venta", ficha: "/albaranes", archivo: (n: string) => `albaran-${n}`, varios: "albaranes", el: "el albarán", uno: "1 albarán enviado", muchos: "albaranes enviados", juntos: "Imprimir en un PDF",
+    fallo: "1 no enviado:", cada: "Cada albarán se envía a los emails para albaranes de su cliente.", emails: "emails para albaranes",
   },
 };
 
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : "No se ha podido hacer.");
+const mensaje = (e: unknown) => (e instanceof Error ? e.message : "No se ha podido generar.");
 
 /** Lo que se hace con varios documentos a la vez: imprimirlos en un solo PDF o mandar cada uno a su cliente. */
 export function DocumentosJuntos({ clase, documentos }: { clase: keyof typeof CLASES; documentos: DocumentoElegido[] }) {
@@ -71,13 +71,13 @@ export function DocumentosJuntos({ clase, documentos }: { clase: keyof typeof CL
         : <span role="status">Enviando {enviando + 1} de {documentos.length}… <button type="button" className="btn small terciario" onClick={() => { parar.current = true; }}>Parar</button></span>}
       {fallos.length > 0 && (
         <div className="aviso error" role="alert">
-          {fallos.length === 1 ? c.fallo : `${fallos.length} no se han enviado:`}
+          {fallos.length === 1 ? c.fallo : `${fallos.length} no enviados:`}
           <ul>{fallos.map((f) => <li key={f.id}><Enlace a={`${c.ficha}/${f.id}`} className="mono">{f.numeroCompleto}</Enlace> de {f.clienteNombre}: {f.motivo}</li>)}</ul>
         </div>
       )}
       {preguntando && (
         <Confirmacion titulo={`Enviar ${documentos.length === 1 ? c.el : `${documentos.length} ${c.varios}`} por correo`} textoAceptar="Enviar" onAceptar={() => void enviar()} onCancelar={() => setPreguntando(false)}>
-          <p>{documentos.length === 1 ? `Va a los ${c.emails} de ${documentos[0].clienteNombre}.` : c.cada}</p>
+          <p>{documentos.length === 1 ? `Se envía a los ${c.emails} de ${documentos[0].clienteNombre}.` : c.cada}</p>
         </Confirmacion>
       )}
     </>

@@ -86,10 +86,10 @@ describe("Interfaz clásica: formas de pago completas", () => {
 
     const cobro = ui.doc.querySelector("input.rem_chk") as HTMLInputElement;
     expect(cobro.disabled).toBe(true);
-    expect(cobro.closest("tr")!.querySelector("span[title^='se cobra por']")?.textContent).toBe("Se cobra por transferencia");
+    expect(cobro.closest("tr")!.querySelector("span[title^='se cobra por']")?.textContent).toBe("Cobro por transferencia");
     const pago = (id: string) => (ui.doc.querySelector(`input.pag_chk[value='${id}']`) as HTMLInputElement).closest("tr")!;
     expect(pago("g1").querySelector("span[title*='no por confirming']")?.textContent).toBe("Solo transferencia");
-    expect(pago("g2").querySelector("span[title^='se paga por recibo']")?.textContent).toBe("Se paga por recibo domiciliado");
+    expect(pago("g2").querySelector("span[title^='se paga por recibo']")?.textContent).toBe("Pago por recibo domiciliado");
     expect((ui.doc.querySelector("input.pag_chk[value='g2']") as HTMLInputElement).disabled).toBe(true);
     expect(pago("g3").querySelector("span[title*='medio habitual']")?.textContent).toBe("Solo confirming");
   });

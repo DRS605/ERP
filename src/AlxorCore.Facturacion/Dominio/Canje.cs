@@ -25,7 +25,7 @@ public static class ReglasCanje
     public const int TicketsMaximos = 200;
 
     /// <summary>Lo que se dice a quien quiere cobrar la factura en vez de sus tickets.</summary>
-    public static Error SeCobraEnSusTickets(string numero) => Error.Conflicto("factura.de_canje", $"La {numero} se hizo a cambio de tickets: lo que falte por cobrar se cobra en ellos.");
+    public static Error SeCobraEnSusTickets(string numero) => Error.Conflicto("factura.de_canje", $"La {numero} se emitió en canje de tickets: el importe pendiente se cobra en ellos.");
 
     /// <summary>Null si ese ticket se puede cambiar por una factura.</summary>
     public static Error? SePuedeCanjear(Factura ticket)
@@ -35,7 +35,7 @@ public static class ReglasCanje
         {
             _ when !ReglasRectificacion.EsDeTicket(ticket) => Error.Validacion("canje.no_es_ticket", $"La {ticket.NumeroCompleto} no es un ticket: ya es una factura completa."),
             { Estado: EstadoFactura.Anulada } => Error.Conflicto("canje.anulado", $"El ticket {ticket.NumeroCompleto} está anulado."),
-            { Estado: EstadoFactura.Rectificada } => Error.Conflicto("canje.rectificado", $"El ticket {ticket.NumeroCompleto} ya no vale: haz la factura con la rectificativa que lo sustituye."),
+            { Estado: EstadoFactura.Rectificada } => Error.Conflicto("canje.rectificado", $"El ticket {ticket.NumeroCompleto} está sustituido: crea la factura con su rectificativa."),
             { CanjeadaEnNumero: { } otra } => Error.Conflicto("canje.ya_canjeado", $"{(ticket.TipoFactura == TipoFactura.Rectificativa ? "La" : "El ticket")} {ticket.NumeroCompleto} ya está en la factura {otra}."),
             _ => null,
         };
@@ -47,7 +47,7 @@ public static class ReglasCanje
         ArgumentNullException.ThrowIfNull(tickets);
         if (tickets.Count == 0)
         {
-            return Error.Validacion("canje.sin_tickets", "Di qué ticket se cambia por una factura.");
+            return Error.Validacion("canje.sin_tickets", "Indica el ticket a facturar.");
         }
 
         if (tickets.Count > TicketsMaximos)
@@ -62,7 +62,7 @@ public static class ReglasCanje
 
         // La de lo que se ha corregido después de hacer la factura sale en negativo; la de unos tickets, no.
         return tickets.Any(t => t.MetodoRectificacion != MetodoRectificacion.Diferencias) && tickets.Sum(t => t.Total) <= 0m
-            ? Error.Conflicto("canje.sin_importe", tickets.Any(t => t.TipoFactura == TipoFactura.Rectificativa) ? "Lo que se vendió ya se ha devuelto entero: no queda nada que facturar." : "El ticket no suma nada: no hay nada que facturar.")
+            ? Error.Conflicto("canje.sin_importe", tickets.Any(t => t.TipoFactura == TipoFactura.Rectificativa) ? "La venta está devuelta por completo: no queda nada que facturar." : "El ticket tiene importe cero: no hay nada que facturar.")
             : null;
     }
 }

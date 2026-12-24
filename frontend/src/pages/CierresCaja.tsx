@@ -32,12 +32,12 @@ export function CierresCaja() {
 
   const columnas = useMemo<Columna<ResumenTurno>[]>(() => [
     { clave: "abierta", titulo: "Abierta", valor: (t) => t.abiertoEn, render: (t) => <>{fechaHora(t.abiertoEn)}<span className="dato-menor">{t.abiertoPor}</span></> },
-    { clave: "cerrada", titulo: "Cerrada", valor: (t) => t.cerradoEn ?? "", render: (t) => (t.cerradoEn ? <>{fechaHora(t.cerradoEn)}<span className="dato-menor">{t.cerradoPor}</span></> : <span className="pill ok">Sigue abierta</span>) },
+    { clave: "cerrada", titulo: "Cerrada", valor: (t) => t.cerradoEn ?? "", render: (t) => (t.cerradoEn ? <>{fechaHora(t.cerradoEn)}<span className="dato-menor">{t.cerradoPor}</span></> : <span className="pill ok">Abierta</span>) },
     { clave: "caja", titulo: "Caja", filtro: "opciones", valor: (t) => t.caja, render: (t) => <><strong>{t.caja}</strong><span className="dato-menor">Cierre {t.numero}</span></> },
-    { clave: "fondo", titulo: "Al abrir", numerica: true, valor: (t) => t.fondo, render: (t) => <>{eur(t.fondo)}{t.diferenciaAlAbrir !== 0 && <span className="dato-menor mal">{textoDiferencia(t.diferenciaAlAbrir, eur)}</span>}</> },
+    { clave: "fondo", titulo: "Apertura", numerica: true, valor: (t) => t.fondo, render: (t) => <>{eur(t.fondo)}{t.diferenciaAlAbrir !== 0 && <span className="dato-menor mal">{textoDiferencia(t.diferenciaAlAbrir, eur)}</span>}</> },
     { clave: "cobrado", titulo: "Cobrado", numerica: true, valor: (t) => t.cobrado ?? 0, suma: (n) => eur(n), render: (t) => (t.cobrado === null ? "" : eur(t.cobrado)) },
     { clave: "retirado", titulo: "Retirado", numerica: true, valor: (t) => t.retirado ?? 0, suma: (n) => eur(n), render: (t) => (t.retirado === null ? "" : eur(t.retirado)) },
-    { clave: "queda", titulo: "Se dejó", numerica: true, valor: (t) => t.fondoFinal ?? 0, render: (t) => (t.fondoFinal === null ? "" : eur(t.fondoFinal)) },
+    { clave: "queda", titulo: "Efectivo en caja", numerica: true, valor: (t) => t.fondoFinal ?? 0, render: (t) => (t.fondoFinal === null ? "" : eur(t.fondoFinal)) },
     { clave: "diferencia", titulo: "Diferencia", numerica: true, valor: (t) => t.diferencia ?? 0, suma: (n) => eur(n), render: (t) => (t.diferencia ? <strong className="mal">{eur(t.diferencia)}</strong> : t.diferencia === 0 ? "Cuadra" : "") },
     { clave: "nota", titulo: "Nota", minimo: 140, valor: (t) => t.nota ?? "", render: (t) => <span className="dos-lineas" title={t.nota ?? undefined}>{t.nota}</span> },
   ], []);
@@ -64,14 +64,14 @@ export function CierresCaja() {
             </select>
             <label className="entre-fechas">Desde <input type="date" value={filtros.desde} onChange={(e) => poner({ desde: e.target.value })} /></label>
             <label className="entre-fechas">Hasta <input type="date" value={filtros.hasta} onChange={(e) => poner({ hasta: e.target.value })} /></label>
-            <label className="casilla"><input type="checkbox" checked={filtros.conDiferencia} onChange={(e) => poner({ conDiferencia: e.target.checked })} /><span>Solo si no cuadró</span></label>
+            <label className="casilla"><input type="checkbox" checked={filtros.conDiferencia} onChange={(e) => poner({ conDiferencia: e.target.checked })} /><span>Solo con diferencias</span></label>
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {turnos === null && !error && <p className="muted">Cargando…</p>}
           {turnos && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["cierre", "cierres"]} exportarComo="cierres-caja" claveFila={(t) => t.id} onFila={(t) => abrir(t)}
-                vacio={Object.values(filtros).some(Boolean) ? "Ninguno coincide con la búsqueda." : "Todavía no se ha abierto ninguna caja."} />
+                vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "Sin cajas abiertas."} />
             </div>
           )}
         </div>

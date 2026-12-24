@@ -19,5 +19,5 @@ export function BuscadorArticulo({ uso, clienteId, ...resto }: Props) {
     (texto: string) => api.get<PaginaArticulos>(`/productos/buscar?texto=${encodeURIComponent(texto)}${uso ? `&uso=${uso}` : ""}${clienteId ? `&clienteId=${clienteId}` : ""}&tamanoPagina=12`).then((p) => p?.elementos ?? []),
     [uso, clienteId],
   );
-  return <Buscador {...resto} buscar={buscar} etiqueta="Artículos encontrados" nada="Ningún artículo coincide." fila={(a) => <><span className="mono">{a.referencia}</span> {a.nombre}{a.delCliente && <span className="dato-menor">Su ref. {a.delCliente.codigo}{a.delCliente.nombre && ` · ${a.delCliente.nombre}`}</span>}</>} />;
+  return <Buscador {...resto} buscar={buscar} etiqueta="Artículos encontrados" nada="Sin resultados." fila={(a) => <><span className="mono">{a.referencia}</span> {a.nombre}{a.delCliente && <span className="dato-menor">Ref. cliente {a.delCliente.codigo}{a.delCliente.nombre && ` · ${a.delCliente.nombre}`}</span>}</>} />;
 }

@@ -19,12 +19,12 @@ public static class ImpresoTrazabilidadLote
 
         if (t.Balance.SinJustificar != 0m)
         {
-            avisos.Add(new FichaPdfAviso($"Hay {ConUnidad(Math.Abs(t.Balance.SinJustificar), t.Unidad)} {(t.Balance.SinJustificar > 0m ? "de más" : "de menos")} que no salen de ningún movimiento."));
+            avisos.Add(new FichaPdfAviso($"Hay {ConUnidad(Math.Abs(t.Balance.SinJustificar), t.Unidad)} {(t.Balance.SinJustificar > 0m ? "de más" : "de menos")} sin movimiento que los justifique."));
         }
 
         if (t.Cortada)
         {
-            avisos.Add(new FichaPdfAviso("Hay demasiados pasos: no están todos."));
+            avisos.Add(new FichaPdfAviso("Relación incompleta: se ha superado el número máximo de niveles."));
         }
 
         var datos = new List<FichaPdfDato>
@@ -46,26 +46,26 @@ public static class ImpresoTrazabilidadLote
         var b = t.Balance;
         var cifras = new List<FichaPdfCifra>
         {
-            new("Entró", ConUnidad(b.Entrado, t.Unidad)),
+            new("Entradas", ConUnidad(b.Entrado, t.Unidad)),
             new("Vendido", ConUnidad(b.Vendido, t.Unidad)),
             new("Usado en fabricación", ConUnidad(b.Usado, t.Unidad)),
             new("Otras salidas", ConUnidad(b.Otros, t.Unidad)),
-            new("Queda", ConUnidad(b.Queda, t.Unidad), Tono: b.Queda > 0m && t.Retenido is null ? TonoFichaPdf.Aviso : TonoFichaPdf.Normal),
-            new("Clientes que lo tienen", Cantidad(t.Clientes.Count)),
+            new("Existencias", ConUnidad(b.Queda, t.Unidad), Tono: b.Queda > 0m && t.Retenido is null ? TonoFichaPdf.Aviso : TonoFichaPdf.Normal),
+            new("Clientes con entregas", Cantidad(t.Clientes.Count)),
         };
 
         return new FichaPdf("TRAZABILIDAD DE LOTE", $"{t.Lote} · {t.Articulo} · a {Fecha(t.Dia)}", datos, cifras,
         [
-            new("De dónde viene", [Col("Fecha", 0.9f), Col("Movimiento", 1.6f), Col("Documento", 1.3f), Col("Proveedor", 2.2f), Col("Su albarán", 1.2f), Num("Cantidad")],
-                t.Entradas.Select(e => Fila(Fecha(e.Fecha), e.Motivo ?? "", e.Documento ?? "", e.Proveedor ?? "", e.SuAlbaran ?? "", ConUnidad(e.Cantidad, t.Unidad))).ToList(), SinDatos: "No hay ninguna entrada apuntada."),
-            new("De qué se hizo", Pasos("Se gastó"), t.HechoCon.Select(Paso).ToList(), SinDatos: "No se fabricó aquí."),
-            new("En qué se ha usado", Pasos("Se hizo"), t.UsadoEn.Select(Paso).ToList(), SinDatos: "No se ha usado para fabricar nada."),
-            new("Clientes a los que avisar", [Col("Cliente", 2f), Col("Teléfono", 1.4f), Col("Email", 1.8f), Col("Lo que tiene", 2.6f), Col("Documentos", 1.6f)],
-                t.Clientes.Select(c => Fila(c.Cliente, c.Telefono ?? "", c.Email ?? "", string.Join("\n", c.Lleva.Select(Lleva)), string.Join(", ", c.Documentos))).ToList(), SinDatos: "No se ha vendido nada de este lote."),
+            new("Procedencia", [Col("Fecha", 0.9f), Col("Movimiento", 1.6f), Col("Documento", 1.3f), Col("Proveedor", 2.2f), Col("Albarán", 1.2f), Num("Cantidad")],
+                t.Entradas.Select(e => Fila(Fecha(e.Fecha), e.Motivo ?? "", e.Documento ?? "", e.Proveedor ?? "", e.SuAlbaran ?? "", ConUnidad(e.Cantidad, t.Unidad))).ToList(), SinDatos: "No hay ninguna entrada registrada."),
+            new("Componentes utilizados", Pasos("Consumo"), t.HechoCon.Select(Paso).ToList(), SinDatos: "Sin fabricación propia."),
+            new("Uso en fabricación", Pasos("Fabricado"), t.UsadoEn.Select(Paso).ToList(), SinDatos: "Sin uso en fabricación."),
+            new("Clientes afectados", [Col("Cliente", 2f), Col("Teléfono", 1.4f), Col("Email", 1.8f), Col("En poder del cliente", 2.6f), Col("Documentos", 1.6f)],
+                t.Clientes.Select(c => Fila(c.Cliente, c.Telefono ?? "", c.Email ?? "", string.Join("\n", c.Lleva.Select(Lleva)), string.Join(", ", c.Documentos))).ToList(), SinDatos: "Sin ventas de este lote."),
             new("Ventas", [Col("Fecha", 0.9f), Col("Documento", 1.4f), Col("Cliente", 2f), Col("Artículo", 2f), Col("Lote", 1.1f), Num("Cantidad")],
-                t.Ventas.Select(v => Fila(Fecha(v.Fecha), Documento(v), v.Cliente, v.Articulo, v.Lote ?? "", ConUnidad(v.Cantidad, v.Unidad))).ToList(), SinDatos: "No se ha vendido nada de este lote."),
-            new("Lo que queda en el almacén", [Col("Artículo", 2.6f), Col("Lote", 1.3f), Num("Existencias"), Num("Reservado"), Col("Situación", 1.2f)],
-                t.Queda.Select(q => Fila(q.Articulo, q.Lote, ConUnidad(q.Stock, q.Unidad), ConUnidad(q.Reservado, q.Unidad), q.Bloqueo is null ? "Se puede servir" : Situacion(q.Bloqueo))).ToList()),
+                t.Ventas.Select(v => Fila(Fecha(v.Fecha), Documento(v), v.Cliente, v.Articulo, v.Lote ?? "", ConUnidad(v.Cantidad, v.Unidad))).ToList(), SinDatos: "Sin ventas de este lote."),
+            new("Existencias en almacén", [Col("Artículo", 2.6f), Col("Lote", 1.3f), Num("Existencias"), Num("Reservado"), Col("Situación", 1.2f)],
+                t.Queda.Select(q => Fila(q.Articulo, q.Lote, ConUnidad(q.Stock, q.Unidad), ConUnidad(q.Reservado, q.Unidad), q.Bloqueo is null ? "Disponible" : Situacion(q.Bloqueo))).ToList()),
         ], avisos, $"trazabilidad-{GenerarPdfFicha.Slug(t.Lote)}-{t.Dia:yyyyMMdd}.pdf");
     }
 
@@ -76,15 +76,15 @@ public static class ImpresoTrazabilidadLote
         var filas = new List<string> { FormatoPrecios.Fila(["Apartado", "Nivel", "Fecha", "Artículo", "Lote", "Lote del proveedor", "Cantidad", "Unidad", "Movimiento", "Documento", "Tercero", "Teléfono", "Email", "Dirección de envío"]) };
         filas.AddRange(t.Entradas.Select(e => FormatoPrecios.Fila(["Entrada", "", Fecha(e.Fecha), t.Articulo, t.Lote, t.LoteProveedor, Cantidad(e.Cantidad), t.Unidad, e.Motivo,
             string.Join(" · ", new[] { e.Documento, e.SuAlbaran }.Where(x => !string.IsNullOrWhiteSpace(x))), e.Proveedor, t.ProveedorTelefono, t.ProveedorEmail, ""])));
-        filas.AddRange(t.HechoCon.Select(p => DePaso("Se hizo con", p)));
-        filas.AddRange(t.UsadoEn.Select(p => DePaso("Se usó en", p)));
+        filas.AddRange(t.HechoCon.Select(p => DePaso("Fabricado con", p)));
+        filas.AddRange(t.UsadoEn.Select(p => DePaso("Usado en", p)));
         var contactos = t.Clientes.Where(c => c.ClienteId is not null).ToDictionary(c => c.ClienteId!.Value);
         filas.AddRange(t.Ventas.Select(v =>
         {
             var c = v.ClienteId is { } id ? contactos.GetValueOrDefault(id) : null;
             return FormatoPrecios.Fila(["Venta", "", Fecha(v.Fecha), v.Articulo, v.Lote, "", Cantidad(v.Cantidad), v.Unidad, "Venta", Documento(v), v.Cliente, c?.Telefono, c?.Email, v.DireccionEnvio]);
         }));
-        filas.AddRange(t.Queda.Select(q => FormatoPrecios.Fila(["Queda", "", Fecha(t.Dia), q.Articulo, q.Lote, "", Cantidad(q.Stock), q.Unidad, q.Bloqueo is null ? "Se puede servir" : Situacion(q.Bloqueo), "", "", "", "", ""])));
+        filas.AddRange(t.Queda.Select(q => FormatoPrecios.Fila(["Existencias", "", Fecha(t.Dia), q.Articulo, q.Lote, "", Cantidad(q.Stock), q.Unidad, q.Bloqueo is null ? "Disponible" : Situacion(q.Bloqueo), "", "", "", "", ""])));
         return string.Join("\r\n", filas) + "\r\n";
     }
 

@@ -80,7 +80,7 @@ export function PosicionYMuestra({ prefijo, formatos, formato: codigo, posicion,
       )}
       <div className="campo">
         <label>Primera etiqueta</label>
-        {muestra ? <img className="muestra-articulo" src={`data:image/png;base64,${muestra}`} alt="Así sale la primera etiqueta" /> : <p className="vacio-ficha">{vacio}</p>}
+        {muestra ? <img className="muestra-articulo" src={`data:image/png;base64,${muestra}`} alt="Vista previa de la primera etiqueta" /> : <p className="vacio-ficha">{vacio}</p>}
       </div>
     </div>
   );

@@ -26,14 +26,14 @@ export function AlbaranesDePedido({ pedidoId }: { pedidoId: string }) {
       <h3 className="seccion-ficha">Recepciones</h3>
       <table className="tabla-ficha" aria-label="Recepciones">
         <thead>
-          <tr><th>Albarán</th><th>Fecha</th><th>Su albarán</th><th>Almacén</th><th>Recibido</th></tr>
+          <tr><th>Albarán</th><th>Fecha</th><th>Albarán</th><th>Almacén</th><th>Recibido</th></tr>
         </thead>
         <tbody>
           {albaranes.map((a) => (
             <tr key={a.id}>
               <td data-titulo="Albarán" className="mono">{a.numeroCompleto}</td>
               <td data-titulo="Fecha">{fecha(a.fecha)}</td>
-              <td data-titulo="Su albarán">{a.referencia ?? ""}</td>
+              <td data-titulo="Albarán">{a.referencia ?? ""}</td>
               <td data-titulo="Almacén">{a.almacenNombre ?? ""}</td>
               <td data-titulo="Recibido">
                 <div>

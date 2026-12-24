@@ -3,8 +3,8 @@ import { cuerpoDetalle, suIvaEscrito, type DatosCargo } from "./cargosVenta";
 import { traducidos, type EnIdiomas } from "./idiomas";
 
 export type AmbitoCargo = "Global" | "TipoCliente" | "Cliente" | "AMano";
-export const AMBITOS_CARGO: { valor: AmbitoCargo; nombre: string }[] = [{ valor: "Global", nombre: "A todos los clientes" }, { valor: "TipoCliente", nombre: "A los de un tipo" }, { valor: "Cliente", nombre: "A un cliente" },
-  { valor: "AMano", nombre: "Solo cuando se elija en un documento" }];
+export const AMBITOS_CARGO: { valor: AmbitoCargo; nombre: string }[] = [{ valor: "Global", nombre: "Todos los clientes" }, { valor: "TipoCliente", nombre: "Tipo de cliente" }, { valor: "Cliente", nombre: "Cliente" },
+  { valor: "AMano", nombre: "Solo a petición" }];
 
 /** GET /parametros/cargos-defecto */
 export interface CargoDefecto extends DatosCargo {
@@ -38,9 +38,9 @@ export const cuerpoCargoDefecto = (f: FormularioCargo) => ({
 
 /** Cuándo se aplica y qué ve el cliente. */
 export const cuandoSeAplica = (f: Pick<DatosCargo, "destino" | "calculo"> & { ambito?: AmbitoCargo }) =>
-  f.destino === "Suplido" ? `Es lo que se paga en nombre del cliente con una factura o un recibo a su nombre, como unas tasas. Va fuera de la base, sin IVA, y se suma al total${f.ambito === "AMano" ? "" : " al facturar"}.`
-    : f.destino === "Aparte" && f.ambito === "AMano" ? "Va en una línea aparte, con su propio IVA."
-    : f.destino === "Aparte" ? "Se añade al facturar, en una línea con su propio IVA. El presupuesto, el pedido y el albarán no lo llevan, pero avisan de que irá en la factura."
-    : `${f.destino === "EnElPrecio" ? `Entra en el precio de cada artículo${f.ambito === "AMano" ? "" : " en el primer documento que se haga"}: el cliente ve el precio ya con él.` : "El cliente no lo ve ni lo paga: sube el coste de la mercancía y baja el margen que sale en los informes."}${
-      f.calculo === "Importe" ? " El importe se reparte entre las líneas del documento." : f.calculo === "PorKilo" ? " Necesita el peso neto de los artículos."
-        : f.calculo === "PorBulto" ? " Necesita saber cuántas unidades van en cada caja." : f.calculo === "PorPale" ? " Necesita saber cuántas unidades van en cada palé." : ""}`;
+  f.destino === "Suplido" ? `Pago por cuenta del cliente con factura o recibo a su nombre, como unas tasas. Sin IVA, fuera de la base y sumado al total${f.ambito === "AMano" ? "" : " al facturar"}.`
+    : f.destino === "Aparte" && f.ambito === "AMano" ? "Línea aparte, con su propio IVA."
+    : f.destino === "Aparte" ? "Se añade al facturar en línea aparte, con su IVA. El presupuesto, el pedido y el albarán lo indican sin incluirlo."
+    : `${f.destino === "EnElPrecio" ? `Incluido en el precio de cada artículo${f.ambito === "AMano" ? "" : " en el primer documento"}.` : "Coste interno: no se repercute al cliente y reduce el margen de los informes."}${
+      f.calculo === "Importe" ? " El importe se reparte entre las líneas del documento." : f.calculo === "PorKilo" ? " Requiere el peso neto de los artículos."
+        : f.calculo === "PorBulto" ? " Requiere las unidades por caja del artículo." : f.calculo === "PorPale" ? " Requiere las unidades por palé del artículo." : ""}`;

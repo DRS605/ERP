@@ -260,8 +260,8 @@ public static partial class CamposArticulo
 
     private static readonly (string Texto, OrdenSalidaLote Valor, string[] Otros)[] Salidas =
     [
-        ("El que antes caduca (FEFO)", OrdenSalidaLote.Caducidad, ["fefo", "caducidad", "el que antes caduca"]),
-        ("El que antes entró (FIFO)", OrdenSalidaLote.Antiguedad, ["fifo", "antiguedad", "el mas antiguo", "el que antes entro"]),
+        ("Caducidad más próxima (FEFO)", OrdenSalidaLote.Caducidad, ["fefo", "caducidad", "el que antes caduca"]),
+        ("Entrada más antigua (FIFO)", OrdenSalidaLote.Antiguedad, ["fifo", "antiguedad", "el mas antiguo", "el que antes entro"]),
     ];
 
     private static readonly (string Texto, RegimenAdr Valor, string[] Otros)[] Regimenes =
@@ -287,7 +287,7 @@ public static partial class CamposArticulo
     [
         // La columna de código identifica al artículo; en uno que ya existe no lo cambia.
         new(Codigo, "Código", Datos, ClaseCampo.Texto, ["codigo", "codigo articulo", "codigo del articulo", "cod articulo", "cod", "referencia", "ref", "sku", "nuestro codigo", "codigo interno", "item", "code"],
-            (f, _) => f.Articulo.Referencia, (e, v) => Con(e, e.Actual is null ? e.Datos with { Referencia = v } : e.Datos)) { EnBloque = false, Ayuda = "Con el de un artículo que ya existe, se cambia ese. Vacío, se le pone el siguiente." },
+            (f, _) => f.Articulo.Referencia, (e, v) => Con(e, e.Actual is null ? e.Datos with { Referencia = v } : e.Datos)) { EnBloque = false, Ayuda = "Si el código existe, se modifica ese artículo. Vacío, se asigna el siguiente." },
         new(CodigoNuevo, "Código nuevo", Datos, ClaseCampo.Texto, ["codigo nuevo", "nuevo codigo", "nueva referencia"], (f, _) => f.Articulo.Referencia, (e, v) => v is null ? null : Con(e, e.Datos with { Referencia = v }))
             { EnBloque = false, Exportable = false, Ayuda = "Para cambiar el código de un artículo que ya existe." },
         new(CodigoDeBarras, "Código de barras", Datos, ClaseCampo.Texto, ["codigo de barras", "codigo barras", "cod barras", "ean", "ean13", "ean 13", "gtin", "barcode"],
@@ -310,14 +310,14 @@ public static partial class CamposArticulo
             (e, v) => Buscar(e.Maestros.Actividades, v, "la actividad", e.Actual?.ActividadNegocioId, id => e.Datos = e.Datos with { ActividadNegocioId = id })),
         new("otrasActividades", "Otras actividades", Datos, ClaseCampo.Actividades, ["otras actividades", "actividades", "mas actividades", "otras lineas de negocio"],
             (f, m) => string.Join("; ", (f.Articulo.OtrasActividades ?? []).Select(id => m.Actividades.Con(id)?.Nombre).OfType<string>()) is { Length: > 0 } todas ? todas : null, PonerActividades)
-            { Ayuda = "Las demás que también lo usan, separadas por «;»." },
+            { Ayuda = "Las demás actividades que lo usan, separadas por «;»." },
         SiNo("seVende", "Se vende", Datos, p => p.SeVende, (d, v) => d with { SeVende = v }, "se vende", "vendible", "uso ventas", "para venta"),
         SiNo("seCompra", "Se compra", Datos, p => p.SeCompra, (d, v) => d with { SeCompra = v }, "se compra", "comprable", "uso compras", "para compra"),
-        new("activo", "Activo", Datos, ClaseCampo.SiNo, ["activo", "en alta", "situacion", "estado"], (f, _) => f.Articulo.Activo, PonerActivo) { Ayuda = "«No» lo da de baja: deja de ofrecerse en los documentos nuevos." },
+        new("activo", "Activo", Datos, ClaseCampo.SiNo, ["activo", "en alta", "situacion", "estado"], (f, _) => f.Articulo.Activo, PonerActivo) { Ayuda = "«No» lo da de baja: no estará disponible en documentos nuevos." },
         Texto("observaciones", "Observaciones", Datos, p => p.Observaciones, (d, v) => d with { Observaciones = v }, "observaciones", "notas", "comentarios", "notas internas") with { Clase = ClaseCampo.TextoLargo },
 
         new("unidad", "Unidad", UnidadesYCodigos, ClaseCampo.Unidad, ["unidad", "unidad de medida", "unidad medida", "unidad base", "ud", "um", "u m", "uom"], (f, _) => f.Articulo.Unidad,
-            (e, v) => v is null ? "La unidad no puede quedar vacía." : Con(e, e.Datos with { Unidad = v })) { EnBloque = false, Ayuda = "En la que se cuenta: ud, kg, l, h… Si no existe, se crea." },
+            (e, v) => v is null ? "La unidad no puede quedar vacía." : Con(e, e.Datos with { Unidad = v })) { EnBloque = false, Ayuda = "Unidad de existencias: ud, kg, l, h… Si no existe, se crea." },
         new("unidadCompra", "Unidad de compra", UnidadesYCodigos, ClaseCampo.Unidad, ["unidad compra", "unidad de compra", "unidad para comprar"], (f, _) => f.Articulo.UnidadCompra,
             (e, v) => Con(e, e.Datos with { UnidadCompra = v, FactorCompra = v is null ? 1m : e.Datos.FactorCompra })),
         Numero("factorCompra", "Unidades por unidad de compra", UnidadesYCodigos, p => p.UnidadCompra is null ? null : p.FactorCompra, (d, v) => d with { FactorCompra = v ?? 1m }, "factor compra", "factor de compra",
@@ -327,7 +327,7 @@ public static partial class CamposArticulo
         Numero("factorVenta", "Unidades por unidad de venta", UnidadesYCodigos, p => p.UnidadVenta is null ? null : p.FactorVenta, (d, v) => d with { FactorVenta = v ?? 1m }, "factor venta", "factor de venta",
             "unidades por unidad de venta", "unidades de venta"),
         new("unidades", "Todas sus unidades", UnidadesYCodigos, ClaseCampo.Texto, ["todas sus unidades", "otras unidades"], (f, _) => EscribirUnidades(f.Articulo), PonerUnidades)
-            { Ayuda = "Lo que contiene cada una, separadas por punto y coma: «caja = 12; palé = 60 caja»." },
+            { Ayuda = "Contenido de cada unidad, separadas por punto y coma: «caja = 12; palé = 60 caja»." },
         new("codigosBarras", "Otros códigos de barras", UnidadesYCodigos, ClaseCampo.Texto, ["otros codigos de barras", "codigos de barras", "otros codigos", "otros ean"], (f, _) => EscribirCodigos(f.Articulo), PonerCodigos)
             { EnBloque = false, Ayuda = "Además del principal, cada uno con su unidad, separados por punto y coma: «18412345678902 caja»." },
 
@@ -339,7 +339,7 @@ public static partial class CamposArticulo
         SiNo("sinRecargo", "Sin recargo de equivalencia", Precios, p => p.SinRecargo, (d, v) => d with { SinRecargo = v }, "sin recargo", "sin recargo de equivalencia", "exento de recargo"),
         // Va después del IVA porque depende de él, y antes del precio sin IVA, que manda si vienen los dos.
         new(PrecioConIva, "Precio de venta con IVA", Precios, ClaseCampo.Numero, ["precio con iva", "precio de venta con iva", "precio venta con iva", "pvp con iva", "pvp iva incluido", "precio iva incluido"],
-            (f, _) => null, (e, v) => LeerNumero(e, v, n => e.PrecioConIva = n)) { EnBloque = false, Exportable = false, Ayuda = "Si viene también el precio sin IVA, manda ese." },
+            (f, _) => null, (e, v) => LeerNumero(e, v, n => e.PrecioConIva = n)) { EnBloque = false, Exportable = false, Ayuda = "Si se indica también el precio sin IVA, prevalece este." },
         new(PrecioVenta, "Precio de venta", Precios, ClaseCampo.Numero, ["precio venta", "precio de venta", "precio", "precio unitario", "pvp", "p v p", "tarifa", "importe", "precio sin iva", "pvp sin iva", "price"],
             (f, _) => f.Articulo.PrecioUnitario, (e, v) => LeerNumero(e, v, n =>
             {
@@ -360,7 +360,7 @@ public static partial class CamposArticulo
             })) { Opciones = Lista(Trazabilidades) },
         Entero("vidaUtil", "Vida útil (días)", Stock, p => p.VidaUtilDias, (e, v) => e.Datos = e.Datos with { VidaUtilDias = v }, "vida util", "dias de vida util", "dias vida util", "vida util dias", "caducidad en dias"),
         Entero("diasMinimos", "Días mínimos al servir", Stock, p => p.DiasMinimosVida, (e, v) => e.Datos = e.Datos with { DiasMinimosVida = v }, "dias minimos", "dias minimos de vida", "dias minimos al servir"),
-        new("salidaLotes", "Qué lote sale antes", Stock, ClaseCampo.Opcion, ["salida de lotes", "salida lotes", "orden de salida", "que lote sale antes"],
+        new("salidaLotes", "Orden de salida de lotes", Stock, ClaseCampo.Opcion, ["salida de lotes", "salida lotes", "orden de salida", "que lote sale antes"],
             (f, _) => f.Articulo.Seguimiento == SeguimientoArticulo.Lote ? TextoDe(Salidas, f.Articulo.SalidaLotes) : null,
             (e, v) => Elegir(Salidas, v, OrdenSalidaLote.Caducidad, s => e.Datos = e.Datos with { SalidaLotes = s })) { Opciones = Lista(Salidas) },
         Nivel("stockMinimo", "Stock mínimo", p => p.StockMinimo, (e, v) => e.StockMinimo = v, "stock minimo", "existencias minimas", "minimo"),
@@ -397,11 +397,11 @@ public static partial class CamposArticulo
         new("regimenAdr", "Régimen de transporte (ADR)", Peligrosa, ClaseCampo.Opcion, ["regimen adr", "regimen de transporte adr", "transporte adr", "adr"], (f, _) => f.Articulo.AdrRegimen is { } r ? TextoDe(Regimenes, r) : null,
             (e, v) => Elegir(Regimenes, v, RegimenAdr.Completo, r => e.Datos = e.Datos with { AdrRegimen = r })) { Opciones = Lista(Regimenes) },
         Numero("cantidadAdr", "Cantidad peligrosa por unidad", Peligrosa, p => p.AdrCantidad, (d, v) => d with { AdrCantidad = v }, "cantidad adr", "cantidad peligrosa", "contenido adr", "cantidad peligrosa por unidad")
-            with { Ayuda = "Litros o kilos. Vacío, los que salgan de su unidad o de su peso." },
+            with { Ayuda = "Litros o kilos. Vacío, se calcula de su unidad o de su peso." },
         SiNo("contaminante", "Peligroso para el medio ambiente", Peligrosa, p => p.AdrContaminante, (d, v) => d with { AdrContaminante = v }, "contaminante", "peligroso para el medio ambiente"),
 
         // Con los kilos basta: sin decir qué es, es un envase.
-        new("plastico", "Qué es de plástico", EnvasePlastico, ClaseCampo.Opcion, ["plastico", "tipo de plastico", "clase de plastico", "que es de plastico"], (f, _) => f.Articulo.Plastico is { } p ? TextoDe(Plasticos, p.Clave) : null,
+        new("plastico", "Clase de plástico", EnvasePlastico, ClaseCampo.Opcion, ["plastico", "tipo de plastico", "clase de plastico", "que es de plastico"], (f, _) => f.Articulo.Plastico is { } p ? TextoDe(Plasticos, p.Clave) : null,
             (e, v) => v is null ? Con(e, e.Datos with { Plastico = null }) : Elegir(Plasticos, v, ClavePlastico.Envase, c => e.Datos = e.Datos with { Plastico = DePlastico(e) with { Clave = c } })) { Opciones = Lista(Plasticos) },
         new("plasticoKg", "Plástico (kg por unidad)", EnvasePlastico, ClaseCampo.Numero, ["plastico kg", "kg de plastico", "peso del plastico", "kilos de plastico", "plastico kg por unidad"], (f, _) => f.Articulo.Plastico?.Kg,
             (e, v) => LeerNumero(e, v, n => e.Datos = e.Datos with { Plastico = n is null ? null : DePlastico(e) with { Kg = n.Value } })),
@@ -415,7 +415,7 @@ public static partial class CamposArticulo
             }),
         new("regimenPlastico", "Impuesto del plástico", EnvasePlastico, ClaseCampo.Opcion, ["impuesto del plastico", "regimen plastico", "regimen del plastico"], (f, _) => f.Articulo.Plastico is { } p ? TextoDe(RegimenesPlastico, p.Regimen) : null,
             (e, v) => Elegir(RegimenesPlastico, v, RegimenPlastico.Sujeto, r => SiPlastico(e, v is not null, p => p with { Regimen = r }))) { Opciones = Lista(RegimenesPlastico) },
-        new("plasticoFabricado", "Lo fabrica la empresa", EnvasePlastico, ClaseCampo.SiNo, ["plastico fabricado", "fabricamos el envase", "envase propio", "lo fabrica la empresa"], (f, _) => f.Articulo.Plastico?.Fabricado,
+        new("plasticoFabricado", "Fabricación propia", EnvasePlastico, ClaseCampo.SiNo, ["plastico fabricado", "fabricamos el envase", "envase propio", "lo fabrica la empresa"], (f, _) => f.Articulo.Plastico?.Fabricado,
             (e, v) => LeerSiNo(v, si => SiPlastico(e, si, p => p with { Fabricado = si }))),
 
         Cuenta(UsoCuentaArticulo.Ventas, "cuentaVentas", "Cuenta de ventas", "cuenta de ventas", "cuenta ventas", "cuenta de ingresos"),
@@ -557,7 +557,7 @@ public static partial class CamposArticulo
         {
             e.Cuentas[uso] = v;
             return null;
-        }) { Ayuda = "En la empresa en la que estás. Vacío, la de su familia." };
+        }) { Ayuda = "En la empresa activa. Vacío, la de su familia." };
 
     // --- Lectura de lo escrito ---
 
@@ -618,7 +618,7 @@ public static partial class CamposArticulo
             }
         }
 
-        return $"«{texto}» no vale: {string.Join(", ", opciones.Select(o => $"«{o.Texto}»"))}.";
+        return $"«{texto}» no es válido: {string.Join(", ", opciones.Select(o => $"«{o.Texto}»"))}.";
     }
 
     private static string TextoDe<T>((string Texto, T Valor, string[] Otros)[] opciones, T valor) => Array.Find(opciones, o => EqualityComparer<T>.Default.Equals(o.Valor, valor)).Texto;
@@ -636,7 +636,7 @@ public static partial class CamposArticulo
         var son = maestro.Con(texto);
         if (son.Count != 1)
         {
-            return son.Count == 0 ? $"No existe {cual} «{texto}»." : $"Hay varios con el nombre «{texto}»: escribe su código.";
+            return son.Count == 0 ? $"No existe {cual} «{texto}»." : $"Hay varios con el nombre «{texto}»: indica su código.";
         }
 
         if (!son[0].Activo && son[0].Id != suyo)
@@ -744,7 +744,7 @@ public static partial class CamposArticulo
             var m = UnaUnidad().Match(parte);
             if (!m.Success || !NumeroEscrito.TryLeer(m.Groups["n"].Value, out var cantidad, true))
             {
-                return $"«{parte}» no se entiende: escribe cuántas contiene cada unidad, «caja = 12; palé = 60 caja».";
+                return $"«{parte}» no es válido: indica el contenido de cada unidad, «caja = 12; palé = 60 caja».";
             }
 
             // El peso del envase y lo que ocupa por fuera no se escriben aquí: se conservan.

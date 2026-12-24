@@ -63,7 +63,7 @@ describe("Stock: consumos internos", () => {
     await waitFor(() => expect(en.getByLabelText("Centro de coste")).toHaveValue("c1"));
     fireEvent.change(en.getByLabelText("Cantidad (par)"), { target: { value: "1" } });
     fireEvent.change(en.getByLabelText("Centro de coste"), { target: { value: "" } });
-    await waitFor(() => expect(en.getByLabelText("Sale de")).toHaveDisplayValue("General · lote L2: 5 pares"));
+    await waitFor(() => expect(en.getByLabelText("Origen")).toHaveDisplayValue("General · lote L2: 5 pares"));
     expect(en.getByLabelText("Centro de coste")).toHaveValue("");
     fireEvent.click(en.getByRole("button", { name: "Registrar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/consumo", expect.objectContaining({ centroCosteId: null, sinCentro: true })));
@@ -75,10 +75,10 @@ describe("Stock: consumos internos", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Consumir Guantes" }));
     const dialogo = await screen.findByRole("dialog", { name: "Consumo interno" });
     const en = within(dialogo);
-    await waitFor(() => expect(en.getByLabelText("Sale de")).toHaveDisplayValue("General · lote L2: 5 pares"));
+    await waitFor(() => expect(en.getByLabelText("Origen")).toHaveDisplayValue("General · lote L2: 5 pares"));
     // Solo lo que lleva stock, y de dónde hay algo que sacar.
     expect(within(en.getByLabelText("Artículo")).queryByText("Transporte")).toBeNull();
-    expect(en.getByLabelText("Sale de").querySelectorAll("option")).toHaveLength(3);
+    expect(en.getByLabelText("Origen").querySelectorAll("option")).toHaveLength(3);
 
     fireEvent.change(en.getByLabelText("Cantidad (par)"), { target: { value: "4" } });
     fireEvent.change(en.getByLabelText("Centro de coste"), { target: { value: "c1" } });
@@ -102,9 +102,9 @@ describe("Stock: consumos internos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Consumo interno" }));
     const en = within(await screen.findByRole("dialog", { name: "Consumo interno" }));
     fireEvent.click(en.getByRole("button", { name: "Registrar" }));
-    expect(await en.findByText("Elige un artículo.")).toBeInTheDocument();
+    expect(await en.findByText("Selecciona un artículo.")).toBeInTheDocument();
     fireEvent.change(en.getByLabelText("Artículo"), { target: { value: "p1" } });
-    await waitFor(() => expect(en.getByLabelText("Sale de")).toHaveDisplayValue("General · lote L1: 3 pares"));
+    await waitFor(() => expect(en.getByLabelText("Origen")).toHaveDisplayValue("General · lote L1: 3 pares"));
     fireEvent.click(en.getByRole("button", { name: "Registrar" }));
     expect(await en.findByText("Indica una cantidad mayor que cero.")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
@@ -123,7 +123,7 @@ describe("Stock: consumos internos", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Anular el consumo de Guantes del 10/12/2026" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/consumos/m1/anular"));
-    expect(confirmar.mock.calls[0][0]).toContain("¿Anular el consumo de 4 pares de Guantes? Vuelve a General y sale del proyecto");
+    expect(confirmar.mock.calls[0][0]).toContain("¿Anular el consumo de 4 pares de Guantes? Vuelve a General y se descuenta del proyecto");
     confirmar.mockRestore();
   });
 

@@ -129,7 +129,7 @@ export function situacionesVenta(de: ListaDe, comparada: boolean): { valor: Situ
   return [
     { valor: "Todas", nombre: "Todos", cuenta: "precios" },
     ...propios,
-    { valor: "DeFicha", nombre: "Al precio de su ficha", cuenta: "deFicha" },
+    { valor: "DeFicha", nombre: "Precio de ficha", cuenta: "deFicha" },
     { valor: "Ofertas", nombre: "Ofertas", cuenta: "ofertas" },
     ...cambios,
     { valor: "SinPrecio", nombre: "Sin precio", cuenta: "sinPrecio" },

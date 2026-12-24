@@ -37,12 +37,12 @@ export function DarDeBaja({ almacenId, lote, onCerrar }: { almacenId?: string; l
   }, [almacenId, loteId]);
 
   return (
-    <Modal titulo={lote ? `Dar de baja el lote ${lote.codigo}` : "Dar de baja lo caducado"} onCerrar={onCerrar}>
-      {error ? <p className="aviso error" role="alert">{error}</p> : propuestas === null ? <p className="vacio-ficha">Mirando lo que hay…</p>
-        : propuestas.length === 0 ? <p>{lote ? "Ya no queda nada de este lote." : "No queda nada caducado en el almacén."}</p> : (
+    <Modal titulo={lote ? `Dar de baja el lote ${lote.codigo}` : "Dar de baja lotes caducados"} onCerrar={onCerrar}>
+      {error ? <p className="aviso error" role="alert">{error}</p> : propuestas === null ? <p className="vacio-ficha">Consultando existencias…</p>
+        : propuestas.length === 0 ? <p>{lote ? "Lote sin existencias." : "Sin lotes caducados con existencias."}</p> : (
           <>
-            <p>Cada almacén lleva su documento. Nada sale hasta que lo registres.</p>
-            <table className="tabla-ficha" aria-label="Lo que hay que dar de baja">
+            <p>Un documento por almacén. Las existencias no cambian hasta registrarlo.</p>
+            <table className="tabla-ficha" aria-label="Lotes caducados">
               <thead><tr><th>Almacén</th><th className="num">Lotes</th><th aria-label="Acciones" /></tr></thead>
               <tbody>
                 {propuestas.map((p) => (

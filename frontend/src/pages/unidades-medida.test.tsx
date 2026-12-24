@@ -46,7 +46,7 @@ describe("Unidades de medida", () => {
   it("lista las de alta, con su origen y su equivalencia, y busca por las otras formas de escribirla", async () => {
     montar();
     expect(await screen.findByText("Palé")).toBeInTheDocument();
-    expect(within(screen.getByText("Unidad", { selector: "td, td *" }).closest("tr")!).getByText("De los artículos nuevos")).toBeInTheDocument();
+    expect(within(screen.getByText("Unidad", { selector: "td, td *" }).closest("tr")!).getByText("Artículos nuevos")).toBeInTheDocument();
     expect(screen.getByText(/1\.?000 kg/)).toBeInTheDocument();
     expect(screen.queryByText("Saco")).toBeNull();
     pulsar(/Incluir las de baja/);
@@ -71,12 +71,12 @@ describe("Unidades de medida", () => {
   it("al cambiar el código avisa de los artículos que lo cambian, y enseña cuáles son", async () => {
     await abrir("Bulto");
     fireEvent.click(await screen.findByRole("tab", { name: "Artículos (2)" }));
-    const tabla = await screen.findByRole("table", { name: "Artículos que usan la unidad" });
+    const tabla = await screen.findByRole("table", { name: "Artículos con esta unidad" });
     expect(within(tabla).getByText("6 botellas")).toBeInTheDocument();
     expect(within(tabla).getByText("Base")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Datos" }));
     poner("um_codigo", "bulto");
-    expect(screen.getByRole("note")).toHaveTextContent("2 artículos con «bto» pasan a «bulto»");
+    expect(screen.getByRole("note")).toHaveTextContent("2 artículos con «bto» pasarán a «bulto»");
     pulsar("Guardar");
     await waitFor(() => expect(put).toHaveBeenCalledWith("/unidades-medida/u6", expect.objectContaining({ codigo: "bulto" })));
   });

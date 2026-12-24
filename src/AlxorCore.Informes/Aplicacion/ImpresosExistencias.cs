@@ -15,9 +15,9 @@ public static class ImpresosExistencias
         var sitio = e.Detalle == DetalleExistencias.Sitio;
         var almacen = sitio || e.Filas.Any(f => f.AlmacenId is not null);
         IReadOnlyList<InformePdfColumna> columnas = sitio
-            ? [Col("Código", 1.4f), Col("Artículo", 2.8f), Col("Almacén", 1.4f), Col("Ubicación", 1.1f), Col("Lote", 1.3f), Col("Caduca", 1.1f), Cifra("Hay"), Cifra("Apartado"), Cifra("Disponible"), Cifra("Valor")]
-            : [Col("Código", 1.4f), Col("Artículo", 2.8f), .. almacen ? [Col("Almacén", 1.4f)] : Array.Empty<InformePdfColumna>(), Cifra("Hay"), Cifra("Reservado"), Cifra("No servible"), Cifra("Disponible"), Cifra("Por entrar"),
-                Cifra("Por salir"), Cifra("Previsto"), Cifra("Valor")];
+            ? [Col("Código", 1.4f), Col("Artículo", 2.8f), Col("Almacén", 1.4f), Col("Ubicación", 1.1f), Col("Lote", 1.3f), Col("Caduca", 1.1f), Cifra("Existencias"), Cifra("Reservado"), Cifra("Disponible"), Cifra("Valor")]
+            : [Col("Código", 1.4f), Col("Artículo", 2.8f), .. almacen ? [Col("Almacén", 1.4f)] : Array.Empty<InformePdfColumna>(), Cifra("Existencias"), Cifra("Reservado"), Cifra("No disponible"), Cifra("Disponible"), Cifra("Pend. entrada"),
+                Cifra("Pend. salida"), Cifra("Previsto"), Cifra("Valor")];
         var filas = e.Filas.Select(f => sitio
             ? Celdas(f.Codigo ?? "", f.Articulo, f.Almacen ?? "", f.Ubicacion ?? "", f.Lote ?? "", Fecha(f.Caducidad), Con(f.Fisico, f), Cero(f.Reservado), f.Disponible.EnEspanol(), Euros(f.Valor))
             : (string[])[f.Codigo ?? "", f.Articulo, .. almacen ? [f.Almacen ?? ""] : Array.Empty<string>(), Con(f.Fisico, f), Cero(f.Reservado), Cero(f.NoServible), f.Disponible.EnEspanol(),
@@ -29,9 +29,9 @@ public static class ImpresosExistencias
     {
         ArgumentNullException.ThrowIfNull(e);
         return e.Detalle == DetalleExistencias.Sitio
-            ? Tabla(["Código", "Artículo", "Familia", "Almacén", "Ubicación", "Lote", "Caduca", "Hay", "Unidad", "Apartado", "Disponible", "Estado", "Coste", "Valor"],
+            ? Tabla(["Código", "Artículo", "Familia", "Almacén", "Ubicación", "Lote", "Caduca", "Existencias", "Unidad", "Reservado", "Disponible", "Estado", "Coste", "Valor"],
                 e.Filas.Select(f => new string?[] { f.Codigo, f.Articulo, f.Familia, f.Almacen, f.Ubicacion, f.Lote, Fecha(f.Caducidad), Num(f.Fisico), f.Unidad, Num(f.Reservado), Num(f.Disponible), Estado(f), Num(f.Coste), Num(f.Valor) }))
-            : Tabla(["Código", "Artículo", "Familia", "Almacén", "Hay", "Unidad", "Reservado", "No servible", "Disponible", "Por recibir", "En fabricación", "En traspaso", "Por servir", "Para fabricar", "Previsto", "Mínimo", "Coste", "Valor"],
+            : Tabla(["Código", "Artículo", "Familia", "Almacén", "Existencias", "Unidad", "Reservado", "No disponible", "Disponible", "Pend. recibir", "En fabricación", "En traspaso", "Pend. servir", "Consumo en fabricación", "Previsto", "Mínimo", "Coste", "Valor"],
                 e.Filas.Select(f => new string?[] { f.Codigo, f.Articulo, f.Familia, f.Almacen, Num(f.Fisico), f.Unidad, Num(f.Reservado), Num(f.NoServible), Num(f.Disponible), Num(f.PorRecibir), Num(f.EnFabricacion),
                     Num(f.EnTraspaso), Num(f.PorServir), Num(f.ParaFabricar), Num(f.Previsto), Num(f.Minimo), Num(f.Coste), Num(f.Valor) }));
     }
@@ -41,7 +41,7 @@ public static class ImpresosExistencias
         ArgumentNullException.ThrowIfNull(lista);
         ArgumentNullException.ThrowIfNull(reloj);
         return new InformePdf("Reservas de existencias", $"A {Fecha(reloj.Hoy)}",
-            [Col("Reservada", 1.2f), Col("Artículo", 2.8f), Col("Almacén", 1.6f), Col("Lote", 1.2f), Cifra("Queda"), Cifra("Servido"), Col("Para", 2f), Col("Vence", 1.2f), Col("Estado", 1.2f)],
+            [Col("Reservada", 1.2f), Col("Artículo", 2.8f), Col("Almacén", 1.6f), Col("Lote", 1.2f), Cifra("Pendiente"), Cifra("Servido"), Col("Destino", 2f), Col("Vence", 1.2f), Col("Estado", 1.2f)],
             lista.Reservas.Select(r => Celdas(Fecha(reloj.Zona.Dia(r.CreadoEn)), r.Codigo is null ? r.Articulo ?? "" : $"{r.Codigo} · {r.Articulo}", r.Ubicacion is null ? r.AlmacenNombre : $"{r.AlmacenNombre} · {r.Ubicacion}",
                 r.Lote ?? "", CantidadEscrita.Con(r.Cantidad, r.Unidad), Cero(r.Servido), Para(r), Fecha(r.VenceEl), Estado(r))).ToList(), null);
     }
@@ -50,7 +50,7 @@ public static class ImpresosExistencias
     {
         ArgumentNullException.ThrowIfNull(lista);
         ArgumentNullException.ThrowIfNull(reloj);
-        return Tabla(["Reservada", "Código", "Artículo", "Almacén", "Ubicación", "Lote", "Caduca", "Queda", "Unidad", "Servido", "Sin mercancía", "De un pedido", "Referencia", "Cliente", "Vence", "Estado", "Observaciones", "Hecha por",
+        return Tabla(["Reservada", "Código", "Artículo", "Almacén", "Ubicación", "Lote", "Caduca", "Pendiente", "Unidad", "Servido", "Sin mercancía", "Reserva de pedido", "Referencia", "Cliente", "Vence", "Estado", "Observaciones", "Usuario",
                 "Terminada", "Terminada por"],
             lista.Reservas.Select(r => new string?[] { Fecha(reloj.Zona.Dia(r.CreadoEn)), r.Codigo, r.Articulo, r.AlmacenNombre, r.Ubicacion, r.Lote, Fecha(r.Caducidad), Num(r.Cantidad), r.Unidad, Num(r.Servido), Num(r.SinCubrir),
                 r.OrigenTipo == Inventario.Dominio.ReservaStock.DePedidoVenta ? "Sí" : "No", r.Referencia, r.Cliente, Fecha(r.VenceEl), Estado(r), r.Observaciones, r.Usuario,
@@ -65,14 +65,14 @@ public static class ImpresosExistencias
     private static string Estado(RenglonExistenciasDto f) => f.Retenido ?? f.Estado switch
     {
         nameof(MotivoFuera.Caducado) => "Caducado",
-        nameof(MotivoFuera.PocaVida) => "Con poca vida",
+        nameof(MotivoFuera.PocaVida) => "Vida útil baja",
         nameof(MotivoFuera.FueraDeVentas) => "No sirve ventas",
         nameof(MotivoFuera.Retenido) => "Bloqueado",
         _ => "Servible",
     };
 
     private static string? Subtitulo(ExistenciasDto e) =>
-        string.Join(" · ", e.Filtros.Prepend($"A {Fecha(e.Fecha)}").Concat(e.HayMas ? [$"Solo los {ConsultarExistencias.Maximo} primeros renglones; el total es de todos"] : []));
+        string.Join(" · ", e.Filtros.Prepend($"A {Fecha(e.Fecha)}").Concat(e.HayMas ? [$"Primeras {ConsultarExistencias.Maximo} líneas; el total incluye todas"] : []));
 
     private static string Con(decimal n, RenglonExistenciasDto f) => CantidadEscrita.Con(n, f.Unidad);
 

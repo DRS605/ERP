@@ -113,7 +113,7 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
   const acciones = actual && puede && (
     <>
       {actual.activo && !actual.esPrincipal && !actual.bloqueado && actual.tipo !== "Transito" && (
-        <button type="button" className="btn small terciario" onClick={() => void ya(() => api.put(`${ruta}/principal`))}>Hacer principal</button>
+        <button type="button" className="btn small terciario" onClick={() => void ya(() => api.put(`${ruta}/principal`))}>Marcar como principal</button>
       )}
       {actual.activo && (actual.bloqueado
         ? <button type="button" className="btn small terciario" onClick={() => void ya(() => api.post(`${ruta}/desbloquear`))}>Desbloquear</button>
@@ -132,7 +132,7 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
       id: "datos", titulo: "Datos",
       contenido: (
         <div className="rejilla">
-          {actual?.bloqueado && <p className="aviso error campo ancho-6" role="note">Bloqueado: {actual.motivoBloqueo}. No entra nada, y lo que hay ni se sirve ni se reserva. A mano se puede sacar, traspasar y contar.</p>}
+          {actual?.bloqueado && <p className="aviso error campo ancho-6" role="note">Bloqueado: {actual.motivoBloqueo}. No admite entradas y sus existencias no se sirven ni se reservan. Solo movimientos manuales.</p>}
           <Campo etiqueta="Código" id="al_codigo" ancho={1}><input id="al_codigo" className="mono" maxLength={20} value={form.codigo} onChange={escribir("codigo")} /></Campo>
           <Campo etiqueta="Nombre" id="al_nombre" ancho={3}><input id="al_nombre" maxLength={120} value={form.nombre} onChange={escribir("nombre")} /></Campo>
           <Campo etiqueta="Tipo" id="al_tipo">
@@ -143,7 +143,7 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
           {tipo?.ayuda && <div className="campo ancho-6"><p className="nota-campo">{tipo.ayuda}</p></div>}
           {deposito && (
             <>
-              <Campo etiqueta="Quién la tiene" id="al_dep">
+              <Campo etiqueta="Depositario" id="al_dep">
                 <select id="al_dep" value={form.deposito} onChange={(e) => setForm((f) => ({ ...f, deposito: e.target.value as FormularioAlmacen["deposito"], depositarioId: "", depositario: "" }))}>
                   <option value="cliente">Un cliente</option>
                   <option value="proveedor">Un proveedor</option>
@@ -151,7 +151,7 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
               </Campo>
               <Campo etiqueta={form.deposito === "cliente" ? "Cliente" : "Proveedor"} id="al_quien" ancho={4}>
                 {form.deposito === "proveedor" ? (
-                  <SelectorMaestro id="al_quien" valor={form.depositarioId} opciones={proveedores} onCambio={(v) => poner("depositarioId", v)} vacioTexto="Elige el proveedor" />
+                  <SelectorMaestro id="al_quien" valor={form.depositarioId} opciones={proveedores} onCambio={(v) => poner("depositarioId", v)} vacioTexto="Selecciona el proveedor" />
                 ) : form.depositarioId ? (
                   <div className="elegido" id="al_quien">
                     <strong>{form.depositario || "Cliente"}</strong>
@@ -165,7 +165,7 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
           )}
           {form.tipo === "Movil" && <Campo etiqueta="Matrícula" id="al_mat"><input id="al_mat" className="mono" maxLength={15} value={form.matricula} onChange={escribir("matricula")} /></Campo>}
           <Campo etiqueta="Observaciones" id="al_obs" ancho={6}><textarea id="al_obs" rows={3} maxLength={1000} value={form.observaciones} onChange={escribir("observaciones")} /></Campo>
-          {!actual && primero && <div className="campo ancho-6"><p className="nota-campo">Es el primero: será el principal, adonde va y de donde sale lo que no dice almacén.</p></div>}
+          {!actual && primero && <div className="campo ancho-6"><p className="nota-campo">Primer almacén: será el principal, usado cuando no se indica otro.</p></div>}
         </div>
       ),
     },
@@ -193,9 +193,9 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
           <div className="campo campo-casilla ancho-6">
             <label className="casilla" htmlFor="al_ventas">
               <input id="al_ventas" type="checkbox" checked={form.sirveVentas && form.tipo !== "Transito"} disabled={form.tipo === "Transito"} onChange={(e) => poner("sirveVentas", e.target.checked)} />
-              Se sirve a los clientes desde aquí
+              Suministra a clientes
             </label>
-            <p className="nota-campo">Sin marcar (un taller, un almacén de materia prima), lo que hay cuenta en las existencias, pero no se ofrece ni se reserva para vender.</p>
+            <p className="nota-campo">Sin marcar (taller, materia prima), las existencias se contabilizan, pero no se ofrecen ni se reservan para la venta.</p>
           </div>
           {actual && (
             <Campo etiqueta="Ubicación de entrada" id="al_entrada">
@@ -203,29 +203,29 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
                 <option value="">Ninguna</option>
                 {ubicaciones.filter((u) => u.id === form.ubicacionEntradaId || ubicacionesDeEntrada([u]).length > 0).map((u) => <option key={u.id} value={u.id}>{nombreUbicacion(u)}</option>)}
               </select>
-              <p className="nota-campo">Adonde va lo que llega sin ubicación y sin una habitual en su artículo.</p>
+              <p className="nota-campo">Ubicación de las entradas sin ubicación indicada ni habitual del artículo.</p>
             </Campo>
           )}
           {(centros.length > 0 || form.centroCosteId) && (
             <Campo etiqueta="Centro de coste" id="al_centro">
               <SelectorCentroCoste id="al_centro" centros={centros} valor={form.centroCosteId} onCambio={(v) => poner("centroCosteId", v)} vacio="Ninguno" />
-              <p className="nota-campo">Se propone en lo que se consume aquí, si el artículo no tiene el suyo.</p>
+              <p className="nota-campo">Centro propuesto en los consumos de este almacén si el artículo no tiene otro.</p>
             </Campo>
           )}
           {(!actual || actual.esPropio) && (
             <Campo etiqueta="Cuenta de existencias" id="al_cuenta">
               <input id="al_cuenta" className="mono" inputMode="numeric" maxLength={12} value={form.cuentaExistencias} onChange={escribir("cuentaExistencias")} />
-              <p className="nota-campo">La de lo que hay aquí, si se lleva aparte. Vacía, la de cada artículo.</p>
+              <p className="nota-campo">Cuenta de las existencias de este almacén. Vacía, la de cada artículo.</p>
             </Campo>
           )}
           {!actual ? (
             <div className="campo campo-casilla ancho-6">
-              <label className="casilla" htmlFor="al_comp"><input id="al_comp" type="checkbox" checked={form.esCompartido} onChange={(e) => poner("esCompartido", e.target.checked)} /> Lo usan todas las empresas del grupo</label>
+              <label className="casilla" htmlFor="al_comp"><input id="al_comp" type="checkbox" checked={form.esCompartido} onChange={(e) => poner("esCompartido", e.target.checked)} /> Compartido con el grupo</label>
             </div>
           ) : (
             <div className="campo ancho-6">
               <p className="nota-campo">
-                {!actual.esPropio ? "Lo comparte otra empresa del grupo. Cada una ve solo sus existencias." : actual.esCompartido ? "Lo usan todas las empresas del grupo. Cada una ve solo sus existencias." : "Solo lo usa esta empresa."}
+                {!actual.esPropio ? "Compartido con otras empresas del grupo. Cada empresa gestiona sus existencias." : actual.esCompartido ? "Compartido con el grupo. Cada empresa gestiona sus existencias." : "Solo lo usa esta empresa."}
                 {actual.esPropio && puede && <> <button type="button" className="enlace" onClick={() => setDialogo("compartir")}>{actual.esCompartido ? "Dejar de compartirlo" : "Compartirlo con el grupo"}</button></>}
               </p>
             </div>
@@ -248,26 +248,26 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
         soloLectura={!puede} inicial={pestana} />
       {dialogo === "bloquear" && actual && (
         <DialogoMotivo titulo={`Bloquear «${actual.nombre}»`} textoAceptar="Bloquear" onCancelar={() => setDialogo(null)} onAceptar={(motivo) => hacer(() => api.post(`${ruta}/bloquear`, { motivo }))}>
-          No entrará nada, y lo que hay ni se servirá ni se reservará. A mano se podrá sacar, traspasar y contar.
+          No admite entradas y sus existencias no se sirven ni se reservan. Solo movimientos manuales.
         </DialogoMotivo>
       )}
       {dialogo === "baja" && actual && (
         <Confirmacion titulo={`Dar de baja «${actual.nombre}»`} textoAceptar="Dar de baja" onAceptar={() => hacer(() => api.post(`${ruta}/baja`))} onCancelar={() => setDialogo(null)}>
-          Deja de poder elegirse. Tiene que estar vacío y sin reservas. Se conservan sus movimientos y se puede reactivar.
+          Deja de estar disponible. Debe estar vacío y sin reservas. Conserva sus movimientos y se puede reactivar.
         </Confirmacion>
       )}
       {dialogo === "eliminar" && actual && (
         <Confirmacion titulo={`Eliminar «${actual.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-          Se borran la ficha y sus ubicaciones. Solo es posible si no se ha usado nunca; si ya tiene movimientos, dalo de baja.
+          Se eliminan el almacén y sus ubicaciones. Si tiene movimientos, solo se puede dar de baja.
         </Confirmacion>
       )}
       {dialogo === "compartir" && actual && (
         <Confirmacion titulo={actual.esCompartido ? `Dejar de compartir «${actual.nombre}»` : `Compartir «${actual.nombre}» con el grupo`} textoAceptar={actual.esCompartido ? "Dejar de compartir" : "Compartir"}
           onAceptar={() => hacer(() => api.put(`${ruta}/compartir`, { compartido: !actual.esCompartido }))} onCancelar={() => setDialogo(null)}>
-          {actual.esCompartido ? "Solo lo usará esta empresa. No se puede si otra tiene mercancía dentro." : "Todas las empresas del grupo podrán guardar y sacar su mercancía de aquí. Cada una ve solo la suya."}
+          {actual.esCompartido ? "Uso exclusivo de esta empresa. No es posible si otra tiene existencias." : "Disponible para todas las empresas del grupo. Cada empresa gestiona sus existencias."}
         </Confirmacion>
       )}
-      {dialogo && typeof dialogo === "object" && <Confirmacion titulo="No se ha podido hacer" onCancelar={() => setDialogo(null)}>{dialogo.mensaje}</Confirmacion>}
+      {dialogo && typeof dialogo === "object" && <Confirmacion titulo="Errores" onCancelar={() => setDialogo(null)}>{dialogo.mensaje}</Confirmacion>}
     </>
   );
 }

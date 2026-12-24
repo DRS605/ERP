@@ -14,7 +14,7 @@ export function ExportarArticulos({ alcances, onCerrar }: { alcances: AlcancesAr
 
   async function exportar() {
     const elegidos = grupos.map((g) => g.grupo).filter((g) => !sin.has(g));
-    if (elegidos.length === 0) throw new Error("Elige al menos un grupo de datos.");
+    if (elegidos.length === 0) throw new Error("Selecciona al menos un grupo de datos.");
     await descargarListado("/productos/exportar", `Artículos ${hoyIso()}.xlsx`, { seleccion: seleccionDe(alcances, alcance), grupos: sin.size === 0 ? null : elegidos });
     onCerrar();
   }
@@ -22,7 +22,7 @@ export function ExportarArticulos({ alcances, onCerrar }: { alcances: AlcancesAr
   return (
     <Modal titulo="Exportar fichas a Excel" ancho={620} onGuardar={exportar} onCerrar={onCerrar} textoGuardar="Exportar">
       <div className="cabecera-pedido"><QueArticulos alcances={alcances} valor={alcance} onCambio={setAlcance} /></div>
-      <h3 className="seccion-ficha">Qué datos</h3>
+      <h3 className="seccion-ficha">Datos a exportar</h3>
       {campos === null ? <p className="vacio-ficha">Cargando…</p> : (
         <div className="opciones-tarifa grupos-datos">
           {grupos.map((g) => (
@@ -38,7 +38,7 @@ export function ExportarArticulos({ alcances, onCerrar }: { alcances: AlcancesAr
           ))}
         </div>
       )}
-      <p className="nota-precios">El código y el nombre salen siempre. El fichero se puede cambiar y volver a subir en «Importar».</p>
+      <p className="nota-precios">El código y el nombre se incluyen siempre. El fichero se puede modificar y volver a cargar en «Importar».</p>
     </Modal>
   );
 }

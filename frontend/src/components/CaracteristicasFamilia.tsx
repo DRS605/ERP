@@ -50,7 +50,7 @@ export function CaracteristicasFamilia({ padreId, familias, propias, onPropias, 
 
   return (
     <>
-      {filas.length === 0 ? <p className="vacio-ficha">Sus artículos no llevan ninguna.</p> : (
+      {filas.length === 0 ? <p className="vacio-ficha">Sin características.</p> : (
         <table className="tabla-ficha" aria-label="Características de la familia">
           <thead><tr><th>Característica</th><th>Tipo</th><th>Valores</th><th>Obligatoria</th>{puedeEditar && suyas.length > 0 && <th aria-label="Acciones" />}</tr></thead>
           <tbody>
@@ -90,13 +90,13 @@ export function CaracteristicasFamilia({ padreId, familias, propias, onPropias, 
       {puedeEditar && libres.length > 0 && (
         <div className="rejilla" style={{ marginTop: 14 }}>
           <Campo etiqueta="Añadir característica" id="fa_car_nueva" ancho={3}>
-            <SelectorMaestro id="fa_car_nueva" valor="" opciones={libres.map((c) => ({ id: c.id, nombre: conUnidad(c) }))} vacioTexto="Elige una"
+            <SelectorMaestro id="fa_car_nueva" valor="" opciones={libres.map((c) => ({ id: c.id, nombre: conUnidad(c) }))} vacioTexto="Selecciona una"
               onCambio={(v) => v && onPropias([...propias, { caracteristicaId: v, obligatoria: false }])} />
           </Campo>
         </div>
       )}
-      {puedeEditar && maestro.length === 0 && <p className="nota-campo">Se dan de alta en Artículos, Características.</p>}
-      <p className="nota-campo" style={{ marginTop: 14 }}>Las llevan también los artículos de sus subfamilias. Un artículo sin una obligatoria no se puede guardar.</p>
+      {puedeEditar && maestro.length === 0 && <p className="nota-campo">Se crean en Artículos › Características.</p>}
+      <p className="nota-campo" style={{ marginTop: 14 }}>Se aplican también a los artículos de las subfamilias. Las obligatorias deben tener valor para guardar el artículo.</p>
     </>
   );
 }

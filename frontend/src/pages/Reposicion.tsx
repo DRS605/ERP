@@ -98,7 +98,7 @@ export function Reposicion() {
   /** Comprueba las cantidades, hace lo que se le diga y vuelve a calcular lo que falta. */
   async function hacer(lineas: { r: Fila; e: Resuelto }[], accion: () => Promise<void>) {
     const sinCantidad = lineas.find((x) => x.e.cantidad <= 0);
-    if (sinCantidad) { toast(`Indica cuánto se repone de ${sinCantidad.r.nombre}, o desmárcalo.`, "err"); return; }
+    if (sinCantidad) { toast(`Indica la cantidad a reponer de ${sinCantidad.r.nombre} o desmárcalo.`, "err"); return; }
     setOcupado(true);
     setErrores([]);
     setPreparados([]);
@@ -113,7 +113,7 @@ export function Reposicion() {
     });
     setErrores(r.errores ?? []);
     if (r.pedidos.length > 0) toast(r.pedidos.length === 1 ? `Creado el pedido ${r.pedidos[0].numeroCompleto}, en borrador.` : `Creados en borrador los pedidos ${r.pedidos.map((p) => p.numeroCompleto).join(", ")}.`, "ok");
-    else toast("No se ha creado ningún pedido: lo que faltaba ya está cubierto.", "err");
+    else toast("Necesidades ya cubiertas: no se ha creado ningún pedido.", "err");
   });
 
   /** Uno detrás de otro, para decir cuál no se ha podido. */
@@ -127,7 +127,7 @@ export function Reposicion() {
   const prepararTraspasos = () => hacer(traspasos, async () => {
     const motivos = await api.get<MotivoAlmacen[]>("/inventario/motivos");
     const motivo = motivos.find((m) => m.codigo === "REPONER" && m.activo && m.paraTraspasos) ?? motivos.find((m) => m.activo && m.paraTraspasos);
-    if (!motivo) throw new Error("No hay ningún motivo de almacén para traspasos: dalo de alta en Motivos de almacén.");
+    if (!motivo) throw new Error("No hay motivos de almacén para traspasos. Se crean en Motivos de almacén.");
     const [hechos, fallos]: [DocumentoAlmacen[], string[]] = [[], []];
     for (const g of envios) {
       await api.post<DocumentoAlmacen>("/inventario/documentos", {
@@ -153,7 +153,7 @@ export function Reposicion() {
         </div>
       </div>
       <div className="filtro-criterio">
-        <div className="segmentado" role="group" aria-label="Qué se repone">
+        <div className="segmentado" role="group" aria-label="Necesidades">
           {VISTAS.map((v) => (
             <button key={v.valor} type="button" className={vista === v.valor ? "activo" : ""} aria-pressed={vista === v.valor} onClick={() => setVista(v.valor)}>
               {v.nombre}{filas && <> <span className="cuenta">{filas.filter(v.entra).length}</span></>}
@@ -169,32 +169,32 @@ export function Reposicion() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {errores.length > 0 && (
         <div className="aviso error" role="alert">
-          Esto no se ha podido hacer:
+          Operaciones no realizadas:
           <ul>{errores.map((e) => (<li key={e}>{e}</li>))}</ul>
         </div>
       )}
       {preparados.length > 0 && (
         <div className="aviso ok" role="status">
-          {preparados.length === 1 ? "Traspaso preparado, en borrador. Al cargarlo, ábrelo y envíalo:" : "Traspasos preparados, en borrador. Al cargarlos, ábrelos y envíalos:"}
+          {preparados.length === 1 ? "Traspaso preparado en borrador. Envíalo al cargar la mercancía:" : "Traspasos preparados en borrador. Envíalos al cargar la mercancía:"}
           <ul>{preparados.map((d) => <li key={d.id}><Link to={`/traspasos/${d.id}`}>De {d.almacen} a {d.almacenDestino}</Link></li>)}</ul>
         </div>
       )}
       {filas === null && !error && <p className="vacio-ficha">Cargando…</p>}
-      {filas && filas.length === 0 && <p className="vacio-ficha">No hay nada que reponer: con lo que hay y lo que está en camino se sirve lo pedido y ningún artículo baja de sus niveles.</p>}
-      {filas && filas.length > 0 && visibles.length === 0 && <p className="vacio-ficha">{vista === "servir" ? "No falta nada para servir." : "Ningún artículo ha bajado de sus niveles."}</p>}
+      {filas && filas.length === 0 && <p className="vacio-ficha">Sin necesidades de reposición.</p>}
+      {filas && filas.length > 0 && visibles.length === 0 && <p className="vacio-ficha">{vista === "servir" ? "Sin faltas de existencias." : "Sin artículos por debajo de sus niveles."}</p>}
       {visibles.length > 0 && (
         <>
           <div className="tarjeta-lista tabla-desplazable">
-            <table className="tabla-ficha tabla-lineas tabla-encargos" aria-label="Lo que hay que reponer">
+            <table className="tabla-ficha tabla-lineas tabla-encargos" aria-label="Propuesta de reposición">
               <thead>
                 <tr>
                   <th aria-label="Reponer" />
                   <th>Artículo</th>
-                  <th className="num">Hay</th>
+                  <th className="num">Existencias</th>
                   <th className="num">Comprometido</th>
                   <th className="num">En camino</th>
-                  <th className="num">Falta</th>
-                  <th>Cómo</th>
+                  <th className="num">Faltante</th>
+                  <th>Reposición</th>
                   <th className="num">Cantidad</th>
                   <th className="num">Importe</th>
                 </tr>
@@ -212,14 +212,14 @@ export function Reposicion() {
           </div>
           {pedidos.length > 0 && (
             <>
-              <h2 className="seccion-ficha">{pedidos.length === 1 ? "Se creará un pedido" : `Se crearán ${pedidos.length} pedidos`}</h2>
-              <ul className="resumen-pedidos" aria-label="Pedidos que se crearán">
+              <h2 className="seccion-ficha">{pedidos.length === 1 ? "Pedido a crear" : `Pedidos a crear (${pedidos.length})`}</h2>
+              <ul className="resumen-pedidos" aria-label="Pedidos a crear">
                 {pedidos.map((p) => (
                   <li key={p.clave}>
                     <div><strong>{p.nombre}</strong>{p.almacen && <span className="dato-menor">Para {p.almacen}</span>}</div>
                     <span>{cantidadCon(p.articulos, "artículo")}</span>
                     <span className="importe">{eur(p.total)}</span>
-                    {p.minimo > p.total && <span className="mal">Su pedido mínimo es de {eur(p.minimo)}: faltan {eur(p.minimo - p.total)}.</span>}
+                    {p.minimo > p.total && <span className="mal">Pedido mínimo: {eur(p.minimo)}. Faltan {eur(p.minimo - p.total)}.</span>}
                   </li>
                 ))}
               </ul>
@@ -253,18 +253,18 @@ function FilaReposicion({ fila: r, eleccion, permisos, marcado, proveedores, con
         {conAlmacen && <span className="dato-menor">{r.almacenNombre ?? "Toda la empresa"}{!r.almacenId && r.almacenEntregaNombre && `, para entregar en ${r.almacenEntregaNombre}`}</span>}
         <span className={`dato-menor${esParaServir(r) ? " mal" : ""}`}>{porQue(r)}</span>
       </div></td>
-      <td data-titulo="Hay" className="num con-nota">
-        <div>{cantidad(r.fisico)}{r.noServible > 0 && <span className="dato-menor mal">{cantidad(r.noServible)} sin poder servirse</span>}{r.coberturaDias !== null && r.coberturaDias > 0 && <span className="dato-menor">para {r.coberturaDias === 1 ? "un día" : `${redonda(r.coberturaDias)} días`}</span>}</div>
+      <td data-titulo="Existencias" className="num con-nota">
+        <div>{cantidad(r.fisico)}{r.noServible > 0 && <span className="dato-menor mal">{cantidad(r.noServible)} no disponibles</span>}{r.coberturaDias !== null && r.coberturaDias > 0 && <span className="dato-menor">para {r.coberturaDias === 1 ? "un día" : `${redonda(r.coberturaDias)} días`}</span>}</div>
       </td>
       <td data-titulo="Comprometido" className="num con-nota"><div>{cantidad(r.ventas + r.produccion + r.reservado + r.paraTraspasar)}{desgloseComprometido(r) && <span className="dato-menor">{desgloseComprometido(r)}</span>}</div></td>
       <td data-titulo="En camino" className="num con-nota"><div>{cantidad(r.porRecibir + r.enFabricacion + r.enTraspaso)}{notasEnCamino(r).map((n) => (<span key={n} className="dato-menor">{n}</span>))}</div></td>
-      <td data-titulo="Falta" className="num">{cantidadCon(r.cantidad, r.unidad)}</td>
-      <td data-titulo="Cómo">
+      <td data-titulo="Faltante" className="num">{cantidadCon(r.cantidad, r.unidad)}</td>
+      <td data-titulo="Reposición">
         <div>
-          <select aria-label={`Cómo se repone ${paraDonde}`} value={textoForma(e.forma)} onChange={(x) => onForma(x.target.value)}>
+          <select aria-label={`Reposición de ${paraDonde}`} value={textoForma(e.forma)} onChange={(x) => onForma(x.target.value)}>
             {(!e.forma || !marcado) && <option value="">Sin reponer</option>}
             {permisos.traspasar && r.otrosAlmacenes.length > 0 && (
-              <optgroup label="Traer de otro almacén">
+              <optgroup label="Traspaso desde otro almacén">
                 {r.otrosAlmacenes.map((a) => (<option key={a.almacenId} value={`traspaso:${a.almacenId}`}>De {a.nombre} · {cantidadCon(a.libre, r.unidad)} libres</option>))}
               </optgroup>
             )}
@@ -275,15 +275,15 @@ function FilaReposicion({ fila: r, eleccion, permisos, marcado, proveedores, con
               </optgroup>
             )}
             {permisos.comprar && otros.length > 0 && (
-              <optgroup label="Comprar sin condiciones para este artículo">
+              <optgroup label="Comprar sin condiciones propias">
                 {otros.map((p) => (<option key={p.id} value={`compra:${p.id}`}>{p.nombre}</option>))}
               </optgroup>
             )}
           </select>
           {plazo > 0 && <span className="dato-menor">Llega en {cantidadCon(plazo, "día")}</span>}
           {r.aviso && <span className="dato-menor mal">{r.aviso}</span>}
-          {sinOrigen && !e.forma && <span className="dato-menor">Se trae de otro almacén, que hoy no tiene.</span>}
-          {e.origen && e.cantidad < r.porPedir && <span className="dato-menor">{e.cantidad >= e.origen.libre && "No hay más libre: "}{e.cantidad >= e.origen.libre ? "faltarán" : "Faltarán"} {cantidadCon(r.porPedir - e.cantidad, r.unidad)}.</span>}
+          {sinOrigen && !e.forma && <span className="dato-menor">Reposición desde otro almacén, hoy sin existencias.</span>}
+          {e.origen && e.cantidad < r.porPedir && <span className="dato-menor">{e.cantidad >= e.origen.libre && "Sin más existencias disponibles: "}{e.cantidad >= e.origen.libre ? "faltarán" : "Faltarán"} {cantidadCon(r.porPedir - e.cantidad, r.unidad)}.</span>}
         </div>
       </td>
       <td data-titulo="Cantidad" className="num">

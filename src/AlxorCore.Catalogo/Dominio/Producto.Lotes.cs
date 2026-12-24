@@ -29,7 +29,7 @@ public sealed record ReglasLote(int? VidaUtilDias = null, int? DiasMinimosVida =
     {
         if (vidaUtilDias is < 1 or > MaximoDias)
         {
-            return Error.Validacion("lote.vida_util_no_valida", "La vida útil son los días que dura el artículo desde que se fabrica: 1 o más.");
+            return Error.Validacion("lote.vida_util_no_valida", "La vida útil se indica en días desde la fabricación: 1 o más.");
         }
 
         if (diasMinimosVida is < 0 or > MaximoDias)
@@ -38,7 +38,7 @@ public sealed record ReglasLote(int? VidaUtilDias = null, int? DiasMinimosVida =
         }
 
         return vidaUtilDias is { } vida && diasMinimosVida >= vida
-            ? Error.Validacion("lote.dias_minimos_no_validos", $"Con {vida} días de vida útil no se puede exigir que queden {diasMinimosVida} al servir: no saldría nunca.")
+            ? Error.Validacion("lote.dias_minimos_no_validos", $"Con {vida} días de vida útil no se pueden exigir {diasMinimosVida} al servir.")
             : null;
     }
 }

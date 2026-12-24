@@ -98,21 +98,21 @@ describe("La lista", () => {
   it("dice cómo va cada una y lo que falta por hacer", async () => {
     montar();
     expect(await screen.findByText("Alquiler")).toBeInTheDocument();
-    expect(fila("Alquiler").getByText("Toca emitirla")).toBeInTheDocument();
-    expect(fila("Alquiler").getByText("Toca revisar sus precios")).toBeInTheDocument();
+    expect(fila("Alquiler").getByText("Pendiente de emitir")).toBeInTheDocument();
+    expect(fila("Alquiler").getByText("Revisión de precios pendiente")).toBeInTheDocument();
     expect(fila("Parada").getByText("Pausada")).toBeInTheDocument();
-    expect(fila("Alquiler").getByText("A mano")).toBeInTheDocument();
-    expect(fila("Plazos").getByText("Van 3 de 12")).toBeInTheDocument();
-    expect(fila("Plazos").getByText("Quedaron 2 sin facturar")).toBeInTheDocument();
-    expect(fila("Plazos").getByText("Cada dos meses")).toBeInTheDocument();
-    expect(fila("Tranquila").getByText("Los del día")).toBeInTheDocument();
+    expect(fila("Alquiler").getByText("Manual")).toBeInTheDocument();
+    expect(fila("Plazos").getByText("Emitidas: 3 de 12")).toBeInTheDocument();
+    expect(fila("Plazos").getByText("2 sin facturar")).toBeInTheDocument();
+    expect(fila("Plazos").getByText("Bimestral")).toBeInTheDocument();
+    expect(fila("Tranquila").getByText("Vigentes")).toBeInTheDocument();
     expect(fila("Sin permiso de riesgo").getByText("Pasa de su límite de riesgo.")).toBeInTheDocument();
     // Lo que se factura al mes: la parada no cuenta.
     expect(screen.getByText("Totales").closest("tr")).toHaveTextContent("350,00 €");
     expect(screen.queryByText("Acabada")).toBeNull();
-    pulsar("Con algo por hacer 3");
+    pulsar("Pendientes 3");
     expect(screen.queryByText("Tranquila")).toBeNull();
-    pulsar(/^Mostrando las que tienen algo por hacer/);
+    pulsar(/^Mostrando las pendientes/);
     pulsar(/^Incluir terminadas/);
     expect(screen.getByText("Acabada")).toBeInTheDocument();
   });
@@ -121,7 +121,7 @@ describe("La lista", () => {
     post.mockResolvedValue({ emitidas: 0, facturasCreadas: [], omitidas: ["«Alquiler»: Pasa de su límite de riesgo."], avisos: [] });
     montar();
     await screen.findByText("Alquiler");
-    pulsar("Emitir las que tocan 1");
+    pulsar("Emitir las pendientes 1");
     pulsar(/^Emitir/, await dialogo(/Emitir/));
     await waitFor(() => expect(mandado("/facturas-recurrentes/procesar")).toEqual({ ids: ["a"] }));
     expect(await screen.findByText("«Alquiler»: Pasa de su límite de riesgo.")).toBeInTheDocument();
@@ -133,13 +133,13 @@ describe("La lista", () => {
     post.mockResolvedValue({ revisadas: 1, sin: ["«Tranquila» lleva los precios del día."] });
     montar();
     await screen.findByText("Alquiler");
-    fireEvent.click(screen.getByLabelText("Elegir Alquiler"));
-    fireEvent.click(screen.getByLabelText("Elegir Tranquila"));
-    pulsar("Revisar los precios", within(screen.getByRole("toolbar", { name: "Con las elegidas" })));
+    fireEvent.click(screen.getByLabelText("Seleccionar Alquiler"));
+    fireEvent.click(screen.getByLabelText("Seleccionar Tranquila"));
+    pulsar("Revisar los precios", within(screen.getByRole("toolbar", { name: "Con las seleccionadas" })));
     const d = await dialogo("Revisar los precios de 2 facturas periódicas", "dialog");
     pulsar("Cambiar los precios", d);
-    expect(await d.findByText("Pon cuánto cambian los precios. Si se quedan como están, pon 0.")).toBeInTheDocument();
-    escribir(/^Cuánto cambian, %/, "2.5");
+    expect(await d.findByText("Indica la variación de precios, o 0 si no cambian.")).toBeInTheDocument();
+    escribir(/^Variación, %/, "2.5");
     pulsar("Cambiar los precios", d);
     await waitFor(() => expect(mandado("/facturas-recurrentes/revisar")).toEqual({ porcentaje: 2.5, proxima: null, ids: ["a", "c"] }));
     expect(await screen.findByText("Precios revisados. «Tranquila» lleva los precios del día.")).toBeInTheDocument();
@@ -149,25 +149,25 @@ describe("La lista", () => {
     post.mockImplementation((r: string) => (r === "/facturas-recurrentes/c/estado" ? Promise.reject(new Error("Sin permiso.")) : Promise.resolve({})));
     montar();
     await screen.findByText("Tranquila");
-    for (const nombre of ["Plazos", "Tranquila", "Parada"]) fireEvent.click(screen.getByLabelText(`Elegir ${nombre}`));
-    const barra = () => within(screen.getByRole("toolbar", { name: "Con las elegidas" }));
+    for (const nombre of ["Plazos", "Tranquila", "Parada"]) fireEvent.click(screen.getByLabelText(`Seleccionar ${nombre}`));
+    const barra = () => within(screen.getByRole("toolbar", { name: "Con las seleccionadas" }));
     pulsar("Pausar", barra());
     expect(await screen.findByText("«Tranquila»: Sin permiso.")).toBeInTheDocument();
-    expect(screen.getByText("Queda pausada.")).toBeInTheDocument();
+    expect(screen.getByText("Pausada.")).toBeInTheDocument();
     expect(mandado("/facturas-recurrentes/b/estado")).toEqual({ activa: false });
     expect(mandado("/facturas-recurrentes/d/estado")).toBeUndefined();
-    fireEvent.click(screen.getByLabelText("Elegir Parada"));
+    fireEvent.click(screen.getByLabelText("Seleccionar Parada"));
     pulsar("Reanudar", barra());
     await waitFor(() => expect(mandado("/facturas-recurrentes/d/estado")).toEqual({ activa: true }));
-    expect(await screen.findByText("Vuelve a facturarse.")).toBeInTheDocument();
+    expect(await screen.findByText("Facturación reanudada.")).toBeInTheDocument();
   });
 
   it("quien no puede facturar solo la mira", async () => {
     permisos.sin = "factura.emitir";
     montar();
     await screen.findByText("Alquiler");
-    expect(screen.queryByRole("button", { name: /Nueva factura periódica|Emitir las que tocan|Pausar/ })).toBeNull();
-    expect(screen.queryByLabelText("Elegir Alquiler")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Nueva factura periódica|Emitir las pendientes|Pausar/ })).toBeNull();
+    expect(screen.queryByLabelText("Seleccionar Alquiler")).toBeNull();
   });
 });
 
@@ -176,43 +176,43 @@ describe("La ficha", () => {
     const router = montar();
     fireEvent.click(await screen.findByRole("button", { name: "+ Nueva factura periódica" }));
     pulsar("Crear");
-    expect(await screen.findByText("Elige a quién se factura.")).toBeInTheDocument();
+    expect(await screen.findByText("Selecciona el cliente de facturación.")).toBeInTheDocument();
     await elegir("Cliente", /Quizá SL/);
     expect(await screen.findByText(/es un cliente potencial/)).toBeInTheDocument();
     await elegir("Cliente", /Mayorista SL/);
     await screen.findByRole("button", { name: "Línea sin artículo" });
     pulsar("Crear");
-    expect(await screen.findByText("Ponle un nombre para reconocerla.")).toBeInTheDocument();
+    expect(await screen.findByText("Indica un nombre.")).toBeInTheDocument();
     escribir(/^Nombre/, " Agua y cuota ");
     await elegir("Añadir un artículo", /Agua 1L/);
     expect(await screen.findByText("Tarifa Mayorista")).toBeInTheDocument();
     expect(screen.getByLabelText("Retención de IRPF, %")).toHaveValue(15);
-    expect(screen.getByText(/^El del cliente: 2\s?%$/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Qué precio lleva Agua 1L en cada factura"), { target: { value: "tarifa" } });
+    expect(screen.getByText(/^Según cliente: 2\s?%$/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Precio de Agua 1L en cada factura"), { target: { value: "tarifa" } });
     expect(screen.getByLabelText("Precio de Agua 1L")).toBeDisabled();
     pulsar("Línea sin artículo");
     escribir("Descripción de la línea 2", "Cuota de ");
     pulsar("El mes");
     expect(screen.getByLabelText("Descripción de la línea 2")).toHaveValue("Cuota de {mes}");
-    expect(screen.queryByRole("button", { name: "Cuántas cuotas son" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Número de cuotas" })).toBeNull();
     pulsar("Crear");
-    expect(await screen.findByText("Ponle precio a «Cuota de {mes}».")).toBeInTheDocument();
+    expect(await screen.findByText("Indica el precio de «Cuota de {mes}».")).toBeInTheDocument();
     escribir(/^Precio de Cuota de/, "50");
     expect(await screen.findByText("En la próxima: «Cuota de enero»")).toBeInTheDocument();
-    expect(await screen.findByText(/^La 4, del .*, quedaría así:$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^La 4, del .*\. Resultado:$/)).toBeInTheDocument();
 
     enPestana("Calendario y precios");
-    escribir("Cuándo termina", "veces");
+    escribir("Finalización", "veces");
     pulsar("Crear");
-    expect(await screen.findByText("Pon cuántas facturas son.")).toBeInTheDocument();
-    escribir(/^Cuántas facturas son en total/, "12");
-    escribir("Cada año", "Porcentaje");
-    escribir(/^Cuánto suben, %/, "2");
+    expect(await screen.findByText("Indica el número de facturas.")).toBeInTheDocument();
+    escribir(/^Número total de facturas/, "12");
+    escribir("Anual", "Porcentaje");
+    escribir(/^Variación, %/, "2");
     expect(within(await screen.findByRole("table", { name: "Las siguientes facturas" })).getByText("Precios nuevos")).toBeInTheDocument();
     enPestana("Emisión y cobro");
-    fireEvent.click(screen.getByLabelText("Se manda al cliente por correo al emitirla"));
-    expect(screen.getByLabelText("A quién se avisa")).toHaveDisplayValue("A quien la da de alta");
-    expect(screen.getByRole("option", { name: "La del cliente · Giro 30 días" })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Enviar por correo al emitir"));
+    expect(screen.getByLabelText("Avisar a")).toHaveDisplayValue("Usuario de alta");
+    expect(screen.getByRole("option", { name: "Según cliente · Giro 30 días" })).toBeInTheDocument();
     enPestana("Referencia y notas");
     expect(screen.getByText("Ahora: «Llamar antes»")).toBeInTheDocument();
     pulsar("Crear");
@@ -229,7 +229,7 @@ describe("La ficha", () => {
     datos["/facturas-recurrentes/r1"] = { ...CUOTA, emisionAutomatica: false, toca: { numero: 5, fecha: "2026-12-01", desde: "2026-12-01", hasta: "2026-12-31" }, ultimaCuota: 3 };
     put.mockImplementation((_: string, c: { nombre: string }) => Promise.resolve({ ...(datos["/facturas-recurrentes/r1"] as FacturaPeriodica), nombre: c.nombre }));
     montar("/facturas-recurrentes/r1");
-    expect(await screen.findByText("Toca emitir la del 01/12/2026.")).toBeInTheDocument();
+    expect(await screen.findByText("Pendiente de emitir la factura del 01/12/2026.")).toBeInTheDocument();
     escribir(/^Nombre/, "Cuota nueva");
     pulsar("Emitir la del 01/12/2026");
     const d = await dialogo("Emitir la del 01/12/2026");
@@ -244,14 +244,14 @@ describe("La ficha", () => {
   it("dice lo que quedó sin facturar, y se factura o se descarta", async () => {
     datos["/facturas-recurrentes/r1"] = { ...CUOTA, sinFacturar: [{ numero: 1, fecha: "2026-10-01", desde: "2026-10-01", hasta: "2026-10-31" }, { numero: 2, fecha: "2026-11-01", desde: "2026-11-01", hasta: "2026-11-30" }] };
     montar("/facturas-recurrentes/r1?pestana=facturas");
-    const tabla = within(await screen.findByRole("table", { name: "Quedaron sin facturar" }));
+    const tabla = within(await screen.findByRole("table", { name: "Sin facturar" }));
     expect(tabla.getByText("01/10/2026 – 31/10/2026")).toBeInTheDocument();
     fireEvent.click(tabla.getAllByRole("button", { name: "Facturar" })[0]);
     pulsar("Emitir la factura", await dialogo("Facturar la del 01/10/2026"));
     await waitFor(() => expect(mandado("/facturas-recurrentes/r1/emitir")).toEqual({ numero: 1 }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     pulsar("Descartarlas todas");
-    pulsar("Descartar", await dialogo("No facturar esas 2"));
+    pulsar("Descartar", await dialogo("Omitir esas 2"));
     await waitFor(() => expect(mandado("/facturas-recurrentes/r1/descartar")).toEqual({ numeros: [1, 2] }));
   });
 
@@ -261,9 +261,9 @@ describe("La ficha", () => {
     expect(screen.queryByRole("button", { name: "Borrar" })).toBeNull(); // Ya ha salido alguna.
     expect(screen.queryByRole("button", { name: "Cambiar" })).toBeNull();
     enPestana("Facturas e historial");
-    expect(within(await screen.findByRole("table", { name: "Facturas que han salido" })).getByText("FA2026/000007")).toBeInTheDocument();
+    expect(within(await screen.findByRole("table", { name: "Facturas emitidas" })).getByText("FA2026/000007")).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/facturas/lista?recurrenteId=r1");
-    const historial = within(screen.getByRole("list", { name: "Lo que ha pasado" })).getAllByRole("listitem");
+    const historial = within(screen.getByRole("list", { name: "Historial" })).getAllByRole("listitem");
     expect(historial[0]).toHaveTextContent("AutomáticoSe emite la factura FA2026/000007 del 01/12/2026. Verla");
     expect(historial[1]).toHaveTextContent("AnaSe da de alta.");
   });
@@ -272,9 +272,9 @@ describe("La ficha", () => {
     datos["/facturas-recurrentes/r1"] = { ...CUOTA, maximoFacturas: 12, proximaRevision: "2027-01-01", tocaRevisar: true };
     const router = montar("/facturas-recurrentes/r1");
     await screen.findByDisplayValue("Cuota");
-    pulsar("Saltar la próxima");
-    const saltar = await dialogo("Saltar la del 01/01/2099");
-    expect(saltar.getByText(/Siguen siendo 12 facturas/)).toBeInTheDocument();
+    pulsar("Omitir la próxima");
+    const saltar = await dialogo("Omitir la del 01/01/2099");
+    expect(saltar.getByText(/Se mantienen 12 facturas/)).toBeInTheDocument();
     pulsar("Saltarla", saltar);
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas-recurrentes/r1/saltar", undefined));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -342,16 +342,16 @@ describe("Lo que se manda", () => {
     expect(diasPosibles("2027-02-28", "Mensual", "30").map((d) => d.nombre)).toEqual(["El 28", "El 30", "El último del mes"]);
     expect(diasPosibles("2028-02-28", "Mensual")).toEqual([]); // Ese año, el último es el 29.
     expect(diasPosibles("2027-04-30", "Semanal")).toEqual([]);
-    expect(periodosDe("Semanal").map((p) => p.nombre)).toEqual(["No se dice", "La semana en curso", "La semana anterior", "Una semana desde su fecha", "Una semana hasta su fecha"]);
+    expect(periodosDe("Semanal").map((p) => p.nombre)).toEqual(["Sin indicar", "La semana en curso", "La semana anterior", "Una semana desde su fecha", "Una semana hasta su fecha"]);
   });
 
   it("dice qué falta y en qué pestaña", () => {
     const bien = formularioDePeriodica(CUOTA);
     expect(faltaEnPeriodica(bien)).toBeNull();
-    expect(faltaEnPeriodica({ ...formularioPeriodicaVacio(), nombre: "x" })?.mensaje).toBe("Añade lo que se factura.");
-    expect(faltaEnPeriodica({ ...bien, lineas: [{ ...bien.lineas[0], descripcion: " " }] })?.mensaje).toBe("Describe qué se factura en la línea 1.");
-    expect(faltaEnPeriodica({ ...bien, lineas: [{ ...bien.lineas[0], cantidad: 0 }] })?.mensaje).toBe("Indica cuánto se factura de «Cuota de {mes}».");
-    expect(faltaEnPeriodica({ ...bien, termina: "fecha" })).toEqual({ mensaje: "Pon hasta cuándo se factura.", pestana: "calendario" });
+    expect(faltaEnPeriodica({ ...formularioPeriodicaVacio(), nombre: "x" })?.mensaje).toBe("Añade al menos una línea.");
+    expect(faltaEnPeriodica({ ...bien, lineas: [{ ...bien.lineas[0], descripcion: " " }] })?.mensaje).toBe("Indica la descripción de la línea 1.");
+    expect(faltaEnPeriodica({ ...bien, lineas: [{ ...bien.lineas[0], cantidad: 0 }] })?.mensaje).toBe("Indica la cantidad de «Cuota de {mes}».");
+    expect(faltaEnPeriodica({ ...bien, termina: "fecha" })).toEqual({ mensaje: "Indica la fecha de finalización.", pestana: "calendario" });
     expect(faltaEnPeriodica({ ...bien, revision: "Avisar", proximaRevision: "" })?.pestana).toBe("calendario");
   });
 });

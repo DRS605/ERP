@@ -139,20 +139,20 @@ public sealed class CalculoDeTarifa
     private static Error? Comprobar(CalcularPreciosComando c, Tarifa tarifa)
     {
         var deCoste = c.Partida is PartidaPrecio.Coste or PartidaPrecio.CosteMedio or PartidaPrecio.UltimaCompra;
-        return !Enum.IsDefined(c.Partida) || !Enum.IsDefined(c.Modo) ? No("precios.modo_no_valido", "Indica cómo se calculan los precios.")
-            : c.LineaIds is { Count: 0 } ? No("precios.sin_articulos", "Elige al menos un precio.")
+        return !Enum.IsDefined(c.Partida) || !Enum.IsDefined(c.Modo) ? No("precios.modo_no_valido", "Indica el método de cálculo de los precios.")
+            : c.LineaIds is { Count: 0 } ? No("precios.sin_articulos", "Selecciona al menos un precio.")
             : c.Hasta < c.Desde ? No("precio_venta.vigencia_no_valida", "La fecha de fin es anterior a la de inicio.")
             : c.Modo is ModoCalculoPrecio.Margen or ModoCalculoPrecio.MargenFamilia && !deCoste ? No("precios.margen_sin_coste", "El margen se calcula sobre un coste.")
             : c.Modo == ModoCalculoPrecio.Margen && c.Valor is >= 100m or <= -1000m ? No("precios.margen_no_valido", "El margen sobre la venta tiene que ser menor que el 100 %.")
-            : c.Modo == ModoCalculoPrecio.Descuento && c.Partida != PartidaPrecio.Suyo ? No("precios.descuento_sin_precio", "El descuento se cambia a los precios que ya tiene la tarifa.")
+            : c.Modo == ModoCalculoPrecio.Descuento && c.Partida != PartidaPrecio.Suyo ? No("precios.descuento_sin_precio", "El descuento se aplica a los precios actuales de la tarifa.")
             : c.Modo == ModoCalculoPrecio.Descuento && c.Valor is < 0m or > 100m ? No("precio_venta.descuento_no_valido", "El descuento va de 0 a 100.")
             : c.Modo == ModoCalculoPrecio.Porcentaje && c.Valor <= -100m ? No("precios.porcentaje_no_valido", "Un precio no puede bajar un 100 % o más.")
             : !new RedondeoComercial(c.Multiplo, c.Menos).EsValido ? No("precios.redondeo_no_valido", "El redondeo no es válido.")
             : c.Partida == PartidaPrecio.Suyo && c.AnadirNuevos ? No("precios.partida_sin_precio", "Los artículos nuevos no tienen precio en la tarifa: parte de la ficha, del coste o de otra tarifa.")
             : c is { Partida: PartidaPrecio.Suyo, Modo: ModoCalculoPrecio.Porcentaje or ModoCalculoPrecio.Importe, Valor: 0m, Multiplo: 0m }
-                ? No("precios.sin_cambio", "Indica cuánto cambian los precios.")
-            : c.Partida == PartidaPrecio.OtraTarifa && c.TarifaBaseId is null ? No("precios.sin_tarifa", "Elige la tarifa de la que se parte.")
-            : c.TarifaBaseId == tarifa.Id && c.Partida == PartidaPrecio.OtraTarifa ? No("precios.misma_tarifa", "Para partir de sus propios precios, elige «El que tienen».")
+                ? No("precios.sin_cambio", "Indica la variación de los precios.")
+            : c.Partida == PartidaPrecio.OtraTarifa && c.TarifaBaseId is null ? No("precios.sin_tarifa", "Selecciona la tarifa de origen.")
+            : c.TarifaBaseId == tarifa.Id && c.Partida == PartidaPrecio.OtraTarifa ? No("precios.misma_tarifa", "Para usar los precios actuales de la tarifa, selecciona «El que tienen».")
             : null;
     }
 
@@ -244,7 +244,7 @@ public sealed class CalculoDeTarifa
         var antes = anterior.Select(p => p.Datos).ToList();
         var avisos = new List<string>();
         var (tramos, partida, error) = c.Partida == PartidaPrecio.Suyo ? DelSuyo(antes, c)
-            : articulo is null ? ([], null, "Los precios de una familia o de todos no salen de un coste ni de otra tarifa: ponlos en su línea.")
+            : articulo is null ? ([], null, "Los precios de una familia o generales no se calculan a partir de un coste ni de otra tarifa: indícalos en su línea.")
             : Tramos(tarifa, linea, articulo, familias, partidas, c, avisos);
         if (error is not null)
         {
@@ -274,7 +274,7 @@ public sealed class CalculoDeTarifa
 
         if (vistos.Exists(t => t.Margen < 0m))
         {
-            avisos.Add("Queda por debajo del coste.");
+            avisos.Add("Por debajo del coste.");
         }
 
         if (vistos.Exists(t => t.Antes?.Neto > 0m && t.Despues.Neto is { } n && Math.Abs((n / t.Antes.Neto.Value) - 1m) * 100m > VariacionLlamativa))
@@ -295,7 +295,7 @@ public sealed class CalculoDeTarifa
 
         if (hasta is null && siguiente is { } otra)
         {
-            avisos.Add($"Ya tiene puesto otro precio desde el {otra:dd/MM/yyyy}.");
+            avisos.Add($"Ya tiene otro precio desde el {otra:dd/MM/yyyy}.");
         }
 
         return avisos;
@@ -306,7 +306,7 @@ public sealed class CalculoDeTarifa
     {
         if (antes.Count == 0)
         {
-            return ([], null, "No tiene ningún precio que cambiar.");
+            return ([], null, "Sin precios que modificar.");
         }
 
         if (c.Modo == ModoCalculoPrecio.Descuento)
@@ -316,7 +316,7 @@ public sealed class CalculoDeTarifa
 
         if (antes.Exists(p => p.Precio is null))
         {
-            return ([], null, "No es un precio fijo: cambia solo cuando cambia el de partida.");
+            return ([], null, "No es un precio fijo: se actualiza con el de origen.");
         }
 
         var tramos = new List<DatosPrecioVenta>();
@@ -344,7 +344,7 @@ public sealed class CalculoDeTarifa
             : articulo.FamiliaId is { } f ? familias.GetValueOrDefault(f)?.Efectivos.MargenObjetivo : null;
         if (valor is null)
         {
-            return ([], null, articulo.FamiliaId is null ? "No tiene familia." : "Su familia no dice qué margen se quiere.");
+            return ([], null, articulo.FamiliaId is null ? "Sin familia." : "Su familia no tiene margen indicado.");
         }
 
         if (partidas.Otra is { } otra)
@@ -353,12 +353,12 @@ public sealed class CalculoDeTarifa
             var escala = otra.Escala(articulo).Where(t => t.Precio.TarifaId is not null).ToList();
             if (escala.Count == 0)
             {
-                return ([], null, otra.Precio(articulo, 1m).FaltaCambio is { } divisa ? $"Falta el tipo de cambio de {divisa}." : "No tiene precio en la tarifa de la que se parte.");
+                return ([], null, otra.Precio(articulo, 1m).FaltaCambio is { } divisa ? $"Falta el tipo de cambio de {divisa}." : "Sin precio en la tarifa de origen.");
             }
 
             if (escala.Select(t => t.Precio.Hasta).Min() is { } fin && (c.Hasta is null || c.Hasta > fin))
             {
-                avisos.Add($"En la tarifa de la que se parte es una oferta hasta el {fin:dd/MM/yyyy}.");
+                avisos.Add($"En la tarifa de origen es una oferta hasta el {fin:dd/MM/yyyy}.");
             }
 
             var suyos = escala.Select(t => (t.Desde, t.Precio.Descuento, Precio: CalculoPrecioVenta.Calcular(EnLinea(t.Precio.Precio), c.Modo, valor.Value, Comercial(c)))).ToList();
@@ -376,13 +376,13 @@ public sealed class CalculoDeTarifa
             }
             else if (euros > 0m)
             {
-                avisos.Add("Aún no ha entrado en el almacén: se parte del coste de su ficha.");
+                avisos.Add("Sin entradas en almacén: se usa el coste de su ficha.");
             }
         }
 
         if (euros <= 0m)
         {
-            return ([], null, deCoste ? "No tiene coste." : "No tiene precio en su ficha.");
+            return ([], null, deCoste ? "Sin coste." : "Sin precio en la ficha.");
         }
 
         var partida = EnLinea(euros);

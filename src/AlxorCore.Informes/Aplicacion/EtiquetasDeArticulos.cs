@@ -56,12 +56,12 @@ public sealed partial class PrepararEtiquetasArticulos(IConsultaProductos produc
         var pedidas = (lineas ?? []).Where(l => l is not null && l.Copias > 0).ToList();
         if (pedidas.Count == 0)
         {
-            return Fallo("etiquetas.sin_articulos", "Elige al menos un artículo y cuántas etiquetas quieres.");
+            return Fallo("etiquetas.sin_articulos", "Selecciona al menos un artículo e indica el número de etiquetas.");
         }
 
         if (pedidas.Sum(l => (long)l.Copias) > GenerarPdfEtiquetas.MaximoEtiquetas)
         {
-            return Fallo("etiquetas.demasiadas", $"No se pueden imprimir más de {GenerarPdfEtiquetas.MaximoEtiquetas} etiquetas de una vez.");
+            return Fallo("etiquetas.demasiadas", $"No se pueden imprimir más de {GenerarPdfEtiquetas.MaximoEtiquetas} etiquetas a la vez.");
         }
 
         if (FormatosEtiquetas.BuscarDeArticulo(o.Formato ?? FormatoPorDefecto) is not { } formato)
@@ -71,7 +71,7 @@ public sealed partial class PrepararEtiquetasArticulos(IConsultaProductos produc
 
         if (!o.Nombre && !o.Codigo && !o.CodigoBarras && o.Precio == PrecioEnEtiqueta.Ninguno)
         {
-            return Fallo("etiquetas.vacia", "Elige qué lleva la etiqueta: el nombre, el código, el código de barras o el precio.");
+            return Fallo("etiquetas.vacia", "Selecciona el contenido de la etiqueta: nombre, código, código de barras o precio.");
         }
 
         var articulos = (await productos.ListarAsync(grupoId, true, actividades, ct).ConfigureAwait(false)).ToDictionary(a => a.Id);
@@ -133,7 +133,7 @@ public sealed partial class PrepararEtiquetasArticulos(IConsultaProductos produc
         var suyo = libro.Precio(a, factor);
         if (suyo.FaltaCambio is not null || suyo.Precio <= 0m)
         {
-            avisos.Anadir("Sin precio de venta, sale sin él", a.Nombre);
+            avisos.Anadir("Sin precio de venta: se imprime sin precio", a.Nombre);
             return (null, null);
         }
 
@@ -147,7 +147,7 @@ public sealed partial class PrepararEtiquetasArticulos(IConsultaProductos produc
             }
             else if (!string.Equals(unidad, "kg", StringComparison.OrdinalIgnoreCase))
             {
-                avisos.Anadir("Sin peso neto en su ficha, no lleva el precio por kilo", a.Nombre);
+                avisos.Anadir("Sin peso neto en la ficha: se imprime sin precio por kilo", a.Nombre);
             }
         }
 
@@ -166,11 +166,11 @@ public sealed partial class PrepararEtiquetasArticulos(IConsultaProductos produc
             // Un código que dice solo el artículo se leería en una caja como una unidad.
             if (!esBase || !o.CodigoSiFalta || string.IsNullOrWhiteSpace(a.Referencia))
             {
-                avisos.Anadir("Sin código de barras, sale sin él", nombre);
+                avisos.Anadir("Sin código de barras: se imprime sin él", nombre);
                 return null;
             }
 
-            avisos.Anadir("Sin código de barras, lleva su código de artículo en barras", nombre);
+            avisos.Anadir("Sin código de barras: se imprime su código de artículo en barras", nombre);
             return QueQuepa(CodigoDeBarrasPdf.Code128(a.Referencia), nombre, formato, avisos);
         }
 
@@ -182,9 +182,9 @@ public sealed partial class PrepararEtiquetasArticulos(IConsultaProductos produc
                 return gs1;
             }
 
-            avisos.Anadir(suyo.Tipo == TipoCodigoBarras.Interno ? "Su código es propio: el lote y la caducidad van escritos, pero no en las barras"
-                : gs1 is null ? "El lote lleva signos o es más largo de lo que admite un código de barras: va escrito, pero no en las barras"
-                : $"El lote y la caducidad van escritos, pero no caben en las barras: hacen falta etiquetas de {Cantidad((decimal)Math.Ceiling(gs1.AnchoMinimo + (2 * formato.MargenLados)))} mm de ancho", nombre);
+            avisos.Anadir(suyo.Tipo == TipoCodigoBarras.Interno ? "Código propio: el lote y la caducidad se imprimen, pero no en las barras"
+                : gs1 is null ? "El lote lleva signos o supera la longitud de un código de barras: se imprime, pero no en las barras"
+                : $"El lote y la caducidad se imprimen, pero no caben en las barras: se requieren etiquetas de {Cantidad((decimal)Math.Ceiling(gs1.AnchoMinimo + (2 * formato.MargenLados)))} mm de ancho", nombre);
         }
 
         var codigo = suyo.Tipo switch
@@ -201,7 +201,7 @@ public sealed partial class PrepararEtiquetasArticulos(IConsultaProductos produc
     {
         if (codigo is null)
         {
-            avisos.Anadir("Su código lleva signos que no se pueden poner en barras", nombre);
+            avisos.Anadir("Código con signos no admitidos en barras", nombre);
             return null;
         }
 
@@ -210,7 +210,7 @@ public sealed partial class PrepararEtiquetasArticulos(IConsultaProductos produc
             return codigo;
         }
 
-        avisos.Anadir("Su código de barras no cabe en esta etiqueta de manera que se lea, sale sin él", nombre);
+        avisos.Anadir("El código de barras no cabe en esta etiqueta: se imprime sin él", nombre);
         return null;
     }
 

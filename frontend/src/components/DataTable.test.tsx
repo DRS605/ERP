@@ -151,7 +151,7 @@ describe("DataTable", () => {
     expect(nombresDeFilas()).toHaveLength(3);
     fireEvent.change(screen.getByLabelText("Filtrar Total"), { target: { value: "> 5000" } });
     expect(screen.getByLabelText("Filtrar Total")).not.toHaveAttribute("aria-invalid");
-    expect(screen.getByText("Nada coincide con los filtros.")).toBeInTheDocument();
+    expect(screen.getByText("Sin resultados.")).toBeInTheDocument();
     expect(screen.queryByText("Totales")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Exportar" })).toBeDisabled();
   });

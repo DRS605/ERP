@@ -25,7 +25,7 @@ public static class ImpresoSituacionTerceros
         var avisos = new List<FichaPdfAviso>();
         if (!c.Activo)
         {
-            avisos.Add(new FichaPdfAviso("Cliente dado de baja: no se ofrece en los documentos nuevos."));
+            avisos.Add(new FichaPdfAviso("Cliente dado de baja: no disponible en documentos nuevos."));
         }
 
         if (r.Estado == EstadoRiesgo.Superado && r.Limite is { } limiteSuperado)
@@ -43,7 +43,7 @@ public static class ImpresoSituacionTerceros
             new("Riesgo", Eur(r.Riesgo), r.Limite is { } l ? $"{Porcentaje(r.PorcentajeConsumido)} de {Eur(l)}" : null, Tono(r.Estado)),
             new("Disponible", r.Disponible is { } d ? Eur(d) : "Sin límite", Avales(r.AvalVigente, r.Descubierto),
                 r.Disponible is < 0m ? TonoFichaPdf.Alerta : TonoFichaPdf.Normal),
-            new("Vencido", Eur(r.Vencido), facturasVencidas == 0 ? "Nada vencido" : Contar(facturasVencidas, "factura vencida", "facturas vencidas"),
+            new("Vencido", Eur(r.Vencido), facturasVencidas == 0 ? "Sin vencidos" : Contar(facturasVencidas, "factura vencida", "facturas vencidas"),
                 r.Vencido > 0m ? TonoFichaPdf.Alerta : TonoFichaPdf.Normal),
             new("Por vencer", Eur(r.PorVencer), NotaPorVencer(r.AbonosPendientes, r.CarteraInicial)),
             new("Servido sin facturar", Eur(r.ServidoSinFacturar), r.IncluyeServidoSinFacturar ? "Suma al riesgo" : "No suma al riesgo"),
@@ -77,7 +77,7 @@ public static class ImpresoSituacionTerceros
             r.Pedidos.Select(p => Fila(Para(p.AlbaranId is null ? p.NumeroCompleto : $"Albarán {p.NumeroCompleto}", p.EntregadoA), Fecha(p.Fecha), p.AlbaranId is null ? EstadoPedidoVenta(p.Estado) : ImpresosAlbaranes.Estado(p.Estado), Importe(p.ServidoSinFacturar), Importe(p.SinServir),
                 Importe(p.ServidoSinFacturar + p.SinServir))).ToList(),
             r.Pedidos.Count == 0 ? null : ["Total", "", "", Importe(r.ServidoSinFacturar), Importe(r.PedidoSinServir), Importe(r.ServidoSinFacturar + r.PedidoSinServir)],
-            "Sin pedidos abiertos.", "Importes con IVA de lo que falta por facturar de cada pedido."));
+            "Sin pedidos abiertos.", "Con IVA, importe pendiente de facturar de cada pedido."));
 
         secciones.Add(new FichaPdfSeccion("Albaranes pendientes de facturar",
             [Col("Albarán"), Col("Fecha"), Col("Pedido"), Col("Referencia"), Col("Situación"), Num("Base"), Num("Importe")],
@@ -115,7 +115,7 @@ public static class ImpresoSituacionTerceros
         var avisos = new List<FichaPdfAviso>();
         if (!p.Activo)
         {
-            avisos.Add(new FichaPdfAviso($"{Mayuscula(rol)} dado de baja: no se ofrece en los documentos nuevos."));
+            avisos.Add(new FichaPdfAviso($"{Mayuscula(rol)} dado de baja: no disponible en documentos nuevos."));
         }
 
         if (s.Estado == EstadoRiesgo.Superado && s.Limite is { } limiteSuperado)
@@ -133,7 +133,7 @@ public static class ImpresoSituacionTerceros
                 ? $"{Porcentaje(s.PorcentajeConsumido)} de {Eur(l)}"
                 : Contar(s.Vencimientos.Count, "plazo", "plazos"), Tono(s.Estado)),
             new("Disponible", s.Disponible is { } d ? Eur(d) : "Sin límite", null, s.Disponible is < 0m ? TonoFichaPdf.Alerta : TonoFichaPdf.Normal),
-            new("Vencido", Eur(s.Vencido), plazosVencidos == 0 ? "Nada vencido" : Contar(plazosVencidos, "plazo vencido", "plazos vencidos"),
+            new("Vencido", Eur(s.Vencido), plazosVencidos == 0 ? "Sin vencidos" : Contar(plazosVencidos, "plazo vencido", "plazos vencidos"),
                 s.Vencido > 0m ? TonoFichaPdf.Alerta : TonoFichaPdf.Normal),
             new("Por vencer", Eur(s.PorVencer), Contar(s.Vencimientos.Count - plazosVencidos, "plazo", "plazos")),
             new("Recibido sin facturar", Eur(compras.RecibidoSinFacturar), Contar(compras.Albaranes.Count, "albarán", "albaranes")),
@@ -164,7 +164,7 @@ public static class ImpresoSituacionTerceros
                 compras.Albaranes.Select(a => Fila(a.NumeroCompleto, Fecha(a.Fecha), a.PedidoNumero, a.Referencia ?? "", Importe(a.Base))).ToList(),
                 compras.Albaranes.Count == 0 ? null : ["Total", "", "", "", Importe(compras.Albaranes.Sum(a => a.Base))],
                 "Sin albaranes pendientes de facturar.",
-                "Lo que falta por facturar de cada línea se atribuye a sus albaranes más recientes. Importe sin IVA."),
+                "Sin IVA. El importe pendiente de cada línea se atribuye a sus albaranes más recientes."),
             UltimasFacturas(s.Actividad, "Últimas facturas recibidas"),
         };
 

@@ -57,12 +57,12 @@ export function KardexArticulo({ articulo }: { articulo: Pick<Articulo, "id" | "
     },
     { clave: "almacen", titulo: "Almacén", valor: (l) => l.almacen, render: (l) => <>{l.almacen}{l.ubicacion && <span className="dato-menor mono">{l.ubicacion}</span>}</> },
     ...(conLote ? [{ clave: "lote", titulo: "Lote", valor: (l: LineaKardex) => l.lote ?? "", render: (l: LineaKardex) => <span className="mono entero">{l.lote}</span> }] : []),
-    { clave: "usuario", titulo: "Lo hizo", soloExportar: true, render: (l) => l.usuario },
+    { clave: "usuario", titulo: "Usuario", soloExportar: true, render: (l) => l.usuario },
     { clave: "cantidad", titulo: "Cantidad", numerica: true, valor: (l) => l.cantidad, render: (l) => <span className={l.cantidad < 0 ? "neg" : undefined}>{l.cantidad > 0 && "+"}{cantidad(l.cantidad)}</span> },
     { clave: "coste", titulo: "Coste", numerica: true, valor: (l) => l.coste, render: (l) => (l.coste ? eurPrecio(l.coste) : null) },
     { clave: "importe", titulo: "Importe", numerica: true, valor: (l) => l.importe, render: (l) => <span className={l.importe < 0 ? "neg" : undefined}>{eur(l.importe)}</span> },
-    { clave: "saldo", titulo: "Queda", numerica: true, valor: (l) => l.saldo, render: (l) => <strong className={l.saldo < 0 ? "neg" : undefined}>{cantidad(l.saldo)}</strong> },
-    { clave: "valor", titulo: "Vale", numerica: true, valor: (l) => l.valor, render: (l) => <strong>{eur(l.valor)}</strong> },
+    { clave: "saldo", titulo: "Saldo", numerica: true, valor: (l) => l.saldo, render: (l) => <strong className={l.saldo < 0 ? "neg" : undefined}>{cantidad(l.saldo)}</strong> },
+    { clave: "valor", titulo: "Valor", numerica: true, valor: (l) => l.valor, render: (l) => <strong>{eur(l.valor)}</strong> },
   ], [conLote, ir]);
 
   return (
@@ -86,12 +86,12 @@ export function KardexArticulo({ articulo }: { articulo: Pick<Articulo, "id" | "
       {kardex === null ? !error && <p className="vacio-ficha">Cargando…</p> : (
         <>
           <div className="cifras-riesgo cifras-cuatro" aria-label="Resumen del kardex">
-            <Cifra titulo="Había" valor={cantidadCon(kardex.saldoInicial, unidad)} detalle={eur(kardex.valorInicial)} />
-            <Cifra titulo="Ha entrado" valor={cantidadCon(kardex.entradas.cantidad, unidad)} detalle={eur(kardex.entradas.importe)} />
-            <Cifra titulo="Ha salido" valor={cantidadCon(kardex.salidas.cantidad, unidad)} detalle={eur(kardex.salidas.importe)} />
-            <Cifra titulo="Queda" valor={cantidadCon(kardex.saldoFinal, unidad)} detalle={`${eur(kardex.valorFinal)}, por ${nombreMetodo(kardex.metodo)}`} tono={kardex.saldoFinal < 0 ? "neg" : undefined} />
+            <Cifra titulo="Saldo inicial" valor={cantidadCon(kardex.saldoInicial, unidad)} detalle={eur(kardex.valorInicial)} />
+            <Cifra titulo="Entrada" valor={cantidadCon(kardex.entradas.cantidad, unidad)} detalle={eur(kardex.entradas.importe)} />
+            <Cifra titulo="Salida" valor={cantidadCon(kardex.salidas.cantidad, unidad)} detalle={eur(kardex.salidas.importe)} />
+            <Cifra titulo="Saldo final" valor={cantidadCon(kardex.saldoFinal, unidad)} detalle={`${eur(kardex.valorFinal)}, por ${nombreMetodo(kardex.metodo)}`} tono={kardex.saldoFinal < 0 ? "neg" : undefined} />
           </div>
-          {kardex.cambioDeValor !== 0 && <p className="nota-campo nota-informe">Lo que ya había ha cambiado de valor en {eur(kardex.cambioDeValor)}: se compró a otro precio.</p>}
+          {kardex.cambioDeValor !== 0 && <p className="nota-campo nota-informe">Revalorización de existencias por cambio de precio: {eur(kardex.cambioDeValor)}.</p>}
           <DataTable nombres={["movimiento", "movimientos"]} exportarComo={`kardex-${articulo.referencia}`} columnas={columnas} filas={lineas} claveFila={(l) => l.id} vacio="Sin movimientos en esas fechas." />
         </>
       )}

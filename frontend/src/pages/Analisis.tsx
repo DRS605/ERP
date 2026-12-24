@@ -13,7 +13,7 @@ interface Centro { id: string; codigo: string; nombre: string; activo: boolean; 
 
 const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 const conConsumos = (filas: { consumos?: number }[]) => filas.some((f) => !!f.consumos);
-const NOTA_CONSUMOS = "Consumos: el coste de lo consumido del almacén pasa del centro por defecto del artículo, que lo cargó al comprarse, al centro que lo consume. No cambia el total de la empresa.";
+const NOTA_CONSUMOS = "Consumos: el coste pasa del centro por defecto del artículo al centro que lo consume. El total de la empresa no cambia.";
 
 export function Analisis() {
   const toast = useToast();

@@ -68,7 +68,7 @@ export function CentrosCoste() {
 
       {centros && (
         <div className="tarjeta-lista">
-          <DataTable nombres={["centro de coste", "centros de coste"]} columnas={columnas} filas={centros} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="Aún no hay centros de coste." />
+          <DataTable nombres={["centro de coste", "centros de coste"]} columnas={columnas} filas={centros} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="No hay centros de coste." />
         </div>
       )}
 

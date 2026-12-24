@@ -24,8 +24,8 @@ public class CuentaIbanTests
     public void Iban_correctos(string iban) => CuentaIban.EsValido(iban).Should().BeTrue();
 
     [Theory]
-    [InlineData("ES7621000418450200051332", "los dígitos de control no cuadran")]
-    [InlineData("ES1234567890123456789012", "los dígitos de control no cuadran")]
+    [InlineData("ES7621000418450200051332", "los dígitos de control no son correctos")]
+    [InlineData("ES1234567890123456789012", "los dígitos de control no son correctos")]
     [InlineData("ES6821000418000200051332", "posiciones 13 y 14")]
     [InlineData("ES91210004184502000513", "tiene 24 caracteres y este tiene 22")]
     [InlineData("XX9121000418450200051332", "no es un país con IBAN")]

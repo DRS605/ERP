@@ -38,7 +38,7 @@ export function Divisas() {
       toast(mensajeTraidos(await api.post<TiposTraidos>("/tipos-cambio/bce")), "ok");
       cargar();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "No se han podido traer.", "err");
+      toast(e instanceof Error ? e.message : "No se han podido importar.", "err");
     } finally {
       setTrayendo(false);
     }
@@ -55,7 +55,7 @@ export function Divisas() {
     { clave: "porEuro", titulo: "Por 1 €", numerica: true, valor: (d) => d.ultimo?.porEuro ?? null, render: (d) => (d.ultimo ? numeroCambio(d.ultimo.porEuro) : "—") },
     { clave: "tasa", titulo: "Euros por unidad", numerica: true, valor: (d) => d.ultimo?.tasaEur ?? null, render: (d) => (d.ultimo ? numeroCambio(d.ultimo.tasaEur) : "—") },
     { clave: "fecha", titulo: "Del día", valor: (d) => d.ultimo?.fecha ?? "", render: (d) => (d.ultimo ? fecha(d.ultimo.fecha) : "—") },
-    { clave: "origen", titulo: "De dónde sale", filtro: "opciones", valor: (d) => (d.ultimo ? nombreOrigenCambio(d.ultimo.origen) : ""), render: (d) => (d.ultimo ? nombreOrigenCambio(d.ultimo.origen) : "—") },
+    { clave: "origen", titulo: "Origen", filtro: "opciones", valor: (d) => (d.ultimo ? nombreOrigenCambio(d.ultimo.origen) : ""), render: (d) => (d.ultimo ? nombreOrigenCambio(d.ultimo.origen) : "—") },
     { clave: "cambios", titulo: "Guardados", numerica: true, render: (d) => d.cambios },
   ];
   const tabla = useTabla(columnas, filtradas);
@@ -75,7 +75,7 @@ export function Divisas() {
               <input className="buscador" type="search" aria-label="Buscar divisas" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
               {puede && (
                 <>
-                  <button type="button" className="btn small secondary" disabled={trayendo} onClick={() => void traer()}>{trayendo ? "Trayendo…" : "Traer del Banco Central Europeo"}</button>
+                  <button type="button" className="btn small secondary" disabled={trayendo} onClick={() => void traer()}>{trayendo ? "Trayendo…" : "Importar del Banco Central Europeo"}</button>
                   <button type="button" className="btn small" disabled={!divisas?.length} onClick={() => setPoner(true)}>+ Nuevo tipo de cambio</button>
                 </>
               )}
@@ -86,7 +86,7 @@ export function Divisas() {
           {divisas === null && !error && <p className="muted">Cargando…</p>}
           {divisas && (
             <div className="tarjeta-lista">
-              <DataTable tabla={tabla} nombres={["divisa", "divisas"]} exportarComo="divisas" claveFila={(d) => d.id} onFila={(d) => abrir(d)} vacio="Ninguna coincide con la búsqueda." />
+              <DataTable tabla={tabla} nombres={["divisa", "divisas"]} exportarComo="divisas" claveFila={(d) => d.id} onFila={(d) => abrir(d)} vacio="Sin resultados." />
             </div>
           )}
         </div>

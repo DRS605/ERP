@@ -48,7 +48,7 @@ export const regimenesDe = (clave: ClavePlastico) => REGIMENES.filter((r) => !r.
 /** Por qué lo que compra un cliente puede no llevar el impuesto: depende de lo que hace con ello. */
 export const EXENCIONES_CLIENTE: { valor: RegimenPlastico; nombre: string }[] = [
   { valor: "Sanitario", nombre: "Medicamentos y usos sanitarios (art. 75.a)" },
-  { valor: "OtroDestino", nombre: "Semielaborados y cierres que no usa para envases (art. 75.g)" },
+  { valor: "OtroDestino", nombre: "Semielaborados y cierres no destinados a envases (art. 75.g)" },
 ];
 
 export const EUROS_POR_KG = 0.45;

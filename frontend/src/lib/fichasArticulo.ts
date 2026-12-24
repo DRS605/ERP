@@ -86,8 +86,8 @@ export type Alcance = "elegidos" | "visibles" | "busqueda";
 
 export function alcancesDe({ elegidos, visibles, total }: AlcancesArticulos): { valor: Alcance; nombre: string; cuantos: number }[] {
   const opciones: { valor: Alcance; nombre: string; cuantos: number }[] = [];
-  if (elegidos.length > 0) opciones.push({ valor: "elegidos", nombre: elegidos.length === 1 ? "El elegido" : `Los ${numero(elegidos.length)} elegidos`, cuantos: elegidos.length });
-  if (visibles.length > 0 && visibles.length !== elegidos.length) opciones.push({ valor: "visibles", nombre: visibles.length === 1 ? "El que se ve en la lista" : `Los ${numero(visibles.length)} que se ven en la lista`, cuantos: visibles.length });
+  if (elegidos.length > 0) opciones.push({ valor: "elegidos", nombre: elegidos.length === 1 ? "Seleccionado" : `Los ${numero(elegidos.length)} seleccionados`, cuantos: elegidos.length });
+  if (visibles.length > 0 && visibles.length !== elegidos.length) opciones.push({ valor: "visibles", nombre: visibles.length === 1 ? "Mostrado en la lista" : `Los ${numero(visibles.length)} mostrados en la lista`, cuantos: visibles.length });
   if (total > visibles.length) opciones.push({ valor: "busqueda", nombre: `Los ${numero(total)} de la búsqueda`, cuantos: total });
   return opciones;
 }
@@ -111,8 +111,8 @@ export interface CambioComun { campo: string; valor: string; vacio: boolean }
 /** Lo que se manda, o por qué aún no se puede. */
 export function valoresComunes(cambios: CambioComun[], campos: CampoFicha[], exigeAlguno = true): { valores: Record<string, string | null> } | { motivo: string } {
   const puestos = cambios.filter((c) => c.campo);
-  if (puestos.length === 0) return exigeAlguno ? { motivo: "Elige qué dato se cambia." } : { valores: {} };
+  if (puestos.length === 0) return exigeAlguno ? { motivo: "Selecciona el dato a modificar." } : { valores: {} };
   const falta = puestos.find((c) => !c.vacio && !c.valor.trim());
-  if (falta) return { motivo: `Pon el valor de «${campos.find((x) => x.clave === falta.campo)?.nombre ?? falta.campo}».` };
+  if (falta) return { motivo: `Indica el valor de «${campos.find((x) => x.clave === falta.campo)?.nombre ?? falta.campo}».` };
   return { valores: Object.fromEntries(puestos.map((c) => [c.campo, c.vacio ? null : c.valor.trim()])) };
 }

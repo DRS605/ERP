@@ -235,7 +235,7 @@ public sealed class PreparacionPedidos
 
             if (de.Pendiente <= 0m)
             {
-                return Fallo(Error.Conflicto("presupuesto.nada_pendiente", $"De «{de.Descripcion}» ya no queda nada en el presupuesto {presupuestos[pedidas[i].PresupuestoId!.Value].NumeroCompleto}."));
+                return Fallo(Error.Conflicto("presupuesto.nada_pendiente", $"«{de.Descripcion}» no tiene cantidad pendiente en el presupuesto {presupuestos[pedidas[i].PresupuestoId!.Value].NumeroCompleto}."));
             }
         }
 
@@ -387,7 +387,7 @@ public sealed class PreparacionPedidos
             }
             else
             {
-                _avisos.Avisar($"Del presupuesto no se {(otros.Count == 1 ? $"ha podido pasar el cargo «{otros[0].Concepto}»" : $"han podido pasar los cargos {string.Join(", ", otros.Select(c => $"«{c.Concepto}»"))}")}: los del pedido ya no cambian, porque se ha entregado algo.");
+                _avisos.Avisar($"Del presupuesto no se {(otros.Count == 1 ? $"ha podido pasar el cargo «{otros[0].Concepto}»" : $"han podido pasar los cargos {string.Join(", ", otros.Select(c => $"«{c.Concepto}»"))}")}: los del pedido no se modifican, porque ya tiene entregas.");
             }
         }
 

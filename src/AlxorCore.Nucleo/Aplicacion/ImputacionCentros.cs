@@ -116,7 +116,7 @@ public sealed class ImputacionCentros
         return await _centros.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) switch
         {
             null => Error.Validacion("centro_coste.no_valido", "El centro de coste no existe."),
-            { Activo: false } centro => Error.Validacion("centro_coste.no_valido", $"El centro de coste «{centro.Texto}» está inactivo: elige otro o actívalo."),
+            { Activo: false } centro => Error.Validacion("centro_coste.no_valido", $"El centro de coste «{centro.Texto}» está inactivo: selecciona otro o actívalo."),
             _ => null,
         };
     }

@@ -60,7 +60,7 @@ export function Aprobaciones() {
 
       <h2 style={{ fontSize: 16, margin: "0 0 10px" }}>Reglas por umbral</h2>
       {reglas.length === 0 ? (
-        <p className="muted">No hay reglas: no se exige aprobación por importe.</p>
+        <p className="muted">Sin reglas: no se exige aprobación por importe.</p>
       ) : (
         <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden", marginBottom: 24 }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>

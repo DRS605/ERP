@@ -162,7 +162,7 @@ public class CategoriaTerceroTests
         var c = CategoriaTercero.Crear(Grupo, "Hostelería", AmbitoCategoria.Cliente, Reloj).Valor;
 
         UsoTiposTercero.ComprobarEliminacion(c, Uso(0, 0, ("cargo_defecto", 2))).Error.Mensaje
-            .Should().Contain("2 cargos y abonos por defecto de ese tipo de cliente");
+            .Should().Contain("2 conceptos adicionales por defecto de ese tipo de cliente");
     }
 
     [Fact]

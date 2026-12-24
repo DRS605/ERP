@@ -58,7 +58,7 @@ export function FichaPeligrosa({ mercancia, onCerrar, onGuardado, pestana }: Pro
           </Campo>
           <Campo etiqueta="Grupo de embalaje" id="mp_grupo">
             <select id="mp_grupo" value={form.grupoEmbalaje} onChange={(e) => set("grupoEmbalaje", e.target.value)}>
-              <option value="">No tiene</option>
+              <option value="">Sin código</option>
               <option value="I">I · Muy peligrosa</option>
               <option value="II">II · Medianamente peligrosa</option>
               <option value="III">III · Poco peligrosa</option>
@@ -72,7 +72,7 @@ export function FichaPeligrosa({ mercancia, onCerrar, onGuardado, pestana }: Pro
           {texto("etiquetas", "Etiquetas", "mp_etiquetas", 20)}
           <Campo etiqueta="Categoría de transporte" id="mp_categoria">
             <select id="mp_categoria" value={form.categoriaTransporte} onChange={(e) => set("categoriaTransporte", e.target.value)}>
-              <option value="">No tiene</option>
+              <option value="">Sin código</option>
               <option value="0">0 · Siempre con todo el ADR</option>
               <option value="1">1 · Hasta 20 por vehículo</option>
               <option value="2">2 · Hasta 333 por vehículo</option>
@@ -82,9 +82,9 @@ export function FichaPeligrosa({ mercancia, onCerrar, onGuardado, pestana }: Pro
           </Campo>
           {texto("codigoTunel", "Restricción en túneles", "mp_tunel", 10)}
           {texto("cantidadLimitada", "Cantidad limitada por envase", "mp_limitada", 20)}
-          <Campo etiqueta="Se mide en" id="mp_medida">
+          <Campo etiqueta="Unidad de medida" id="mp_medida">
             <select id="mp_medida" value={form.medida} onChange={(e) => set("medida", e.target.value)}>
-              {!mercancia && <option value="">Según lo que sea</option>}
+              {!mercancia && <option value="">Según el concepto</option>}
               <option value="Litros">Litros</option>
               <option value="Kilos">Kilos</option>
             </select>
@@ -94,13 +94,13 @@ export function FichaPeligrosa({ mercancia, onCerrar, onGuardado, pestana }: Pro
           <div className="campo campo-casilla ancho-2">
             <label className="casilla" htmlFor="mp_activa">
               <input id="mp_activa" type="checkbox" checked={form.activa} onChange={(e) => set("activa", e.target.checked)} />
-              Se puede poner en los artículos
+              Asignable a artículos
             </label>
           </div>
           {mercancia && (
             <div className="nota-campo nota-fila nota-adr" role="note">
               <p>En la carta de porte: <strong>{mercancia.enCarta}</strong></p>
-              {mercancia.pideNombreTecnico && <p>Es una designación genérica: en cada artículo hay que decir qué contiene.</p>}
+              {mercancia.pideNombreTecnico && <p>Designación genérica: indica en cada artículo el nombre técnico.</p>}
               {textoExencion(mercancia) && <p>{textoExencion(mercancia)}</p>}
             </div>
           )}
@@ -127,7 +127,7 @@ export function FichaPeligrosa({ mercancia, onCerrar, onGuardado, pestana }: Pro
         acciones={mercancia && puedeEditar ? <button type="button" className="btn small terciario peligro" onClick={() => setEliminando(true)}>Eliminar</button> : undefined} />
       {mercancia && eliminando && (n > 0 ? (
         <Confirmacion titulo={`No se puede eliminar ${nombrePeligrosa(mercancia)}`} onCancelar={() => setEliminando(false)}>
-          La {n === 1 ? "lleva 1 artículo" : `llevan ${cantidad(n)} artículos`}. Quítala antes de su ficha o déjala de baja.
+          La {n === 1 ? "tiene 1 artículo" : `tienen ${cantidad(n)} artículos`}. Retírala antes de sus fichas o dala de baja.
         </Confirmacion>
       ) : (
         <Confirmacion titulo={`Eliminar ${nombrePeligrosa(mercancia)}`} textoAceptar="Eliminar" peligro onCancelar={() => setEliminando(false)}
@@ -135,7 +135,7 @@ export function FichaPeligrosa({ mercancia, onCerrar, onGuardado, pestana }: Pro
             await api.del(`/mercancias-peligrosas/${mercancia.id}`);
             onGuardado(undefined, `${nombrePeligrosa(mercancia)} eliminada.`);
           }}>
-          No la lleva ningún artículo. Se elimina del todo.
+          Sin artículos asignados: se elimina definitivamente.
         </Confirmacion>
       ))}
     </>
@@ -155,11 +155,11 @@ function Articulos({ mercanciaId }: { mercanciaId: string }) {
   }, [mercanciaId]);
   if (error) return <p className="ayuda-error" role="alert">{error}</p>;
   if (!lista) return <p className="vacio-ficha">Cargando…</p>;
-  if (lista.total === 0) return <p className="vacio-ficha">No la lleva ningún artículo.</p>;
+  if (lista.total === 0) return <p className="vacio-ficha">Sin artículos asignados.</p>;
   return (
     <>
       <table className="tabla-ficha" aria-label="Artículos con esta mercancía">
-        <thead><tr><th>Código</th><th>Artículo</th><th>Transporte</th><th className="num">Por unidad</th><th>En la carta de porte</th><th>Le falta</th></tr></thead>
+        <thead><tr><th>Código</th><th>Artículo</th><th>Transporte</th><th className="num">Por unidad</th><th>En la carta de porte</th><th>Pendiente</th></tr></thead>
         <tbody>
           {lista.articulos.map((a) => (
             <tr key={a.id}>
@@ -171,7 +171,7 @@ function Articulos({ mercanciaId }: { mercanciaId: string }) {
               <td data-titulo="Transporte">{nombreRegimen(a.regimen)}</td>
               <td className="num" data-titulo="Por unidad">{a.cantidad === null ? "—" : `${cantidad(a.cantidad)} ${unidadesMedida(a.medida)} por ${a.unidad}`}</td>
               <td className="texto" data-titulo="En la carta de porte">{a.regimen === "Completo" ? a.enCarta : "—"}</td>
-              <td data-titulo="Le falta">{a.faltan.length ? <span className="mal">{a.faltan.join(", ")}</span> : <span className="pill ok">Nada</span>}</td>
+              <td data-titulo="Pendiente">{a.faltan.length ? <span className="mal">{a.faltan.join(", ")}</span> : <span className="pill ok">Nada</span>}</td>
             </tr>
           ))}
         </tbody>

@@ -53,7 +53,7 @@ describe("La moneda de un documento", () => {
     expect(monedaDeOrigen([{ divisa: "USD", cambio: 1.1, cambioPactado: true }, { divisa: "USD", cambio: 1.2, cambioPactado: true }])).toEqual({ divisa: "USD", cambio: "", obligada: true });
     expect(otraMoneda({ divisa: "USD" }, undefined)).toBe("");
     expect(otraMoneda({ divisa: "USD" }, "USD")).toBe("");
-    expect(otraMoneda({}, "USD")).toBe("Está en euros, y lo que ya se ha recuperado, en USD: no se pueden juntar.");
+    expect(otraMoneda({}, "USD")).toBe("Documento en euros y líneas recuperadas en USD: no se pueden combinar.");
 
     const cambiarDivisa = vi.fn(() => Promise.resolve()), poner = vi.fn();
     const docs = [{ id: "q1", divisa: "USD", cambio: 1.1, cambioPactado: true }, { id: "q2" }] as never;
@@ -112,12 +112,12 @@ describe("El cambio que se le aplica", () => {
     await pasar("USD", [linea({ aMano: true })], [cargo({})]);
     expect(setLineas.mock.calls[0][0]([linea({ aMano: true })])[0].precioUnitario).toBe(11);
     expect(cambiar.mock.calls[0][0]([cargo({})])[0].valor).toBe("22");
-    expect(aviso).toHaveBeenLastCalledWith("Los precios que ya tenía se han pasado a USD.");
+    expect(aviso).toHaveBeenLastCalledWith("Los precios existentes se han convertido a USD.");
 
     await pasar("MXN", [linea({ aMano: true })], []);
     expect(poner).toHaveBeenLastCalledWith({ divisa: "MXN", cambio: DEL_DIA });
     expect(setLineas).toHaveBeenCalledTimes(1);
-    expect(aviso).toHaveBeenLastCalledWith("Los precios que ya tenía se quedan como estaban, ahora en MXN: revísalos.", "err");
+    expect(aviso).toHaveBeenLastCalledWith("Los precios existentes conservan su importe, ahora en MXN. Revísalos.", "err");
 
     await pasar("EUR", [linea({ aMano: true, precioUnitario: 22 })], [], { divisa: "USD", aplicado: 1.1 } as MonedaDeVenta);
     expect(poner).toHaveBeenLastCalledWith({ divisa: "EUR", cambio: "" });

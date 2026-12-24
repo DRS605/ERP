@@ -143,7 +143,7 @@ public sealed class AbonarDevolucion
 
         foreach (var linea in sinFacturar.Values)
         {
-            _avisos.Avisar($"{linea.Cantidad.EnEspanol()} de «{linea.Descripcion}» ya no van en ninguna factura: no se han abonado.");
+            _avisos.Avisar($"{linea.Cantidad.EnEspanol()} de «{linea.Descripcion}» no figuran en ninguna factura: no se han abonado.");
         }
 
         var ficha = await _devoluciones.ObtenerAsync(empresaId, devolucionId, ct).ConfigureAwait(false);
@@ -271,17 +271,17 @@ public sealed class EmitirAbonoDevolucion
             : d.Lineas.Where(l => l.Cantidad != 0m).GroupBy(l => l.LineaId).ToDictionary(g => g.Key, g => Math.Round(g.Sum(l => l.Cantidad), 3, MidpointRounding.AwayFromZero));
         if (pedidas.Count == 0)
         {
-            return Resultado.Fallo<PlanDeAbono>(Error.Validacion("devolucion.sin_lineas", "Di qué se abona."));
+            return Resultado.Fallo<PlanDeAbono>(Error.Validacion("devolucion.sin_lineas", "Indica las líneas a abonar."));
         }
 
         if (pedidas.Any(l => l.Value < 0m || l.Value > porAbonar.GetValueOrDefault(l.Key)))
         {
-            return Resultado.Fallo<PlanDeAbono>(Error.Validacion("devolucion.abono_de_mas", $"Se quiere abonar más de lo que falta de la devolución {devolucion.NumeroCompleto}."));
+            return Resultado.Fallo<PlanDeAbono>(Error.Validacion("devolucion.abono_de_mas", $"La cantidad a abonar supera la pendiente de la devolución {devolucion.NumeroCompleto}."));
         }
 
         var plan = PlanDeAbono.De(devolucion, documentos, pedidas);
         return plan.Grupos.Count > 0 ? Resultado.Ok(plan)
-            : Resultado.Fallo<PlanDeAbono>(Error.Conflicto("devolucion.sin_facturado", "Lo que se devolvió ya no va en ninguna factura que valga: no hay nada que abonar. Puedes cerrar la devolución sin abono."));
+            : Resultado.Fallo<PlanDeAbono>(Error.Conflicto("devolucion.sin_facturado", "Las líneas devueltas no figuran en ninguna factura vigente: no procede abono. Cierra la devolución sin abono."));
     }
 
     private static Resultado<RectificarFacturasComando> Comando(DevolucionVenta devolucion, IReadOnlyList<AbonoEnFactura> grupo, AbonarDevolucionComando d)
@@ -290,7 +290,7 @@ public sealed class EmitirAbonoDevolucion
         var gastos = Redondeo.Dos(d.Gastos);
         if (gastos < 0m)
         {
-            return Resultado.Fallo<RectificarFacturasComando>(Error.Validacion("devolucion.gastos", "Los gastos que se descuentan del abono no pueden ser negativos."));
+            return Resultado.Fallo<RectificarFacturasComando>(Error.Validacion("devolucion.gastos", "Los gastos descontados del abono no pueden ser negativos."));
         }
 
         if (gastos > 0m)
@@ -300,7 +300,7 @@ public sealed class EmitirAbonoDevolucion
             var iva = mayor.Lineas.GroupBy(l => l.Linea.Linea.CodigoIva).Select(g => (Codigo: g.Key, Base: g.Sum(BaseDe) - Descuentos(mayor).Where(x => x.CodigoIva == g.Key).Sum(x => x.Baja))).MaxBy(g => g.Base);
             if (gastos > iva.Base)
             {
-                return Resultado.Fallo<RectificarFacturasComando>(Error.Validacion("devolucion.gastos_de_mas", $"No se le pueden descontar {devolucion.Moneda.Formatear(gastos)} de un abono de {devolucion.Moneda.Formatear(iva.Base)}, sin impuestos."));
+                return Resultado.Fallo<RectificarFacturasComando>(Error.Validacion("devolucion.gastos_de_mas", $"No se pueden descontar {devolucion.Moneda.Formatear(gastos)} de un abono de {devolucion.Moneda.Formatear(iva.Base)}, sin impuestos."));
             }
 
             lineas.Add(new LineaRectificarComando(1m, FacturaId: mayor.Factura.Factura.Id, Descripcion: string.IsNullOrWhiteSpace(d.ConceptoGastos) ? ConceptoGastos : d.ConceptoGastos.Trim(), PrecioUnitario: gastos,

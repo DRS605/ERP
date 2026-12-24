@@ -37,7 +37,7 @@ export function FichaFabricante({ fabricante, onCerrar, onGuardado, onCambio, pe
   const marcas = editando?.marcas ?? [];
   const { botones, dialogo } = useAccionesMarca<Fabricante>({
     que: "fabricante", registro: editando ?? VACIO, activo: editando?.activo ?? true,
-    enUso: marcas.length === 0 ? undefined : marcas.length === 1 ? `Es el de la marca ${marcas[0]}.` : `Es el de las marcas ${enumerar(marcas)}.`,
+    enUso: marcas.length === 0 ? undefined : marcas.length === 1 ? `Asignado a la marca ${marcas[0]}.` : `Asignado a las marcas ${enumerar(marcas)}.`,
     onActualizado: (f) => { setEditando(f); onCambio(); },
     onTerminado: onGuardado,
   });
@@ -71,8 +71,8 @@ export function FichaFabricante({ fabricante, onCerrar, onGuardado, onCambio, pe
           )}
           {texto("nombre", "Nombre", 4, 120)}
           {texto("nif", "NIF", 2, 25)}
-          {cambiaNombre && <p className="nota-campo nota-fila" role="note">Al guardar, cambia también en {n === 1 ? "su artículo" : `sus ${n} artículos`}.</p>}
-          {texto("sinonimos", "Otras formas de escribirlo, separadas por comas", 6, 300)}
+          {cambiaNombre && <p className="nota-campo nota-fila" role="note">El cambio se aplicará a {n === 1 ? "1 artículo" : `${n} artículos`}.</p>}
+          {texto("sinonimos", "Sinónimos, separados por comas", 6, 300)}
           <h3 className="seccion-ficha">Dirección</h3>
           <Campo etiqueta="País" id="fb_pais" ancho={2}>
             <SelectorPais id="fb_pais" valor={form.pais} sinPais onCambio={(v) => setForm((f) => ({ ...f, pais: v }))} />

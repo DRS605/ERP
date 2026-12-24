@@ -50,7 +50,7 @@ export function SelectorUnidad({ id, etiqueta, valor, unidades, onCambio, exclui
   return (
     <select id={id} aria-label={etiqueta} value={actual?.codigo ?? valor} disabled={soloLectura}
       onChange={(e) => (e.target.value === NUEVA ? setEscrito("") : onCambio(e.target.value))}>
-      {(vacioTexto !== undefined || !valor) && <option value="">{vacioTexto ?? "Elige unidad"}</option>}
+      {(vacioTexto !== undefined || !valor) && <option value="">{vacioTexto ?? "Selecciona unidad"}</option>}
       {valor && !actual && <option value={valor}>{valor}</option>}
       {MAGNITUDES.map((m) => {
         const suyas = ofrecidas.filter((u) => u.magnitud === m.valor);

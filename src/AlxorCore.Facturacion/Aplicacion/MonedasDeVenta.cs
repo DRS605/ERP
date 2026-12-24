@@ -46,7 +46,7 @@ public sealed class MonedasDeVenta
         if (vienen.FirstOrDefault(v => !v.Moneda.MismaDivisa(primero!.Moneda)) is { } distinto)
         {
             return Fallo(Error.Validacion($"{documento.Codigo}.varias_divisas",
-                $"Lo que se junta no está en la misma moneda: {primero!.NumeroCompleto} va en {primero.Moneda.Divisa} y {distinto.NumeroCompleto}, en {distinto.Moneda.Divisa}. Haz {documento.Uno} con cada una."));
+                $"Los documentos están en monedas distintas: {primero!.NumeroCompleto} en {primero.Moneda.Divisa} y {distinto.NumeroCompleto} en {distinto.Moneda.Divisa}. Crea {documento.Uno} con cada una."));
         }
 
         var codigo = string.IsNullOrWhiteSpace(pedida.Divisa) ? primero?.Moneda.Divisa ?? actual?.Moneda.Divisa ?? pagador?.Divisa ?? DivisasConocidas.Euro : pedida.Divisa.Trim();
@@ -57,7 +57,7 @@ public sealed class MonedasDeVenta
 
         if (primero is not null && !DivisasConocidas.EsLaMisma(primero.Moneda.Divisa, divisa.Codigo))
         {
-            return Fallo(Error.Validacion($"{documento.Codigo}.otra_divisa", $"{primero.NumeroCompleto} va en {primero.Moneda.Divisa}: lo que sale de él también."));
+            return Fallo(Error.Validacion($"{documento.Codigo}.otra_divisa", $"{primero.NumeroCompleto} está en {primero.Moneda.Divisa}: los documentos posteriores usan la misma moneda."));
         }
 
         if (DivisasConocidas.EsEuro(divisa.Codigo))
@@ -67,7 +67,7 @@ public sealed class MonedasDeVenta
 
         if (divisa.Decimales != 2)
         {
-            return Fallo(Error.Validacion("divisa.sin_centimos", $"Todavía no se puede facturar en {divisa.Codigo} ({divisa.Nombre}): es una moneda sin céntimos. Hazlo en euros o en otra."));
+            return Fallo(Error.Validacion("divisa.sin_centimos", $"Todavía no se puede facturar en {divisa.Codigo} ({divisa.Nombre}): es una moneda sin céntimos. Créalo en euros o en otra."));
         }
 
         var tenia = actual is { } a && DivisasConocidas.EsLaMisma(a.Moneda.Divisa, divisa.Codigo) ? actual : null;
@@ -116,7 +116,7 @@ public sealed class MonedasDeVenta
             return pactados[0];
         }
 
-        _avisos.Avisar("No todo lo que se junta tiene el mismo cambio acordado: se pone el del día. Si no es ese, escríbelo.");
+        _avisos.Avisar("Los documentos tienen distintos tipos de cambio acordados: se aplica el del día. Si no procede, indícalo.");
         return null;
     }
 
@@ -131,12 +131,12 @@ public sealed class MonedasDeVenta
         var tasa = TasaDeCambio.DePorEuro(porEuro);
         if (tasa <= 0m || tasa > TasaDeCambio.Maxima)
         {
-            return Fallo(Error.Validacion("divisa.cambio_invalido", $"No puede ser que por un euro se den {porEuro.EnEspanol()} {divisa}."));
+            return Fallo(Error.Validacion("divisa.cambio_invalido", $"Tipo de cambio no válido: un euro no puede equivaler a {porEuro.EnEspanol()} {divisa}."));
         }
 
         if (await _conversor.CambioVigenteAsync(empresaId, divisa, fecha, ct).ConfigureAwait(false) is { Tasa: > 0m } vigente && TasaDeCambio.SeAleja(tasa, vigente.Tasa))
         {
-            _avisos.Avisar($"El cambio puesto (1 € = {Redondeo.FormatearPrecio(porEuro)} {divisa}) se aleja del que hay en Divisas (1 € = {Redondeo.FormatearPrecio(TasaDeCambio.PorEuro(vigente.Tasa))} {divisa}). Revísalo.");
+            _avisos.Avisar($"El cambio indicado (1 € = {Redondeo.FormatearPrecio(porEuro)} {divisa}) difiere del registrado en Divisas (1 € = {Redondeo.FormatearPrecio(TasaDeCambio.PorEuro(vigente.Tasa))} {divisa}). Revísalo.");
         }
 
         return Resultado.Ok(new MonedaDocumento(divisa, tasa, Pactado: true));
@@ -151,7 +151,7 @@ public sealed class MonedasDeVenta
 
         if (fecha.DayNumber - vigente.Fecha.DayNumber > DiasQueVale)
         {
-            _avisos.Avisar($"El último cambio de {divisa} es del {vigente.Fecha:dd/MM/yyyy}: pon el del {fecha:dd/MM/yyyy} en Divisas.");
+            _avisos.Avisar($"El último cambio de {divisa} es del {vigente.Fecha:dd/MM/yyyy}: registra el del {fecha:dd/MM/yyyy} en Divisas.");
         }
 
         return Resultado.Ok(new MonedaDocumento(divisa, vigente.Tasa));
@@ -160,7 +160,7 @@ public sealed class MonedasDeVenta
     private static Error Desconocida(string codigo) => Error.Validacion("divisa.desconocida", $"No hay ninguna moneda con el código «{codigo.Trim()}».");
 
     internal static Error SinCambio(string divisa, DateOnly fecha) =>
-        Error.Validacion("divisa.sin_tasa", $"No hay ningún cambio de {divisa} para el {fecha:dd/MM/yyyy}. Ponlo en Divisas o escribe el que hayas acordado con el cliente.");
+        Error.Validacion("divisa.sin_tasa", $"Sin tipo de cambio de {divisa} para el {fecha:dd/MM/yyyy}. Regístralo en Divisas o indica el acordado con el cliente.");
 
     private static Resultado<MonedaDocumento> Fallo(Error error) => Resultado.Fallo<MonedaDocumento>(error);
 }

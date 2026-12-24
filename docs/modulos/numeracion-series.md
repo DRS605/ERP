@@ -24,7 +24,7 @@ Cada documento que se numera lleva una **serie**. La serie dice qué va delante 
 - **Cada serie lleva su cuenta**, y cada año la suya. El número se toma **al guardar el documento**, en su misma transacción: el siguiente al último que haya, con un turno por serie
   (`serie_{documento}_{prefijo}`) para que dos personas a la vez no se lleven el mismo. Si algo falla, el número no se gasta: **no quedan huecos**.
 - No hay ningún contador guardado que se pueda descuadrar: manda lo que hay en los documentos. `NumeracionDocumentos.SiguienteNumeroAsync` lo hace igual para todos.
-- **Empieza de nuevo cada año**, o sigue por donde acabó el anterior.
+- **Reinicio anual**, o sigue por donde acabó el anterior.
 - **Primer número de un año**: para quien viene de otro programa a mitad de año. No puede ser más alto que uno ya usado (`serie.ya_empezada`).
 - **Aviso de fechas**: al emitir una factura con una fecha anterior a la última de su serie se avisa, pero no se impide.
 
@@ -40,7 +40,7 @@ Cada documento que se numera lleva una **serie**. La serie dice qué va delante 
 - Una factura de albaranes de varios centros no es de ninguno. En la facturación en bloque se puede dejar la de cada cliente o poner la misma a todas.
 - La que alguien tiene puesta y se da de baja no cuenta: se pasa a la siguiente de la lista.
 - Una serie que no existe, de baja o de otros documentos se rechaza (`serie.no_existe`, `serie.de_baja`, `serie.de_otro_documento`). Antes se creaba sola una nueva por una errata.
-- «Se puede elegir al hacer un documento» quita del desplegable las que solo son de una caja o de un cliente. El campo **Serie** solo sale cuando hay más de una que elegir.
+- «Seleccionable en los documentos» quita del desplegable las que solo son de una caja o de un cliente. El campo **Serie** solo sale cuando hay más de una que elegir.
 
 ## La ficha
 
@@ -48,7 +48,7 @@ Cada documento que se numera lleva una **serie**. La serie dice qué va delante 
   Cuando ya ha numerado algo, ni el prefijo ni los documentos cambian (`serie.con_documentos`).
 - **Numeración**: año por año, del primero al último, los números que **faltan**, los **repetidos** y los que llevan una **fecha anterior** a la de un número más bajo. Si los que faltan son
   los del principio, un botón dice por cuál se empezó ese año y dejan de contar como huecos.
-- **Quién la usa**: clientes, proveedores y centros, que se añaden y se quitan ahí mismo, y las cajas y facturas periódicas que la tienen puesta. «Pasarlos a otra serie» los cambia
+- **Asignada a**: clientes, proveedores y centros, que se añaden y se quitan ahí mismo, y las cajas y facturas periódicas que la tienen puesta. «Cambiar de serie» los cambia
   todos de una vez.
 - **Baja y borrado**: se borra la que no ha numerado nada; la que sí, se da de baja. Ninguna de las dos cosas se puede con la general (`serie.es_la_general`) ni con la que tiene alguien
   (`serie.en_uso`).

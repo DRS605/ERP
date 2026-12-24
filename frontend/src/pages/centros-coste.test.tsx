@@ -88,9 +88,9 @@ describe("Centro de coste por defecto de una familia", () => {
   it("una subfamilia dice cuál hereda y, al cambiar de familia padre, el de la nueva", async () => {
     await abrirContabilidad("Refrescos");
     const centro = await screen.findByLabelText("Centro por defecto");
-    expect(elegida(centro)).toBe("El de Bebidas (CC01 · Taller)");
+    expect(elegida(centro)).toBe("Según Bebidas (CC01 · Taller)");
     fireEvent.click(screen.getByRole("tab", { name: "Datos" }));
-    fireEvent.change(screen.getByLabelText("Cuelga de"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Depende de"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("tab", { name: "Contabilidad" }));
     await waitFor(() => expect(elegida(screen.getByLabelText("Centro por defecto"))).toBe("Ninguno"));
     fireEvent.click(screen.getByText("Guardar"));
@@ -130,7 +130,7 @@ describe("Centro de coste en facturas y gastos", () => {
   it("una factura nueva va según sus artículos o al centro que se elija", async () => {
     await nuevaFactura();
     const centro = await screen.findByLabelText("Centro de coste");
-    expect(elegida(centro)).toBe("El de cada artículo");
+    expect(elegida(centro)).toBe("Según artículo");
     fireEvent.click(screen.getByRole("button", { name: "Línea sin artículo" }));
     fireEvent.change(screen.getByLabelText("Descripción de la línea 1"), { target: { value: "Reparación" } });
     fireEvent.change(screen.getByLabelText("Precio de Reparación"), { target: { value: "50" } });
@@ -175,7 +175,7 @@ describe("Consumos en el análisis por centro", () => {
     montar(Analisis);
     expect(await screen.findByRole("columnheader", { name: "Consumos" })).toBeInTheDocument();
     expect(screen.getAllByRole("row").slice(1).map(limpio)).toEqual(["CC01 · Centro0,00 €400,00 €-30,00 €-370,00 €", "CC02 · Centro0,00 €0,00 €30,00 €-30,00 €"]);
-    expect(screen.getByText(/No cambia el total de la empresa/)).toBeInTheDocument();
+    expect(screen.getByText(/El total de la empresa no cambia/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Presupuesto vs real"));
     expect(limpio((await screen.findAllByRole("row"))[1])).toBe("CC01 · Taller500,00 €-30,00 €400,00 €-100,00 €-20.0 %");
   });

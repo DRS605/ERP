@@ -149,12 +149,12 @@ public sealed class CanjearTickets
 
         if ((comando.ClienteId ?? (anteriores.Count > 0 ? anteriores[0].ClienteId : null)) is not { } clienteId)
         {
-            return Fallo(Error.Validacion("canje.sin_cliente", "Di a nombre de quién va la factura."));
+            return Fallo(Error.Validacion("canje.sin_cliente", "Indica el destinatario de la factura."));
         }
 
         if (anteriores.FirstOrDefault(f => f.ClienteId != clienteId) is { } deOtro)
         {
-            return Fallo(Error.Conflicto("canje.otro_cliente", $"Lo que se corrige está en la factura {deOtro.NumeroCompleto}, que es de {deOtro.ClienteNombre}: esta también tiene que ser a su nombre."));
+            return Fallo(Error.Conflicto("canje.otro_cliente", $"La factura {deOtro.NumeroCompleto}, que se corrige, es de {deOtro.ClienteNombre}: esta debe emitirse también a su nombre."));
         }
 
         // Si todo corrige a tickets que ya tienen su factura, esta va como aquella: con los mismos datos.
@@ -190,7 +190,7 @@ public sealed class CanjearTickets
             var falta = Redondeo.Dos(ticket.Total - await _cobros.TotalCobradoFacturaAsync(empresaId, ticket.Id, ct).ConfigureAwait(false));
             if (falta > 0m && ticket.ClienteId is { } debe && debe != clienteId)
             {
-                return Fallo(Error.Conflicto("canje.debe_otro", $"Del ticket {ticket.NumeroCompleto} faltan por cobrar {Redondeo.Formatear(falta)} €, y los debe {ticket.ClienteNombre}: la factura tiene que ser a su nombre, o cóbraselos antes."));
+                return Fallo(Error.Conflicto("canje.debe_otro", $"El ticket {ticket.NumeroCompleto} tiene {Redondeo.Formatear(falta)} € pendientes de cobro de {ticket.ClienteNombre}: factúralo a su nombre o cóbralo antes."));
             }
 
             pendiente += falta;
@@ -206,7 +206,7 @@ public sealed class CanjearTickets
         if (tickets.Select(t => (t.FechaDevengo.Year, t.FechaDevengo.Month)).Distinct().Skip(1).Any()
             && (await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false))?.ModalidadFacturacion == ModalidadFacturacion.Sii)
         {
-            return Fallo(Error.Validacion("canje.varios_meses", "La factura se declara en el SII en el mes de sus tickets: haz una con los de cada mes."));
+            return Fallo(Error.Validacion("canje.varios_meses", "La factura se declara en el SII en el mes de sus tickets: crea una con los de cada mes."));
         }
 
         var serie = await _numeracion.SerieAsync(empresaId, TipoDocumento.Factura, fecha, null, clienteId, null, ct).ConfigureAwait(false);
@@ -253,7 +253,7 @@ public sealed class CanjearTickets
         if (corregidos.FirstOrDefault(t => t.CanjeadaEnId is null) is { } falta)
         {
             return Fallo(Error.Conflicto("canje.falta_ticket",
-                $"La {fuera.Find(x => x.Id == falta.Id).Correccion.NumeroCompleto} corrige también al ticket {falta.NumeroCompleto}: añádelo, porque tienen que ir en la misma factura."));
+                $"La {fuera.Find(x => x.Id == falta.Id).Correccion.NumeroCompleto} corrige también al ticket {falta.NumeroCompleto}: añádelo, porque ambos deben estar en la misma factura."));
         }
 
         var anteriores = await _facturas.ListarPorIdsAsync(empresaId, corregidos.Select(t => t.CanjeadaEnId!.Value).Distinct().ToList(), ct).ConfigureAwait(false);
@@ -298,17 +298,17 @@ public sealed class CanjearTickets
     {
         if (tickets.Where(t => t.ClienteId is { } id && id != ficha.Id).Select(t => t.ClienteNombre).Distinct().ToList() is { Count: > 0 } deOtros)
         {
-            yield return $"Se vendió a nombre de {string.Join(", ", deOtros)}. Desde ahora esa venta cuenta como de {ficha.Nombre}.";
+            yield return $"Se vendió a nombre de {string.Join(", ", deOtros)}. La venta pasa a {ficha.Nombre}.";
         }
 
         if (ficha.RecargoEquivalencia && !tickets.Any(t => t.RecargoEquivalencia))
         {
-            yield return $"{ficha.Nombre} está en recargo de equivalencia y se vendió sin él: la factura sale con el IVA que se cobró.";
+            yield return $"{ficha.Nombre} está en recargo de equivalencia y la venta se hizo sin él: la factura mantiene el IVA cobrado.";
         }
 
         if (ficha.RegimenIva != RegimenIvaCliente.General)
         {
-            yield return $"A {ficha.Nombre} se le vende con un IVA especial ({RegimenIvaVenta.Nombre(ficha.RegimenIva)}): la factura sale con el IVA que se cobró en el ticket.";
+            yield return $"{ficha.Nombre} tiene un régimen de IVA especial ({RegimenIvaVenta.Nombre(ficha.RegimenIva)}): la factura mantiene el IVA cobrado en el ticket.";
         }
     }
 }

@@ -128,7 +128,7 @@ public sealed class CrearAlbaranVenta
         var pedidas = d.Lineas ?? [];
         if (pedidas.Count == 0)
         {
-            return No(Error.Validacion("albaranventa.sin_lineas", "Indica qué se ha entregado."));
+            return No(Error.Validacion("albaranventa.sin_lineas", "Indica las cantidades entregadas."));
         }
 
         if (PreparacionAlbaranes.FechasNoValidas(d.FechaSalida, d.FechaLlegada) is { } fechas)

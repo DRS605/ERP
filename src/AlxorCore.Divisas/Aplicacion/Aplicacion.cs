@@ -93,7 +93,7 @@ public sealed class RegistrarTipoCambio
             if (tasaEur > 0m && await _consulta.VigenteAsync(empresaId, codigo, fecha.AddDays(-1), ct).ConfigureAwait(false) is { } anterior
                 && TasaDeCambio.SeAleja(tasaEur, anterior.Tasa))
             {
-                _avisos.Avisar($"El {anterior.Fecha:dd/MM/yyyy} un euro eran {Numero(TasaDeCambio.PorEuro(anterior.Tasa))} {codigo} y ahora son {Numero(TasaDeCambio.PorEuro(tasaEur))}: revisa que el cambio no esté puesto al revés.");
+                _avisos.Avisar($"El {anterior.Fecha:dd/MM/yyyy} un euro equivalía a {Numero(TasaDeCambio.PorEuro(anterior.Tasa))} {codigo} y ahora a {Numero(TasaDeCambio.PorEuro(tasaEur))}: comprueba que el cambio no esté invertido.");
             }
 
             var existente = await _repositorio.ObtenerPorDivisaFechaAsync(empresaId, codigo, fecha, ct).ConfigureAwait(false);
@@ -192,7 +192,7 @@ public sealed class TraerTiposBancoCentral
         var suyos = publicados.Valor.Where(c => c.PorEuro > 0m && !DivisasConocidas.EsEuro(c.Divisa) && DivisasConocidas.EsConocida(c.Divisa)).DistinctBy(c => (c.Fecha, c.Divisa)).ToList();
         if (suyos.Count == 0)
         {
-            return Resultado.Fallo<TiposTraidosDto>(Error.Conflicto("divisa.bce_vacio", "El Banco Central Europeo no ha devuelto ningún tipo de cambio. Prueba más tarde o ponlo a mano."));
+            return Resultado.Fallo<TiposTraidosDto>(Error.Conflicto("divisa.bce_vacio", "El Banco Central Europeo no ha devuelto ningún tipo de cambio. Inténtalo más tarde o indícalo manualmente."));
         }
 
         var fecha = suyos.Max(c => c.Fecha);

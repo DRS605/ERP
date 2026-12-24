@@ -88,7 +88,7 @@ export function useFichero<L extends LecturaFichero<C>, C extends string = Campo
     /** Pone lo que trae. Lanza el motivo si aún no se puede. */
     aplicar: async (): Promise<L> => {
       if (falta) throw new Error(falta);
-      if (!fichero) throw new Error("Elige el fichero.");
+      if (!fichero) throw new Error("Selecciona el fichero.");
       if (leyendo || !lectura) throw new Error(error || "Espera a que se lea el fichero.");
       if (lectura.falta) throw new Error(lectura.falta);
       if (cuantos(lectura) === 0) throw new Error(nada);
@@ -125,7 +125,7 @@ export function ColumnasTarifa({ lectura, campos = CAMPOS_TARIFA, onPoner }: {
     <>
       <h3 className="seccion-ficha">
         Columnas{" "}
-        <button type="button" className="enlace" aria-expanded={abiertas} onClick={() => setAbiertas(!abiertas)}>{abiertas ? "Ocultar" : "Ver o cambiar"}</button>
+        <button type="button" className="enlace" aria-expanded={abiertas} onClick={() => setAbiertas(!abiertas)}>{abiertas ? "Ocultar" : "Ver o modificar"}</button>
       </h3>
       {lectura.falta && <p className="aviso error" role="alert">{lectura.falta}</p>}
       {abiertas ? (
@@ -134,7 +134,7 @@ export function ColumnasTarifa({ lectura, campos = CAMPOS_TARIFA, onPoner }: {
             <div key={campo}>
               <label htmlFor={`it_col_${campo}`}>{nombre}</label>
               <select id={`it_col_${campo}`} value={lectura.mapa[campo] ?? ""} onChange={(e) => onPoner(campo, e.target.value === "" ? null : Number(e.target.value))}>
-                <option value="">No viene</option>
+                <option value="">No incluido</option>
                 {lectura.columnas.map((c) => <option key={c.indice} value={c.indice}>{c.nombre}{c.ejemplo ? ` (${c.ejemplo.slice(0, 24)})` : ""}</option>)}
               </select>
             </div>
@@ -157,7 +157,7 @@ export function FilasTarifa({ tarifa, pedido, noVienen, conReferencia = false }:
   const visibles = todas ? elegidas : elegidas.slice(0, FILAS_VISIBLES);
   return (
     <>
-      <h3 className="seccion-ficha">Qué cambia</h3>
+      <h3 className="seccion-ficha">Cambios</h3>
       <div className="segmentado separado" role="group" aria-label="Filas de la tarifa">
         <button type="button" className={estado === null ? "activo" : ""} aria-pressed={estado === null} onClick={() => setEstado(null)}>Todas <span className="cuenta">{tarifa.lineas.length}</span></button>
         {ESTADOS_FILA.filter((e) => contarFilas(tarifa.lineas, e.valor) > 0).map((e) => (
@@ -167,7 +167,7 @@ export function FilasTarifa({ tarifa, pedido, noVienen, conReferencia = false }:
         ))}
         {tarifa.noVienen.length > 0 && (
           <button type="button" className={estado === "NoVienen" ? "activo" : ""} aria-pressed={estado === "NoVienen"} onClick={() => setEstado("NoVienen")}>
-            No vienen <span className="cuenta">{tarifa.noVienen.length}</span>
+            No incluidos <span className="cuenta">{tarifa.noVienen.length}</span>
           </button>
         )}
       </div>
@@ -175,8 +175,8 @@ export function FilasTarifa({ tarifa, pedido, noVienen, conReferencia = false }:
         <>
           <p className="nota-precios">{noVienen}</p>
           <div className="tabla-desplazable previo-precios">
-            <table className="tabla-ficha tabla-riesgo" aria-label="Artículos que no vienen en la tarifa">
-              <thead><tr><th>Código</th><th>Artículo</th>{conReferencia && <th>Su referencia</th>}</tr></thead>
+            <table className="tabla-ficha tabla-riesgo" aria-label="Artículos ausentes de la tarifa">
+              <thead><tr><th>Código</th><th>Artículo</th>{conReferencia && <th>Referencia del cliente</th>}</tr></thead>
               <tbody>{tarifa.noVienen.map((a) => <tr key={a.productoId}><td className="mono">{a.referencia ?? "—"}</td><td className="texto">{a.articulo}</td>{conReferencia && <td className="mono">{a.referenciaProveedor ?? "—"}</td>}</tr>)}</tbody>
             </table>
           </div>
@@ -184,7 +184,7 @@ export function FilasTarifa({ tarifa, pedido, noVienen, conReferencia = false }:
       ) : (
         <div className="tabla-desplazable previo-precios">
           <table className="tabla-ficha tabla-riesgo" aria-label="Filas de la tarifa">
-            <thead><tr><th>Fila</th><th>En el fichero</th><th>Artículo</th><th>Cantidad</th><th className="num">Ahora</th><th className="num">Queda</th><th className="num">Variación</th><th>Desde</th><th>Situación</th></tr></thead>
+            <thead><tr><th>Fila</th><th>En el fichero</th><th>Artículo</th><th>Cantidad</th><th className="num">Actual</th><th className="num">Nuevo</th><th className="num">Variación</th><th>Desde</th><th>Situación</th></tr></thead>
             <tbody>{visibles.map((l) => <FilaDeTarifa key={l.fila} l={l} pedido={pedido} />)}</tbody>
           </table>
           {visibles.length < elegidas.length && (
@@ -210,8 +210,8 @@ function FilaDeTarifa({ l, pedido }: { l: LineaTarifa; pedido: string }) {
         {l.avisos.map((a) => <span key={a} className="detalle-cliente mal">{a}</span>)}
       </td>
       <td data-titulo="Cantidad">{l.cantidadDesde > 0 ? `${cantidadCon(l.cantidadDesde)} o más` : "—"}</td>
-      <td className="num" data-titulo="Ahora">{l.anterior === null ? "—" : enDivisa(l.anterior, l.divisa ?? "")}</td>
-      <td className="num" data-titulo="Queda">
+      <td className="num" data-titulo="Actual">{l.anterior === null ? "—" : enDivisa(l.anterior, l.divisa ?? "")}</td>
+      <td className="num" data-titulo="Nuevo">
         {l.nuevo === null ? "—" : <strong>{enDivisa(l.nuevo, l.divisa ?? "")}</strong>}
         {l.nuevo !== null && l.unidad && <span className="detalle-cliente">por {porUnidad(l.precioPor, l.unidad)}</span>}
       </td>

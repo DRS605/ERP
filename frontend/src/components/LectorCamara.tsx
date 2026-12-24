@@ -43,7 +43,7 @@ export function LectorCamara({ onCodigo, onCerrar }: { onCodigo: (codigo: string
           }).catch(() => undefined);
         }, 300);
       } catch {
-        if (vivo) setError("No se ha podido abrir la cámara: mira si el navegador tiene permiso para usarla.");
+        if (vivo) setError("No se ha podido abrir la cámara. Comprueba los permisos del navegador.");
       }
     }
     void abrir();

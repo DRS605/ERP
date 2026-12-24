@@ -88,7 +88,7 @@ describe("Formas de pago: lista", () => {
     fireEvent.change(within(ficha).getByLabelText("Porcentaje del plazo 2"), { target: { value: "50" } });
     fireEvent.click(within(ficha).getByLabelText("Vence a fin de mes"));
 
-    await waitFor(() => expect(within(ficha).getByRole("table", { name: "Vencimientos de prueba" })).toBeInTheDocument());
+    await waitFor(() => expect(within(ficha).getByRole("table", { name: "Simulación de vencimientos" })).toBeInTheDocument());
     const simulaciones = post.mock.calls.filter(([r]) => r === "/formas-pago/simulacion");
     const llamada = simulaciones[simulaciones.length - 1];
     expect(llamada[1]).toMatchObject({ importe: 1000, forma: { finDeMes: true, tramos: [{ dias: 30, porcentaje: 50 }, { dias: 60, porcentaje: 50 }] } });

@@ -272,7 +272,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
       porcentajeIrpfDefecto: String(p.porcentajeIrpf),
       claveRetencion: p.claveRetencion ?? "",
     }));
-    setPropuesta(`Propuesto en Fiscal: ${textoPropuesta(p)}. Su gasto suele ir a la cuenta ${descripcion.cuentaGasto}.`);
+    setPropuesta(`Propuesto en Fiscal: ${textoPropuesta(p)}. Cuenta de gasto habitual: ${descripcion.cuentaGasto}.`);
   }
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
 
@@ -470,7 +470,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
           etiquetaEmailFicha="Email"
           emailObligatorio={obligatorios.has("email")}
           onEmailFicha={(v) => set("email", v)}
-          sinEmails="Sin emails por documento: pedidos y avisos de pago se envían al email de la ficha."
+          sinEmails="Sin emails por documento: los pedidos y los avisos de pago se envían al email de la ficha."
         />
       ),
     },
@@ -499,7 +499,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
             </select>
           </Campo>
           <Campo etiqueta="Forma de pago (vencimientos)" id="pr_fpago" ancho={3} obligatorio={obligatorios.has("forma_pago")}>
-            <SelectorMaestro id="pr_fpago" valor={form.formaPagoDefectoId} opciones={formasPago} onCambio={(v) => set("formaPagoDefectoId", v)} vacioTexto="La de la empresa" />
+            <SelectorMaestro id="pr_fpago" valor={form.formaPagoDefectoId} opciones={formasPago} onCambio={(v) => set("formaPagoDefectoId", v)} vacioTexto="Según empresa" />
           </Campo>
           <Campo etiqueta="Dto. pronto pago (%)" id="pr_pp">
             <input id="pr_pp" inputMode="decimal" className="num" value={form.descuentoProntoPago} onChange={(e) => set("descuentoProntoPago", e.target.value)} />
@@ -544,7 +544,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
         <>
           {deAgricultor && (
             <div className="aviso" role="status">
-              Su régimen, IVA y retención se llevan en la ficha del agricultor «{editando?.agricultorNombre}»: cámbialos allí.
+              El régimen, el IVA y la retención se gestionan en la ficha del agricultor «{editando?.agricultorNombre}».
             </div>
           )}
           <div className="rejilla">
@@ -557,7 +557,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
             </Campo>
             <Campo etiqueta="IVA por defecto en sus gastos" id="pr_iva" ancho={3}>
               <select id="pr_iva" value={form.codigoIvaDefecto} disabled={deAgricultor} onChange={(e) => set("codigoIvaDefecto", e.target.value)}>
-                <option value="">{ivaPropuesto ? `El de su régimen (${ivaPropuesto})` : "El general de la empresa"}</option>
+                <option value="">{ivaPropuesto ? `Según régimen (${ivaPropuesto})` : "General de la empresa"}</option>
                 {ivasDelRegimen.map((t) => (
                   <option key={t.codigo} value={t.codigo}>{t.codigo} · {t.nombre}</option>
                 ))}
@@ -612,8 +612,8 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
           uso="pagos"
           sinCuentas={
             obligatorios.has("iban")
-              ? "Sin cuentas: en esta empresa hay que indicar la cuenta en la que cobra."
-              : "Sin cuentas: no se le puede pagar por transferencia. Añade la cuenta en la que cobra."
+              ? "Sin cuentas: indica la cuenta de pago en esta empresa."
+              : "Sin cuentas: no se puede pagar por transferencia."
           }
         />
       ),
@@ -653,7 +653,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
           <Campo etiqueta="Observaciones internas" id="pr_obs" ancho={6}>
             <textarea id="pr_obs" rows={4} maxLength={2000} value={form.observaciones} onChange={(e) => set("observaciones", e.target.value)} />
           </Campo>
-          <Campo etiqueta="Observaciones para sus pedidos" id="pr_obsdoc" ancho={6}>
+          <Campo etiqueta="Observaciones de pedidos" id="pr_obsdoc" ancho={6}>
             <textarea id="pr_obsdoc" rows={3} maxLength={1000} value={form.observacionesDocumentos} onChange={(e) => set("observacionesDocumentos", e.target.value)} />
           </Campo>
           {editando && <SeccionRegistro tercero={editando} prefijo="pr" />}

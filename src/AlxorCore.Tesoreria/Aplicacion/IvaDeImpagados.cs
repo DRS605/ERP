@@ -203,9 +203,9 @@ public sealed class IvaDeImpagados
         var cliente = (await ClientesAsync(grupoId, ct).ConfigureAwait(false)).GetValueOrDefault(clienteId);
         return comando.Motivo == MotivoVolverARepercutir.Cobro
             ? cliente?.EsParticular == true ? null
-                : Error.Conflicto("impago.no_es_particular", "Lo que pague después una empresa o un profesional no lleva IVA: solo se vuelve a repercutir a los particulares.")
+                : Error.Conflicto("impago.no_es_particular", "El pago posterior de una empresa o un profesional no lleva IVA: solo se repercute de nuevo a particulares.")
             : cliente?.Concurso?.ObligaAVolverARepercutir == true ? null
-                : Error.Conflicto("impago.concurso_abierto", "En la ficha del cliente no consta que el concurso se haya concluido porque se ha revocado, se ha pagado a todos o los acreedores han desistido.");
+                : Error.Conflicto("impago.concurso_abierto", "La ficha del cliente no indica que el concurso haya concluido por revocación, por pago a todos los acreedores o por desistimiento.");
     }
 
     private static RecuperarIvaComando Comando(List<IvaImpagadoDto> grupo, RecuperarImpagadosComando comando) =>
@@ -217,20 +217,20 @@ public sealed class IvaDeImpagados
         var ids = (comando.FacturaIds ?? []).Distinct().ToList();
         if (ids.Count == 0)
         {
-            return Resultado.Fallo<List<List<IvaImpagadoDto>>>(Error.Validacion("impago.sin_facturas", "Elige de qué facturas se recupera el IVA."));
+            return Resultado.Fallo<List<List<IvaImpagadoDto>>>(Error.Validacion("impago.sin_facturas", "Selecciona las facturas cuyo IVA se recupera."));
         }
 
         var filas = (await EvaluarAsync(grupoId, empresaId, ids, comando.Fecha ?? _reloj.Hoy, ct).ConfigureAwait(false)).Filas;
         if (filas.Count < ids.Count)
         {
             return Resultado.Fallo<List<List<IvaImpagadoDto>>>(Error.Conflicto("impago.no_se_puede",
-                ids.Count == 1 ? "A la factura no le falta nada por cobrar cuyo IVA se pueda recuperar." : "A alguna de las facturas no le falta nada por cobrar cuyo IVA se pueda recuperar."));
+                ids.Count == 1 ? "La factura no tiene IVA pendiente de cobro recuperable." : "Alguna de las facturas no tiene IVA pendiente de cobro recuperable."));
         }
 
         if (filas.FirstOrDefault(f => f.Situacion.Estado != EstadoIvaImpagado.SePuede) is { } no)
         {
             return Resultado.Fallo<List<List<IvaImpagadoDto>>>(Error.Conflicto("impago.no_se_puede", $"No se puede recuperar el IVA de la {no.Numero}. {no.Situacion.Motivo
-                ?? $"Hay que esperar al {no.Situacion.Desde:dd/MM/yyyy}."}"));
+                ?? $"Disponible a partir del {no.Situacion.Desde:dd/MM/yyyy}."}"));
         }
 
         return Resultado.Ok(filas.GroupBy(f => (f.ClienteId, f.Situacion.PorConcurso, f.Divisa, Sola: f.Divisa == DivisasConocidas.Euro ? Guid.Empty : f.FacturaId))

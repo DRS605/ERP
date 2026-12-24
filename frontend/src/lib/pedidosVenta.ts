@@ -165,7 +165,7 @@ export const conEntregas = (p: Pick<PedidoVenta, "lineas">) => p.lineas.some((l)
 
 export interface FiltrosPedidos { texto: string; estado: string; almacenId: string; desde: string; hasta: string; entregaHasta: string; urgentes: string }
 export const ESTADOS_FILTRO_PEDIDO = [
-  { valor: "servir", nombre: "Con algo por servir" }, { valor: "facturar", nombre: "Con algo por facturar" }, { valor: "Borrador", nombre: "Borrador" }, { valor: "Confirmado", nombre: "Confirmados" },
+  { valor: "servir", nombre: "Pendientes de servir" }, { valor: "facturar", nombre: "Pendientes de facturar" }, { valor: "Borrador", nombre: "Borrador" }, { valor: "Confirmado", nombre: "Confirmados" },
   { valor: "Servido", nombre: "En curso" }, { valor: "Facturado", nombre: "Facturados" }, { valor: "Cancelado", nombre: "Cancelados" },
 ];
 export const filtrosDeConsulta = (q: URLSearchParams): FiltrosPedidos => {
@@ -230,13 +230,13 @@ export const cuerpoPedidoNuevo = (clienteId: string, f: FormularioPedido, iva: (
 
 /** Lo que impide guardar las líneas; null si están bien. */
 export function faltaEnPedido(lineas: LineaEnAlbaran[]): string | null {
-  if (lineas.length === 0) return "Añade lo que se pide.";
+  if (lineas.length === 0) return "Añade al menos una línea.";
   const sinDescribir = lineas.findIndex((l) => !l.productoId && !l.descripcion.trim());
-  if (sinDescribir >= 0) return `Describe qué se pide en la línea ${sinDescribir + 1}.`;
+  if (sinDescribir >= 0) return `Indica la descripción de la línea ${sinDescribir + 1}.`;
   const sinCantidad = lineas.find((l) => !(Number(l.cantidad) > 0));
-  if (sinCantidad) return `Indica cuánto se pide de «${sinCantidad.descripcion}».`;
+  if (sinCantidad) return `Indica la cantidad de «${sinCantidad.descripcion}».`;
   const sinPrecio = lineas.find((l) => l.precioUnitario === null);
-  return sinPrecio ? `Ponle precio a «${sinPrecio.descripcion}».` : null;
+  return sinPrecio ? `Indica el precio de «${sinPrecio.descripcion}».` : null;
 }
 
 // ---------------------------------------------------------------------------- Lo que se propone en un pedido nuevo

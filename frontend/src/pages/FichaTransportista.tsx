@@ -91,7 +91,7 @@ export function FichaTransportista({ transportista, onCerrar, onGuardado, onCamb
   /** Da de alta su ficha de acreedor (tipo transportista, con la propuesta fiscal según su NIF) y la enlaza. */
   async function crearAcreedor() {
     if (!form.nombre.trim()) {
-      setAvisoAcreedor({ texto: "Escribe antes la razón social del transportista.", error: true });
+      setAvisoAcreedor({ texto: "Indica antes la razón social del transportista.", error: true });
       return;
     }
     setCreandoAcreedor(true);
@@ -115,7 +115,7 @@ export function FichaTransportista({ transportista, onCerrar, onGuardado, onCamb
       if (creado?.id) {
         setAcreedores((l) => [...l, { id: creado.id, nombre: creado.nombre, codigo: creado.codigo, activo: true }]);
         set("proveedorId", creado.id);
-        setAvisoAcreedor({ texto: `Ficha de acreedor ${creado.codigo ?? ""} creada; se enlaza al guardar.`.replace("  ", " "), error: false });
+        setAvisoAcreedor({ texto: `Ficha de acreedor ${creado.codigo ?? ""} creada. Se vincula al guardar.`.replace("  ", " "), error: false });
       }
     } catch (e) {
       setAvisoAcreedor({ texto: e instanceof Error ? e.message : "No se pudo crear la ficha de acreedor.", error: true });
@@ -210,7 +210,7 @@ export function FichaTransportista({ transportista, onCerrar, onGuardado, onCamb
             </Campo>
             {form.tipo !== "Propio" && (
               <>
-                <Campo etiqueta="Factura los portes como" id="tr_acreedor" ancho={3}>
+                <Campo etiqueta="Facturación de portes como" id="tr_acreedor" ancho={3}>
                   <SelectorMaestro id="tr_acreedor" valor={form.proveedorId} opciones={acreedores} onCambio={(v) => { set("proveedorId", v); setAvisoAcreedor(null); }}
                     vacioTexto="Sin ficha de acreedor" />
                 </Campo>
@@ -348,7 +348,7 @@ function PestanaVehiculos({ vehiculos, onCambiar, onAnadir, onQuitar }: PestanaV
   return (
     <>
       {vehiculos.length === 0 ? (
-        <p className="vacio-ficha">Sin vehículos. Añade los camiones, tractoras y remolques que salen en sus cartas de porte.</p>
+        <p className="vacio-ficha">Sin vehículos.</p>
       ) : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha tabla-flota" aria-label="Vehículos">
@@ -361,7 +361,7 @@ function PestanaVehiculos({ vehiculos, onCambiar, onAnadir, onQuitar }: PestanaV
                 <th className="num">MMA (kg)</th>
                 <th className="num">Carga útil</th>
                 <th className="col-marca">Frigorífico</th>
-                <th className="col-marca" title="Lleva el equipo del ADR">ADR</th>
+                <th className="col-marca" title="Equipo ADR">ADR</th>
                 <th className="col-marca">En uso</th>
                 <th />
               </tr>
@@ -429,7 +429,7 @@ function PestanaConductores({ conductores, onCambiar, onAnadir, onQuitar }: Pest
   return (
     <>
       {conductores.length === 0 ? (
-        <p className="vacio-ficha">Sin conductores. Añádelos para elegirlos en la carta de porte.</p>
+        <p className="vacio-ficha">Sin conductores.</p>
       ) : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha tabla-flota" aria-label="Conductores">
@@ -489,7 +489,7 @@ interface PestanaUsoProps {
   onCambio: () => void;
 }
 
-/** Rutas que cubre y clientes y proveedores que lo tienen como habitual, con el traspaso de todo a otro transportista. */
+/** Rutas de reparto y clientes y proveedores que lo tienen como habitual, con el traspaso de todo a otro transportista. */
 function PestanaUso({ transportista, otros, onCambio }: PestanaUsoProps) {
   const [uso, setUso] = useState<UsoTransportista | null>(null);
   const [error, setError] = useState("");
@@ -526,13 +526,13 @@ function PestanaUso({ transportista, otros, onCambio }: PestanaUsoProps) {
     <>
       {hecho && <div className="aviso" role="status">{hecho}</div>}
       {total === 0 ? (
-        <p className="vacio-ficha">No cubre ninguna ruta ni es el habitual de ningún cliente o proveedor.</p>
+        <p className="vacio-ficha">Sin rutas ni terceros asignados.</p>
       ) : (
         <>
           {uso.rutas.length > 0 && (
             <>
-              <h3 className="seccion-ficha">Rutas de reparto que cubre</h3>
-              <table className="tabla-ficha" aria-label="Rutas que cubre">
+              <h3 className="seccion-ficha">Rutas de reparto</h3>
+              <table className="tabla-ficha" aria-label="Rutas de reparto">
                 <thead>
                   <tr><th>Código</th><th>Ruta</th><th>Días de reparto</th><th>Estado</th></tr>
                 </thead>
@@ -550,8 +550,8 @@ function PestanaUso({ transportista, otros, onCambio }: PestanaUsoProps) {
             </>
           )}
           {[
-            { titulo: "Clientes que lo tienen como habitual", lista: uso.clientes },
-            { titulo: "Proveedores que lo tienen como habitual", lista: uso.proveedores },
+            { titulo: "Clientes con este transportista habitual", lista: uso.clientes },
+            { titulo: "Proveedores con este transportista habitual", lista: uso.proveedores },
           ].filter((g) => g.lista.length > 0).map((g) => (
             <div key={g.titulo}>
               <h3 className="seccion-ficha">{g.titulo}</h3>
@@ -574,7 +574,7 @@ function PestanaUso({ transportista, otros, onCambio }: PestanaUsoProps) {
           ))}
           {puedeTraspasar && (
             <div className="pie-lista">
-              <label htmlFor="tr_destino">Pasar todo a</label>
+              <label htmlFor="tr_destino">Traspasar todo a</label>
               <select id="tr_destino" value={destino} onChange={(e) => setDestino(e.target.value)}>
                 <option value="">Ningún transportista</option>
                 {destinos.map((o) => (
@@ -588,8 +588,8 @@ function PestanaUso({ transportista, otros, onCambio }: PestanaUsoProps) {
       )}
       {confirmar && (
         <Confirmacion titulo="Traspasar rutas y habituales" textoAceptar="Traspasar" onAceptar={traspasar} onCancelar={() => setConfirmar(false)}>
-          Sus rutas y los clientes y proveedores que lo tienen como habitual {destino ? `pasarán a ${nombreDestino}` : "se quedarán sin transportista"}. Los
-          documentos ya hechos no cambian.
+          Rutas y terceros asignados {destino ? `pasarán a ${nombreDestino}` : "se quedarán sin transportista"}. Los
+          documentos emitidos no cambian.
         </Confirmacion>
       )}
     </>

@@ -81,9 +81,9 @@ public class CartaPorteEnviosTests
 
     [Theory]
     [InlineData("sin_envios", "La carta de porte necesita un destinatario y al menos una mercancía.")]
-    [InlineData("demasiados_envios", "Una carta de porte lleva como mucho 100 envíos.")]
+    [InlineData("demasiados_envios", "Una carta de porte admite 100 envíos como máximo.")]
     [InlineData("destinatario_vacio", "Envío 2: falta el destinatario.")]
-    [InlineData("sin_lineas", "Envío 2: no lleva ninguna mercancía.")]
+    [InlineData("sin_lineas", "Envío 2: no contiene ninguna mercancía.")]
     [InlineData("fechas", "Envío 2: la entrega no puede ser anterior a la carga.")]
     [InlineData("documento_repetido", "El albarán A2026/00007 está en dos envíos de la carta.")]
     public void No_se_admite(string codigo, string mensaje)
@@ -112,7 +112,7 @@ public class CartaPorteEnviosTests
         c.DecaVersion.Should().Be(1);
 
         var sinMotivo = c.Actualizar(Reparto(Bar(), Hotel() with { LugarDestino = "Av. Sagunto 3, Teruel" }), MasTarde);
-        (sinMotivo.Error.Codigo, sinMotivo.Error.Mensaje).Should().Be(("cartaporte.deca_motivo", "El DeCA ya está emitido: indica por qué cambia (envío 2 · Lugar de destino)."));
+        (sinMotivo.Error.Codigo, sinMotivo.Error.Mensaje).Should().Be(("cartaporte.deca_motivo", "El DeCA ya está emitido: indica el motivo del cambio (envío 2 · Lugar de destino)."));
 
         c.Actualizar(Reparto(Bar() with { Lineas = [new("Naranja", 9, 135m)] }, Hotel() with { LugarDestino = "Av. Sagunto 3, Teruel" }), MasTarde, "Lo pide el cliente").EsCorrecto.Should().BeTrue();
         Cambios(c, 2).Should().Equal(

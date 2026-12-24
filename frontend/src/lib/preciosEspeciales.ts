@@ -68,7 +68,7 @@ export const formularioReglasDe = (h: HojaPrecios | null): FormularioReglas => (
 });
 
 export function cuerpoReglas(f: FormularioReglas, dueno: DuenoPrecios, soloEmpresa: boolean) {
-  if (f.fechaInicio && f.fechaFin && f.fechaFin < f.fechaInicio) throw new Error("No pueden terminar antes de empezar.");
+  if (f.fechaInicio && f.fechaFin && f.fechaFin < f.fechaInicio) throw new Error("La fecha final no puede ser anterior a la inicial.");
   return { ...dueno, soloEmpresa, ...f, fechaInicio: f.fechaInicio || null, fechaFin: f.fechaFin || null, notas: f.notas.trim() || null };
 }
 
@@ -76,20 +76,20 @@ export function cuerpoReglas(f: FormularioReglas, dueno: DuenoPrecios, soloEmpre
 export function describirReglas(h: HojaPrecios | null): string[] {
   const f = formularioReglasDe(h);
   return [
-    (h && vigencia(h)) || "Sin fechas: valen siempre",
+    (h && vigencia(h)) || "Sin fechas: siempre vigentes",
     `Precios en ${f.divisa} ${f.preciosConIva ? "con IVA" : "sin IVA"}`,
-    f.sumaDescuentos ? "Su descuento se suma al de la tarifa" : "Su descuento sustituye al de la tarifa",
+    f.sumaDescuentos ? "Se acumula al descuento de la tarifa" : "Sustituye al descuento de la tarifa",
     f.permiteCambiarPrecio ? "El precio se puede cambiar en el documento" : "El precio no se puede cambiar en el documento",
   ];
 }
 
 /** Por qué no se aplican hoy; vacío si se aplican. */
-export const motivoReglas = (h: HojaPrecios | null, hoy: string) => (!h || h.vigente ? "" : h.fechaInicio && h.fechaInicio > hoy ? `Empiezan el ${fecha(h.fechaInicio)}` : "Terminados");
+export const motivoReglas = (h: HojaPrecios | null, hoy: string) => (!h || h.vigente ? "" : h.fechaInicio && h.fechaInicio > hoy ? `Desde el ${fecha(h.fechaInicio)}` : "Terminados");
 
 /** Qué va antes que qué, en una frase. */
 export function ordenDeAplicacion(e: PreciosEspecialesDe, dueno: DuenoPrecios): string {
-  if (!dueno.clienteId) return "Se aplican a los clientes de este tipo, antes que su tarifa. Si un cliente tiene un precio propio, manda el suyo.";
+  if (!dueno.clienteId) return "Prevalecen sobre la tarifa. Los precios propios del cliente tienen prioridad.";
   const tarifa = e.tarifa ? `la tarifa ${e.tarifa}` : "el precio de la ficha del artículo";
   const deTipo = e.preciosDeSuTipo > 0 ? `los de su tipo, ${e.tipo} (${cantidad(e.preciosDeSuTipo)}), y ` : "";
-  return `Se aplican antes que ${deTipo}${tarifa}.`;
+  return `Prevalecen sobre ${deTipo}${tarifa}.`;
 }

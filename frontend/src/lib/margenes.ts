@@ -20,7 +20,7 @@ export interface CosteArticulo {
 export interface CostesDeArticulo { metodo: string; existencias: number; valor: number; costes: CosteArticulo[] }
 
 export const CLASES_COSTE: Record<ClaseCoste, string> = {
-  Ficha: "Precio de compra de la ficha", Componentes: "La suma de sus componentes", Medio: "Coste medio del almacén", Fifo: "La entrada más antigua que queda", UltimaCompra: "La última entrada", Proveedor: "Proveedor",
+  Ficha: "Precio de compra de la ficha", Componentes: "La suma de sus componentes", Medio: "Coste medio del almacén", Fifo: "Entrada más antigua con existencias", UltimaCompra: "La última entrada", Proveedor: "Proveedor",
 };
 
 /** Los costes con el de compra que hay ahora escrito en la ficha, que puede no estar guardado. */
@@ -79,7 +79,7 @@ export const COSTES_MARGEN: { valor: CosteMargen; nombre: string }[] = [
   { valor: "UltimaCompra", nombre: "El coste de la última entrada" },
 ];
 export const AGRUPACIONES_MARGEN: { valor: AgrupacionMargenes; nombre: string }[] = [{ valor: "Familia", nombre: "Familia" }, { valor: "Marca", nombre: "Marca" }, { valor: "Ninguna", nombre: "Sin agrupar" }];
-export const ORDENES_MARGEN: { valor: OrdenMargenes; nombre: string }[] = [{ valor: "Articulo", nombre: "Nombre" }, { valor: "Codigo", nombre: "Código" }, { valor: "Margen", nombre: "Los que menos dejan" }];
+export const ORDENES_MARGEN: { valor: OrdenMargenes; nombre: string }[] = [{ valor: "Articulo", nombre: "Nombre" }, { valor: "Codigo", nombre: "Código" }, { valor: "Margen", nombre: "Menor margen" }];
 
 export const SITUACIONES_MARGEN: { valor: SituacionMargen; nombre: string; cuenta: keyof ResumenMargenes }[] = [
   { valor: "Todas", nombre: "Todos", cuenta: "articulos" },
@@ -123,7 +123,7 @@ export type PrecioFicha = "Venta" | "Compra";
 
 /** De qué se puede partir: el de venta, del que tiene o de su coste; el de compra, del que tiene o de lo que ha costado de verdad. */
 export const partidasDe = (precio: PrecioFicha): { valor: PartidaCalculo; nombre: string }[] => [
-  { valor: "Suyo", nombre: "El precio que tienen" },
+  { valor: "Suyo", nombre: "Precio actual" },
   ...(precio === "Venta" ? [{ valor: "Coste" as const, nombre: "El precio de compra de la ficha" }] : []),
   { valor: "CosteMedio", nombre: "El coste medio del almacén" },
   { valor: "UltimaCompra", nombre: "El coste de la última entrada" },
@@ -153,7 +153,7 @@ export interface FormularioPreciosFicha {
 export function cuerpoPreciosFicha(f: FormularioPreciosFicha, elegidos: string[], visibles: string[]): { cuerpo: object } | { motivo: string } {
   const conValor = f.modo !== "MargenFamilia";
   const numero = conValor && f.valor.trim() ? numeroDeTexto(f.valor) : null;
-  if (conValor && f.valor.trim() && numero === null) return { motivo: "Escribe un número." };
+  if (conValor && f.valor.trim() && numero === null) return { motivo: "Indica un número." };
   if (f.modo === "Margen" && numero !== null && numero >= 100) return { motivo: "El margen sobre la venta tiene que ser menor que el 100 %." };
   const { multiplo, menos } = REDONDEOS_VENTA[f.redondeo];
   // Partiendo de un coste, no sumar nada es dejarlo igual que él; en el suyo solo tiene sentido si se redondea.

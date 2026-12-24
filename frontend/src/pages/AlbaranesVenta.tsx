@@ -75,13 +75,13 @@ export function AlbaranesVenta() {
     const marcar = (claves: string[], marcado: boolean) => setElegidos((antes) => marcarFilas(antes, claves, marcado));
     return [
       {
-        clave: "marca", titulo: "", cabecera: (v: ResumenAlbaran[]) => <MarcaFilas claves={v.map((a) => a.id)} elegidos={elegidos} onMarcar={marcar} etiqueta="Elegir todos" />,
-        render: (a: ResumenAlbaran) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[a.id]} elegidos={elegidos} onMarcar={marcar} etiqueta={`Elegir ${a.numeroCompleto}`} /></span>,
+        clave: "marca", titulo: "", cabecera: (v: ResumenAlbaran[]) => <MarcaFilas claves={v.map((a) => a.id)} elegidos={elegidos} onMarcar={marcar} etiqueta="Seleccionar todos" />,
+        render: (a: ResumenAlbaran) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[a.id]} elegidos={elegidos} onMarcar={marcar} etiqueta={`Seleccionar ${a.numeroCompleto}`} /></span>,
       },
       { clave: "fecha", titulo: "Fecha", valor: (a) => a.fecha, render: (a) => fecha(a.fecha) },
       { clave: "numero", titulo: "Número", valor: (a) => a.numeroCompleto, render: (a) => <><strong className="mono entero">{a.numeroCompleto}</strong>{a.referencia && <span className="dato-menor">{a.referencia}</span>}</> },
-      { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (a) => a.clienteNombre, render: (a) => <>{a.clienteNombre}{a.direccionEnvio && <span className="dato-menor dos-lineas" title={a.direccionEnvio}>{a.direccionEnvio}</span>}{a.facturarANombre && <span className="dato-menor">Se factura a {a.facturarANombre}</span>}</> },
-      { clave: "paga", titulo: "Se factura a", soloExportar: true, valor: (a) => a.facturarANombre ?? "", render: () => null },
+      { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (a) => a.clienteNombre, render: (a) => <>{a.clienteNombre}{a.direccionEnvio && <span className="dato-menor dos-lineas" title={a.direccionEnvio}>{a.direccionEnvio}</span>}{a.facturarANombre && <span className="dato-menor">Facturar a {a.facturarANombre}</span>}</> },
+      { clave: "paga", titulo: "Facturar a", soloExportar: true, valor: (a) => a.facturarANombre ?? "", render: () => null },
       { clave: "pedidos", titulo: "Pedido", valor: (a) => a.pedidos.map((p) => p.numero).join(", "), render: (a) => <DocumentosEnlazados documentos={a.pedidos} base="/pedidos-venta" /> },
       { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (a) => ESTADOS_ALBARAN[a.estado].nombre, render: (a) => <span className={`pill ${ESTADOS_ALBARAN[a.estado].clase}`}>{ESTADOS_ALBARAN[a.estado].nombre}</span> },
       { clave: "facturas", titulo: "Factura", valor: (a) => a.facturas.map((f) => f.numero).join(", "), render: (a) => <DocumentosEnlazados documentos={a.facturas} base="/facturas" /> },
@@ -104,7 +104,7 @@ export function AlbaranesVenta() {
         </FichaEnPagina>
       ) : ficha ? (
         <FichaEnPagina>
-          <NuevoAlbaranVenta key={ficha.apertura} consulta={ficha.consulta} onCerrar={cerrar} onHecho={(a) => { toast(`Albarán ${a.numeroCompleto} hecho.`, "ok"); cargar(); abrir({ id: a.id }); }} />
+          <NuevoAlbaranVenta key={ficha.apertura} consulta={ficha.consulta} onCerrar={cerrar} onHecho={(a) => { toast(`Albarán ${a.numeroCompleto} generado.`, "ok"); cargar(); abrir({ id: a.id }); }} />
         </FichaEnPagina>
       ) : (
         <div>
@@ -121,7 +121,7 @@ export function AlbaranesVenta() {
             <input className="buscador" type="search" aria-label="Buscar albaranes" placeholder="Buscar" value={filtros.texto} onChange={(e) => poner({ texto: e.target.value })} />
             <select aria-label="Estado" value={filtros.estado} onChange={(e) => poner({ estado: e.target.value as FiltrosAlbaranes["estado"] })}>
               <option value="">Todos los estados</option>
-              <option value="pendientes">Con algo por facturar</option>
+              <option value="pendientes">Pendientes de facturar</option>
               {Object.entries(ESTADOS_ALBARAN).map(([valor, x]) => <option key={valor} value={valor}>{x.nombre}</option>)}
             </select>
             {almacenes.length > 1 && (
@@ -135,10 +135,10 @@ export function AlbaranesVenta() {
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {lista === null && !error && <p className="muted">Cargando…</p>}
-          {lista?.hayMas && <p className="aviso" role="note">Hay más albaranes de los que caben. Acorta las fechas o busca algo concreto para verlos.</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
           {marcados.length > 0 && (
-            <div className="barra-elegidos" role="toolbar" aria-label="Con los albaranes elegidos">
-              <strong>{marcados.length === 1 ? "1 elegido" : `${marcados.length} elegidos`} · {eur(marcados.reduce((t, a) => t + a.basePendiente, 0))}</strong>
+            <div className="barra-elegidos" role="toolbar" aria-label="Con los albaranes seleccionados">
+              <strong>{marcados.length === 1 ? "1 seleccionado" : `${marcados.length} seleccionados`} · {eur(marcados.reduce((t, a) => t + a.basePendiente, 0))}</strong>
               {puede && porFacturar.length > 0 && <button type="button" className="btn small" disabled={!!impedimento} onClick={() => setFacturando(porFacturar)}>{porFacturar.length === marcados.length ? "Facturar" : `Facturar ${porFacturar.length} de los ${marcados.length}`}</button>}
               <DocumentosJuntos clase="albaran" documentos={marcados} />
               {puede && ir && marcados.some((a) => a.estado !== "Anulado") && <button type="button" className="btn small secondary" onClick={() => ir(rutaCartaDeAlbaranes(marcados.filter((a) => a.estado !== "Anulado").map((a) => a.id)))}>Carta de porte</button>}
@@ -149,7 +149,7 @@ export function AlbaranesVenta() {
           {lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["albarán", "albaranes"]} exportarComo="albaranes-venta" claveFila={(a) => a.id} onFila={(a) => abrir(a)}
-                vacio={Object.values(filtros).some(Boolean) ? "Ninguno coincide con la búsqueda." : "Aún no hay albaranes de venta."} />
+                vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "No hay albaranes de venta."} />
             </div>
           )}
         </div>

@@ -37,13 +37,13 @@ export function PieVencimientos({ plazos, total, otraFecha, onCambio, children }
     <div className="pie-vencimientos">
       <button type="button" className="btn small secondary" onClick={() => onCambio([...plazos, plazoEscrito({ fecha: plazos[plazos.length - 1]?.fecha ?? otraFecha, importe: falta > 0 ? falta : 0 })])}>+ Añadir un vencimiento</button>
       {children}
-      {falta !== 0 && <span className="mal" role="alert">{falta > 0 ? `Faltan ${dinero(falta)} por repartir.` : `Suman ${dinero(-falta)} de más.`}</span>}
+      {falta !== 0 && <span className="mal" role="alert">{falta > 0 ? `Faltan ${dinero(falta)} por repartir.` : `Los plazos superan el total en ${dinero(-falta)}.`}</span>}
     </div>
   );
 }
 
 /** Lo apunta la rectificativa que recupera el IVA, o la que lo vuelve a repercutir: no es dinero y no se deshace suelto. */
-const deImpago = (metodo: string | null) => metodo === "IVA recuperado" || metodo === "Se debe en la factura";
+const deImpago = (metodo: string | null) => metodo === "IVA recuperado" || metodo === "Pendiente en la factura";
 const nombreMetodo = (metodo: string | null) => METODOS_COBRO.find((m) => m.valor === metodo)?.nombre ?? metodo ?? "";
 
 interface Props {
@@ -110,7 +110,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
     : v.pendiente < 0 ? <span className="pill info">A favor del cliente</span>
     : v.pendiente === 0 ? <span className="pill ok">Cobrado</span>
     : v.vencido ? <span className="pill err">Vencido</span>
-    : v.pendiente < v.importe ? <span className="pill info">Cobrado en parte</span> : <span className="pill warn">Por cobrar</span>;
+    : v.pendiente < v.importe ? <span className="pill info">Cobrado en parte</span> : <span className="pill warn">Pendiente de cobro</span>;
 
   return (
     <>
@@ -119,15 +119,15 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
           <Campo etiqueta="Forma de pago" id="fc_forma" ancho={3}>
             <SelectorMaestro id="fc_forma" valor={form.formaPagoId} opciones={formas} onCambio={(id) => void cambiarForma(id)} vacioTexto="No se indica" />
           </Campo>
-          <Campo etiqueta="Se ingresa en" id="fc_cuenta" ancho={3}>
+          <Campo etiqueta="Cuenta de ingreso" id="fc_cuenta" ancho={3}>
             <select id="fc_cuenta" value={form.cuentaId} onChange={(e) => poner({ cuentaId: e.target.value })}>
-              <option value="">No se le dice ninguna cuenta</option>
+              <option value="">Sin cuenta indicada</option>
               {cuenta && suya && <option value={suya}>{textoCuenta(cuenta)}</option>}
               {otras.map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)}</option>)}
             </select>
           </Campo>
         </div>
-      ) : <DatosDocumento datos={[["Forma de pago", f.formaPagoNombre], ["Se ingresa en", cuenta && textoCuenta(cuenta)]]} />}
+      ) : <DatosDocumento datos={[["Forma de pago", f.formaPagoNombre], ["Cuenta de ingreso", cuenta && textoCuenta(cuenta)]]} />}
 
       <h3 className="seccion-ficha">Vencimientos</h3>
       <div className="tabla-desplazable">
@@ -160,7 +160,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
       {puedeCobrar && (pendiente < 0 || compensables) && (
         <div className="acciones-saldo">
           {compensables && (
-            <button type="button" className="btn small secondary" onClick={() => setSaldando("descontar")}>{compensables.aFavor ? "Descontar de otra factura" : "Descontar lo que tiene a favor en otra factura"}</button>
+            <button type="button" className="btn small secondary" onClick={() => setSaldando("descontar")}>{compensables.aFavor ? "Descontar de otra factura" : "Compensar saldo con otra factura"}</button>
           )}
           {pendiente < 0 && <button type="button" className="btn small secondary" onClick={() => setSaldando("devolver")}>Devolver al cliente</button>}
         </div>
@@ -193,8 +193,8 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
         <Confirmacion titulo={deshacer.compensadaCon ? "Deshacer el descuento" : deshacer.importe < 0 ? "Deshacer la devolución" : "Deshacer el cobro"} textoAceptar="Deshacer" peligro onCancelar={() => setDeshacer(null)}
           onAceptar={async () => { await api.del(`/tesoreria/movimientos/${deshacer.id}`); setDeshacer(null); toast(deshacer.compensadaCon ? "Descuento deshecho." : deshacer.importe < 0 ? "Devolución deshecha." : "Cobro deshecho.", "ok"); onCambio(); }}>
           Los {dinero(Math.abs(deshacer.importeDivisa ?? deshacer.importe))} del {fecha(deshacer.fecha)}{" "}
-          {deshacer.compensadaCon ? `dejan de estar descontados: ${deshacer.importe < 0 ? "vuelven a estar a favor del cliente aquí y por cobrar" : "vuelven a estar por cobrar aquí y a favor del cliente"} en ${deshacer.compensadaCon.numeroCompleto}.`
-            : deshacer.importe < 0 ? "vuelven a estar a favor del cliente." : "vuelven a estar por cobrar."}
+          {deshacer.compensadaCon ? `dejan de estar descontados: ${deshacer.importe < 0 ? "vuelven a quedar a favor del cliente en esta factura y pendientes de cobro en" : "vuelven a quedar pendientes de cobro en esta factura y a favor del cliente en"} ${deshacer.compensadaCon.numeroCompleto}.`
+            : deshacer.importe < 0 ? "vuelven a quedar a favor del cliente." : "vuelven a quedar pendientes de cobro."}
         </Confirmacion>
       )}
       {saldando === "descontar" && compensables && <CompensarFactura factura={f} compensables={compensables} onCerrar={() => setSaldando(null)} onHecho={() => { setSaldando(null); onCambio(); }} />}
@@ -213,11 +213,11 @@ export function CobroDeSusTickets({ cobro }: { cobro: CobroFactura | null }) {
   return (
     <>
       <div className="cabecera-cobros">
-        <h3 className="seccion-ficha">Se cobra en sus tickets</h3>
+        <h3 className="seccion-ficha">Cobro en los tickets</h3>
         {pendiente !== 0 && <span>{pendiente > 0 ? "Pendiente" : "A favor del cliente"}: <strong>{eur(Math.abs(pendiente))}</strong></span>}
       </div>
       <div className="tabla-desplazable">
-        <table className="tabla-ficha" aria-label="Cobro de sus tickets">
+        <table className="tabla-ficha" aria-label="Cobro de los tickets">
           <thead><tr><th>Ticket</th><th className="num">Total</th><th className="num">Cobrado</th><th className="num">Pendiente</th></tr></thead>
           <tbody>
             {tickets.map((t) => (

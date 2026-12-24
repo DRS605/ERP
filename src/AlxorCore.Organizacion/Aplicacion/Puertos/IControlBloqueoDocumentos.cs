@@ -20,7 +20,7 @@ public static class CierreDePeriodo
     {
         ArgumentNullException.ThrowIfNull(control);
         return await control.CerradoHastaAsync(empresaId, tipo, ct).ConfigureAwait(false) is { } cerrado && fecha <= cerrado
-            ? Error.Validacion($"{codigo}.periodo_bloqueado", $"El periodo está cerrado hasta el {Dia(cerrado)} para {DocumentosDeSerie.De(tipo).EnPlural}: tiene que llevar una fecha posterior.")
+            ? Error.Validacion($"{codigo}.periodo_bloqueado", $"El periodo está cerrado hasta el {Dia(cerrado)} para {DocumentosDeSerie.De(tipo).EnPlural}: indica una fecha posterior.")
             : null;
     }
 

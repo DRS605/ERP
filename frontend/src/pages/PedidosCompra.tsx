@@ -161,7 +161,7 @@ export function PedidosCompra() {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {detalle.estado === "Borrador" && <button className="btn small" onClick={() => accion(detalle, "confirmar")}>Confirmar</button>}
               {(detalle.estado === "Confirmado" || detalle.estado === "Recibido" || detalle.estado === "Facturado") && !detalle.recibidoCompleto && <button className="btn small" onClick={() => { setRecibir(detalle); setDetalle(null); }}>Recibir</button>}
-              {detalle.hayQueFacturar && <button className="btn small secondary" onClick={() => abrirFacturar(detalle)}>{conRecepciones(detalle) ? "Facturar lo recibido" : "Facturar"}</button>}
+              {detalle.hayQueFacturar && <button className="btn small secondary" onClick={() => abrirFacturar(detalle)}>{conRecepciones(detalle) ? "Facturar recepciones" : "Facturar"}</button>}
               {detalle.estado !== "Cancelado" && detalle.estado !== "Facturado" && <button className="btn small ghost" onClick={() => accion(detalle, "cancelar")}>Cancelar</button>}
             </div>
           </div>
@@ -189,7 +189,7 @@ export function PedidosCompra() {
               <tbody>
                 {detalle.lineas.map((l) => (
                   <tr key={l.id}>
-                    <td data-titulo="Descripción"><div>{l.descripcion}{l.referenciaProveedor && <span className="dato-menor">Su ref. <span className="mono">{l.referenciaProveedor}</span></span>}</div></td>
+                    <td data-titulo="Descripción"><div>{l.descripcion}{l.referenciaProveedor && <span className="dato-menor">Ref. cliente <span className="mono">{l.referenciaProveedor}</span></span>}</div></td>
                     <td data-titulo="Cantidad" className="num" title={l.unidad && (l.factorUnidad ?? 1) !== 1 ? `${l.unidad} de ${cantidad(l.factorUnidad ?? 1)}` : undefined}>{conUnidad(l.cantidad, l)}</td>
                     <td data-titulo="Recibido" className="num">{cantidad(l.cantidadRecibida)}</td>
                     <td data-titulo="Facturado" className="num">{cantidad(l.cantidadFacturada)}</td>
@@ -210,8 +210,8 @@ export function PedidosCompra() {
         <Modal titulo={`Facturar · ${facturando.numeroCompleto}`} onGuardar={facturar} onCerrar={() => setFacturando(null)} textoGuardar="Registrar factura">
           <p style={{ margin: "0 0 12px" }}>
             {conRecepciones(facturando)
-              ? "Se factura lo recibido con albarán que aún no está facturado. Lo que falte por llegar se facturará cuando se reciba."
-              : "Aún no hay recepciones: se factura el pedido completo."}
+              ? "Se facturan las recepciones pendientes de facturar."
+              : "Sin recepciones: se factura el pedido completo."}
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
@@ -263,7 +263,7 @@ export function PedidosCompra() {
             </table>
           )}
           {propuesta && propuesta.impuestos.length > 1 && (
-            <p className="aviso" role="note">Se registrarán {propuesta.impuestos.length} gastos con este nº de factura, uno por tipo de IVA.</p>
+            <p className="aviso" role="note">La factura genera {propuesta.impuestos.length} gastos, uno por tipo de IVA.</p>
           )}
         </Modal>
       )}

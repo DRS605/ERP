@@ -40,7 +40,7 @@ public static class EndpointsSeries
         series.MapGet("/elegibles", async (TipoDocumento tipo, Guid? terceroId, Guid? centroId, IContextoEmpresa c, IResolverSerie series, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? SinEmpresa()
                 : Enum.IsDefined(tipo) ? Results.Ok(await series.ParaElegirAsync(e, tipo, terceroId, centroId, ct).ConfigureAwait(false))
-                : ResultadosHttp.AProblema(Error.Validacion("serie.tipo_no_valido", "Di de qué documentos es la serie.")))
+                : ResultadosHttp.AProblema(Error.Validacion("serie.tipo_no_valido", "Indica el tipo de documento de la serie.")))
             .WithSummary("Las series que se pueden elegir al hacer un documento, y con cuál se numera si no se elige: la del cliente o proveedor, la del centro o la general.").RequireAuthorization();
         series.MapGet("/{id:guid}", async (Guid id, IContextoEmpresa c, GestionSeries caso, NombresDeQuien nombres, CancellationToken ct) =>
             {

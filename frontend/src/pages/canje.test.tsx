@@ -82,20 +82,20 @@ describe("Cambiar tickets por una factura", () => {
   it("se dice a nombre de quién, se añaden los demás que tenga y se emite", async () => {
     respuestas["/tickets/canjeables?clienteId=c1"] = { hayMas: false, tickets: [ticket(1, { clienteId: "c1" }), ticket(2, { clienteId: "c1" }), ticket(3, { clienteId: "c1", corregido: -5 })] };
     abrir([ticket(1)]);
-    expect(boton("Hacer la factura")).toBeDisabled();
+    expect(boton("Crear factura")).toBeDisabled();
     expect(mandados("/tickets/canje/prever")).toEqual([]);
     await aNombreDelBar();
     expect(await screen.findByText("El ticket se vendió a otro nombre.")).toBeInTheDocument();
 
-    const otros = within(await screen.findByRole("region", { name: "Otros tickets suyos" }));
+    const otros = within(await screen.findByRole("region", { name: "Otros tickets del cliente" }));
     expect(otros.getByText(/tiene otros 2 tickets sin factura/)).toBeInTheDocument();
     expect(otros.getByText("T2026/000003").closest("li")).toHaveTextContent("25,00 €");
     fireEvent.click(otros.getByRole("button", { name: "Añadirlos todos" }));
-    expect(screen.queryByRole("region", { name: "Otros tickets suyos" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Otros tickets del cliente" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Quitar T2026/000003" }));
 
-    fireEvent.click(await cuando("Hacer la factura"));
-    expect(await screen.findByRole("dialog", { name: "Factura hecha" })).toHaveTextContent("FA2026/000009 a nombre de Bar La Plaza SL, de 10,00 €.");
+    fireEvent.click(await cuando("Crear factura"));
+    expect(await screen.findByRole("dialog", { name: "Factura emitida" })).toHaveTextContent("FA2026/000009 a nombre de Bar La Plaza SL, de 10,00 €.");
     expect(mandados("/tickets/canje")).toEqual([{ ticketIds: ["t1", "t2"], clienteId: "c1" }]);
     expect([hecha.mock.calls.length, alEmitir.mock.calls.length]).toEqual([1, 1]);
     fireEvent.click(boton("Imprimir en rollo"));
@@ -106,20 +106,20 @@ describe("Cambiar tickets por una factura", () => {
     sinNif = true;
     respuestas["/clientes/c1"] = { ...BAR, nifFiscal: null, calle: "Mayor 1" };
     abrir([ticket(1, { clienteId: "c1", cliente: BAR.nombre })]);
-    fireEvent.click(await screen.findByRole("button", { name: "Poner su NIF" }));
-    const d = within(await screen.findByRole("dialog", { name: "Sus datos para la factura" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Indicar NIF" }));
+    const d = within(await screen.findByRole("dialog", { name: "Datos de facturación" }));
     await waitFor(() => expect(d.getByLabelText("Domicilio")).toHaveValue("Mayor 1"));
     fireEvent.change(d.getByLabelText("NIF"), { target: { value: "B98765431" } });
     sinNif = false;
     fireEvent.click(d.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/clientes/c1", expect.objectContaining({ nifFiscal: "B98765431", nombre: BAR.nombre, calle: "Mayor 1", email: null })));
-    await cuando("Hacer la factura");
+    await cuando("Crear factura");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("lo que corrige a uno que ya tiene factura va con sus mismos datos", async () => {
     abrir([ticket(1, { id: "t5", total: -4, corrige: ["T2026/000001"] })]);
-    await cuando("Hacer la factura");
+    await cuando("Crear factura");
     expect(screen.queryByLabelText("A nombre de")).toBeNull();
     expect(mandados("/tickets/canje/prever")).toEqual([{ ticketIds: ["t5"], clienteId: null }]);
   });
@@ -160,19 +160,19 @@ describe("Devolver en el mostrador", () => {
     });
     montar(<UltimasVentas metodos={["Efectivo", "Tarjeta"]} cajaId="k1" almacenId="a1" imprimir={imprimir} onDevuelto={devuelto} onCerrar={() => undefined} />);
     fireEvent.click(await screen.findByRole("button", { name: "Devolver" }));
-    await screen.findByLabelText("Cuánto devuelve de Agua");
+    await screen.findByLabelText("Cantidad a devolver de Agua");
   }
 
   it("entra lo que trae, se le abona y se le da el dinero como pagó", async () => {
     await abrir();
     expect(boton("Devolver")).toBeDisabled();
     expect(boton("Tarjeta")).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(boton("Una más de Agua"));
-    fireEvent.click(boton("Una más de Agua"));
-    expect(screen.getByText("Di por qué lo devuelve.")).toBeInTheDocument();
+    fireEvent.click(boton("Sumar 1 de Agua"));
+    fireEvent.click(boton("Sumar 1 de Agua"));
+    expect(screen.getByText("Indica el motivo de la devolución.")).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Reclamación" })).toBeNull();
     expect(screen.getByText(/«Papel de regalo» no es mercancía: se quita/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Por qué"), { target: { value: "m1" } });
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "m1" } });
     fireEvent.click(boton("Efectivo"));
     fireEvent.click(await cuando(/^Devolver 4,60\s€$/));
 
@@ -188,17 +188,17 @@ describe("Devolver en el mostrador", () => {
 
   it("no se devuelve más de lo que se llevó, y lo que debía se descuenta", async () => {
     await abrir({}, false);
-    fireEvent.change(screen.getByLabelText("Cuánto devuelve de Pan"), { target: { value: "2" } });
-    expect(screen.getByRole("alert")).toHaveTextContent("De «Pan» solo puede devolver 1.");
-    fireEvent.click(boton("Lo devuelve todo"));
-    expect([screen.getByLabelText("Cuánto devuelve de Agua"), screen.getByLabelText("Cuánto devuelve de Pan")].map((x) => (x as HTMLInputElement).value)).toEqual(["3", "1"]);
-    fireEvent.change(screen.getByLabelText("Por qué"), { target: { value: "m2" } });
-    expect(screen.getByText("Explica qué ha pasado.")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Qué ha pasado"), { target: { value: "Golpeado" } });
-    expect(await screen.findByText(/se descuentan 2,00/)).toBeInTheDocument();
-    fireEvent.click(boton("Lo deja a su favor"));
+    fireEvent.change(screen.getByLabelText("Cantidad a devolver de Pan"), { target: { value: "2" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("«Pan»: solo se pueden devolver 1.");
+    fireEvent.click(boton("Devolver todo"));
+    expect([screen.getByLabelText("Cantidad a devolver de Agua"), screen.getByLabelText("Cantidad a devolver de Pan")].map((x) => (x as HTMLInputElement).value)).toEqual(["3", "1"]);
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "m2" } });
+    expect(screen.getByText("Indica la explicación.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Descripción"), { target: { value: "Golpeado" } });
+    expect(await screen.findByText(/Se descuenta la deuda de 2,00/)).toBeInTheDocument();
+    fireEvent.click(boton("Dejar a favor del cliente"));
     fireEvent.click(await cuando(/^Abonar 6,60\s€$/));
-    await screen.findByRole("dialog", { name: "Devolución hecha" });
+    await screen.findByRole("dialog", { name: "Devolución realizada" });
     expect(mandados("/tickets/devolucion")[0]).toMatchObject({ metodo: null, explicacion: "Golpeado" });
     expect(archivo).not.toHaveBeenCalled();
   });
@@ -207,10 +207,10 @@ describe("Devolver en el mostrador", () => {
     permisos.sin = "cobro.registrar";
     post.mockImplementation(async () => ({ abono: 3.3, descontado: 0, aDevolver: 3.3, puedeQuedarAFavor: false, avisos: [] }));
     await abrir({ cliente: null, clienteId: null });
-    expect(screen.queryByRole("group", { name: "Cómo se le devuelve el dinero" })).toBeNull();
-    fireEvent.click(boton("Una más de Agua"));
-    fireEvent.change(screen.getByLabelText("Por qué"), { target: { value: "m1" } });
-    expect(await screen.findByText(/No tienes permiso para devolver dinero/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Forma de devolución" })).toBeNull();
+    fireEvent.click(boton("Sumar 1 de Agua"));
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "m1" } });
+    expect(await screen.findByText(/Sin permiso para devolver dinero/)).toBeInTheDocument();
     expect(boton(/^Abonar 3,30/)).toBeDisabled();
   });
 });
@@ -227,7 +227,7 @@ describe("Las últimas ventas", () => {
     expect(await fila(1)).toHaveTextContent("Cambiado por la factura FA2026/000009");
     const botones = async (n: number) => within(await fila(n)).getAllByRole("button").map((b) => b.textContent);
     expect([await botones(1), await botones(2), await botones(3)]).toEqual([
-      ["T2026/000001", "FA2026/000009", "Devolver", "Imprimir", "Enviar"], ["T2026/000002", "Imprimir", "Enviar"], ["T2026/000003", "Hacer factura", "Devolver", "Imprimir", "Enviar"]]);
+      ["T2026/000001", "FA2026/000009", "Devolver", "Imprimir", "Enviar"], ["T2026/000002", "Imprimir", "Enviar"], ["T2026/000003", "Cambiar por factura", "Devolver", "Imprimir", "Enviar"]]);
     fireEvent.change(screen.getByLabelText("Número del ticket o cliente"), { target: { value: "https://x/ValidarQR?nif=B1&numserie=T2026%2F000003&importe=10" } });
     await waitFor(() => expect(get).toHaveBeenCalledWith("/tickets/ultimos?texto=T2026%2F000003"));
   });
@@ -243,7 +243,7 @@ describe("En la ficha de la factura", () => {
 
   it("un ticket se cambia por una factura, y ya cambiado no se anula", async () => {
     servir(facturaDePrueba({ tipo: "Simplificada", numeroCompleto: "T2026/000001" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Hacer factura" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cambiar por factura" }));
     expect(await screen.findByRole("dialog", { name: "Cambiar por una factura" })).toHaveTextContent("A nombre de ACME SL");
   });
 
@@ -252,10 +252,10 @@ describe("En la ficha de la factura", () => {
       tipo: "Simplificada", numeroCompleto: "T2026/000001", canjeadaEnId: "f9", canjeadaEnNumero: "FA2026/000009",
       correcciones: [{ id: "r1", numero: "RT2026/000001", fecha: "2026-12-05", metodo: "Diferencias", cambia: { base: -10, iva: -2.1, recargo: 0, retencion: 0, total: -12.1 }, facturaId: null, facturaNumero: null }],
     }));
-    expect(await screen.findByText(/Se cambió por la factura/)).toHaveTextContent("Se cambió por la factura FA2026/000009, que es la que tiene el cliente.");
-    expect(acciones()).not.toContain("Hacer factura");
+    expect(await screen.findByText(/Canjeado por la factura/)).toHaveTextContent("Canjeado por la factura FA2026/000009, en poder del cliente.");
+    expect(acciones()).not.toContain("Cambiar por factura");
     expect(acciones()).not.toContain("Anular…");
-    fireEvent.click(boton("Hacer su factura"));
+    fireEvent.click(boton("Crear factura"));
     await waitFor(() => expect(mandados("/tickets/canje/prever")).toEqual([{ ticketIds: ["r1"], clienteId: null }]));
   });
 
@@ -265,11 +265,11 @@ describe("En la ficha de la factura", () => {
     servir(
       facturaDePrueba({ esCanje: true, canjeados, lineas: canjeados.map((t) => ({ ...linea, descripcion: `Lo del ${t.id}`, base: 50, ticket: t })) }),
       { tickets: [{ id: "t1", numero: "T2026/000001", total: 60.5, cobrado: 60.5, pendiente: 0 }, { id: "t2", numero: "T2026/000002", total: 60.5, cobrado: 0, pendiente: 60.5 }], cobrado: 60.5, pendiente: 60.5 });
-    expect(await screen.findByText(/Hecha a cambio de 2 tickets/)).toBeInTheDocument();
-    for (const no of ["Rectificar", "Copiar", "Devolver", "Reclamación", "Registrar cobro", "Hacer factura"]) expect(acciones()).not.toContain(no);
+    expect(await screen.findByText(/Emitida en canje de 2 tickets/)).toBeInTheDocument();
+    for (const no of ["Rectificar", "Copiar", "Devolver", "Reclamación", "Registrar cobro", "Cambiar por factura"]) expect(acciones()).not.toContain(no);
     expect(acciones()).toContain("Anular…");
     fireEvent.click(screen.getByRole("tab", { name: "Cobros" }));
-    const tabla = within(await screen.findByRole("table", { name: "Cobro de sus tickets" }));
+    const tabla = within(await screen.findByRole("table", { name: "Cobro de los tickets" }));
     expect(tabla.getAllByRole("row").map((r) => r.textContent!.replace(/\u00a0/g, " "))).toEqual(["TicketTotalCobradoPendiente", "T2026/00000160,50 €60,50 €", "T2026/00000260,50 €0,00 €60,50 €"]);
     // No tiene vencimientos que cuadrar.
     fireEvent.click(boton("Guardar"));
@@ -290,19 +290,19 @@ describe("En la lista de facturas", () => {
     montar(<p />, "/facturas");
     const fila = async (texto: string) => (await screen.findAllByRole("row")).find((r) => [...r.children].some((c) => c.textContent!.startsWith(texto)))!;
     await screen.findByText("T2026/000001");
-    expect(await fila("FA2026/000009")).toHaveTextContent("A cambio de T2026/000003");
+    expect(await fila("FA2026/000009")).toHaveTextContent("En canje de T2026/000003");
     expect(await fila("FA2026/000009")).toHaveTextContent("En sus tickets");
     expect(await fila("T2026/000003")).toHaveTextContent("En la factura FA2026/000009");
     expect(document.querySelector("tfoot")!).toHaveTextContent("70,00 €");
 
     const elegir = (numero: string) => fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(numero) }));
     elegir("T2026/000001");
-    expect(boton("Hacer factura")).toBeInTheDocument();
+    expect(boton("Crear factura")).toBeInTheDocument();
     elegir("T2026/000002");
-    fireEvent.click(boton("Hacer una factura con ellos"));
+    fireEvent.click(boton("Facturar seleccionados"));
     await waitFor(() => expect(mandados("/tickets/canje/prever")).toEqual([{ ticketIds: ["t2", "t1"], clienteId: "c1" }]));
     fireEvent.click(boton("Cancelar"));
     elegir("T2026/000003");
-    expect(screen.queryByRole("button", { name: "Hacer una factura con ellos" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Facturar seleccionados" })).toBeNull();
   });
 });

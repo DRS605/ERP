@@ -149,17 +149,17 @@ describe("Carta de porte: lógica de la ficha", () => {
       }
     };
     const base = con(formularioVacio("2026-12-21"), { destinatarioNombre: "X", lineas: [NARANJA] });
-    expect(fallo(con(base, { destinatarioNombre: " " }))).toEqual(["datos", "Indica el destinatario: elige un cliente o escribe su nombre."]);
+    expect(fallo(con(base, { destinatarioNombre: " " }))).toEqual(["datos", "Indica el destinatario: selecciona un cliente o escribe su nombre."]);
     expect(fallo({ ...base, fechaCarga: "2026-12-21", fechaEntrega: "2026-12-20" })).toEqual(["datos", "La entrega no puede ser anterior a la carga."]);
     expect(fallo(con(base, { lineas: [mercanciaVacia()] }))).toEqual(["mercancias", "Añade al menos una mercancía con su descripción."]);
     expect(fallo(con(base, { lineas: [{ ...NARANJA, bultos: "2,5" }] }))?.[1]).toContain("número entero");
     expect(fallo(con(base, { lineas: [{ ...NARANJA, pesoKg: "mucho" }] }))?.[1]).toContain("peso no es un número");
-    expect(fallo(con(base, { lineas: [NARANJA, { ...mercanciaVacia(), bultos: "3" }] }))).toEqual(["mercancias", "Mercancía 2: escribe qué es."]);
+    expect(fallo(con(base, { lineas: [NARANJA, { ...mercanciaVacia(), bultos: "3" }] }))).toEqual(["mercancias", "Mercancía 2: indica la descripción."]);
 
     // Con varios, cada error dice de cuál es y lleva a los envíos.
     const dos = (cambio: Partial<FormularioEnvio>): FormularioCarta => ({ ...base, fechaCarga: "2026-12-21", envios: [...base.envios, { ...base.envios[0], clave: "e2", ...cambio }] });
     expect(fallo(dos({}))).toBeNull();
-    expect(fallo(dos({ destinatarioNombre: "" }))).toEqual(["mercancias", "Envío 2: indica el destinatario: elige un cliente o escribe su nombre."]);
+    expect(fallo(dos({ destinatarioNombre: "" }))).toEqual(["mercancias", "Envío 2: indica el destinatario: selecciona un cliente o escribe su nombre."]);
     expect(fallo(dos({ fechaEntrega: "2026-12-20" }))).toEqual(["mercancias", "Envío 2: la entrega no puede ser anterior a la carga."]);
     expect(fallo(dos({ lineas: [] }))).toEqual(["mercancias", "Envío 2: añade al menos una mercancía con su descripción."]);
     expect(fallo(dos({ lineas: [NARANJA, { ...NARANJA, pesoKg: "mucho" }] }))).toEqual(["mercancias", "Envío 2, mercancía 2: el peso no es un número válido."]);
@@ -198,7 +198,7 @@ describe("Carta de porte: lógica de la ficha", () => {
       descripcion: "Esmalte", lote: null, embalaje: null, bultos: 2, pesoKg: 44.8, productoId: "p1", cantidad: 40, unidad: "bote", volumenM3: 0.05,
       adr: { texto: "UN 1263 PINTURA, 3, II, (D/E)", numeroOnu: "1263", categoria: 2, cantidad: 160, medida: "Litros", regimen: "Completo" },
     }]);
-    expect(() => cuerpoCarta(conLineas(pintura("1", { texto: " " })))).toThrow(/escribe la mercancía peligrosa/);
+    expect(() => cuerpoCarta(conLineas(pintura("1", { texto: " " })))).toThrow(/indica la mercancía peligrosa/);
     expect(() => cuerpoCarta(conLineas(pintura("mucha")))).toThrow(/Mercancía 1/);
 
     expect(resumenAdr([mercanciaVacia()])).toBeNull();
@@ -299,7 +299,7 @@ describe("Cartas de porte: lista y ficha", () => {
 
     // Sin semirremolque, avisa de que el documento de control lo pide.
     fireEvent.change(campo("cp_remolque"), { target: { value: "" } });
-    expect(screen.getByText(/lleva también la matrícula del semirremolque/)).toBeInTheDocument();
+    expect(screen.getByText(/requiere la matrícula del semirremolque/)).toBeInTheDocument();
     fireEvent.change(campo("cp_remolque"), { target: { value: "v2" } });
     fireEvent.change(campo("cp_temp"), { target: { value: "0 a 4 °C" } });
 
@@ -442,8 +442,8 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
   async function elegirAlbaran() {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Desde albaranes" }));
-    fireEvent.click(await screen.findByLabelText("Elegir albarán AV2026/00007"));
-    fireEvent.click(screen.getByRole("button", { name: "Hacer la carta" }));
+    fireEvent.click(await screen.findByLabelText("Seleccionar albarán AV2026/00007"));
+    fireEvent.click(screen.getByRole("button", { name: "Crear carta de porte" }));
     await waitFor(() => expect(campo("cp_destino")).toHaveValue("Ctra. de la Isla s/n, 41014 Sevilla"));
   }
 
@@ -460,10 +460,10 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     fireEvent.change(screen.getByLabelText("Transportista de los albaranes"), { target: { value: "TBA" } });
     expect(within(tabla).getAllByRole("row")[1].textContent).toContain("AV2026/00008");
     fireEvent.change(screen.getByLabelText("Transportista de los albaranes"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Hacer la carta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Crear carta de porte" }));
     expect(await screen.findByText("Marca al menos uno.")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Elegir albarán AV2026/00007"));
-    fireEvent.click(screen.getByRole("button", { name: "Hacer la carta" }));
+    fireEvent.click(screen.getByLabelText("Seleccionar albarán AV2026/00007"));
+    fireEvent.click(screen.getByRole("button", { name: "Crear carta de porte" }));
 
     await waitFor(() => expect(campo("cp_destino")).toHaveValue("Ctra. de la Isla s/n, 41014 Sevilla"));
     fireEvent.click(pestana("Transporte"));
@@ -474,9 +474,9 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     // 400 litros de categoría 2 son 1200 puntos: hace falta el certificado del conductor y el equipo del vehículo.
     fireEvent.click(pestana("Mercancías"));
     const cuadro = screen.getByRole("region", { name: "Mercancías peligrosas del vehículo" });
-    expect(cuadro.textContent).toContain("Suma 1200 puntos y pasa de 1000".replace("1200", (1200).toLocaleString("es-ES")).replace("1000", (1000).toLocaleString("es-ES")));
-    expect(cuadro.textContent).toContain("Javier Lahoz no tiene puesto el certificado ADR.");
-    expect(cuadro.textContent).toContain("4521KBD no tiene marcado el equipo ADR");
+    expect(cuadro.textContent).toContain("1200 puntos y pasa de 1000".replace("1200", (1200).toLocaleString("es-ES")).replace("1000", (1000).toLocaleString("es-ES")));
+    expect(cuadro.textContent).toContain("Javier Lahoz no tiene certificado ADR en su ficha.");
+    expect(cuadro.textContent).toContain("4521KBD no tiene equipo ADR en la ficha del transportista.");
 
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(post).toHaveBeenCalled());
@@ -492,17 +492,17 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     yaEmitidas = ["AV2026/00007", "AV2026/00008"].map((documento) => ({ id: "cp1", numeroCompleto: "CP2026/00001", fechaExpedicion: "2026-12-21", documento }));
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Desde albaranes" }));
-    fireEvent.click(await screen.findByLabelText("Elegir todos"));
-    fireEvent.click(screen.getByRole("button", { name: "Hacer la carta (3)" }));
+    fireEvent.click(await screen.findByLabelText("Seleccionar todos"));
+    fireEvent.click(screen.getByRole("button", { name: "Crear carta de porte (3)" }));
 
     fireEvent.click(await screen.findByRole("tab", { name: "Envíos (3)" }));
     expect(screen.getByRole("heading", { name: "Nueva carta de porte con 3 envíos" })).toBeInTheDocument();
     expect(screen.getByText(/Los documentos llevan conductores distintos/)).toBeInTheDocument();
-    expect(screen.getByText(/Ya tienen carta de porte: /).textContent).toContain("CP2026/00001 (AV2026/00007, AV2026/00008). Al guardar esta tendrán otra más.");
+    expect(screen.getByText(/Con carta de porte: /).textContent).toContain("CP2026/00001 (AV2026/00007, AV2026/00008). Al guardar esta tendrán otra.");
     const envio = (n: number) => screen.getByRole("region", { name: `Envío ${n}` });
-    expect(envio(2).textContent).toContain("Albarán AV2026/00008Su ref. OBRA 5");
+    expect(envio(2).textContent).toContain("Albarán AV2026/00008Ref. cliente OBRA 5");
     expect(envio(3).textContent).toContain("Factura FV2026/00012");
-    expect(screen.getByText("Lleva el vehículo").parentElement!.textContent).toContain("28 bultos · 582,5 kg");
+    expect(screen.getByText("Ocupa el vehículo completo").parentElement!.textContent).toContain("28 bultos · 582,5 kg");
     // La mercancía peligrosa se suma de todo el vehículo.
     expect(screen.getByRole("region", { name: "Mercancías peligrosas del vehículo" }).textContent).toContain((1200).toLocaleString("es-ES"));
 
@@ -529,21 +529,21 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     fireEvent.click(pestana("Mercancías"));
     fireEvent.click(screen.getByRole("button", { name: "Desde albaranes" }));
     // El suyo ya no se ofrece.
-    await screen.findByLabelText("Elegir albarán AV2026/00008");
-    expect(screen.queryByLabelText("Elegir albarán AV2026/00007")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Elegir todos"));
-    fireEvent.click(screen.getByRole("button", { name: "Añadir a la carta (2)" }));
+    await screen.findByLabelText("Seleccionar albarán AV2026/00008");
+    expect(screen.queryByLabelText("Seleccionar albarán AV2026/00007")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Seleccionar todos"));
+    fireEvent.click(screen.getByRole("button", { name: "Añadir a la carta de porte (2)" }));
     expect(await screen.findByRole("tab", { name: "Envíos (3)" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("region", { name: "Envío 1" }).textContent).toContain("Albarán AV2026/00007");
 
     // Otro escrito a mano se abre vacío: sin destinatario no se guarda.
-    fireEvent.click(screen.getByRole("button", { name: "Escribirlo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manual" }));
     const cuarto = () => screen.getByRole("region", { name: "Envío 4" });
     fireEvent.click(within(cuarto()).getByRole("button", { expanded: true }));
     fireEvent.click(pestana("Datos"));
     expect(screen.queryByLabelText("Lugar de destino (entrega)")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(await screen.findByText("Envío 4: indica el destinatario: elige un cliente o escribe su nombre.")).toBeInTheDocument();
+    expect(await screen.findByText("Envío 4: indica el destinatario: selecciona un cliente o escribe su nombre.")).toBeInTheDocument();
     expect(within(cuarto()).getByLabelText("Nombre o razón social")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
   });
@@ -551,7 +551,7 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
   it("avisa si el albarán ya tiene carta y dice qué falla si no se puede leer", async () => {
     yaEmitidas = [{ id: "cp1", numeroCompleto: "CP2026/00001", fechaExpedicion: "2026-12-21", documento: "AV2026/00007" }];
     await elegirAlbaran();
-    expect(screen.getByText(/El albarán AV2026\/00007 ya tiene la carta de porte/).textContent).toContain("CP2026/00001. Al guardar esta tendrá otra más.");
+    expect(screen.getByText(/El albarán AV2026\/00007 ya tiene la carta de porte/).textContent).toContain("CP2026/00001. Al guardar esta tendrá otra.");
   });
 
   it("un artículo trae sus bultos y su peso, se recalculan con la cantidad y lo corregido de su ADR se queda", async () => {
@@ -574,7 +574,7 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     expect(screen.getByLabelText("Peso de la mercancía 1")).toHaveValue("53");
     expect(screen.getByLabelText("Cantidad ADR de la mercancía 1")).toHaveValue("40");
     expect(screen.getByLabelText("Descripción ADR de la mercancía 1")).toHaveValue("UN 1263 PINTURA, 3, III, (D/E)");
-    expect(screen.getByText(/no hacen falta el certificado ADR/)).toBeInTheDocument();
+    expect(screen.getByText(/sin certificado ADR/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "La mercancía 1 no es peligrosa" }));
     expect(screen.queryByRole("region", { name: "Mercancías peligrosas del vehículo" })).toBeNull();
@@ -625,7 +625,7 @@ describe("DeCA: documento electrónico de control", () => {
     montar();
     expect(await screen.findByRole("button", { name: /^Sin DeCA 1/ })).toBeInTheDocument();
     fireEvent.click((await screen.findAllByText("CP2026/00001"))[0]);
-    expect(await screen.findByText("Falta emitir el DeCA")).toBeInTheDocument();
+    expect(await screen.findByText("DeCA pendiente de emitir")).toBeInTheDocument();
     fireEvent.click(pestana("DeCA"));
 
     // El DeCA sale de lo guardado: con cambios sin guardar no se emite.
@@ -633,7 +633,7 @@ describe("DeCA: documento electrónico de control", () => {
     fireEvent.change(campo("cp_obs"), { target: { value: "Muelle 3" } });
     fireEvent.click(pestana("DeCA"));
     expect(screen.getByRole("button", { name: "Emitir DeCA" })).toBeDisabled();
-    expect(screen.getByText(/Guarda antes los cambios/)).toBeInTheDocument();
+    expect(screen.getByText(/Guarda los cambios de la carta/)).toBeInTheDocument();
     fireEvent.click(pestana("Notas"));
     fireEvent.change(campo("cp_obs"), { target: { value: "" } });
     fireEvent.click(pestana("DeCA"));
@@ -644,7 +644,7 @@ describe("DeCA: documento electrónico de control", () => {
 
     post.mockResolvedValueOnce(EMITIDA);
     fireEvent.click(screen.getByRole("button", { name: "Emitir DeCA" }));
-    expect(await screen.findByText(/DeCA emitido. Haz llegar/)).toBeInTheDocument();
+    expect(await screen.findByText(/DeCA emitido. Entrega/)).toBeInTheDocument();
     expect(post).toHaveBeenLastCalledWith("/cartas-porte/cp1/deca");
     expect(campo("cp_deca_url")).toHaveValue(URL_DECA);
     expect(await screen.findByRole("img", { name: "Código QR del DeCA CP2026/00001" })).toHaveAttribute("src", "blob:fichero");
@@ -661,9 +661,9 @@ describe("DeCA: documento electrónico de control", () => {
 
     carta = { ...CARTA, exencionDeca: "Mudanza" };
     await abrirCarta();
-    expect(screen.getByText("No necesita DeCA")).toBeInTheDocument();
+    expect(screen.getByText("DeCA no necesario")).toBeInTheDocument();
     fireEvent.click(pestana("DeCA"));
-    expect(screen.getByText("Este transporte no necesita DeCA. Mudanza.")).toBeInTheDocument();
+    expect(screen.getByText("Transporte exento de DeCA. Mudanza.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Emitir DeCA" })).toBeNull();
   });
 
@@ -702,7 +702,7 @@ describe("DeCA: documento electrónico de control", () => {
     let dialogo = await screen.findByRole("alertdialog", { name: "Motivo del cambio" });
     expect(dialogo).toHaveTextContent("indica por qué cambia (lugar de destino)");
     fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
-    expect(await screen.findByText("No se ha guardado: falta el motivo del cambio.")).toBeInTheDocument();
+    expect(await screen.findByText("Falta el motivo del cambio.")).toBeInTheDocument();
     expect(campo("cp_destino")).toHaveValue("Mercamadrid, Madrid");
 
     put.mockRejectedValueOnce(pide()).mockRejectedValueOnce(pide());
@@ -714,7 +714,7 @@ describe("DeCA: documento electrónico de control", () => {
     put.mockResolvedValueOnce({ ...EMITIDA, deca: { ...DECA, version: 2 } });
     fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "Cambia la entrega" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
-    expect(await screen.findByText("Carta de porte CP2026/00001 guardada. Su DeCA ha cambiado: haz llegar la copia nueva al conductor.")).toBeInTheDocument();
+    expect(await screen.findByText("Carta de porte CP2026/00001 guardada. DeCA modificado: entrega la copia nueva al conductor.")).toBeInTheDocument();
     expect(put).toHaveBeenLastCalledWith("/cartas-porte/cp1", expect.objectContaining({ envios: [expect.objectContaining({ lugarDestino: "Mercamadrid, Madrid" })], motivoCambio: "Cambia la entrega", exencionDeca: "Ninguna" }));
   });
 

@@ -150,7 +150,7 @@ export interface DatosApunte {
 export const ACTIVIDADES: { valor: ActividadPlastico; nombre: string; modelo: string; libro: string }[] = [
   { valor: "Fabricante", nombre: "Fabricante", modelo: "Modelo 592 · Fabricante", libro: "Contabilidad de productos" },
   { valor: "Adquirente", nombre: "Compras en la UE", modelo: "Modelo 592 · Compras en la UE", libro: "Libro registro de existencias" },
-  { valor: "Devolucion", nombre: "Devolución", modelo: "Modelo A22 · Devolución", libro: "Lo que se pide" },
+  { valor: "Devolucion", nombre: "Devolución", modelo: "Modelo A22 · Devolución", libro: "Líneas" },
 ];
 export const actividadDe = (valor: ActividadPlastico) => ACTIVIDADES.find((a) => a.valor === valor) ?? ACTIVIDADES[0];
 export const esActividad = (texto: string | null): texto is ActividadPlastico => ACTIVIDADES.some((a) => a.valor === texto);
@@ -164,9 +164,9 @@ export const CONCEPTOS: Record<ConceptoPlastico, string> = {
   Adquisicion: "Compra en la UE",
   EnvioFuera: "Envío fuera de España",
   Destruccion: "Destrucción",
-  Solicitud: "Devolución que se pide",
-  EntregaNoHecha: "Entrega que no se hizo",
-  VueltaAlAlmacen: "Vuelta al almacén",
+  Solicitud: "Devolución solicitada",
+  EntregaNoHecha: "Entrega no realizada",
+  VueltaAlAlmacen: "Devolución al almacén",
 };
 
 /** Los que se pueden apuntar a mano en cada declaración. */
@@ -178,9 +178,9 @@ export const CONCEPTOS_A_MANO: Record<ActividadPlastico, ConceptoPlastico[]> = {
 
 /** Lo que se decide sobre lo que quita una rectificativa. */
 export const DECISIONES: { concepto: ConceptoPlastico; nombre: string; efecto: string }[] = [
-  { concepto: "Devolucion", nombre: "Lo devolvió para destruirlo o reciclarlo", efecto: "Se deduce de la cuota." },
-  { concepto: "EntregaNoHecha", nombre: "No se llegó a entregar", efecto: "Se quita de las entregas." },
-  { concepto: "VueltaAlAlmacen", nombre: "Volvió al almacén para venderlo", efecto: "No cambia la cuota." },
+  { concepto: "Devolucion", nombre: "Devuelto para destrucción o reciclado", efecto: "Se deduce de la cuota." },
+  { concepto: "EntregaNoHecha", nombre: "No entregado", efecto: "Se resta de las entregas." },
+  { concepto: "VueltaAlAlmacen", nombre: "Devuelto al almacén para su venta", efecto: "Sin efecto en la cuota." },
 ];
 
 const REGIMENES: Record<RegimenPlastico, string> = {
@@ -192,10 +192,10 @@ const REGIMENES: Record<RegimenPlastico, string> = {
   OtroDestino: "No se usa en envases",
   EnviadoFuera: "Enviado fuera de España",
   PerdidoAntesDeEntregar: "Perdido antes de entregarlo",
-  TraidoConSanitarios: "Llegó con medicamentos dentro",
+  TraidoConSanitarios: "Recibido como envase de medicamentos",
   ReenviadoFuera: "Reenviado fuera en plazo",
   DestruidoEnPlazo: "Destruido en plazo",
-  HastaCincoKilos: "No pasa de 5 kg al mes",
+  HastaCincoKilos: "Hasta 5 kg al mes",
 };
 export const nombreRegimen = (r: RegimenPlastico) => REGIMENES[r] ?? r;
 
@@ -219,8 +219,8 @@ export const MOTIVOS_DEVOLUCION: { valor: string; nombre: string; sinEnvase?: bo
   { valor: "b", nombre: "Importado y estropeado o destruido" },
   { valor: "c", nombre: "Importado y devuelto para destruirlo o volver a fabricar con él" },
   { valor: "e", nombre: "Comprado en España y destinado a medicamentos o productos sanitarios" },
-  { valor: "f", nombre: "Comprado en España y modificado para que se pueda reutilizar" },
-  { valor: "g", nombre: "Semielaborado o cierre comprado en España que no se usa en envases", sinEnvase: true },
+  { valor: "f", nombre: "Adquirido en España y modificado para su reutilización" },
+  { valor: "g", nombre: "Semielaborado o cierre adquirido en España no usado en envases", sinEnvase: true },
 ];
 
 /** Quién es el tercero de un apunte. */
@@ -228,7 +228,7 @@ export const terceroDe = (concepto: ConceptoPlastico): string | null =>
   concepto === "Adquisicion" ? "Proveedor"
     : concepto === "Entrega" || concepto === "EntregaNoHecha" || concepto === "VueltaAlAlmacen" ? "Cliente"
       : concepto === "EnvioFuera" || concepto === "Solicitud" ? "Destinatario"
-        : concepto === "Devolucion" ? "Quien lo devuelve o a quien se devuelve"
+        : concepto === "Devolucion" ? "Remitente o destinatario"
           : null;
 
 export const kilos = (n: number) => `${n.toLocaleString("es-ES", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`;
@@ -250,7 +250,7 @@ export const DESTINOS: Record<DestinoPlastico, string> = { Ingresar: "A ingresar
 /** Las casillas como se leen en el modelo, con su número. */
 export function filasCasillas({ actividad, casillas: c, libro }: Pick<PeriodoPlastico, "actividad" | "casillas" | "libro">): { casilla: string; nombre: string; valor: string; fuerte?: boolean }[] {
   if (actividad === "Devolucion") return [
-    { casilla: "", nombre: "Plástico no reciclado por el que se pide", valor: kilos(suma(libro, "kgNoReciclado")) },
+    { casilla: "", nombre: "Plástico no reciclado de la solicitud", valor: kilos(suma(libro, "kgNoReciclado")) },
     { casilla: "", nombre: "Euros por kilo", valor: eur(c.tipo) },
     { casilla: "", nombre: "A devolver", valor: eur(-c.resultado), fuerte: true },
   ];

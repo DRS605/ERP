@@ -103,7 +103,7 @@ export function EnCurso<D extends { id: string; numeroCompleto: string; referenc
 }) {
   return documentos.length === 0 ? null : (
     <div className="aviso aviso-lista" role="note">
-      {documentos.length === 1 ? `${uno}:` : `Ya tiene ${documentos.length} ${varios}:`}
+      {documentos.length === 1 ? `${uno}:` : `${documentos.length} ${varios}:`}
       <ul>
         {documentos.slice(0, A_LA_VISTA).map((d) => (
           <li key={d.id}><Enlace a={`${ruta}/${d.id}`} className="mono">{d.numeroCompleto}</Enlace>{d.referencia && ` (${d.referencia})`} del {fecha(d.fecha)}{detalle(d)}</li>

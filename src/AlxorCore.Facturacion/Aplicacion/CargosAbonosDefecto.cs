@@ -43,7 +43,7 @@ public sealed record CargoAbonoDefectoComando(
     IReadOnlyDictionary<string, string?>? ConceptoEnIdiomas = null, string? Cuenta = null, Guid? AcreedorId = null, bool SinComision = false)
 {
     internal Resultado<DatosCargo> Datos() => Destino == DestinoCargo.Aparte && string.IsNullOrWhiteSpace(CodigoIva)
-        ? Resultado.Fallo<DatosCargo>(Error.Validacion("cargo.iva_obligatorio", "Indica el IVA del cargo o abono: va en una línea aparte."))
+        ? Resultado.Fallo<DatosCargo>(Error.Validacion("cargo.iva_obligatorio", "Indica el IVA del concepto adicional en línea aparte."))
         : new CargoComando(Concepto, Valor, CodigoIva, Porcentaje, EsAbono, Calculo, Destino, Reparto, Base, PorDefecto: true, Cuenta, AcreedorId, SinComision).Datos();
 }
 

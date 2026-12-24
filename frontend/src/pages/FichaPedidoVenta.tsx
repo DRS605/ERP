@@ -132,7 +132,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   }
   const guardadas = useMemo(() => formularioDePedido(p).lineas, [p]);
   const avisando = (hacer: () => Promise<unknown>) => () => void hacer().catch((e: Error) => toast(e.message, "err"));
-  const reabrir = () => riesgo.ejecutar((cabeceras) => api.post<PedidoVenta>(`/pedidos-venta/${p.id}/reabrir`, {}, cabeceras), (r) => { onCambio(r); toast("Vuelve a estar por entregar.", "ok"); });
+  const reabrir = () => riesgo.ejecutar((cabeceras) => api.post<PedidoVenta>(`/pedidos-venta/${p.id}/reabrir`, {}, cabeceras), (r) => { onCambio(r); toast("Pendiente de entregar de nuevo.", "ok"); });
   const imprimir = (consulta = "") => descargarListado(`/pedidos-venta/${p.id}/pdf${consulta}`, `Pedido-${p.numeroCompleto.replace(/\//g, "-")}.pdf`);
 
   const falta = porServir(p);
@@ -144,22 +144,22 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const reservado = p.lineas.reduce((t, l) => t + (l.reservado ?? 0), 0);
   const suyos: [string, ReactNode][] = [
     ...(edita ? [] : [
-      ["Cliente", <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>], ["Se factura a", p.facturarAId && <Enlace a={`/clientes/${p.facturarAId}`}>{p.facturarANombre}</Enlace>],
-      ["Fecha", fecha(p.fecha)], ["Fecha de entrega", p.fechaEntrega && fecha(p.fechaEntrega)], ["Su número de pedido", p.referencia], ["Solicitado por", p.solicitadoPor], ["Ha llegado por", nombreVia(p.via)],
+      ["Cliente", <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>], ["Facturar a", p.facturarAId && <Enlace a={`/clientes/${p.facturarAId}`}>{p.facturarANombre}</Enlace>],
+      ["Fecha", fecha(p.fecha)], ["Fecha de entrega", p.fechaEntrega && fecha(p.fechaEntrega)], ["Pedido del cliente", p.referencia], ["Solicitado por", p.solicitadoPor], ["Vía de recepción", nombreVia(p.via)],
       ["Almacén", p.almacenId && <Enlace a={`/almacenes/${p.almacenId}`}>{p.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", p.comercialNombre], ["Forma de pago", p.formaPagoNombre ?? p.formaPagoCliente], ["Divisa", textoMoneda(p)],
       ["Centro de coste", centro && textoCentro(centro)],
     ] as [string, ReactNode][]),
-    ["Se le manda en", nombreDeIdioma(p.idioma).toLowerCase()], ["Lleva", carga],
+    ["Idioma", nombreDeIdioma(p.idioma).toLowerCase()], ["Carga", carga],
   ];
 
   const leidas = (
-    <LineasLeidas titulo="Lo que se pidió" lineas={p.lineas} totales={p.totales}
+    <LineasLeidas titulo="Líneas" lineas={p.lineas} totales={p.totales}
       avance={[...(entregado ? [{ titulo: "Servido", valor: (l: LineaPedido) => l.cantidadServida }] : []), { titulo: "Facturado", valor: (l) => l.cantidadFacturada }]}
-      nota={(l) => !!l.cantidadAnulada && <span className="dato-menor">Ya no se {l.cantidadAnulada === 1 ? "entrega" : "entregan"} {cantidad(l.cantidadAnulada)}{l.motivoAnulada && `: ${l.motivoAnulada}`}</span>} />
+      nota={(l) => !!l.cantidadAnulada && <span className="dato-menor">Pendiente cerrado: {cantidad(l.cantidadAnulada)}{l.motivoAnulada && `: ${l.motivoAnulada}`}</span>} />
   );
   const principal = !edita ? undefined
     : p.estado === "Borrador" ? { texto: "Confirmar pedido", onHacer: async () => { await guardar(true); } }
-    : falta && ir ? { texto: entregado ? "Entregar lo que falta" : "Entregar", onHacer: entregar }
+    : falta && ir ? { texto: entregado ? "Entregar pendiente" : "Entregar", onHacer: entregar }
     : p.hayQueFacturar ? { texto: "Facturar", onHacer: facturar } : undefined;
   return (
     <ContextoMoneda.Provider value={edita ? moneda : monedaDe(p)}>
@@ -168,13 +168,13 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
         acciones={
           <>
             {puede && p.puedeCambiarse && !entregado && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("cancelar")}>Cancelar pedido</button>}
-            {edita && falta && cerrados && <button type="button" className="btn small terciario" onClick={() => setDialogo("servido")}>Dar por servido</button>}
+            {edita && falta && cerrados && <button type="button" className="btn small terciario" onClick={() => setDialogo("servido")}>Cerrar pendiente</button>}
             {puede && p.estado !== "Cancelado" && p.lineas.some((l) => !!l.cantidadAnulada) && <button type="button" className="btn small terciario" onClick={avisando(reabrir)}>Volver a abrir</button>}
             {puede && ir && <button type="button" className="btn small terciario" onClick={() => ir(`/pedidos-venta/nuevo?copia=${p.id}`)}>Repetir</button>}
             {p.estado !== "Cancelado" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
             {nombreDeIdioma(p.idioma) && <button type="button" className="btn small terciario" onClick={avisando(() => imprimir(EN_ESPANOL))}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
-            {edita && p.hayQueFacturar && principal?.texto !== "Facturar" && <button type="button" className="btn small secondary" onClick={avisando(facturar)}>{entregado ? "Facturar lo entregado" : "Facturar"}</button>}
+            {edita && p.hayQueFacturar && principal?.texto !== "Facturar" && <button type="button" className="btn small secondary" onClick={avisando(facturar)}>{entregado ? "Facturar entregas" : "Facturar"}</button>}
           </>
         }
         pestanas={[
@@ -188,13 +188,13 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
                 <DatosDocumento datos={suyos} />
                 {edita && <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} suAlmacen={p.almacenId ?? ""} fechaFija={cerrados}
                   divisa={{ moneda, cambiar: cambiarDivisa, fija: cerrados || form.lineas.some((l) => l.origen) }} />}
-                <h3 className="seccion-ficha">Lo que se {p.estado === "Cancelado" ? "pidió" : "pide"}</h3>
+                <h3 className="seccion-ficha">Líneas</h3>
                 {edita && otrosPagadores && <p className="aviso" role="note">{otrosPagadores}</p>}
                 {edita ? (
                   <LineasVenta documento="pedido" lineas={form.lineas} onCambio={setLineas} clienteId={p.clienteId} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
                     conRecargo={pagador.conRecargo} pedidas={p.lineas} cargos={cargos} cargosCerrados={cerrados ? p.cargos ?? [] : undefined} onRecuperar={avisando(recuperar)} textoRecuperar="Recuperar de sus presupuestos" />
                 ) : <>{leidas}<TotalesLeidos totales={p.totales} lineas={p.lineas} cargos={p.cargos} enLaFactura={cargos.enLaFactura} /></>}
-                {falta && !cambiado && reservado > 0 && ir && <p className="nota-totales">Tiene mercancía reservada en el almacén. <Enlace a={`/reservas?texto=${encodeURIComponent(p.numeroCompleto)}`}>Ver sus reservas</Enlace></p>}
+                {falta && !cambiado && reservado > 0 && ir && <p className="nota-totales">Con mercancía reservada. <Enlace a={`/reservas?texto=${encodeURIComponent(p.numeroCompleto)}`}>Ver reservas</Enlace></p>}
                 {p.mencionPlastico && <p className="mencion-documento">{p.mencionPlastico}</p>}
               </>
             ),
@@ -222,14 +222,14 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
       {dialogo === "cancelar" && (
         <Confirmacion titulo={`Cancelar ${p.numeroCompleto}`} textoAceptar="Cancelar pedido" peligro onCancelar={() => setDialogo(null)}
           onAceptar={async () => { onCambio(await api.post<PedidoVenta>(`/pedidos-venta/${p.id}/cancelar`, {})); setDialogo(null); toast("Pedido cancelado.", "ok"); }}>
-          Deja de estar por entregar y se suelta lo que tenga reservado.{p.presupuestos?.length ? ` Lo que salía ${p.presupuestos.length === 1 ? `del presupuesto ${p.presupuestos[0].numero} se podrá` : "de sus presupuestos se podrá"} volver a pedir.` : ""} No se puede deshacer.
+          Se cancelan las cantidades pendientes y se liberan las reservas.{p.presupuestos?.length ? ` Las líneas ${p.presupuestos.length === 1 ? `del presupuesto ${p.presupuestos[0].numero}` : "de sus presupuestos"} vuelven a estar pendientes.` : ""} Esta acción no se puede deshacer.
         </Confirmacion>
       )}
       {dialogo === "recuperar" && (
         <RecuperarLineas para="pedido" documentos={documentos} puestas={form.lineas} guardadas={guardadas} divisa={form.divisa} onCerrar={() => setDialogo(null)}
           onRecuperar={(nuevas) => { enLaDeSusDocumentos(documentos, nuevas, { form, poner, cambiarDivisa }); setLineas((antes) => conRecuperadas(antes, nuevas)); setDialogo(null); }} />
       )}
-      {dialogo === "servido" && <DarPorServido pedido={p} onCerrar={() => setDialogo(null)} onHecho={(r) => { onCambio(r); setDialogo(null); toast("Lo que faltaba ya no se espera.", "ok"); }} />}
+      {dialogo === "servido" && <DarPorServido pedido={p} onCerrar={() => setDialogo(null)} onHecho={(r) => { onCambio(r); setDialogo(null); toast("Cantidades pendientes canceladas.", "ok"); }} />}
       {dialogo === "enviar" && <EnviarDocumento que={`el pedido ${p.numeroCompleto}`} ruta={`/pedidos-venta/${p.id}`} idioma={p.idioma} onCerrar={() => setDialogo(null)} />}
       {riesgo.dialogo}
     </ContextoMoneda.Provider>

@@ -220,7 +220,7 @@ describe("Informe de riesgo de clientes", () => {
 
     fireEvent.change(screen.getByLabelText("Riesgo desde (€)"), { target: { value: "mil" } });
 
-    expect(await screen.findByText("El riesgo y los días tienen que ser números positivos.")).toBeTruthy();
+    expect(await screen.findByText("El riesgo y los días deben ser números positivos.")).toBeTruthy();
     expect(screen.getByLabelText("Riesgo desde (€)").getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByRole("button", { name: "Imprimir" })).toHaveProperty("disabled", true);
     expect(get.mock.calls.length).toBe(antes);
@@ -233,7 +233,7 @@ describe("Informe de riesgo de clientes", () => {
         : responder(ruta),
     );
     pintar();
-    expect(await screen.findByText("Ningún cliente cumple los filtros.")).toBeTruthy();
+    expect(await screen.findByText("Sin resultados.")).toBeTruthy();
     expect(screen.queryByRole("table", { name: "Riesgo de clientes" })).toBeNull();
   });
 });

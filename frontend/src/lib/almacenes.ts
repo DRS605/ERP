@@ -5,9 +5,9 @@ import type { Almacen, Ubicacion } from "./movimientosStock";
 export type TipoAlmacen = "Propio" | "Deposito" | "Movil" | "Transito";
 export const TIPOS_ALMACEN: { valor: TipoAlmacen; nombre: string; ayuda: string }[] = [
   { valor: "Propio", nombre: "Local propio", ayuda: "" },
-  { valor: "Deposito", nombre: "Depósito en un cliente o proveedor", ayuda: "La mercancía es de la empresa y la tiene otro." },
-  { valor: "Movil", nombre: "Vehículo", ayuda: "Un camión o una furgoneta que lleva existencias." },
-  { valor: "Transito", nombre: "En tránsito", ayuda: "Lo que va de un almacén a otro. Solo recibe traspasos y nada sale de aquí a un cliente." },
+  { valor: "Deposito", nombre: "Depósito en un cliente o proveedor", ayuda: "Mercancía de la empresa en poder de un tercero." },
+  { valor: "Movil", nombre: "Vehículo", ayuda: "Vehículo con existencias." },
+  { valor: "Transito", nombre: "En tránsito", ayuda: "Almacén de tránsito. Solo admite traspasos." },
 ];
 export const nombreTipoAlmacen = (t?: TipoAlmacen) => (t === "Deposito" ? "Depósito" : TIPOS_ALMACEN.find((x) => x.valor === t)?.nombre ?? "Local propio");
 
@@ -127,8 +127,8 @@ export const TIPOS_UBICACION: { id: TipoUbicacion; nombre: string }[] = [
   { id: "Expedicion", nombre: "Expedición" }, { id: "Cuarentena", nombre: "Cuarentena" }, { id: "Devoluciones", nombre: "Devoluciones" },
 ];
 export const AYUDA_UBICACION: Record<TipoUbicacion, string> = {
-  Almacenaje: "", Picking: "Al servir se coge primero de aquí.", Recepcion: "", Expedicion: "",
-  Cuarentena: "Lo que hay aquí ni se sirve ni se reserva.", Devoluciones: "Lo que hay aquí ni se sirve ni se reserva.",
+  Almacenaje: "", Picking: "Ubicación preferente al servir.", Recepcion: "", Expedicion: "",
+  Cuarentena: "Existencias no disponibles para servir ni reservar.", Devoluciones: "Existencias no disponibles para servir ni reservar.",
 };
 export const nombreTipoUbicacion = (t?: TipoUbicacion) => TIPOS_UBICACION.find((x) => x.id === t)?.nombre ?? "Almacenaje";
 
@@ -181,7 +181,7 @@ function numero(t: string, que: string): number | null {
   return n;
 }
 const cuerpoComunes = (f: ComunesUbicacion) => ({
-  tipo: f.tipo, cargaMaximaKg: numero(f.cargaMaximaKg, "La carga máxima"), capacidadPales: numero(f.capacidadPales, "Los palés que caben"),
+  tipo: f.tipo, cargaMaximaKg: numero(f.cargaMaximaKg, "La carga máxima"), capacidadPales: numero(f.capacidadPales, "Capacidad en palés"),
   volumenM3: numero(f.volumenM3, "El volumen"), observaciones: texto(f.observaciones),
 });
 function orden(t: string): number | null {

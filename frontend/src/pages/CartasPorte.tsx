@@ -190,7 +190,7 @@ export function CartasPorte() {
           {eligiendo && (
             <EntregasSinCarta
               titulo="Albaranes sin carta de porte"
-              textoAceptar="Hacer la carta"
+              textoAceptar="Crear carta de porte"
               onCerrar={() => setEligiendo(false)}
               onElegir={(elegidas) => {
                 setEligiendo(false);
@@ -208,7 +208,7 @@ export function CartasPorte() {
                 nombres={["carta de porte", "cartas de porte"]}
                 claveFila={(c) => c.id}
                 onFila={(c) => abrir(c)}
-                vacio={busqueda || filtro !== "todas" ? "Ninguna coincide con la búsqueda." : "Aún no hay cartas de porte. Haz la primera."}
+                vacio={busqueda || filtro !== "todas" ? "Sin resultados." : "No hay cartas de porte."}
               />
             </div>
           )}

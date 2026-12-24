@@ -7,8 +7,8 @@ import { hoyIso, inicioDeMes, finDeMes } from "./hoy";
 export type Devengo = "AlFacturar" | "AlCobrar";
 
 export const DEVENGOS: { valor: Devengo; nombre: string; ayuda: string }[] = [
-  { valor: "AlFacturar", nombre: "Al facturar", ayuda: "Se le liquidan las facturas emitidas en el periodo, con toda su comisión." },
-  { valor: "AlCobrar", nombre: "Al cobrar", ayuda: "Se le liquida lo cobrado de cada factura hasta el final del periodo, en proporción." },
+  { valor: "AlFacturar", nombre: "Al facturar", ayuda: "Sobre las facturas emitidas en el periodo." },
+  { valor: "AlCobrar", nombre: "Al cobrar", ayuda: "Sobre el importe cobrado de cada factura hasta el final del periodo." },
 ];
 
 /** Una factura en lo pendiente o en una liquidación. */
@@ -131,7 +131,7 @@ export interface FormularioLiquidar {
 /** Cuerpo de POST /comisiones/liquidaciones; lanza Error con el motivo si algo no vale. */
 export function cuerpoLiquidar(comercialId: string, p: Periodo, f: FormularioLiquidar) {
   if (!p.desde || !p.hasta) throw new Error("Indica el periodo que se liquida.");
-  if (p.hasta < p.desde) throw new Error("El periodo está al revés: «hasta» es anterior a «desde».");
+  if (p.hasta < p.desde) throw new Error("La fecha «hasta» es anterior a «desde».");
   if (f.fecha && f.fecha < p.desde) throw new Error("La liquidación no puede tener fecha anterior al periodo que liquida.");
   if (f.observaciones.length > 500) throw new Error("Las observaciones no pueden pasar de 500 caracteres.");
   if (f.registrarFactura && f.numeroFactura.trim().length > 60) throw new Error("El número de la factura del agente es demasiado largo.");

@@ -94,8 +94,8 @@ function Reclamacion({ reclamacion: r, onCerrar, onCambio }: { reclamacion: Recl
   const compensada = ({ reclamacion, hechas, error }: ReclamacionCompensada) => {
     rehacer(reclamacion);
     const numeros = hechas.map((c) => c.numero).join(", ");
-    if (error) toast(`${numeros ? `Hecho en ${numeros}, pero falta parte: ` : ""}${error}`, "err");
-    else toast(hechas[0]?.documento === "Reposicion" ? `Hecho el albarán ${numeros}.` : `Abonada en ${numeros}.`, "ok");
+    if (error) toast(`${numeros ? `Realizado en ${numeros} con incidencias: ` : ""}${error}`, "err");
+    else toast(hechas[0]?.documento === "Reposicion" ? `Albarán ${numeros} generado.` : `Abonada en ${numeros}.`, "ok");
   };
   const imprimir = (mas = "") => descargarListado(`/reclamaciones-venta/${r.id}/pdf${mas}`, `Reclamacion-${r.numeroCompleto.replace(/\//g, "-")}.pdf`).catch((e: Error) => toast(e.message, "err"));
 
@@ -103,19 +103,19 @@ function Reclamacion({ reclamacion: r, onCerrar, onCambio }: { reclamacion: Recl
   const porHacer = [
     pendientesDe(r, "Abono").length > 0 && { texto: "Abonar", onHacer: antes(() => setDialogo("abonar")) },
     pendientesDe(r, "Reposicion").length > 0 && { texto: "Reponer", onHacer: antes(() => setDialogo("reponer")) },
-    pendientesDe(r, "Devolucion").length > 0 && ir && { texto: "Hacer la devolución", onHacer: antes(() => ir(`/devoluciones/nuevo?reclamacion=${r.id}`)) },
+    pendientesDe(r, "Devolucion").length > 0 && ir && { texto: "Registrar devolución", onHacer: antes(() => ir(`/devoluciones/nuevo?reclamacion=${r.id}`)) },
   ].filter((x) => !!x);
   const reabrible = puede && (r.estado === "Cerrada" || r.estado === "Rechazada") && (r.compensaciones.length === 0 || !!r.motivoCierre);
   const estado = ESTADOS_RECLAMACION[r.estado];
   const datos: [string, ReactNode][] = [
     ["Cliente", r.clienteId ? <Enlace a={`/clientes/${r.clienteId}`}>{r.clienteNombre}</Enlace> : r.clienteNombre],
-    ["Se factura a", r.facturarAId && <Enlace a={`/clientes/${r.facturarAId}`}>{r.facturarANombre}</Enlace>],
+    ["Facturar a", r.facturarAId && <Enlace a={`/clientes/${r.facturarAId}`}>{r.facturarANombre}</Enlace>],
     ["Fecha", fecha(r.fecha)],
     [r.albaranes.length === 1 ? "Albarán" : "Albaranes", r.albaranes.length > 0 && <DocumentosEnlazados documentos={r.albaranes} base="/albaranes" />],
     [r.facturas.length === 1 ? "Factura" : "Facturas", r.facturas.length > 0 && <DocumentosEnlazados documentos={r.facturas} base="/facturas" />],
     ["Divisa", textoMoneda(r)],
-    ...(edita && abierta ? [] : [["Por qué reclama", r.motivoNombre], ["Cómo llegó", nombreCanal(r.canal)]] as [string, ReactNode][]),
-    ...(edita ? [] : [["Quién reclama", r.contacto], ["Su referencia", r.referencia], ["Quién la lleva", r.responsableNombre]] as [string, ReactNode][]),
+    ...(edita && abierta ? [] : [["Motivo", r.motivoNombre], ["Vía de recepción", nombreCanal(r.canal)]] as [string, ReactNode][]),
+    ...(edita ? [] : [["Reclamante", r.contacto], ["Referencia del cliente", r.referencia], ["Responsable", r.responsableNombre]] as [string, ReactNode][]),
   ];
 
   return (
@@ -127,8 +127,8 @@ function Reclamacion({ reclamacion: r, onCerrar, onCambio }: { reclamacion: Recl
           <>
             {edita && r.compensaciones.length === 0 && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular</button>}
             {edita && r.estado === "PorCompensar" && <button type="button" className="btn small terciario" onClick={() => setDialogo("cerrar")}>Cerrar sin compensar</button>}
-            {reabrible && <button type="button" className="btn small terciario" onClick={() => yaMismo("reabrir", "Vuelve a estar abierta.")}>Volver a abrir</button>}
-            {edita && r.estado === "Abierta" && <button type="button" className="btn small terciario" onClick={() => yaMismo("estudiar", "Queda en estudio.")}>Empezar a mirarla</button>}
+            {reabrible && <button type="button" className="btn small terciario" onClick={() => yaMismo("reabrir", "Reabierta.")}>Volver a abrir</button>}
+            {edita && r.estado === "Abierta" && <button type="button" className="btn small terciario" onClick={() => yaMismo("estudiar", "En estudio.")}>Pasar a estudio</button>}
             {edita && porHacer.slice(1).map((x) => <button key={x.texto} type="button" className="btn small terciario" onClick={() => void x.onHacer().catch((e: Error) => toast(e.message, "err"))}>{x.texto}</button>)}
             {puede && r.estado !== "Anulada" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>{r.resolucion ? "Enviar la respuesta" : "Enviar el acuse de recibo"}</button>}
             <button type="button" className="btn small terciario" onClick={() => void imprimir("?interna=true")}>Hoja interna</button>
@@ -142,22 +142,22 @@ function Reclamacion({ reclamacion: r, onCerrar, onCambio }: { reclamacion: Recl
             contenido: (
               <>
                 {r.estado === "Anulada" && <p className="aviso error" role="note">Anulada el {fechaHora(r.cerradaEn)}: {r.motivoCierre}.</p>}
-                {r.estado === "Cerrada" && r.motivoCierre && <p className="aviso" role="note">Cerrada el {fechaHora(r.cerradaEn)} sin compensar lo que faltaba: {r.motivoCierre}.</p>}
-                {r.vencida && <p className="aviso error" role="note">Había que contestarle antes del {fecha(r.contestarAntesDe)}.</p>}
+                {r.estado === "Cerrada" && r.motivoCierre && <p className="aviso" role="note">Cerrada el {fechaHora(r.cerradaEn)} sin compensar el importe pendiente: {r.motivoCierre}.</p>}
+                {r.vencida && <p className="aviso error" role="note">Plazo de respuesta vencido el {fecha(r.contestarAntesDe)}.</p>}
                 <DatosDocumento datos={datos} />
-                {!(edita && abierta) && <><h3 className="seccion-ficha">Lo que cuenta</h3><p className="observaciones-documento">{r.descripcion}</p></>}
+                {!(edita && abierta) && <><h3 className="seccion-ficha">Descripción</h3><p className="observaciones-documento">{r.descripcion}</p></>}
                 {r.respuesta && r.resolucion && (
                   <>
-                    <h3 className="seccion-ficha">Lo que se le contesta</h3>
+                    <h3 className="seccion-ficha">Respuesta al cliente</h3>
                     <p className="nota-corregida"><strong>{RESOLUCIONES[r.resolucion]}</strong> el {fecha(r.fechaResolucion)}{r.resueltaPor && `, por ${r.resueltaPor}`}.</p>
                     <p className="observaciones-documento">{r.respuesta}</p>
                   </>
                 )}
-                {edita && !abierta && <h3 className="seccion-ficha">Quién reclama y quién la lleva</h3>}
+                {edita && !abierta && <h3 className="seccion-ficha">Reclamante y responsable</h3>}
                 {edita && <CamposReclamacion form={form} poner={poner} motivos={motivos} opciones={opciones} de={r} contestada={!abierta} />}
                 {edita && abierta ? (
                   <>
-                    <h3 className="seccion-ficha">Qué reclama, si es por algo que se ha llevado</h3>
+                    <h3 className="seccion-ficha">Líneas reclamadas</h3>
                     <LineasReclamacion fuentes={fuentes} clienteId={r.clienteId} form={form} poner={poner} motivos={motivos} deId={r.id} />
                   </>
                 ) : r.lineas.length > 0 && <Reclamadas reclamacion={r} />}
@@ -170,17 +170,17 @@ function Reclamacion({ reclamacion: r, onCerrar, onCambio }: { reclamacion: Recl
           { id: "documentos", titulo: "Documentos relacionados", contenido: <TrazaDocumento tipo="Reclamacion" id={r.id} version={`${r.estado}${r.compensaciones.length}`} /> },
           { id: "notas", titulo: "Notas", contenido: edita ? <CampoNotas form={form} poner={poner} /> : r.notasInternas ? <p className="observaciones-documento">{r.notasInternas}</p> : <p className="vacio-ficha">Sin notas.</p> },
         ]} />
-      {dialogo === "contestar" && <ResolverReclamacion reclamacion={r} motivos={motivos} onCerrar={() => setDialogo(null)} onHecho={(x) => { rehacer(x); toast(x.estado === "PorCompensar" ? "Contestada. Falta compensarle." : "Contestada.", "ok"); }} />}
+      {dialogo === "contestar" && <ResolverReclamacion reclamacion={r} motivos={motivos} onCerrar={() => setDialogo(null)} onHecho={(x) => { rehacer(x); toast(x.estado === "PorCompensar" ? "Contestada. Pendiente de compensar." : "Contestada.", "ok"); }} />}
       {dialogo === "abonar" && <AbonarReclamacion reclamacion={r} onCerrar={() => setDialogo(null)} onHecho={compensada} />}
       {dialogo === "reponer" && <ReponerReclamacion reclamacion={r} onCerrar={() => setDialogo(null)} onHecho={compensada} almacenes={maestros.almacenes} transportistas={maestros.transportistas} />}
       {dialogo === "cerrar" && (
         <DialogoMotivo titulo={`Cerrar ${r.numeroCompleto} sin compensar`} textoAceptar="Cerrar" onAceptar={hacer("cerrar", "Reclamación cerrada.")} onCancelar={() => setDialogo(null)}>
-          Lo que falta de lo que se le reconoció no se le compensa. Se puede volver a abrir.
+          El importe pendiente no se compensará. La reclamación se puede reabrir.
         </DialogoMotivo>
       )}
       {dialogo === "anular" && (
         <DialogoMotivo titulo={`Anular ${r.numeroCompleto}`} textoAceptar="Anular" onAceptar={hacer("anular", "Reclamación anulada.")} onCancelar={() => setDialogo(null)}>
-          Es para la que se apuntó por error. Si el cliente no tiene razón, contéstasela. La reclamación conserva su número.
+          Solo para reclamaciones registradas por error. Para no aceptarla, respóndela. Conserva su número.
         </DialogoMotivo>
       )}
       {dialogo === "enviar" && (
@@ -197,10 +197,10 @@ function Reclamadas({ reclamacion: r }: { reclamacion: ReclamacionVenta }) {
   const contestada = r.lineas.some((l) => l.compensacion);
   return (
     <>
-      <h3 className="seccion-ficha">Qué reclama{r.resolucion && r.resolucion !== "Rechazada" ? " y qué se le reconoce" : ""}</h3>
+      <h3 className="seccion-ficha">Líneas reclamadas{r.resolucion && r.resolucion !== "Rechazada" ? " y resolución" : ""}</h3>
       <div className="tabla-desplazable">
-        <table className="tabla-ficha tabla-lineas" aria-label="Lo que reclama">
-          <thead><tr><th>Artículo</th><th>Salió con</th><th className="num">Reclama</th><th className="num">Por importe de</th>{contestada && <><th>Cómo se le compensa</th><th className="num">Se le reconoce</th></>}</tr></thead>
+        <table className="tabla-ficha tabla-lineas" aria-label="Líneas reclamadas">
+          <thead><tr><th>Artículo</th><th>Entregado con</th><th className="num">Reclama</th><th className="num">Por importe de</th>{contestada && <><th>Compensación</th><th className="num">Importe reconocido</th></>}</tr></thead>
           <tbody>
             {r.lineas.map((l) => (
               <tr key={l.id}>
@@ -208,22 +208,22 @@ function Reclamadas({ reclamacion: r }: { reclamacion: ReclamacionVenta }) {
                   <div>
                     {l.productoId ? <Enlace a={`/productos/${l.productoId}`}>{l.descripcion}</Enlace> : l.descripcion}
                     {(l.lote || l.motivoNombre || l.referenciaCliente) && (
-                      <span className="dato-menor">{l.lote && <>Lote <span className="mono">{l.lote}</span>. </>}{l.motivoNombre && `${l.motivoNombre}. `}{l.referenciaCliente && `Su ref. ${l.referenciaCliente}`}</span>
+                      <span className="dato-menor">{l.lote && <>Lote <span className="mono">{l.lote}</span>. </>}{l.motivoNombre && `${l.motivoNombre}. `}{l.referenciaCliente && `Ref. cliente ${l.referenciaCliente}`}</span>
                     )}
                   </div>
                 </td>
-                <td data-titulo="Salió con">{l.albaranId ? <Enlace a={`/albaranes/${l.albaranId}`} className="mono entero">{l.albaranNumero}</Enlace> : <Enlace a={`/facturas/${l.facturaId}`} className="mono entero">{l.facturaNumero}</Enlace>}</td>
+                <td data-titulo="Entregado con">{l.albaranId ? <Enlace a={`/albaranes/${l.albaranId}`} className="mono entero">{l.albaranNumero}</Enlace> : <Enlace a={`/facturas/${l.facturaId}`} className="mono entero">{l.facturaNumero}</Enlace>}</td>
                 <td data-titulo="Reclama" className="num">{cantidad(l.cantidad)}{l.cantidad < l.vendida && ` de ${cantidad(l.vendida)}`}</td>
                 <td data-titulo="Por importe de" className="num">{l.precioUnitario === null ? "" : dinero(l.importeReclamado)}</td>
                 {contestada && (
                   <>
-                    <td data-titulo="Cómo se le compensa">
+                    <td data-titulo="Compensación">
                       <div>
                         {nombreCompensacion(l.compensacion)}
                         {(l.cantidadPendiente > 0 || l.importePendiente > 0) && r.estado === "PorCompensar" && <span className="dato-menor">Falta{porUnidades(l.compensacion) ? `${l.cantidadPendiente === 1 ? "" : "n"} ${cantidad(l.cantidadPendiente)}` : `n ${dinero(l.importePendiente)}`}</span>}
                       </div>
                     </td>
-                    <td data-titulo="Se le reconoce" className="num">{porUnidades(l.compensacion) ? <div>{cantidad(l.cantidadReconocida)}{l.importeReconocido > 0 && <span className="dato-menor">{dinero(l.importeReconocido)}</span>}</div> : l.importeReconocido > 0 ? dinero(l.importeReconocido) : ""}</td>
+                    <td data-titulo="Importe reconocido" className="num">{porUnidades(l.compensacion) ? <div>{cantidad(l.cantidadReconocida)}{l.importeReconocido > 0 && <span className="dato-menor">{dinero(l.importeReconocido)}</span>}</div> : l.importeReconocido > 0 ? dinero(l.importeReconocido) : ""}</td>
                   </>
                 )}
               </tr>
@@ -232,9 +232,9 @@ function Reclamadas({ reclamacion: r }: { reclamacion: ReclamacionVenta }) {
         </table>
       </div>
       <div className="totales-documento">
-        <TotalDocumento etiqueta="Reclama, sin impuestos" valor={dinero(r.reclamado)} fuerte={!r.reconocido} />
-        {r.reconocido > 0 && <TotalDocumento etiqueta="Se le reconoce" valor={dinero(r.reconocido)} fuerte={!r.porCompensar} />}
-        {r.porCompensar > 0 && <TotalDocumento etiqueta="Por compensar" valor={dinero(r.porCompensar)} fuerte />}
+        <TotalDocumento etiqueta="Reclamado, sin impuestos" valor={dinero(r.reclamado)} fuerte={!r.reconocido} />
+        {r.reconocido > 0 && <TotalDocumento etiqueta="Importe reconocido" valor={dinero(r.reconocido)} fuerte={!r.porCompensar} />}
+        {r.porCompensar > 0 && <TotalDocumento etiqueta="Pendiente de compensar" valor={dinero(r.porCompensar)} fuerte />}
       </div>
     </>
   );
@@ -244,8 +244,8 @@ function Compensaciones({ reclamacion: r }: { reclamacion: ReclamacionVenta }) {
   const { dinero } = dineroEn(r.divisa);
   return (
     <>
-      <h3 className="seccion-ficha">Con qué se le ha compensado</h3>
-      <table className="tabla-ficha tabla-compensaciones" aria-label="Con qué se le ha compensado">
+      <h3 className="seccion-ficha">Compensación</h3>
+      <table className="tabla-ficha tabla-compensaciones" aria-label="Compensación">
         <thead><tr><th>Documento</th><th>Número</th><th>Fecha</th><th className="num">Sin impuestos</th></tr></thead>
         <tbody>
           {r.compensaciones.map((c) => (
@@ -274,7 +274,7 @@ function Seguimiento({ reclamacion: r, puede, onCambio }: { reclamacion: Reclama
       onCambio(await api.post<ReclamacionVenta>(`/reclamaciones-venta/${r.id}/apuntes`, { texto: texto.trim() }));
       setTexto("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo apuntar.");
+      setError(e instanceof Error ? e.message : "No se pudo registrar.");
     } finally {
       setApuntando(false);
     }
@@ -283,8 +283,8 @@ function Seguimiento({ reclamacion: r, puede, onCambio }: { reclamacion: Reclama
     <>
       {puede && (
         <div className="nuevo-apunte">
-          <div className="rejilla"><Campo etiqueta="Qué se ha hecho o qué se ha hablado" id="rv_apunte" ancho={6}><textarea id="rv_apunte" rows={3} maxLength={1000} value={texto} onChange={(e) => setTexto(e.target.value)} /></Campo></div>
-          <button type="button" className="btn small" disabled={!texto.trim() || apuntando} onClick={() => void apuntar()}>{apuntando ? "Apuntando…" : "Apuntar"}</button>
+          <div className="rejilla"><Campo etiqueta="Gestión realizada" id="rv_apunte" ancho={6}><textarea id="rv_apunte" rows={3} maxLength={1000} value={texto} onChange={(e) => setTexto(e.target.value)} /></Campo></div>
+          <button type="button" className="btn small" disabled={!texto.trim() || apuntando} onClick={() => void apuntar()}>{apuntando ? "Registrando…" : "Registrar"}</button>
           {error && <p className="aviso error" role="alert">{error}</p>}
         </div>
       )}

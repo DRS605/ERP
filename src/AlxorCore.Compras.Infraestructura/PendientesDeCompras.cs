@@ -13,7 +13,7 @@ internal sealed class PendientesDeCompras : IPendientesDePeriodo
 
     public async Task<IReadOnlyList<PendienteDePeriodo>> HastaAsync(Guid empresaId, DateOnly hasta, CancellationToken ct = default) =>
     [
-        new("Pedidos de compra recibidos sin su factura", await _contexto.Pedidos.CountAsync(p => p.EmpresaId == empresaId && p.Estado == EstadoPedido.Recibido
+        new("Pedidos de compra recibidos sin factura", await _contexto.Pedidos.CountAsync(p => p.EmpresaId == empresaId && p.Estado == EstadoPedido.Recibido
             && p.Lineas.Any(l => l.CantidadRecibida > l.CantidadFacturada) && _contexto.Albaranes.Any(a => a.PedidoId == p.Id && a.Fecha <= hasta), ct).ConfigureAwait(false), "/pedidos-compra"),
     ];
 }

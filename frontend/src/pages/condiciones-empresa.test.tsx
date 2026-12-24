@@ -137,7 +137,7 @@ describe("Pestaña Empresa de la ficha de cliente", () => {
     const ficha = await abrir(<Clientes />, "Mercados Levante SA");
     expect(within(ficha).getByText("Cobro en Frutas del Sur SL")).toBeInTheDocument();
     await waitFor(() => expect(valor(ficha, "Forma de cobro")).toBe("fp2"));
-    expect(opciones(ficha, "Forma de cobro")[0]).toBe("La de la ficha (Recibo a 30 días)");
+    expect(opciones(ficha, "Forma de cobro")[0]).toBe("Según ficha (Recibo a 30 días)");
     expect(valor(ficha, "Días hasta el vencimiento")).toBe("45");
     expect([valor(ficha, "Día 1"), valor(ficha, "Día 2"), valor(ficha, "Día 3")]).toEqual(["10", "25", ""]);
     expect(within(ficha).getByText(/Cada vencimiento pasa al siguiente día 10, 25 del mes/)).toBeInTheDocument();
@@ -149,8 +149,8 @@ describe("Pestaña Empresa de la ficha de cliente", () => {
       "ES76 2077 0024 0031 0257 5766 · Caixa Popular",
     ]);
     await waitFor(() => expect(valor(ficha, "Banco propio")).toBe("bp2"));
-    expect(opciones(ficha, "Banco propio")[0]).toBe("El que se elija al remesar");
-    expect(within(ficha).getByText(/Sus recibos solo se remesan por Sabadell/)).toBeInTheDocument();
+    expect(opciones(ficha, "Banco propio")[0]).toBe("Seleccionar en cada remesa");
+    expect(within(ficha).getByText(/Los recibos solo se remesan por Sabadell/)).toBeInTheDocument();
 
     // Series: las que tiene puestas él, entre las que se usan en la empresa.
     await waitFor(() => expect(valor(ficha, "Facturas")).toBe("EXP"));
@@ -213,7 +213,7 @@ describe("Pestaña Empresa de la ficha de cliente", () => {
   it("avisa si la cuenta elegida ya no está activa y la deja de enviar al guardar otro cambio", async () => {
     cuentas = [CUENTA_A, { ...CUENTA_B, activa: false }];
     const ficha = await abrir(<Clientes />, "Mercados Levante SA");
-    expect(await within(ficha).findByText(/La cuenta que tenía elegida ya no está activa en Bancos/)).toBeInTheDocument();
+    expect(await within(ficha).findByText(/La cuenta seleccionada ya no está activa en Bancos/)).toBeInTheDocument();
     expect(valor(ficha, "Cuenta del cliente para cobrarle")).toBe("");
     cambiar(ficha, "Días hasta el vencimiento", "60");
     guardar(ficha);
@@ -244,8 +244,8 @@ describe("Pestaña Empresa de la ficha de proveedor", () => {
   it("propone la cuenta de gasto del plan y la guarda con sus series de compra", async () => {
     const ficha = await abrir(<Proveedores />, "Envases del Turia SL");
     expect(within(ficha).getByText("Pago en Frutas del Sur SL")).toBeInTheDocument();
-    expect(opciones(ficha, "Forma de pago")[0]).toBe("La de la ficha");
-    expect(opciones(ficha, "Banco propio")[0]).toBe("El que se elija al pagar");
+    expect(opciones(ficha, "Forma de pago")[0]).toBe("Según ficha");
+    expect(opciones(ficha, "Banco propio")[0]).toBe("Seleccionar en cada pago");
     expect(within(ficha).getByLabelText("Pedidos de compra")).toBeInTheDocument();
     expect(within(ficha).queryByLabelText("Facturas")).not.toBeInTheDocument();
 
@@ -277,7 +277,7 @@ describe("Pestaña Empresa de la ficha de proveedor", () => {
     const ficha = await abrir(<Proveedores />, "Envases del Turia SL");
     cambiar(ficha, "Cuenta de gasto por defecto", "4300001");
     guardar(ficha);
-    expect(await within(ficha).findByText("La cuenta de gasto son de 3 a 12 dígitos de los grupos 6 (gastos) o 2 (inmovilizado).")).toBeInTheDocument();
+    expect(await within(ficha).findByText("La cuenta de gasto debe tener de 3 a 12 dígitos y ser de los grupos 6 (gastos) o 2 (inmovilizado).")).toBeInTheDocument();
     expect(put).not.toHaveBeenCalled();
   });
 

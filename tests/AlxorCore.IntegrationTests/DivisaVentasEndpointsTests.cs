@@ -185,7 +185,7 @@ public sealed class DivisaVentasEndpointsTests : IClassFixture<FabricaApiPruebas
         // Uno que se aleja se admite, pero se dice.
         var raro = await c.PostAsJsonAsync("/pedidos-venta", new { ClienteId = cliente, Lineas = Unidades(naranja, 1m), Cambio = 0.8m });
         await LeerAsync<IdDto>(raro);
-        Avisos(raro).Should().Contain(a => a.Contains("se aleja del que hay en Divisas"));
+        Avisos(raro).Should().Contain(a => a.Contains("difiere del registrado en Divisas"));
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public sealed class DivisaVentasEndpointsTests : IClassFixture<FabricaApiPruebas
         var (cliente, naranja) = (await ClienteAsync(c), await ArticuloAsync(c));
         object Pedido(string? divisa = null, decimal? cambio = null) => new { ClienteId = cliente, Lineas = Unidades(naranja, 10m), Divisa = divisa, Cambio = cambio };
 
-        (await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta", Pedido()), HttpStatusCode.BadRequest, "divisa.sin_tasa")).Should().Contain("Ponlo en Divisas o escribe el que hayas acordado");
+        (await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta", Pedido()), HttpStatusCode.BadRequest, "divisa.sin_tasa")).Should().Contain("Regístralo en Divisas o indica el acordado");
         await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta", Pedido("XXZ")), HttpStatusCode.BadRequest, "divisa.desconocida");
         await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta", Pedido("JPY", 160m)), HttpStatusCode.BadRequest, "divisa.sin_centimos");
         await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta", Pedido("USD", -1m)), HttpStatusCode.BadRequest, "divisa.cambio_invalido");

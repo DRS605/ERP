@@ -13,7 +13,7 @@ internal static class CondicionesVentaCliente
     /// <summary>Error de quien intenta venderle (pedido, factura, ticket, recurrente) a un cliente potencial.</summary>
     public static Error ErrorPotencial(ClienteDto cliente) =>
         Error.Conflicto("cliente.potencial",
-            $"«{cliente.Nombre}» es un cliente potencial: quítale esa marca en su ficha antes de venderle. Los presupuestos sí se le pueden hacer.");
+            $"«{cliente.Nombre}» es un cliente potencial: quita esa marca en su ficha antes de vender. Solo admite presupuestos.");
 
     /// <summary>Condición de portes habitual del cliente, en el tipo de los documentos de venta.</summary>
     public static PortesFactura Portes(ClienteDto cliente) => cliente.Portes switch

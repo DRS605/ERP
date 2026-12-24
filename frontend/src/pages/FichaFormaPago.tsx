@@ -102,7 +102,7 @@ export function sumaTramos(tramos: FilaTramo[]): number {
 export function cuerpoForma(form: FormularioForma) {
   const entero = (v: string, que: string) => {
     const n = numero(v);
-    if (v.trim() === "" || !Number.isInteger(n)) throw new ErrorFicha(`${que}: escribe un número entero.`, "vencimientos");
+    if (v.trim() === "" || !Number.isInteger(n)) throw new ErrorFicha(`${que}: indica un número entero.`, "vencimientos");
     return n;
   };
   const aplazada = form.modo !== "contado";
@@ -114,7 +114,7 @@ export function cuerpoForma(form: FormularioForma) {
           return { dias: entero(t.dias, `Plazo ${i + 1}, días`), porcentaje };
         })
       : [];
-  if (form.modo === "tramos" && tramos.length < 2) throw new ErrorFicha("Con porcentaje por plazo hacen falta al menos dos plazos.", "vencimientos");
+  if (form.modo === "tramos" && tramos.length < 2) throw new ErrorFicha("El reparto por porcentaje requiere al menos dos plazos.", "vencimientos");
   const dia = form.diaPagoFijo.trim();
   return {
     codigo: form.codigo.trim() || null,
@@ -182,7 +182,7 @@ export function FichaFormaPago({ forma, siguienteCodigo, inicial, onCerrar, onGu
     const total = numero(importe);
     if (!(total > 0)) {
       setSimulacion(null);
-      setErrorSimulacion("Escribe un importe mayor que cero para probar.");
+      setErrorSimulacion("Indica un importe mayor que cero.");
       return;
     }
     let vigente = true;
@@ -222,7 +222,7 @@ export function FichaFormaPago({ forma, siguienteCodigo, inicial, onCerrar, onGu
 
   async function cambiarEstado() {
     if (!forma) return;
-    if (forma.activo && !window.confirm(`¿Desactivar «${forma.nombre}»? Deja de ofrecerse en documentos y fichas; los que ya la usan la conservan.`)) return;
+    if (forma.activo && !window.confirm(`¿Desactivar «${forma.nombre}»? No estará disponible en documentos y fichas. Los registros existentes la conservan.`)) return;
     setOcupado(true);
     try {
       if (forma.activo) {
@@ -269,7 +269,7 @@ export function FichaFormaPago({ forma, siguienteCodigo, inicial, onCerrar, onGu
       <div className="campo ancho-6 campo-casilla">
         <label className="casilla" htmlFor="fp_auto">
           <input id="fp_auto" type="checkbox" checked={form.registrarPagoAutomatico} onChange={(e) => set("registrarPagoAutomatico", e.target.checked)} />
-          Dar por cobrado o pagado al emitir el documento (entra en la caja del día con el medio)
+          Registrar el cobro o el pago al emitir el documento, en la caja del día y con su medio
         </label>
       </div>
       {form.uso !== "Pagos" && <NombresEnIdiomas id="fp_nombre" que="Nombre" valor={form.nombreEnIdiomas} maxLength={80} onCambio={(v) => set("nombreEnIdiomas", v)} />}
@@ -279,7 +279,7 @@ export function FichaFormaPago({ forma, siguienteCodigo, inicial, onCerrar, onGu
   const vencimientos = (
     <div className="ficha-columnas">
       <div>
-        <div className="segmentado separado" role="group" aria-label="Cómo vence">
+        <div className="segmentado separado" role="group" aria-label="Vencimiento">
           {MODOS.map((m) => (
             <button key={m.valor} type="button" className={form.modo === m.valor ? "activo" : ""} aria-pressed={form.modo === m.valor} onClick={() => cambiarModo(m.valor)}>
               {m.etiqueta}
@@ -305,7 +305,7 @@ export function FichaFormaPago({ forma, siguienteCodigo, inicial, onCerrar, onGu
 
         {form.modo === "tramos" && (
           <>
-            <table className="tabla-ficha tabla-desglose" aria-label="Plazos con su porcentaje">
+            <table className="tabla-ficha tabla-desglose" aria-label="Plazos con porcentaje">
               <thead>
                 <tr>
                   <th>Plazo</th>
@@ -360,7 +360,7 @@ export function FichaFormaPago({ forma, siguienteCodigo, inicial, onCerrar, onGu
         )}
       </div>
       <div className="lado">
-        <h3 className="seccion-ficha">Prueba de vencimientos</h3>
+        <h3 className="seccion-ficha">Simulación de vencimientos</h3>
         <div className="rejilla">
           <Campo etiqueta="Importe del documento (€)" id="fp_prueba_importe" ancho={3}>
             <input id="fp_prueba_importe" inputMode="decimal" className="num" value={importe} onChange={(e) => setImporte(e.target.value)} />
@@ -371,7 +371,7 @@ export function FichaFormaPago({ forma, siguienteCodigo, inicial, onCerrar, onGu
         </div>
         {errorSimulacion && <p className="aviso error" role="status">{errorSimulacion}</p>}
         {simulacion && !errorSimulacion && (
-          <table className="tabla-ficha tabla-desglose" aria-label="Vencimientos de prueba">
+          <table className="tabla-ficha tabla-desglose" aria-label="Simulación de vencimientos">
             <thead>
               <tr>
                 <th>Plazo</th>

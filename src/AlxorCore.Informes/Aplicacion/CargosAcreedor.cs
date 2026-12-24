@@ -47,7 +47,7 @@ public sealed class ConsultarCargosAcreedor
     }
 }
 
-/// <summary>Los cargos por acreedor en papel y en hoja de cálculo.</summary>
+/// <summary>Los conceptos por acreedor en papel y en hoja de cálculo.</summary>
 public static class ImpresoCargosAcreedor
 {
     public static InformePdf Pdf(CargosAcreedorDto datos)
@@ -71,24 +71,24 @@ public static class ImpresoCargosAcreedor
         }
 
         var situacion = datos.Situacion switch { SituacionCargoAcreedor.Facturado => "Facturado", SituacionCargoAcreedor.SinFacturar => "Entregado sin facturar", _ => "Facturado y entregado sin facturar" };
-        return new InformePdf("CARGOS POR ACREEDOR", $"Del {Fecha(datos.Desde)} al {Fecha(datos.Hasta)} · {situacion} · Importes sin IVA",
-            [Col("Fecha", 1.3f), Col("Documento", 2.1f), Col("Cliente", 2.8f), Col("Concepto", 2.4f), Col("Al cliente", 1.7f), Cifra("Importe", 1.3f)],
+        return new InformePdf("CONCEPTOS POR ACREEDOR", $"Del {Fecha(datos.Desde)} al {Fecha(datos.Hasta)} · {situacion} · Importes sin IVA",
+            [Col("Fecha", 1.3f), Col("Documento", 2.1f), Col("Cliente", 2.8f), Col("Concepto", 2.4f), Col("Repercusión", 1.7f), Cifra("Importe", 1.3f)],
             filas, datos.Acreedores.Count > 0 ? ["Total", "", "", "", "", Redondeo.Formatear(datos.Total)] : null, estilos);
     }
 
     public static string Csv(CargosAcreedorDto datos)
     {
         ArgumentNullException.ThrowIfNull(datos);
-        return FormatoPrecios.Csv(["Acreedor", "Fecha", "Tipo de documento", "Documento", "Cliente", "Concepto", "Al cliente", "Importe"],
+        return FormatoPrecios.Csv(["Acreedor", "Fecha", "Tipo de documento", "Documento", "Cliente", "Concepto", "Repercusión", "Importe"],
             datos.Acreedores.SelectMany(a => a.Cargos.Select(c => new string?[]
                 { a.Acreedor, Fecha(c.Fecha), c.EsAlbaran ? "Albarán" : "Factura", c.Documento, c.Cliente, c.Concepto, Cobrado(c.Destino), Num(c.Importe) })));
     }
 
-    /// <summary>«cargos-acreedor-20261201-20261224.pdf».</summary>
+    /// <summary>«conceptos-acreedor-20261201-20261224.pdf».</summary>
     public static string NombreArchivo(CargosAcreedorDto datos, string extension)
     {
         ArgumentNullException.ThrowIfNull(datos);
-        return string.Create(CultureInfo.InvariantCulture, $"cargos-acreedor-{datos.Desde:yyyyMMdd}-{datos.Hasta:yyyyMMdd}.{extension}");
+        return string.Create(CultureInfo.InvariantCulture, $"conceptos-acreedor-{datos.Desde:yyyyMMdd}-{datos.Hasta:yyyyMMdd}.{extension}");
     }
 
     private static string Documento(CargoDeAcreedor c) => c.EsAlbaran ? $"Albarán {c.Documento}" : c.Documento;
@@ -96,9 +96,9 @@ public static class ImpresoCargosAcreedor
     /// <summary>Cómo se le ha cobrado al cliente.</summary>
     private static string Cobrado(DestinoCargo destino) => destino switch
     {
-        DestinoCargo.EnElPrecio => "En el precio",
-        DestinoCargo.SoloCoste => "No se cobra",
+        DestinoCargo.EnElPrecio => "Incluido en el precio",
+        DestinoCargo.SoloCoste => "Solo coste interno",
         DestinoCargo.Suplido => "Suplido",
-        _ => "Aparte",
+        _ => "Línea aparte",
     };
 }

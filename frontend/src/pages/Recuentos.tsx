@@ -43,14 +43,14 @@ export function Recuentos() {
     { clave: "fecha", titulo: "Fecha", valor: (r) => r.fecha, render: (r) => fecha(r.fecha) },
     { clave: "numero", titulo: "Número", render: (r) => <strong className="mono entero">{r.numero}</strong> },
     ...(varios ? [{ clave: "almacen", titulo: "Almacén", filtro: "opciones" as const, valor: (r: Recuento) => r.almacenNombre, render: (r: Recuento) => r.almacenNombre }] : []),
-    { clave: "que", titulo: "Qué se cuenta", valor: (r) => [r.descripcion, r.alcance].filter(Boolean).join(" · "), render: (r) => <>{r.descripcion ?? r.alcance ?? "Todo el almacén"}{r.descripcion && <span className="dato-menor">{r.alcance ?? "Todo el almacén"}</span>}</> },
+    { clave: "que", titulo: "Alcance", valor: (r) => [r.descripcion, r.alcance].filter(Boolean).join(" · "), render: (r) => <>{r.descripcion ?? r.alcance ?? "Todo el almacén"}{r.descripcion && <span className="dato-menor">{r.alcance ?? "Todo el almacén"}</span>}</> },
     { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (r) => estadoRecuento(r.estado).nombre, render: (r) => <><span className={`pill ${estadoRecuento(r.estado).clase}`}>{estadoRecuento(r.estado).nombre}</span>{r.regularizacionAnulada && <span className="dato-menor">Regularización anulada</span>}</> },
     { clave: "contadas", titulo: "Contado", numerica: true, valor: (r) => r.contadas, render: (r) => `${r.contadas} de ${r.lineas}` },
-    { clave: "difieren", titulo: "No cuadran", numerica: true, valor: (r) => r.conDiferencia, render: (r) => (r.sinVerTeorico ? "" : r.conDiferencia) },
+    { clave: "difieren", titulo: "Con diferencias", numerica: true, valor: (r) => r.conDiferencia, render: (r) => (r.sinVerTeorico ? "" : r.conDiferencia) },
     // El dinero se escribe al regularizar; lo anulado no cambió nada.
-    { clave: "falta", titulo: "Falta", numerica: true, valor: (r) => (r.estado === "Aplicado" && !r.regularizacionAnulada ? r.falta : 0), suma: (t) => eur(t), render: (r) => r.estado === "Aplicado" && r.falta > 0 && <span className="neg">{eur(r.falta)}</span> },
-    { clave: "sobra", titulo: "Sobra", numerica: true, valor: (r) => (r.estado === "Aplicado" && !r.regularizacionAnulada ? r.sobra : 0), suma: (t) => eur(t), render: (r) => r.estado === "Aplicado" && r.sobra > 0 && eur(r.sobra) },
-    { clave: "abrio", titulo: "Lo abrió", filtro: "opciones", render: (r) => r.creadoPorNombre },
+    { clave: "falta", titulo: "Faltante", numerica: true, valor: (r) => (r.estado === "Aplicado" && !r.regularizacionAnulada ? r.falta : 0), suma: (t) => eur(t), render: (r) => r.estado === "Aplicado" && r.falta > 0 && <span className="neg">{eur(r.falta)}</span> },
+    { clave: "sobra", titulo: "Sobrante", numerica: true, valor: (r) => (r.estado === "Aplicado" && !r.regularizacionAnulada ? r.sobra : 0), suma: (t) => eur(t), render: (r) => r.estado === "Aplicado" && r.sobra > 0 && eur(r.sobra) },
+    { clave: "abrio", titulo: "Abierto por", filtro: "opciones", render: (r) => r.creadoPorNombre },
   ], [varios]);
   const tabla = useTabla(columnas, lista ?? []);
 
@@ -85,7 +85,7 @@ export function Recuentos() {
           {lista === null && !error && <p className="muted">Cargando…</p>}
           {lista && (
             <div className="tarjeta-lista">
-              <DataTable tabla={tabla} nombres={["recuento", "recuentos"]} exportarComo="recuentos" claveFila={(r) => r.id} onFila={(r) => abrir(r)} vacio={consulta ? "Ninguno coincide con la búsqueda." : "No hay ningún recuento."} />
+              <DataTable tabla={tabla} nombres={["recuento", "recuentos"]} exportarComo="recuentos" claveFila={(r) => r.id} onFila={(r) => abrir(r)} vacio={consulta ? "Sin resultados." : "No hay recuentos."} />
             </div>
           )}
           {ficha && almacenes.length > 0 && puede && (

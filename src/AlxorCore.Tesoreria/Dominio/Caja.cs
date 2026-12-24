@@ -120,14 +120,14 @@ public sealed class Caja : RaizAgregadoEmpresa<Guid>
         {
             if (serie is not null && (serie.Length > SerieNumeracion.LongitudMaximaPrefijo || serie.Contains('/') || serie.Any(char.IsWhiteSpace)))
             {
-                return Fallo("caja.serie_no_valida", $"Una serie lleva como mucho {SerieNumeracion.LongitudMaximaPrefijo} letras y números, sin espacios ni barras.");
+                return Fallo("caja.serie_no_valida", $"Una serie admite {SerieNumeracion.LongitudMaximaPrefijo} letras y números como máximo, sin espacios ni barras.");
             }
         }
 
         // Tickets, facturas y rectificativas van en series distintas (Reglamento de facturación, arts. 6.1.a y 7.1.a).
         if (tickets is not null && tickets == facturas)
         {
-            return Fallo("caja.serie_mezclada", "Los tickets y las facturas van cada uno en su serie: elige otra.");
+            return Fallo("caja.serie_mezclada", "Los tickets y las facturas requieren series distintas: selecciona otra.");
         }
 
         var fondo = Redondeo.Dos(datos.FondoHabitual);
@@ -139,13 +139,13 @@ public sealed class Caja : RaizAgregadoEmpresa<Guid>
 
         if (maximo < fondo)
         {
-            return Fallo("caja.maximo_menor", "El efectivo máximo no puede ser menos que el cambio con el que se abre.");
+            return Fallo("caja.maximo_menor", "El efectivo máximo no puede ser inferior al fondo de apertura.");
         }
 
         var metodos = (datos.Metodos ?? []).Select(Limpio).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (metodos.Count > MetodosMaximos || metodos.Exists(m => m.Length > LongitudMaximaMetodo))
         {
-            return Fallo("caja.metodos_no_validos", $"Una caja cobra como mucho de {MetodosMaximos} maneras, con nombres de hasta {LongitudMaximaMetodo} caracteres.");
+            return Fallo("caja.metodos_no_validos", $"Una caja admite {MetodosMaximos} formas de cobro como máximo, con nombres de hasta {LongitudMaximaMetodo} caracteres.");
         }
 
         (Codigo, Nombre, Observaciones) = (codigo, nombre, observaciones);

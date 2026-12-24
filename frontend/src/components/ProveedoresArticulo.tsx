@@ -44,7 +44,7 @@ export function ProveedoresArticulo({ form, estado, proveedores, soloLectura, on
         </Campo>
         {sinCondiciones && (
           <p className="nota-campo nota-lado">
-            Sin condiciones propias, se le pide al precio de compra de la ficha.{" "}
+            Sin condiciones propias, se usa el precio de compra de la ficha.{" "}
             {!soloLectura && <button type="button" className="enlace" onClick={() => setAbierta({ ...filaNueva(form), proveedorId: habitual })}>Añadirlas</button>}
           </p>
         )}
@@ -52,16 +52,16 @@ export function ProveedoresArticulo({ form, estado, proveedores, soloLectura, on
       <h3 className="seccion-ficha">Condiciones de compra por proveedor</h3>
       {estado.error && <p className="ayuda-error" role="alert">{estado.error}</p>}
       {estado.cargando && <p className="vacio-ficha">Cargando…</p>}
-      {!estado.cargando && !estado.error && filas.length === 0 && <p className="vacio-ficha">Ningún proveedor tiene condiciones para este artículo.</p>}
+      {!estado.cargando && !estado.error && filas.length === 0 && <p className="vacio-ficha">Sin condiciones de proveedores para este artículo.</p>}
       {filas.length > 0 && (
         <div className="tabla-desplazable">
           <table className="tabla-ficha tabla-proveedores" aria-label="Proveedores del artículo">
             <thead>
               <tr>
                 <th>Proveedor</th>
-                <th>Su referencia</th>
+                <th>Referencia del cliente</th>
                 <th className="num">Precio hoy</th>
-                <th>Se le pide por</th>
+                <th>Unidad de compra</th>
                 <th className="num">Plazo</th>
                 <th>Última compra</th>
                 <th aria-label="Acciones" />
@@ -81,12 +81,12 @@ export function ProveedoresArticulo({ form, estado, proveedores, soloLectura, on
                       <div>
                         <button type="button" className="enlace" onClick={() => setAbierta(f)}>{nombre}</button>
                         {f.proveedorId === habitual && <span className="pill ok">Habitual</span>}
-                        {proveedor?.activo === false ? <span className="pill err">De baja</span> : !f.activo && <span className="pill">No se le pide</span>}
+                        {proveedor?.activo === false ? <span className="pill err">De baja</span> : !f.activo && <span className="pill">Sin compras</span>}
                       </div>
                     </td>
-                    <td data-titulo="Su referencia" className="mono">{f.referenciaProveedor}</td>
+                    <td data-titulo="Referencia del cliente" className="mono">{f.referenciaProveedor}</td>
                     <td data-titulo="Precio hoy" className="num"><div><PrecioHoy form={form} fila={f} leida={estado.leida(f.proveedorId)} base={base} /></div></td>
-                    <td data-titulo="Se le pide por">
+                    <td data-titulo="Unidad de compra">
                       <div>
                         {unidadPara(2, unidad)}
                         {minimo > 0 && <span className="dato-menor">mínimo {cantidadCon(minimo, unidad)}</span>}
@@ -180,10 +180,10 @@ function CondicionesProveedor({ form, fila, nueva, soloLectura, proveedores, usa
   const unidades = (actual: string) => [...new Set([...unidadesDe(form), actual])];
 
   function aceptar() {
-    if (!f.proveedorId) throw new Error("Elige el proveedor.");
+    if (!f.proveedorId) throw new Error("Selecciona el proveedor.");
     const { precios } = cuerpoProveedor(form, f);
     const tramos = precios.map((p) => `${p.desde}/${p.cantidadDesde}`);
-    if (new Set(tramos).size !== tramos.length) throw new Error("Hay dos precios que empiezan el mismo día para la misma cantidad: deja uno.");
+    if (new Set(tramos).size !== tramos.length) throw new Error("Dos precios empiezan el mismo día para la misma cantidad. Elimina uno.");
     onAceptar(f);
   }
 
@@ -193,16 +193,16 @@ function CondicionesProveedor({ form, fila, nueva, soloLectura, proveedores, usa
         <div className="rejilla">
           {nueva && (
             <Campo etiqueta="Proveedor" id="pa_proveedor" ancho={6}>
-              <SelectorMaestro id="pa_proveedor" valor={f.proveedorId} opciones={proveedores.filter((p) => !usados.includes(p.id))} onCambio={(proveedorId) => set({ proveedorId })} vacioTexto="Elige proveedor" />
+              <SelectorMaestro id="pa_proveedor" valor={f.proveedorId} opciones={proveedores.filter((p) => !usados.includes(p.id))} onCambio={(proveedorId) => set({ proveedorId })} vacioTexto="Selecciona proveedor" />
             </Campo>
           )}
-          <Campo etiqueta="Su referencia" id="pa_referencia">
+          <Campo etiqueta="Referencia del cliente" id="pa_referencia">
             <input id="pa_referencia" className="mono" maxLength={60} value={f.referenciaProveedor} onChange={(e) => set({ referenciaProveedor: e.target.value })} />
           </Campo>
-          <Campo etiqueta="Su descripción" id="pa_descripcion" ancho={4}>
+          <Campo etiqueta="Descripción del proveedor" id="pa_descripcion" ancho={4}>
             <input id="pa_descripcion" maxLength={200} value={f.descripcionProveedor} onChange={(e) => set({ descripcionProveedor: e.target.value })} />
           </Campo>
-          <Campo etiqueta="Se le pide por" id="pa_unidad">
+          <Campo etiqueta="Unidad de compra" id="pa_unidad">
             <select id="pa_unidad" value={pedido} onChange={(e) => set({ unidadPedido: e.target.value })}>
               {unidades(pedido).map((u) => <option key={u}>{u}</option>)}
             </select>
@@ -246,7 +246,7 @@ function CondicionesProveedor({ form, fila, nueva, soloLectura, proveedores, usa
                   <th className="num">Dto. %</th>
                   <th className="num">2.º dto. %</th>
                   <th className="num">Neto por {base}</th>
-                  <th>Vale</th>
+                  <th>Vigencia</th>
                   <th className="num">PVP recomendado</th>
                   <th>Origen</th>
                   {!soloLectura && <th aria-label="Acciones" />}
@@ -265,8 +265,8 @@ function CondicionesProveedor({ form, fila, nueva, soloLectura, proveedores, usa
                       <td data-titulo="Dto. %"><input className="num" inputMode="decimal" aria-label={`Descuento, precio ${n}`} value={p.descuento} onChange={(e) => setPrecio(p.clave, { descuento: e.target.value })} /></td>
                       <td data-titulo="2.º dto. %"><input className="num" inputMode="decimal" aria-label={`Segundo descuento, precio ${n}`} value={p.descuento2} onChange={(e) => setPrecio(p.clave, { descuento2: e.target.value })} /></td>
                       <td data-titulo={`Neto por ${base}`} className="num">{neto === null ? "" : enDivisa(neto, f.divisa)}</td>
-                      <td data-titulo="Vale" className="col-vale">
-                        {vigentes.some((v) => v.clave === p.clave) ? <span className="pill ok">Hoy</span> : p.desde > hoy ? <span className="pill info">Próximo</span> : "Ya no"}
+                      <td data-titulo="Vigencia" className="col-vale">
+                        {vigentes.some((v) => v.clave === p.clave) ? <span className="pill ok">Hoy</span> : p.desde > hoy ? <span className="pill info">Próximo</span> : "Vencido"}
                       </td>
                       <td data-titulo="PVP recomendado"><input className="num" inputMode="decimal" aria-label={`PVP recomendado, precio ${n}`} value={p.pvpRecomendado} onChange={(e) => setPrecio(p.clave, { pvpRecomendado: e.target.value })} /></td>
                       <td data-titulo="Origen">{[ORIGENES_PRECIO[p.origen], p.documento].filter(Boolean).join(" ")}</td>
@@ -306,7 +306,7 @@ function CondicionesProveedor({ form, fila, nueva, soloLectura, proveedores, usa
         </div>
         <label className="casilla">
           <input type="checkbox" checked={f.activo} onChange={(e) => set({ activo: e.target.checked })} />
-          Se le puede pedir este artículo
+          Disponible para compra
         </label>
       </fieldset>
     </Modal>

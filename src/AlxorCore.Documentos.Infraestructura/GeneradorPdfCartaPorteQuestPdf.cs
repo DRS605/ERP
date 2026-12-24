@@ -49,7 +49,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
             {
                 col.Spacing(8);
                 col.Item().Text("La dirección de descarga funciona").Bold().FontSize(18);
-                col.Item().Text("Si has abierto este PDF desde un móvil con la wifi quitada, cualquiera que lea el código QR de un DeCA podrá descargarlo.");
+                col.Item().Text("Si has abierto este PDF desde un móvil sin wifi, el DeCA se podrá descargar al leer su código QR.");
                 col.Item().Text("Es una prueba: no es un documento de control.").FontColor(PlantillaImpreso.Gris);
             });
         })).GeneratePdf();
@@ -96,7 +96,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                         {
                             if (carta.EstadoDeca == EstadoDeca.Pendiente)
                             {
-                                t.Line("Sin DeCA emitido: esta copia no vale como documento de control del transporte.").Bold();
+                                t.Line("Sin DeCA emitido: esta copia no es válida como documento de control del transporte.").Bold();
                             }
 
                             if (carta.DatosPendientes.Count > 0)
@@ -131,7 +131,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                             PlantillaImpreso.Dato(c, "Autorización", carta.TransportistaAutorizacion);
                             PlantillaImpreso.Renglon(c, carta.Modalidad switch
                             {
-                                ModalidadTransporte.Agencia => "Contrata con el transportista efectivo y hace su documento de control",
+                                ModalidadTransporte.Agencia => "Contrata con el transportista efectivo y emite su documento de control",
                                 ModalidadTransporte.MediosPropios => "Medios propios (transporte privado complementario)",
                                 _ => null,
                             });
@@ -168,10 +168,10 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                         PlantillaImpreso.Caja(fila.RelativeItem(), "Lugar de origen (carga)", c =>
                         {
                             c.Item().Text(Texto(carta.LugarOrigen));
-                            PlantillaImpreso.Renglon(c, unico is null && carta.Envios.Any(e => e.LugarOrigen is not null) ? "Salvo los envíos que dicen otro" : null);
+                            PlantillaImpreso.Renglon(c, unico is null && carta.Envios.Any(e => e.LugarOrigen is not null) ? "Salvo indicación en el envío" : null);
                         });
                         fila.ConstantItem(8);
-                        PlantillaImpreso.Caja(fila.RelativeItem(), "Lugar de destino (entrega)", c => c.Item().Text(unico is null ? "El de cada envío" : Texto(unico.LugarDestino)));
+                        PlantillaImpreso.Caja(fila.RelativeItem(), "Lugar de destino (entrega)", c => c.Item().Text(unico is null ? "Según cada envío" : Texto(unico.LugarDestino)));
                         fila.ConstantItem(8);
                         PlantillaImpreso.Caja(fila.RelativeItem(), "Fechas y condiciones", c =>
                         {
@@ -242,7 +242,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                             t.DefaultTextStyle(x => x.FontSize(8).FontColor(PlantillaImpreso.Gris));
                             t.Span("Se descarga en ");
                             t.Hyperlink(deca.Url, deca.Url);
-                            t.Span($" hasta el {deca.DescargaHasta:dd/MM/yyyy}. El conductor lo lleva en el móvil o impreso, con su código QR.");
+                            t.Span($" hasta el {deca.DescargaHasta:dd/MM/yyyy}. El conductor debe disponer de él en el móvil o impreso, con su código QR.");
                         });
                     }
                     else if (deControl)
@@ -323,7 +323,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                     if (x.Antes is not null)
                     {
                         t.Span(x.Antes).Strikethrough();
-                        t.Span(" (ya no es válido)").FontColor(PlantillaImpreso.Rojo);
+                        t.Span(" (no válido)").FontColor(PlantillaImpreso.Rojo);
                     }
                     else
                     {
@@ -331,7 +331,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                     }
 
                     t.Span(" → ");
-                    t.Span(x.Ahora ?? "se quita").SemiBold();
+                    t.Span(x.Ahora ?? "eliminado").SemiBold();
                 });
             }
         }

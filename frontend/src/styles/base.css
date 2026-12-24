@@ -4168,7 +4168,7 @@ td .contacto-lote {
 }
 .linea-cargo {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px 96px 128px 92px 28px;
+  grid-template-columns: minmax(0, 1fr) 122px 96px 128px 92px 28px;
   gap: 4px 6px;
   align-items: center;
   max-width: 860px;

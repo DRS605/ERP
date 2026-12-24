@@ -155,7 +155,7 @@ public sealed class ReservaStock : RaizAgregadoEmpresa<Guid>
 
         if (EsDePedido && Redondear(cantidad) > Cantidad)
         {
-            return Resultado.Fallo(Error.Validacion("reserva.mas_que_el_pedido", $"Es de un pedido: no puede pasar de {Cantidad.EnEspanol()}, que es lo que tiene reservado."));
+            return Resultado.Fallo(Error.Validacion("reserva.mas_que_el_pedido", $"Reserva de un pedido: no puede superar {Cantidad.EnEspanol()}, la cantidad reservada."));
         }
 
         if (venceEl < reloj.Hoy && venceEl != VenceEl)

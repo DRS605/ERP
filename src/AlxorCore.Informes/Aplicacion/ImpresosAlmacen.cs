@@ -38,19 +38,19 @@ public static class ImpresosAlmacen
 
         Dato("Proveedor", d.Proveedor);
         Dato("Su documento", d.Referencia);
-        Dato(d.Tipo == nameof(TipoDocumentoAlmacen.Entrada) ? "Lo trae" : "Se lo lleva", d.Persona);
+        Dato(d.Tipo == nameof(TipoDocumentoAlmacen.Entrada) ? "Entregado por" : "Recogido por", d.Persona);
         Dato("Centro de coste", d.CentroCoste);
         Dato("Proyecto", d.Proyecto);
         Dato("Registrado por", d.RegistradoPorNombre);
 
         IReadOnlyList<InformePdfColumna> columnas = regularizacion
-            ? [Col("Código", 1f), Col("Artículo", 3f), Col("Ubicación", 1f), Cifra("Había"), Cifra("Hay"), Cifra("Diferencia"), Cifra("Importe")]
+            ? [Col("Código", 1f), Col("Artículo", 3f), Col("Ubicación", 1f), Cifra("Inicial"), Cifra("Final"), Cifra("Diferencia"), Cifra("Importe")]
             : [Col("Código", 1f), Col("Artículo", 3f), Col("Ubicación", 1f), Cifra("Cantidad"), Cifra("Coste"), Cifra("Importe")];
         var filas = d.Lineas.Select(l => regularizacion
             ? Celdas(l.Codigo ?? "", Articulo(l), l.Ubicacion ?? "", l.Habia is { } habia ? habia.EnEspanol() : "", Con(l.Cantidad, l.Unidad), l.Habia is null ? "" : ConSigno(l.Variacion), Importe(l, registrado))
             : Celdas(l.Codigo ?? "", Articulo(l), l.Ubicacion ?? "", Con(l.Cantidad, l.Unidad), l.CosteUnitario is { } coste ? Redondeo.FormatearPrecio(coste) : "", Importe(l, registrado))).ToList();
         var totales = registrado || d.Importe != 0m ? Enumerable.Repeat("", columnas.Count - 2).Prepend("Total").Append(Redondeo.Formatear(d.Importe)).ToArray() : null;
-        var secciones = new List<FichaPdfSeccion> { new(regularizacion ? "Lo que se ha corregido" : "Mercancía", columnas, filas, totales, SinDatos: "Sin líneas.") };
+        var secciones = new List<FichaPdfSeccion> { new(regularizacion ? "Correcciones" : "Mercancía", columnas, filas, totales, SinDatos: "Sin líneas.") };
 
         var firmas = d.Tipo switch
         {
@@ -65,7 +65,7 @@ public static class ImpresosAlmacen
     /// <summary>El albarán de un traspaso: de dónde sale, a dónde va, quién lo lleva y, si ya ha llegado algo, qué y cuándo. No lleva importes: viaja con la mercancía.</summary>
     private static FichaPdf Traspaso(DocumentoAlmacenDto d)
     {
-        var datos = new List<FichaPdfDato> { new("Fecha", Fecha(d.Fecha)), new("Motivo", d.Motivo), new("Sale de", Lugar(d.Sale, d.Almacen)), new("Va a", Lugar(d.Llega, d.AlmacenDestino ?? "")) };
+        var datos = new List<FichaPdfDato> { new("Fecha", Fecha(d.Fecha)), new("Motivo", d.Motivo), new("Origen", Lugar(d.Sale, d.Almacen)), new("Destino", Lugar(d.Llega, d.AlmacenDestino ?? "")) };
         void Dato(string etiqueta, string? valor)
         {
             if (!string.IsNullOrWhiteSpace(valor))
@@ -76,7 +76,7 @@ public static class ImpresosAlmacen
 
         Dato("Transportista", d.Transportista);
         Dato("Matrícula", d.Matricula);
-        Dato("Se lo lleva", d.Persona);
+        Dato("Recogido por", d.Persona);
         Dato("Bultos", d.Bultos?.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Dato("Peso", d.Peso is { } peso ? $"{peso.EnEspanol()} kg" : null);
         Dato("Referencia", d.Referencia);
@@ -85,9 +85,9 @@ public static class ImpresosAlmacen
         // Qué ha llegado de cada línea solo se dice cuando ha llegado algo: hasta entonces, sitio para apuntarlo.
         var llego = d.Recepciones.Count > 0;
         var (salen, entran) = (d.Lineas.Any(l => l.Ubicacion is not null), d.Lineas.Any(l => l.UbicacionDestino is not null));
-        IReadOnlyList<InformePdfColumna> columnas = [Col("Código", 1f), Col("Artículo", 3f), .. salen ? [Col("Sale de", 1.2f)] : Array.Empty<InformePdfColumna>(),
-            .. entran ? [Col("Va a", 1.2f)] : Array.Empty<InformePdfColumna>(), Cifra("Cantidad"),
-            .. llego ? [Cifra("Recibido"), Cifra("No llegó")] : Array.Empty<InformePdfColumna>(), Cifra("Kg")];
+        IReadOnlyList<InformePdfColumna> columnas = [Col("Código", 1f), Col("Artículo", 3f), .. salen ? [Col("Origen", 1.2f)] : Array.Empty<InformePdfColumna>(),
+            .. entran ? [Col("Destino", 1.2f)] : Array.Empty<InformePdfColumna>(), Cifra("Cantidad"),
+            .. llego ? [Cifra("Recibido"), Cifra("No recibido")] : Array.Empty<InformePdfColumna>(), Cifra("Kg")];
         var filas = d.Lineas.Select(l => (string[])[l.Codigo ?? "", Articulo(l), .. salen ? [l.Ubicacion ?? ""] : Array.Empty<string>(), .. entran ? [l.UbicacionDestino ?? ""] : Array.Empty<string>(), Con(l.Cantidad, l.Unidad),
             .. llego ? [l.Recibida.EnEspanol(), l.Cantidad == l.Recibida ? "" : (l.Cantidad - l.Recibida).EnEspanol()] : Array.Empty<string>(), l.Peso?.EnEspanol() ?? ""]).ToList();
         var secciones = new List<FichaPdfSeccion>
@@ -97,7 +97,7 @@ public static class ImpresosAlmacen
         if (llego)
         {
             var lineas = d.Lineas.ToDictionary(l => l.Id);
-            secciones.Add(new FichaPdfSeccion("Recepción", [Col("Fecha", 1.2f), Col("Recibido por", 1.5f), Col("Qué llegó", 3.4f), Col("Observaciones", 2f)], d.Recepciones.Select(r => Celdas(Fecha(r.Fecha),
+            secciones.Add(new FichaPdfSeccion("Recepción", [Col("Fecha", 1.2f), Col("Recibido por", 1.5f), Col("Mercancía recibida", 3.4f), Col("Observaciones", 2f)], d.Recepciones.Select(r => Celdas(Fecha(r.Fecha),
                 r.Persona ?? r.Usuario ?? "", string.Join("\n", r.Lineas.Select(l => LoQueLlego(lineas.GetValueOrDefault(l.LineaId), l, r.MotivoBaja))), r.Observaciones ?? "")).ToList()));
         }
 
@@ -121,7 +121,7 @@ public static class ImpresosAlmacen
 
     private static List<FichaPdfAviso> Avisos(DocumentoAlmacenDto d) => d.Estado switch
     {
-        nameof(EstadoDocumentoAlmacen.Borrador) => [new FichaPdfAviso("Borrador: todavía no se ha movido nada.")],
+        nameof(EstadoDocumentoAlmacen.Borrador) => [new FichaPdfAviso("Borrador sin efecto en las existencias.")],
         nameof(EstadoDocumentoAlmacen.Anulado) => [new FichaPdfAviso($"ANULADO{(d.MotivoAnulacion is null ? "" : $": {d.MotivoAnulacion}")}", TonoFichaPdf.Alerta)],
         _ => [],
     };
@@ -140,7 +140,7 @@ public static class ImpresosAlmacen
     public static string CsvLista(ListaDocumentosAlmacenDto lista)
     {
         ArgumentNullException.ThrowIfNull(lista);
-        return Csv(["Fecha", "Número", "Tipo", "Motivo", "Almacén", "Va a", "Artículos", "Líneas", "Estado", "Llegó", "Referencia", "Persona", "Proveedor", "Importe", "Usuario"],
+        return Csv(["Fecha", "Número", "Tipo", "Motivo", "Almacén", "Destino", "Artículos", "Líneas", "Estado", "Recepción", "Referencia", "Persona", "Proveedor", "Importe", "Usuario"],
             lista.Documentos.Select(d => new string?[] { Fecha(d.Fecha), d.Numero, Tipo(d.Tipo), d.Motivo, d.Almacen, d.AlmacenDestino, d.Articulos, Cantidad(d.Lineas), Estado(d), d.Llego is { } llego ? Fecha(llego) : null, d.Referencia, d.Persona, d.Proveedor,
                 Num(d.Importe), d.Usuario }));
     }
@@ -160,7 +160,7 @@ public static class ImpresosAlmacen
         ArgumentNullException.ThrowIfNull(lista);
         return Csv(["Fecha", "Movimiento", "Código", "Artículo", "Almacén", "Ubicación", "Lote", "Cantidad", "Unidad", "Coste", "Importe", "Coste estimado", "Motivo", "Documento", "Usuario", "Anulado"],
             lista.Movimientos.Select(m => new string?[] { Fecha(m.Fecha), Movimiento(m.Tipo), m.Codigo, m.Articulo, m.Almacen, m.Ubicacion, m.Lote, Num(m.Cantidad), m.Unidad, Num(m.CosteUnitario),
-                Num(m.Importe), m.CosteUnitario is null ? "" : m.CosteEstimado ? "Sí" : "No", m.Motivo, m.Referencia, m.Usuario, m.Anulado ? "Sí" : m.Anula ? "Es la anulación" : "" }));
+                Num(m.Importe), m.CosteUnitario is null ? "" : m.CosteEstimado ? "Sí" : "No", m.Motivo, m.Referencia, m.Usuario, m.Anulado ? "Sí" : m.Anula ? "Anulación" : "" }));
     }
 
     private static bool EsBaja(DocumentoAlmacenDto d) => d.Tipo == nameof(TipoDocumentoAlmacen.Salida)
@@ -182,8 +182,8 @@ public static class ImpresosAlmacen
 
     internal static string Movimiento(string tipo) => tipo switch
     {
-        nameof(TipoMovimientoInventario.TraspasoSalida) => "Traspaso (sale)",
-        nameof(TipoMovimientoInventario.TraspasoEntrada) => "Traspaso (entra)",
+        nameof(TipoMovimientoInventario.TraspasoSalida) => "Traspaso (salida)",
+        nameof(TipoMovimientoInventario.TraspasoEntrada) => "Traspaso (entrada)",
         nameof(TipoMovimientoInventario.DevolucionVenta) => "Devolución de venta",
         _ => tipo,
     };

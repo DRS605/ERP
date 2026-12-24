@@ -115,7 +115,7 @@ describe("Los precios del cliente en los documentos", () => {
     await elegir("Cliente", /Minorista SL/);
     expect(await screen.findByText(/^Tarifa Minorista: 18,00\s€$/)).toBeInTheDocument();
     expect(valor("Precio de Agua 1L")).toBe(9.75);
-    fireEvent.click(screen.getByRole("button", { name: "Poner su precio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicar precio" }));
     expect([valor("Precio de Agua 1L"), valor("Descuento de Agua 1L")]).toEqual([18, 0]);
 
     fireEvent.click(screen.getByRole("button", { name: "Emitir factura" }));

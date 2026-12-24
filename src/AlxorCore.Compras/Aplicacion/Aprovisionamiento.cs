@@ -329,7 +329,7 @@ public sealed class GenerarEncargosCompra
         var encargos = (comando.Encargos ?? []).ToLookup(e => (e.ProductoId, e.AlmacenId));
         if (encargos.Any(g => g.Count() > 1 || g.First().Cantidad <= 0m))
         {
-            return Resultado.Fallo<EncargosGeneradosDto>(Error.Validacion("aprovisionamiento.encargo_no_valido", "Cada artículo se encarga una sola vez para cada almacén y con una cantidad mayor que cero."));
+            return Resultado.Fallo<EncargosGeneradosDto>(Error.Validacion("aprovisionamiento.encargo_no_valido", "Cada artículo se pide una sola vez por almacén y con una cantidad mayor que cero."));
         }
 
         var filas = await _reposicion.ProponerAsync(empresaId, comando.Criterio, actividades, ct).ConfigureAwait(false);

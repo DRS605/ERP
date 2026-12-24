@@ -22,11 +22,11 @@ internal sealed class PendientesDeVentas : IPendientesDePeriodo
         [
             new("Albaranes de venta sin precio", await albaranes.CountAsync(a => a.Estado == EstadoAlbaranVenta.PendienteValorar, ct).ConfigureAwait(false),
                 $"/albaranes?estado=PendienteValorar&hasta={dia}"),
-            new("Albaranes de venta por facturar", await albaranes.CountAsync(a => a.Estado == EstadoAlbaranVenta.PendienteFacturar || a.Estado == EstadoAlbaranVenta.FacturadoParcial, ct).ConfigureAwait(false),
+            new("Albaranes de venta sin facturar", await albaranes.CountAsync(a => a.Estado == EstadoAlbaranVenta.PendienteFacturar || a.Estado == EstadoAlbaranVenta.FacturadoParcial, ct).ConfigureAwait(false),
                 $"/albaranes?estado=pendientes&hasta={dia}"),
-            new("Devoluciones de clientes por recibir", await devoluciones.CountAsync(d => d.Estado == EstadoDevolucionVenta.PorRecibir, ct).ConfigureAwait(false),
+            new("Devoluciones de clientes pendientes de recibir", await devoluciones.CountAsync(d => d.Estado == EstadoDevolucionVenta.PorRecibir, ct).ConfigureAwait(false),
                 $"/devoluciones?estado=PorRecibir&hasta={dia}"),
-            new("Devoluciones de clientes por abonar", await devoluciones.CountAsync(d => d.Estado == EstadoDevolucionVenta.PorAbonar, ct).ConfigureAwait(false),
+            new("Devoluciones de clientes pendientes de abonar", await devoluciones.CountAsync(d => d.Estado == EstadoDevolucionVenta.PorAbonar, ct).ConfigureAwait(false),
                 $"/devoluciones?estado=PorAbonar&hasta={dia}"),
             new("Facturas periódicas sin emitir", periodicas.Count(r => r.Estado == EstadoPeriodica.Activa), "/facturas-recurrentes"),
         ];

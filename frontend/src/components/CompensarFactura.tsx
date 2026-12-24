@@ -39,13 +39,13 @@ export function CompensarFactura({ factura, compensables, onHecho, onCerrar }: P
     api.get<Compensables>(`/facturas/${factura.id}/compensables`).then((c) => { setDatos(c); setImportes(repartirSaldo(c.facturas, c.saldo)); }).catch((e: Error) => setError(e.message));
   }, [factura.id, compensables]);
 
-  const titulo = datos && !datos.aFavor ? `Descontar de ${factura.numeroCompleto} lo que tiene a favor` : `Descontar lo que tiene a favor en ${factura.numeroCompleto}`;
+  const titulo = datos && !datos.aFavor ? `Descontar de ${factura.numeroCompleto} el saldo a favor` : `Compensar el saldo de ${factura.numeroCompleto}`;
   if (!datos) return <Modal titulo={titulo} onCerrar={onCerrar}>{error ? <p role="alert">{error}</p> : <p>Cargando…</p>}</Modal>;
   const { dinero } = dineroEn(datos.divisa);
   if (datos.facturas.length === 0) {
     return (
       <Modal titulo={titulo} onCerrar={onCerrar}>
-        <p>{datos.aFavor ? `No tiene otra factura por pagar${datos.divisa === "EUR" ? "" : ` en ${datos.divisa}`} de la que descontar ${dinero(datos.saldo)}.` : "No tiene nada a favor en otras facturas."}</p>
+        <p>{datos.aFavor ? `Sin otra factura pendiente${datos.divisa === "EUR" ? "" : ` en ${datos.divisa}`} de la que descontar ${dinero(datos.saldo)}.` : "Sin saldo a favor en otras facturas."}</p>
       </Modal>
     );
   }
@@ -53,8 +53,8 @@ export function CompensarFactura({ factura, compensables, onHecho, onCerrar }: P
   const elegidas = datos.facturas.map((f) => ({ facturaId: f.id, importe: Number(importes[f.id]) || 0 })).filter((f) => f.importe !== 0);
   const queda = redondear(datos.saldo - elegidas.reduce((t, f) => t + f.importe, 0));
   async function descontar() {
-    if (elegidas.length === 0) throw new Error("Escribe cuánto se descuenta de alguna factura.");
-    if (queda < 0) throw new Error(`Se descuentan ${dinero(-queda)} de más.`);
+    if (elegidas.length === 0) throw new Error("Indica el importe a descontar de alguna factura.");
+    if (queda < 0) throw new Error(`El importe a descontar supera el pendiente en ${dinero(-queda)}.`);
     await api.post(`/facturas/${factura.id}/compensar`, { facturas: elegidas, fecha: fecha || null });
     toast("Descontado.", "ok");
     onHecho();
@@ -62,11 +62,11 @@ export function CompensarFactura({ factura, compensables, onHecho, onCerrar }: P
 
   return (
     <Modal titulo={titulo} onGuardar={descontar} onCerrar={onCerrar} textoGuardar="Descontar" ancho={680}>
-      <p>{datos.aFavor ? <>El cliente tiene a favor <strong>{dinero(datos.saldo)}</strong>.</> : <>Le faltan por pagar <strong>{dinero(datos.saldo)}</strong>.</>}</p>
+      <p>{datos.aFavor ? <>El cliente tiene a favor <strong>{dinero(datos.saldo)}</strong>.</> : <>Pendiente de pago <strong>{dinero(datos.saldo)}</strong>.</>}</p>
       <div className="rejilla"><Campo etiqueta="Fecha" id="cp_fecha" ancho={2}><input id="cp_fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo></div>
       <div className="tabla-desplazable">
-        <table className="tabla-ficha" aria-label={datos.aFavor ? "Facturas por pagar del cliente" : "Facturas con saldo a favor del cliente"}>
-          <thead><tr><th>Factura</th><th>{datos.aFavor ? "Vence" : "Emisión"}</th><th className="num">Total</th><th className="num">{datos.aFavor ? "Pendiente" : "A favor"}</th><th className="num">Se descuentan</th></tr></thead>
+        <table className="tabla-ficha" aria-label={datos.aFavor ? "Facturas pendientes del cliente" : "Facturas con saldo a favor del cliente"}>
+          <thead><tr><th>Factura</th><th>{datos.aFavor ? "Vence" : "Emisión"}</th><th className="num">Total</th><th className="num">{datos.aFavor ? "Pendiente" : "A favor"}</th><th className="num">A descontar</th></tr></thead>
           <tbody>
             {datos.facturas.map((f) => (
               <tr key={f.id}>
@@ -74,15 +74,15 @@ export function CompensarFactura({ factura, compensables, onHecho, onCerrar }: P
                 <td data-titulo={datos.aFavor ? "Vence" : "Emisión"}>{dia(datos.aFavor ? f.vencimiento ?? f.fechaEmision : f.fechaEmision)}</td>
                 <td data-titulo="Total" className="num">{dinero(f.total)}</td>
                 <td data-titulo={datos.aFavor ? "Pendiente" : "A favor"} className="num">{dinero(f.saldo)}</td>
-                <td data-titulo="Se descuentan" className="num">
-                  <input className="num" type="number" step="0.01" min="0" max={f.saldo} aria-label={`Lo que se descuenta con ${f.numeroCompleto}`} value={importes[f.id] ?? ""} onChange={(e) => setImportes((x) => ({ ...x, [f.id]: e.target.value }))} />
+                <td data-titulo="A descontar" className="num">
+                  <input className="num" type="number" step="0.01" min="0" max={f.saldo} aria-label={`Importe a descontar con ${f.numeroCompleto}`} value={importes[f.id] ?? ""} onChange={(e) => setImportes((x) => ({ ...x, [f.id]: e.target.value }))} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p>{queda < 0 ? <span className="mal" role="alert">Se descuentan {dinero(-queda)} de más.</span> : queda === 0 ? (datos.aFavor ? "No le queda nada a favor." : "Queda pagada.") : datos.aFavor ? <>Le quedan a favor {dinero(queda)}.</> : <>Quedan por pagar {dinero(queda)}.</>}</p>
+      <p>{queda < 0 ? <span className="mal" role="alert">El importe a descontar supera el pendiente en {dinero(-queda)}.</span> : queda === 0 ? (datos.aFavor ? "Sin saldo a favor." : "Pagada.") : datos.aFavor ? <>Saldo a favor {dinero(queda)}.</> : <>Pendiente de pago {dinero(queda)}.</>}</p>
     </Modal>
   );
 }

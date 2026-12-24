@@ -11,7 +11,7 @@ import { Modal } from "./Modal";
 
 type Destino = "pedido" | "parte" | "albaran" | "factura";
 /** Lo que dice el botón: qué viene después. */
-const HACER: Record<Destino, string> = { pedido: "Hacer el pedido", parte: "Elegir qué se pide", albaran: "Preparar el albarán", factura: "Emitir la factura" };
+const HACER: Record<Destino, string> = { pedido: "Crear pedido", parte: "Seleccionar líneas", albaran: "Preparar el albarán", factura: "Emitir la factura" };
 
 interface Props {
   presupuesto: Presupuesto;
@@ -32,10 +32,10 @@ export function AceptarPresupuesto({ presupuesto: p, riesgo, onPedido, onParte, 
   const [referencia, setReferencia] = useState(p.cabecera?.referencia ?? "");
   const [confirmar, setConfirmar] = useState(true);
   const opciones: { valor: Destino; nombre: string; detalle: string }[] = [
-    { valor: "pedido", nombre: "Hacer un pedido con todo", detalle: "Se entrega y se factura después." },
-    { valor: "parte", nombre: "Hacer un pedido con una parte", detalle: "Se elige qué y cuánto: lo demás se podrá pedir en otro." },
-    { valor: "albaran", nombre: "Entregarlo ya con un albarán", detalle: "Todo o una parte: lo demás se podrá entregar en otro." },
-    { valor: "factura", nombre: "Facturarlo ya", detalle: `Se emite la factura de ${dineroEn(p.divisa).dinero(p.total)} y la mercancía sale con ella.` },
+    { valor: "pedido", nombre: "Pedido con todas las líneas", detalle: "Entrega con facturación posterior." },
+    { valor: "parte", nombre: "Pedido parcial", detalle: "Selección de líneas y cantidades. El resto queda pendiente." },
+    { valor: "albaran", nombre: "Entregar con albarán", detalle: "Entrega total o parcial. El resto queda pendiente." },
+    { valor: "factura", nombre: "Facturar ahora", detalle: `Se emite la factura de ${dineroEn(p.divisa).dinero(p.total)} con salida de la mercancía.` },
   ];
 
   async function aceptar() {
@@ -51,8 +51,8 @@ export function AceptarPresupuesto({ presupuesto: p, riesgo, onPedido, onParte, 
 
   return (
     <Modal titulo={`Aceptar ${p.numeroCompleto}`} textoGuardar={HACER[destino]} onCerrar={onCerrar} onGuardar={aceptar}>
-      {p.situacion === "Caducado" && <p className="aviso error" role="alert">Valía hasta el {fecha(p.validez)}: comprueba que los precios se mantienen.</p>}
-      <div className="elegir-destino" role="radiogroup" aria-label="Qué se hace con lo aceptado">
+      {p.situacion === "Caducado" && <p className="aviso error" role="alert">Válido hasta el {fecha(p.validez)}: comprueba que los precios se mantienen.</p>}
+      <div className="elegir-destino" role="radiogroup" aria-label="Documento a generar">
         {opciones.map((o) => (
           <label key={o.valor} className="casilla">
             <input type="radio" name="ap_destino" checked={destino === o.valor} onChange={() => setDestino(o.valor)} />
@@ -63,8 +63,8 @@ export function AceptarPresupuesto({ presupuesto: p, riesgo, onPedido, onParte, 
       {destino === "pedido" && (
         <div className="rejilla">
           <Campo etiqueta="Fecha de entrega" id="ap_entrega" ancho={3}><input id="ap_entrega" type="date" value={entrega} onChange={(e) => setEntrega(e.target.value)} /></Campo>
-          <Campo etiqueta="Su número de pedido" id="ap_suyo" ancho={3}><input id="ap_suyo" maxLength={60} value={referencia} onChange={(e) => setReferencia(e.target.value)} /></Campo>
-          <div className="campo ancho-6"><label className="casilla"><input type="checkbox" checked={confirmar} onChange={(e) => setConfirmar(e.target.checked)} />Dejarlo confirmado</label></div>
+          <Campo etiqueta="Pedido del cliente" id="ap_suyo" ancho={3}><input id="ap_suyo" maxLength={60} value={referencia} onChange={(e) => setReferencia(e.target.value)} /></Campo>
+          <div className="campo ancho-6"><label className="casilla"><input type="checkbox" checked={confirmar} onChange={(e) => setConfirmar(e.target.checked)} />Dejar confirmado</label></div>
         </div>
       )}
     </Modal>

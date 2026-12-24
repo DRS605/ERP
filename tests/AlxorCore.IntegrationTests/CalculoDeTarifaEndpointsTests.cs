@@ -97,7 +97,7 @@ public sealed class CalculoDeTarifaEndpointsTests : IClassFixture<FabricaApiPrue
         (suya.Partida, suya.Desde, suya.Nueva, suya.Tramos.Single().Despues.Precio, suya.Tramos.Single().Margen).Should().Be((8.47m, Hoy, true, 12.10m, 30m));
         previo.Lineas.Where(l => l.Error is not null).Select(l => (l.Codigo, l.Error)).Should().BeEquivalentTo(new[]
         {
-            ("PAP", "Su familia no dice qué margen se quiere."), ("SIN", "No tiene coste."),
+            ("PAP", "Su familia no tiene margen indicado."), ("SIN", "Sin coste."),
         });
         (await PreciosAsync(c, tarifa)).Should().BeEmpty("solo se ha previsualizado");
 
@@ -130,7 +130,7 @@ public sealed class CalculoDeTarifaEndpointsTests : IClassFixture<FabricaApiPrue
         var ultima = await CalcularAsync(c, tarifa, new { Partida = "UltimaCompra", Modo = "Porcentaje", Valor = 50m, Desde = Hoy, AnadirNuevos = true });
 
         medio.Lineas.Select(l => (l.Codigo, l.Partida, l.Tramos.Single().Despues.Precio, l.Tramos.Single().Margen)).Should().Equal(("COM", 9m, 10m, 10m), ("NUN", 6m, 6.6667m, 10m));
-        medio.Lineas[1].Avisos.Should().Equal("Aún no ha entrado en el almacén: se parte del coste de su ficha.");
+        medio.Lineas[1].Avisos.Should().Equal("Sin entradas en almacén: se usa el coste de su ficha.");
         ultima.Lineas.Select(l => (l.Partida, l.Tramos.Single().Despues.Precio)).Should().Equal((12m, 18m), (6m, 9m));
     }
 
@@ -147,7 +147,7 @@ public sealed class CalculoDeTarifaEndpointsTests : IClassFixture<FabricaApiPrue
         var r = await CalcularAsync(c, mayorista, new { Partida = "OtraTarifa", TarifaBaseId = pvp, Modo = "Porcentaje", Valor = -5m, Desde = Hoy, AnadirNuevos = true, Previsualizar = false });
 
         (r.Cambian, r.ConError).Should().Be((1, 1));
-        r.Lineas.Single(l => l.Codigo == "OTR").Error.Should().Be("No tiene precio en la tarifa de la que se parte.");
+        r.Lineas.Single(l => l.Codigo == "OTR").Error.Should().Be("Sin precio en la tarifa de origen.");
         var linea = (await PreciosAsync(c, mayorista)).Single();
         (linea.Unidad, linea.PrecioPor).Should().Be(("caja", 10m));
         // 200 € − 5 % = 190 €, con IVA 229,90 €; el 10 % de descuento sigue aparte.
@@ -157,7 +157,7 @@ public sealed class CalculoDeTarifaEndpointsTests : IClassFixture<FabricaApiPrue
         await PonerAsync(c, pvp, porCajas, "caja", 10m, new { Precio = 200m }, new { Precio = 150m, Desde = Hoy, Hasta = Hoy.AddDays(9) });
         async Task<List<string>> AvisosAsync(DateOnly? hasta) =>
             (await CalcularAsync(c, mayorista, new { Partida = "OtraTarifa", TarifaBaseId = pvp, Modo = "Porcentaje", Valor = 0m, Desde = Hoy.AddDays(1), Hasta = hasta })).Lineas.Single(l => l.Codigo == "CAJ").Avisos;
-        (await AvisosAsync(null)).Should().Contain($"En la tarifa de la que se parte es una oferta hasta el {Hoy.AddDays(9):dd/MM/yyyy}.");
+        (await AvisosAsync(null)).Should().Contain($"En la tarifa de origen es una oferta hasta el {Hoy.AddDays(9):dd/MM/yyyy}.");
         (await AvisosAsync(Hoy.AddDays(9))).Should().NotContain(a => a.StartsWith("En la tarifa"));
 
         (await CodigoAsync(await c.PostAsJsonAsync($"/tarifas/{pvp}/calcular", new { Partida = "OtraTarifa", TarifaBaseId = pvp, Modo = "Porcentaje", Valor = 5m, Desde = Hoy }))).Should().Be("precios.misma_tarifa");
@@ -206,7 +206,7 @@ public sealed class CalculoDeTarifaEndpointsTests : IClassFixture<FabricaApiPrue
         await LeerAsync<JsonElement>(await c.PutAsJsonAsync($"/tarifas/{tarifa}/precios", new { Precios = new[] { new { Descuento = 2m } } }));
 
         var subida = await CalcularAsync(c, tarifa, new { Partida = "Suyo", Modo = "Porcentaje", Valor = 3m, Desde = Hoy.AddDays(10), Multiplo = 0.05m, Previsualizar = false });
-        subida.Lineas.Select(l => (l.Codigo, l.Error)).Should().Equal(("A", null), ("B", "No es un precio fijo: cambia solo cuando cambia el de partida."));
+        subida.Lineas.Select(l => (l.Codigo, l.Error)).Should().Equal(("A", null), ("B", "No es un precio fijo: se actualiza con el de origen."));
         subida.Lineas[0].Tramos.Select(t => (t.CantidadDesde, t.Antes!.Neto, t.Despues.Neto)).Should().Equal((0m, 10m, 10.30m), (100m, 9m, 9.25m));
 
         // Una oferta para las dos, y la línea de todos: el descuento sí se puede cambiar en cualquiera.
@@ -221,7 +221,7 @@ public sealed class CalculoDeTarifaEndpointsTests : IClassFixture<FabricaApiPrue
 
         // Solo las líneas elegidas. El precio nuevo avisa de que ya hay otro puesto para después.
         var una = await CalcularAsync(c, tarifa, new { Partida = "Suyo", Modo = "Importe", Valor = -5m, Desde = Hoy, LineaIds = new[] { lineaA } });
-        una.Lineas.Single().Avisos.Should().Equal($"Ya tiene puesto otro precio desde el {Hoy.AddDays(1):dd/MM/yyyy}.", "Queda por debajo del coste.", "Cambia mucho: compruébalo.");
+        una.Lineas.Single().Avisos.Should().Equal($"Ya tiene otro precio desde el {Hoy.AddDays(1):dd/MM/yyyy}.", "Por debajo del coste.", "Cambia mucho: compruébalo.");
         (await CalcularAsync(c, tarifa, new { Partida = "Ficha", Modo = "Porcentaje", Valor = 0m, Desde = Hoy, LineaIds = new[] { lineaB }, Menos = 0.01m, Multiplo = 1m })).Lineas.Single().Tramos.Single().Despues.Precio.Should().Be(9.99m);
 
         foreach (var (comando, codigo) in new (object, string)[]
@@ -273,9 +273,9 @@ public sealed class CalculoDeTarifaEndpointsTests : IClassFixture<FabricaApiPrue
             (3, "Sube", 9.5m, 10.45m), // el descuento que no trae el fichero sigue siendo el 5 %
             (4, "Baja", 9.5m, 9.025m),
             (5, "Nuevo", null, 10m), (6, "SinArticulo", null, 3m), (7, "Omitida", null, 3m), (8, "Error", null, 4m), (9, "Error", null, 4m), (10, "Error", null, null));
-        previo.Tarifa.Lineas.Where(l => l.Estado == "Error").Select(l => l.Avisos.Single()).Should().Equal("El artículo ya sale en la fila 3.", "Está en USD y la tarifa, en EUR.", "La fila no tiene precio.");
+        previo.Tarifa.Lineas.Where(l => l.Estado == "Error").Select(l => l.Avisos.Single()).Should().Equal("El artículo ya está en la fila 3.", "Está en USD y la tarifa, en EUR.", "La fila no tiene precio.");
         previo.Tarifa.NoVienen.Should().Equal(new AusenteResp("B-1", "Artículo B-1"));
-        (await ImportarAsync(previsualizar: true, anadir: false)).Tarifa!.Lineas.Single(l => l.Fila == 5).Avisos.Should().Equal("No tiene precio en la tarifa.");
+        (await ImportarAsync(previsualizar: true, anadir: false)).Tarifa!.Lineas.Single(l => l.Fila == 5).Avisos.Should().Equal("Sin precio en la tarifa.");
         (await PreciosAsync(c, tarifa)).Should().HaveCount(2);
 
         (await ImportarAsync(previsualizar: false)).Tarifa!.Aplicada.Should().BeTrue();

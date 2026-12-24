@@ -212,7 +212,7 @@ public sealed class BloqueoTercero : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(reloj);
         if (!Activo)
         {
-            return Resultado.Fallo(Error.Conflicto("bloqueo.levantado", "El bloqueo está levantado: crea uno nuevo si hace falta."));
+            return Resultado.Fallo(Error.Conflicto("bloqueo.levantado", "El bloqueo está levantado: crea uno nuevo si se requiere."));
         }
 
         var datos = Validar(proceso, nivel, motivo, fechaInicio, fechaFin);
@@ -251,7 +251,7 @@ public sealed class BloqueoTercero : RaizAgregadoEmpresa<Guid>
     {
         if (!Enum.IsDefined(proceso))
         {
-            return Resultado.Fallo<string>(Error.Validacion("bloqueo.proceso_invalido", "Indica a qué afecta el bloqueo: ventas, compras, cobros, pagos…"));
+            return Resultado.Fallo<string>(Error.Validacion("bloqueo.proceso_invalido", "Indica los procesos bloqueados: ventas, compras, cobros, pagos…"));
         }
 
         if (!Enum.IsDefined(nivel))

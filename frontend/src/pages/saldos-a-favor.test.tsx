@@ -73,28 +73,28 @@ describe("Lo que el cliente tiene a favor en una factura", () => {
     await cobros();
     fireEvent.click(await screen.findByRole("button", { name: "Devolver al cliente" }));
     const dialogo = await screen.findByRole("dialog", { name: "Devolver dinero de FA2026/000001" });
-    expect(liso(dialogo.textContent)).toContain("ACME SL tiene a favor 60,50 €.");
+    expect(liso(dialogo.textContent)).toContain("ACME SL: saldo a favor 60,50 €.");
     expect(within(dialogo).queryByRole("option", { name: "Domiciliación" })).toBeNull();
     expect(screen.getByLabelText("Importe (€)")).toHaveValue(60.5);
     fireEvent.change(screen.getByLabelText("Importe (€)"), { target: { value: "20" } });
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Apuntar la devolución" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar devolución" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f1/devolver", { importe: 20, fecha: hoyIso(), metodo: "Transferencia" }));
   });
 
   it("se descuenta de las que le faltan por pagar, de la primera a la última", async () => {
     await cobros();
     fireEvent.click(await screen.findByRole("button", { name: "Descontar de otra factura" }));
-    const dialogo = await screen.findByRole("dialog", { name: "Descontar lo que tiene a favor en FA2026/000001" });
-    const de = (n: number) => within(dialogo).getByLabelText(`Lo que se descuenta con FA2026/00000${n}`);
+    const dialogo = await screen.findByRole("dialog", { name: "Compensar el saldo de FA2026/000001" });
+    const de = (n: number) => within(dialogo).getByLabelText(`Importe a descontar con FA2026/00000${n}`);
     expect([de(2), de(3)].map((x) => (x as HTMLInputElement).value)).toEqual(["36.3", "24.2"]);
-    expect(dialogo).toHaveTextContent("No le queda nada a favor.");
+    expect(dialogo).toHaveTextContent("Sin saldo a favor.");
 
     fireEvent.change(de(3), { target: { value: "30" } });
-    expect(within(dialogo).getByRole("alert")).toHaveTextContent("Se descuentan 5,80 € de más.");
+    expect(within(dialogo).getByRole("alert")).toHaveTextContent("El importe a descontar supera el pendiente en 5,80 €.");
     fireEvent.click(within(dialogo).getByRole("button", { name: "Descontar" }));
     expect(post).not.toHaveBeenCalled();
     fireEvent.change(de(3), { target: { value: "" } });
-    expect(liso(dialogo.textContent)).toContain("Le quedan a favor 24,20 €.");
+    expect(liso(dialogo.textContent)).toContain("Saldo a favor 24,20 €.");
     fireEvent.click(await within(dialogo).findByRole("button", { name: "Descontar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f1/compensar", { facturas: [{ facturaId: "f2", importe: 36.3 }], fecha: hoyIso() }));
   });
@@ -103,9 +103,9 @@ describe("Lo que el cliente tiene a favor en una factura", () => {
     datos["/facturas/f1/cobro"] = { ...COBRO, cobrado: 0, pendiente: 121, situacion: "PorCobrar", cobros: [], vencimientos: [{ ...COBRO.vencimientos[0], pendiente: 121 }] };
     datos["/facturas/f1/compensables"] = { aFavor: false, saldo: 121, divisa: "EUR", facturas: [{ ...OTRAS.facturas[0], id: "r1", numeroCompleto: "RE2026/000001", vencimiento: null, saldo: 60.5 }] };
     await cobros();
-    fireEvent.click(await screen.findByRole("button", { name: "Descontar lo que tiene a favor en otra factura" }));
-    const dialogo = await screen.findByRole("dialog", { name: "Descontar de FA2026/000001 lo que tiene a favor" });
-    expect(liso(dialogo.textContent)).toContain("Quedan por pagar 60,50 €.");
+    fireEvent.click(await screen.findByRole("button", { name: "Compensar saldo con otra factura" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Descontar de FA2026/000001 el saldo a favor" });
+    expect(liso(dialogo.textContent)).toContain("Pendiente de pago 60,50 €.");
     expect(screen.queryByRole("button", { name: "Devolver al cliente" })).toBeNull();
   });
 
@@ -130,7 +130,7 @@ describe("Lo que el cliente tiene a favor en una factura", () => {
     expect(screen.queryByRole("button", { name: "Devolver al cliente" })).toBeNull();
     fireEvent.click(within(tabla).getAllByRole("button", { name: "Deshacer" })[2]);
     const aviso = await screen.findByRole("alertdialog", { name: "Deshacer el descuento" });
-    expect(liso(aviso.textContent)).toContain("Los 20,50 € del 06/12/2026 dejan de estar descontados: vuelven a estar a favor del cliente aquí y por cobrar en FA2026/000002.");
+    expect(liso(aviso.textContent)).toContain("Los 20,50 € del 06/12/2026 dejan de estar descontados: vuelven a quedar a favor del cliente en esta factura y pendientes de cobro en FA2026/000002.");
     fireEvent.click(within(aviso).getByRole("button", { name: "Deshacer" }));
     await waitFor(() => expect(del).toHaveBeenCalledWith("/tesoreria/movimientos/m3"));
   });
@@ -142,10 +142,10 @@ describe("Lo que el cliente tiene a favor en una factura", () => {
     await cobros();
     fireEvent.click(await screen.findByRole("button", { name: "Devolver al cliente" }));
     const dialogo = await screen.findByRole("dialog");
-    expect(screen.getByLabelText("Se le devuelven (USD)")).toHaveValue(12);
-    await waitFor(() => expect(screen.getByLabelText("Sale del banco (€)")).toHaveValue(9.6));
+    expect(screen.getByLabelText("Importe devuelto (USD)")).toHaveValue(12);
+    await waitFor(() => expect(screen.getByLabelText("Salida de banco (€)")).toHaveValue(9.6));
     expect(liso(dialogo.textContent)).toContain("Diferencia de cambio: +0,40 €.");
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Apuntar la devolución" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar devolución" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f1/devolver", { importe: 9.6, importeDivisa: 12, fecha: hoyIso(), metodo: "Transferencia" }));
   });
 });
@@ -157,7 +157,7 @@ describe("La cartera de cobros", () => {
     expect(liso(document.body.textContent)).toContain("A favor de clientes: 60,50 €");
     expect(within(seccion).getByRole("button", { name: "FA2026/000001" })).toBeInTheDocument();
     fireEvent.click(within(seccion).getByRole("button", { name: "Descontar de otra factura" }));
-    const dialogo = await screen.findByRole("dialog", { name: "Descontar lo que tiene a favor en FA2026/000001" });
+    const dialogo = await screen.findByRole("dialog", { name: "Compensar el saldo de FA2026/000001" });
     fireEvent.click(await within(dialogo).findByRole("button", { name: "Descontar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f1/compensar", { facturas: [{ facturaId: "f2", importe: 36.3 }, { facturaId: "f3", importe: 24.2 }], fecha: hoyIso() }));
     fireEvent.click(await screen.findByRole("button", { name: "Devolver" }));
@@ -168,7 +168,7 @@ describe("La cartera de cobros", () => {
     datos["/facturas/f1/compensables"] = { ...OTRAS, facturas: [] };
     montar("/cobros");
     fireEvent.click(await screen.findByRole("button", { name: "Descontar de otra factura" }));
-    expect(liso((await screen.findByText(/No tiene otra factura por pagar/)).textContent)).toBe("No tiene otra factura por pagar de la que descontar 60,50 €.");
+    expect(liso((await screen.findByText(/Sin otra factura pendiente/)).textContent)).toBe("Sin otra factura pendiente de la que descontar 60,50 €.");
   });
 
   it("sin permiso para cobrar no hay botones", async () => {

@@ -34,7 +34,7 @@ function EntregarReserva({ reserva, onHecho, onCerrar }: { reserva: Reserva; onH
 
   return (
     <Modal titulo={`Entregar · ${reserva.articulo ?? "Reserva"}`} ancho={620} textoGuardar="Entregar" onGuardar={entregar} onCerrar={onCerrar}>
-      <p>Sale de {dondeEsta(reserva)}{reserva.lote && `, lote ${reserva.lote}`}, con su salida de almacén.</p>
+      <p>Origen: {dondeEsta(reserva)}{reserva.lote && `, lote ${reserva.lote}`}, con su salida de almacén.</p>
       <div className="rejilla">
         <Campo etiqueta={`Cantidad${reserva.unidad ? ` (${reserva.unidad})` : ""}`} id="er_cantidad">
           <input id="er_cantidad" type="number" step="0.001" min="0" max={reserva.cantidad} autoFocus value={form.cantidad} onChange={poner("cantidad")} />
@@ -46,7 +46,7 @@ function EntregarReserva({ reserva, onHecho, onCerrar }: { reserva: Reserva; onH
             {usables.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta="Quién se lo lleva" id="er_persona" ancho={6}><input id="er_persona" maxLength={120} value={form.persona} onChange={poner("persona")} /></Campo>
+        <Campo etiqueta="Destinatario" id="er_persona" ancho={6}><input id="er_persona" maxLength={120} value={form.persona} onChange={poner("persona")} /></Campo>
         <Campo etiqueta="Observaciones" id="er_obs" ancho={6}><input id="er_obs" maxLength={400} value={form.observaciones} onChange={poner("observaciones")} /></Campo>
       </div>
     </Modal>
@@ -70,7 +70,7 @@ export function DialogoReserva({ accion, reservas, almacenes, onHecho, onCerrar 
         onHecho(varias ? `${reservas.length} reservas liberadas.` : "Reserva liberada.");
       }}>
       {!varias && <p>{queReserva(reserva)}{paraQue(reserva) && `, para ${paraQue(reserva)}`}.</p>}
-      <p>{varias ? "Lo que apartaban" : "Lo que apartaba"} vuelve a estar disponible para cualquiera.{dePedido.length > 0 && ` ${varias ? `${dePedido.length === 1 ? "Uno de los pedidos se queda" : `${dePedido.length} pedidos se quedan`}` : "El pedido se queda"} sin mercancía apartada, pero sigue en pie.`}</p>
+      <p>La mercancía reservada vuelve a estar disponible.{dePedido.length > 0 && ` ${varias ? `${dePedido.length === 1 ? "Uno de los pedidos queda" : `${dePedido.length} pedidos quedan`}` : "El pedido queda"} sin reserva y no se cancela.`}</p>
     </Confirmacion>
   );
 }
@@ -117,7 +117,7 @@ export function ReservasDe({ reservas, almacenes, etiqueta, conLote, onCambio }:
               <td data-titulo="Almacén">{dondeEsta(r)}</td>
               {conLote && <td data-titulo="Lote"><EnlaceLote codigo={r.lote} loteId={r.loteId} /></td>}
               <td data-titulo="Para">{paraQue(r)}{r.cliente && <span className="dato-menor">{r.cliente}</span>}</td>
-              <td className="num" data-titulo="Cantidad">{cantidadCon(r.cantidad, r.unidad)}{r.servido > 0 && <span className="dato-menor">Han salido {cantidadCon(r.servido, r.unidad)}</span>}</td>
+              <td className="num" data-titulo="Cantidad">{cantidadCon(r.cantidad, r.unidad)}{r.servido > 0 && <span className="dato-menor">Servido {cantidadCon(r.servido, r.unidad)}</span>}</td>
               <td data-titulo="Estado"><EstadoDeReserva reserva={r} /></td>
               {puede && <td className="acciones-fila"><BotonesReserva reserva={r} onAccion={(accion, reserva) => setAbierta({ accion, reserva })} /></td>}
             </tr>

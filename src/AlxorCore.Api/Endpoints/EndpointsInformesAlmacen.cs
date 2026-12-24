@@ -113,7 +113,7 @@ public static class EndpointsInformesAlmacen
 
         public Task<IResult> ValoracionAsync(PeticionValoracion p, Func<ValoracionAlmacenDto, Task<IResult>> como, CancellationToken ct) =>
             ConEmpresaAsync(async (e, g, actividades) => p.Fecha > reloj.Hoy
-                ? ResultadosHttp.AProblema(Error.Validacion("informe_almacen.fecha_futura", "Elige hoy o un día anterior: aún no se sabe lo que habrá."))
+                ? ResultadosHttp.AProblema(Error.Validacion("informe_almacen.fecha_futura", "Selecciona hoy o un día anterior."))
                 : await como(await informes.ValoracionAsync(e, g, p.Fecha, p.Detalle ?? DetalleValoracion.Articulo, new FiltroInformeAlmacen(p.AlmacenId, p.FamiliaId, p.Texto), actividades, ct).ConfigureAwait(false)).ConfigureAwait(false), ct);
 
         public Task<IResult> MovimientosAsync(PeticionMovimientos p, Func<MovimientosDePeriodoDto, Task<IResult>> como, CancellationToken ct) =>

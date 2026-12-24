@@ -6,7 +6,7 @@ export type PartidaCalculo = "Suyo" | "Ficha" | "OtraTarifa" | "Coste" | "CosteM
 export type ModoCalculo = "Porcentaje" | "Importe" | "Descuento" | "Margen" | "MargenFamilia";
 
 export const PARTIDAS: { valor: PartidaCalculo; nombre: string }[] = [
-  { valor: "Suyo", nombre: "El precio que tienen" },
+  { valor: "Suyo", nombre: "Precio actual" },
   { valor: "Ficha", nombre: "El precio de la ficha" },
   { valor: "OtraTarifa", nombre: "Otra tarifa" },
   { valor: "Coste", nombre: "El precio de compra de la ficha" },
@@ -24,7 +24,7 @@ export function modosDe(p: PartidaCalculo): { valor: ModoCalculo; nombre: string
 }
 
 /** El nombre del campo con el valor. */
-export const nombreValor = (m: ModoCalculo) => (m === "Margen" ? "Margen sobre la venta (%)" : m === "Descuento" ? "Descuento (%)" : m === "Importe" ? "Se suma" : "Se suma (%)");
+export const nombreValor = (m: ModoCalculo) => (m === "Margen" ? "Margen sobre la venta (%)" : m === "Descuento" ? "Descuento (%)" : m === "Importe" ? "Incremento" : "Incremento (%)");
 
 /** Múltiplos a los que se redondea; `menos` se quita después: 1 menos 0,01 termina en ,99. */
 export const REDONDEOS_VENTA = [
@@ -59,9 +59,9 @@ export interface FormularioCalculo {
 export function cuerpoCalculo(f: FormularioCalculo, visibles: string[]): { cuerpo: object } | { motivo: string } {
   const numero = f.valor.trim() ? numeroDeTexto(f.valor) : null;
   const conValor = f.modo !== "MargenFamilia";
-  if (conValor && f.valor.trim() && numero === null) return { motivo: "Escribe un número." };
-  if (f.partida === "OtraTarifa" && !f.tarifaBaseId) return { motivo: "Elige la tarifa de la que se parte." };
-  if (f.modo === "Margen" && numero !== null && numero >= 100) return { motivo: "El margen sobre la venta tiene que ser menor que el 100 %." };
+  if (conValor && f.valor.trim() && numero === null) return { motivo: "Indica un número." };
+  if (f.partida === "OtraTarifa" && !f.tarifaBaseId) return { motivo: "Selecciona la tarifa de origen." };
+  if (f.modo === "Margen" && numero !== null && numero >= 100) return { motivo: "El margen sobre la venta debe ser menor que el 100 %." };
   const { multiplo, menos } = f.modo === "Descuento" ? REDONDEOS_VENTA[0] : REDONDEOS_VENTA[f.redondeo];
   // Partiendo de otro precio, no sumar nada es dejarlo igual que él; en los suyos solo tiene sentido si se redondean.
   const vacio = numero === null && (f.modo === "Margen" || f.modo === "Descuento" || (f.partida === "Suyo" && multiplo === 0));

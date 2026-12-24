@@ -126,7 +126,7 @@ export function Comerciales() {
                 nombres={["comercial", "comerciales"]}
                 claveFila={(c) => c.id}
                 onFila={abrirEdicion}
-                vacio={busqueda || filtro !== "todos" ? "Ninguno coincide con la búsqueda." : "Aún no hay comerciales. Da de alta el primero."}
+                vacio={busqueda || filtro !== "todos" ? "Sin resultados." : "No hay comerciales."}
               />
             </div>
           )}

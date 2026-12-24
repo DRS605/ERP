@@ -75,15 +75,15 @@ export function RegularizacionExistencias({ onContabilizado }: { onContabilizado
   async function contabilizar() {
     if (malPuesta) {
       const c = malPuesta.cuenta.trim();
-      toast(!esDeExistencias(c) ? `«${c}» no es una cuenta de existencias: ha de ser del grupo 3 (300, 310, 350…).`
-        : !malPuesta.final.trim() ? `Indica cuánto queda en la cuenta ${c}.` : `La cuenta ${c} ya está en la lista: cambia su importe ahí.`, "err");
+      toast(!esDeExistencias(c) ? `«${c}» no es una cuenta de existencias del grupo 3 (300, 310, 350…).`
+        : !malPuesta.final.trim() ? `Indica el importe de la cuenta ${c}.` : `La cuenta ${c} ya está en la lista. Modifica su importe.`, "err");
       return;
     }
     const ajustes = [
       ...lineas.filter((l) => final(l) !== l.calculado).map((l) => ({ cuenta: l.cuenta, final: final(l) })),
       ...utiles.map((m) => ({ cuenta: m.cuenta.trim(), final: dos(Number(m.final)) })),
     ];
-    if (!window.confirm(`¿Contabilizar la regularización de existencias a ${fecha(aFecha)}? Quedarán en libros ${eur(totalFinal)}.`)) return;
+    if (!window.confirm(`¿Contabilizar la regularización de existencias a ${fecha(aFecha)}? Saldo resultante en libros: ${eur(totalFinal)}.`)) return;
     setOcupado(true);
     try {
       const r = await api.post<DetalleRegularizacion>("/contabilidad/existencias", { fecha: aFecha, ajustes });
@@ -99,8 +99,8 @@ export function RegularizacionExistencias({ onContabilizado }: { onContabilizado
   const columnas: Columna<Regularizacion>[] = [
     { clave: "fecha", titulo: "Fecha", render: (r) => <strong>{fecha(r.fecha)}</strong> },
     { clave: "metodo", titulo: "Valoradas por", filtro: "opciones", render: (r) => nombreMetodo(r.metodo) },
-    { clave: "inicial", titulo: "Había en libros", numerica: true, valor: (r) => r.inicial, render: (r) => eur(r.inicial) },
-    { clave: "final", titulo: "Quedaron", numerica: true, valor: (r) => r.final, render: (r) => eur(r.final) },
+    { clave: "inicial", titulo: "Saldo en libros", numerica: true, valor: (r) => r.inicial, render: (r) => eur(r.inicial) },
+    { clave: "final", titulo: "Valor de existencias", numerica: true, valor: (r) => r.final, render: (r) => eur(r.final) },
     { clave: "variacion", titulo: "Variación", numerica: true, valor: (r) => r.final - r.inicial, render: (r) => eur(r.final - r.inicial) },
     { clave: "asiento", titulo: "Asiento", render: (r) => <span className="mono">{r.asientoNumero}</span> },
     {
@@ -132,7 +132,7 @@ export function RegularizacionExistencias({ onContabilizado }: { onContabilizado
         {prevision && (lineas.length > 0 || aMano.length > 0) && (
           <TablaExistencias etiqueta="Existencias por cuenta" lineas={lineas} articulos={prevision.articulos}
             final={(l) => (puede && !impedimento ? (
-              <input type="number" step="0.01" min="0" className="num" aria-label={`Queda en la cuenta ${l.cuenta}`} value={finales[l.cuenta] ?? String(l.final)}
+              <input type="number" step="0.01" min="0" className="num" aria-label={`Saldo final de la cuenta ${l.cuenta}`} value={finales[l.cuenta] ?? String(l.final)}
                 onChange={(e) => setFinales((f) => ({ ...f, [l.cuenta]: e.target.value }))} />
             ) : eur(l.final))}
             variacion={(l) => final(l) - l.inicial} totales={{ inicial: totalInicial, calculado: totalCalculado, final: totalFinal }}
@@ -145,8 +145,8 @@ export function RegularizacionExistencias({ onContabilizado }: { onContabilizado
                 <td className="mono" data-titulo="Contra">{esDeExistencias(m.cuenta.trim()) ? variacionDe(m.cuenta.trim()) : ""}</td>
                 <td className="num" />
                 <td className="num" />
-                <td className="num" data-titulo="Queda en libros">
-                  <input type="number" step="0.01" min="0" className="num" aria-label={`Queda en la cuenta ${m.cuenta || "nueva"}`} value={m.final}
+                <td className="num" data-titulo="Saldo final">
+                  <input type="number" step="0.01" min="0" className="num" aria-label={`Saldo final de la cuenta ${m.cuenta || "nueva"}`} value={m.final}
                     onChange={(e) => setAMano((l) => l.map((x) => (x.clave === m.clave ? { ...x, final: e.target.value } : x)))} />
                 </td>
                 <td className="num">{m.final.trim() ? eur(Number(m.final)) : ""}</td>
@@ -204,8 +204,8 @@ function TablaExistencias({ etiqueta, lineas, articulos, final, variacion, total
           <th>Cuenta</th>
           <th>Contra</th>
           <th className="num">En libros</th>
-          <th className="num">Vale el almacén</th>
-          <th className="num">Queda en libros</th>
+          <th className="num">Válido el almacén</th>
+          <th className="num">Saldo final</th>
           <th className="num">Variación</th>
           <th />
         </tr>
@@ -217,8 +217,8 @@ function TablaExistencias({ etiqueta, lineas, articulos, final, variacion, total
               <td><span className="mono">{l.cuenta}</span> {l.nombre}</td>
               <td className="mono" data-titulo="Contra" title={l.nombreVariacion}>{l.cuentaVariacion}</td>
               <td className="num" data-titulo="En libros">{eur(l.inicial)}</td>
-              <td className="num" data-titulo="Vale el almacén">{eur(l.calculado)}</td>
-              <td className="num" data-titulo="Queda en libros">{final(l)}</td>
+              <td className="num" data-titulo="Válido el almacén">{eur(l.calculado)}</td>
+              <td className="num" data-titulo="Saldo final">{final(l)}</td>
               <td className="num" data-titulo="Variación"><strong>{eur(variacion(l))}</strong></td>
               <td className="acciones-fila">
                 {l.articulos > 0 && (
@@ -259,8 +259,8 @@ function TablaExistencias({ etiqueta, lineas, articulos, final, variacion, total
         <tr>
           <td colSpan={2}><strong>Total</strong></td>
           <td className="num" data-titulo="En libros"><strong>{eur(totales.inicial)}</strong></td>
-          <td className="num" data-titulo="Vale el almacén"><strong>{eur(totales.calculado)}</strong></td>
-          <td className="num" data-titulo="Queda en libros"><strong>{eur(totales.final)}</strong></td>
+          <td className="num" data-titulo="Válido el almacén"><strong>{eur(totales.calculado)}</strong></td>
+          <td className="num" data-titulo="Saldo final"><strong>{eur(totales.final)}</strong></td>
           <td className="num" data-titulo="Variación"><strong>{eur(totales.final - totales.inicial)}</strong></td>
           <td />
         </tr>
@@ -279,7 +279,7 @@ function DetalleModal({ id, seAnula, onAnulada, onCerrar }: { id: string; seAnul
   }, [id]);
 
   async function anular() {
-    if (!detalle || !window.confirm(`¿Anular la regularización a ${fecha(detalle.regularizacion.fecha)}? Se hará su contrasiento con esa misma fecha.`)) return;
+    if (!detalle || !window.confirm(`¿Anular la regularización a ${fecha(detalle.regularizacion.fecha)}? Se generará el asiento contrario con la misma fecha.`)) return;
     setOcupado(true);
     try {
       onAnulada((await api.post<DetalleRegularizacion>(`/contabilidad/existencias/regularizaciones/${id}/anular`, {})).regularizacion);

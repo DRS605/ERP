@@ -36,8 +36,8 @@ export function AbonarReclamacion({ reclamacion: r, onCerrar, onHecho }: Props) 
   const elegibles = useSeriesElegibles("Rectificativa", { suya: prevista?.rectificativas[0]?.prevista.serie });
 
   async function abonar() {
-    if (cuerpo.lineas.length === 0) throw new Error("Escribe cuánto se abona.");
-    if (conFactura && form.causa === "Otra" && !form.motivo.trim()) throw new Error("Explica por qué se corrige la factura.");
+    if (cuerpo.lineas.length === 0) throw new Error("Indica el importe a abonar.");
+    if (conFactura && form.causa === "Otra" && !form.motivo.trim()) throw new Error("Indica la explicación de la corrección.");
     onHecho(await api.post<ReclamacionCompensada>(`/reclamaciones-venta/${r.id}/abonar`, cuerpo));
   }
 
@@ -45,16 +45,16 @@ export function AbonarReclamacion({ reclamacion: r, onCerrar, onHecho }: Props) 
     <ContextoMoneda.Provider value={moneda}>
       <Modal titulo={`Abonar ${r.numeroCompleto}`} ancho={860} textoGuardar="Abonar" onGuardar={abonar} onCerrar={onCerrar}>
         <div className="tabla-desplazable">
-          <table className="tabla-ficha tabla-lineas" aria-label="Lo que se abona">
-            <thead><tr><th>Artículo</th><th>Salió con</th><th className="num">Falta por abonar</th><th className="num">Se abona, sin impuestos</th></tr></thead>
+          <table className="tabla-ficha tabla-lineas" aria-label="Líneas a abonar">
+            <thead><tr><th>Artículo</th><th>Entregado con</th><th className="num">Pendiente de abonar</th><th className="num">Importe a abonar</th></tr></thead>
             <tbody>
               {pendientes.map((l) => (
                 <tr key={l.id}>
                   <td data-titulo="Artículo">{l.descripcion}</td>
-                  <td data-titulo="Salió con" className="mono">{l.albaranNumero ?? l.facturaNumero}</td>
-                  <td data-titulo="Falta por abonar" className="num">{dinero(l.importePendiente)}</td>
-                  <td data-titulo="Se abona, sin impuestos" className="num">
-                    <input type="number" step="0.01" min={0} max={l.importePendiente} className="num" aria-label={`Cuánto se abona de ${l.descripcion}`} value={form.importes[l.id] ?? String(l.importePendiente)}
+                  <td data-titulo="Entregado con" className="mono">{l.albaranNumero ?? l.facturaNumero}</td>
+                  <td data-titulo="Pendiente de abonar" className="num">{dinero(l.importePendiente)}</td>
+                  <td data-titulo="Importe a abonar" className="num">
+                    <input type="number" step="0.01" min={0} max={l.importePendiente} className="num" aria-label={`Cantidad a abonar de ${l.descripcion}`} value={form.importes[l.id] ?? String(l.importePendiente)}
                       onChange={(e) => poner({ importes: { ...form.importes, [l.id]: e.target.value } })} />
                   </td>
                 </tr>
@@ -65,7 +65,7 @@ export function AbonarReclamacion({ reclamacion: r, onCerrar, onHecho }: Props) 
         {conFactura && (
           <div className="rejilla">
             <Campo etiqueta="Fecha" id="ar_fecha"><input id="ar_fecha" type="date" value={form.fecha} onChange={(e) => poner({ fecha: e.target.value })} /></Campo>
-            <Campo etiqueta="Por qué se corrige la factura" id="ar_causa" ancho={4}>
+            <Campo etiqueta="Causa de la corrección" id="ar_causa" ancho={4}>
               <select id="ar_causa" value={form.causa} onChange={(e) => poner({ causa: e.target.value as CausaRectificacion })}>
                 {CAUSAS_RECTIFICACION.filter((c) => CAUSAS.includes(c.valor)).map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
               </select>
@@ -77,7 +77,7 @@ export function AbonarReclamacion({ reclamacion: r, onCerrar, onHecho }: Props) 
         {error && <p className="aviso error" role="alert">{error}</p>}
         {prevista?.enAlbaranes.map((a) => (
           <p key={a.albaranId} className="aviso" role="note">
-            El albarán <Enlace a={`/albaranes/${a.albaranId}`} className="mono entero">{a.numero}</Enlace> aún no se ha facturado: se le descuentan ahí {dinero(a.importe)}, y su factura saldrá ya con ellos de menos.
+            El albarán <Enlace a={`/albaranes/${a.albaranId}`} className="mono entero">{a.numero}</Enlace> está sin facturar: el descuento de {dinero(a.importe)} se aplica en el albarán y se reflejará en su factura.
           </p>
         ))}
         {prevista?.rectificativas.map((x) => (
@@ -92,9 +92,9 @@ export function AbonarReclamacion({ reclamacion: r, onCerrar, onHecho }: Props) 
           </section>
         ))}
         {prevista && prevista.rectificativas.length > 1 && (
-          <p className="nota-totales">Salen {prevista.rectificativas.length} rectificativas, que suman <strong>{dinero(redondear(prevista.rectificativas.reduce((t, x) => t + x.prevista.importes.total, 0)))}</strong>: sus facturas no se pueden corregir juntas.</p>
+          <p className="nota-totales">Se emitirán {prevista.rectificativas.length} rectificativas por un total de <strong>{dinero(redondear(prevista.rectificativas.reduce((t, x) => t + x.prevista.importes.total, 0)))}</strong>: las facturas no admiten una rectificativa conjunta.</p>
         )}
-        {conFactura && <p className="nota-corregida">Se descuenta de lo que le falte por pagar de {prevista?.rectificativas.length === 1 && prevista.rectificativas[0].facturas.length === 1 ? "esa factura" : "esas facturas"}, y lo demás queda a su favor.</p>}
+        {conFactura && <p className="nota-corregida">Se descuenta del importe pendiente de {prevista?.rectificativas.length === 1 && prevista.rectificativas[0].facturas.length === 1 ? "esa factura" : "esas facturas"}, y el resto queda a favor del cliente.</p>}
       </Modal>
     </ContextoMoneda.Provider>
   );
@@ -108,22 +108,22 @@ export function ReponerReclamacion({ reclamacion: r, onCerrar, onHecho, almacene
 
   async function reponer() {
     const cuerpo = cuerpoReposicion(form, r);
-    if (cuerpo.lineas.length === 0) throw new Error("Escribe cuánto se le manda.");
+    if (cuerpo.lineas.length === 0) throw new Error("Indica la cantidad a enviar.");
     onHecho(await api.post<ReclamacionCompensada>(`/reclamaciones-venta/${r.id}/reponer`, cuerpo));
   }
 
   return (
-    <Modal titulo={`Reponer ${r.numeroCompleto}`} ancho={760} textoGuardar="Hacer el albarán" onGuardar={reponer} onCerrar={onCerrar}>
+    <Modal titulo={`Reponer ${r.numeroCompleto}`} ancho={760} textoGuardar="Crear albarán" onGuardar={reponer} onCerrar={onCerrar}>
       <div className="tabla-desplazable">
-        <table className="tabla-ficha tabla-lineas" aria-label="Lo que se repone">
-          <thead><tr><th>Artículo</th><th className="num">Falta por mandar</th><th className="num">Se manda</th><th>Lote</th></tr></thead>
+        <table className="tabla-ficha tabla-lineas" aria-label="Líneas de reposición">
+          <thead><tr><th>Artículo</th><th className="num">Pendiente de enviar</th><th className="num">A enviar</th><th>Lote</th></tr></thead>
           <tbody>
             {pendientesDe(r, "Reposicion").map((l) => (
               <tr key={l.id}>
                 <td data-titulo="Artículo">{l.descripcion}</td>
-                <td data-titulo="Falta por mandar" className="num">{cantidad(l.cantidadPendiente)}</td>
-                <td data-titulo="Se manda" className="num">
-                  <input type="number" step="any" min={0} max={l.cantidadPendiente} className="num" aria-label={`Cuánto se manda de ${l.descripcion}`} value={form.cantidades[l.id] ?? String(l.cantidadPendiente)}
+                <td data-titulo="Pendiente de enviar" className="num">{cantidad(l.cantidadPendiente)}</td>
+                <td data-titulo="A enviar" className="num">
+                  <input type="number" step="any" min={0} max={l.cantidadPendiente} className="num" aria-label={`Cantidad a enviar de ${l.descripcion}`} value={form.cantidades[l.id] ?? String(l.cantidadPendiente)}
                     onChange={(e) => poner({ cantidades: { ...form.cantidades, [l.id]: e.target.value } })} />
                 </td>
                 <td data-titulo="Lote"><input className="mono" maxLength={80} placeholder="Automático" aria-label={`Lote de ${l.descripcion}`} value={form.lotes[l.id] ?? ""} onChange={(e) => poner({ lotes: { ...form.lotes, [l.id]: e.target.value } })} /></td>
@@ -137,21 +137,21 @@ export function ReponerReclamacion({ reclamacion: r, onCerrar, onHecho, almacene
         {elegibles.length > 1 && (
           <Campo etiqueta="Almacén" id="rp_almacen">
             <select id="rp_almacen" value={form.almacenId} onChange={(e) => poner({ almacenId: e.target.value })}>
-              <option value="">De donde lo haya</option>
+              <option value="">Automático</option>
               {elegibles.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
             </select>
           </Campo>
         )}
         <Campo etiqueta="Transportista" id="rp_transportista">
           <select id="rp_transportista" value={form.transportistaId} onChange={(e) => poner({ transportistaId: e.target.value })}>
-            <option value="">El del cliente</option>
+            <option value="">Según cliente</option>
             {transportistas.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta="Observaciones que salen en el albarán" id="rp_obs" ancho={6}><input id="rp_obs" maxLength={1000} value={form.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} /></Campo>
+        <Campo etiqueta="Observaciones del albarán" id="rp_obs" ancho={6}><input id="rp_obs" maxLength={1000} value={form.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} /></Campo>
       </div>
-      <label className="casilla"><input type="checkbox" checked={form.soloSiHay} onChange={(e) => poner({ soloSiHay: e.target.checked })} /> Solo si hay bastante en el almacén</label>
-      <p className="nota-corregida">El albarán sale sin precios y no se factura.</p>
+      <label className="casilla"><input type="checkbox" checked={form.soloSiHay} onChange={(e) => poner({ soloSiHay: e.target.checked })} /> Solo con existencias suficientes</label>
+      <p className="nota-corregida">El albarán se genera sin precios y no se factura.</p>
     </Modal>
   );
 }

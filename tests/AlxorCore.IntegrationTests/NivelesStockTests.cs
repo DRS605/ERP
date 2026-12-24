@@ -72,7 +72,7 @@ public sealed class NivelesStockTests : IClassFixture<FabricaApiPruebas>
         }
 
         var valido = new { AlmacenId = (Guid?)general, Minimo = 1m };
-        (await FalloAsync(ruta, valido, new { AlmacenId = general, Minimo = 2m })).Should().Be((HttpStatusCode.BadRequest, "nivel_stock.repetido", "Hay dos niveles para General: deja uno, o ponles temporadas distintas."));
+        (await FalloAsync(ruta, valido, new { AlmacenId = general, Minimo = 2m })).Should().Be((HttpStatusCode.BadRequest, "nivel_stock.repetido", "Nivel duplicado para General: elimina uno o indica temporadas distintas."));
         (await FalloAsync(ruta, valido, new { AlmacenId = Guid.NewGuid() })).Item2.Should().Be("almacen.no_encontrado");
         (await FalloAsync(ruta, new { AlmacenId = general, Reponer = "Traspaso", AlmacenOrigenId = tienda }, new { AlmacenId = tienda, Reponer = "Traspaso", AlmacenOrigenId = general })).Item2.Should().Be("nivel_stock.en_circulo");
         (await FalloAsync(ruta, valido, new { AlmacenId = tienda, Minimo = 5m, Maximo = 2m })).Item2.Should().Be("nivel_stock.incoherente");

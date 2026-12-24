@@ -23,7 +23,7 @@ export function PlasticoArticulo({ form, onForm }: Props) {
       <h3 className="seccion-ficha">Impuesto de los envases de plástico</h3>
       <Campo etiqueta="Plástico no reutilizable" id="ar_plastico" ancho={4}>
         <select id="ar_plastico" value={form.plasticoClave} onChange={(e) => ponerClave(e.target.value as ClavePlastico | "")}>
-          <option value="">No lleva</option>
+          <option value="">Sin envase de plástico</option>
           {CLAVES_PLASTICO.map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
         </select>
       </Campo>
@@ -38,10 +38,10 @@ export function PlasticoArticulo({ form, onForm }: Props) {
           {(reciclado > 0 || form.plasticoCertificado) && (
             <Campo etiqueta="Certificado del plástico reciclado" id="ar_plastico_cert" ancho={3}>
               <input id="ar_plastico_cert" maxLength={120} value={form.plasticoCertificado} onChange={(e) => set({ plasticoCertificado: e.target.value })} />
-              <p className="nota-campo" role="note">Entidad y número. Sin certificado, el reciclado tributa igual.</p>
+              <p className="nota-campo" role="note">Entidad y número. Sin certificado, el plástico reciclado tributa igual.</p>
             </Campo>
           )}
-          <Campo etiqueta="Cómo tributa" id="ar_plastico_regimen" ancho={3}>
+          <Campo etiqueta="Tratamiento fiscal" id="ar_plastico_regimen" ancho={3}>
             <select id="ar_plastico_regimen" value={form.plasticoRegimen} onChange={(e) => set({ plasticoRegimen: e.target.value as RegimenPlastico })}>
               {regimenesDe(form.plasticoClave).map((r) => <option key={r.valor} value={r.valor}>{r.nombre}</option>)}
             </select>
@@ -55,8 +55,8 @@ export function PlasticoArticulo({ form, onForm }: Props) {
           {tributa && (
             <p className="nota-campo nota-fila" role="note">
               {form.plasticoFabricado
-                ? <>Al facturar se añaden <strong>{eurPrecio((kg - reciclado) * EUROS_POR_KG, 6)}</strong> por {unidad}: {cantidad(kg - reciclado)} kg a 0,45 €.</>
-                : <>Ya va en su precio de compra: {eurPrecio((kg - reciclado) * EUROS_POR_KG, 6)} por {unidad}. Se le dice al cliente que lo pida en su ficha.</>}
+                ? <>Impuesto en factura: <strong>{eurPrecio((kg - reciclado) * EUROS_POR_KG, 6)}</strong> por {unidad}: {cantidad(kg - reciclado)} kg a 0,45 €.</>
+                : <>Incluido en el precio de compra: {eurPrecio((kg - reciclado) * EUROS_POR_KG, 6)} por {unidad}. Se indica en la ficha del cliente.</>}
             </p>
           )}
         </>

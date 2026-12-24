@@ -198,7 +198,7 @@ public sealed class GenerarPdfFactura
 
         var factura = datos.Valor.Factura;
         return !ContenidoLegalFactura.CabeEnRollo(factura)
-            ? Resultado.Fallo<string>(Error.Validacion("factura.no_es_de_mostrador", "Solo se imprime en el papel del mostrador lo que se ha vendido en él."))
+            ? Resultado.Fallo<string>(Error.Validacion("factura.no_es_de_mostrador", "La impresión en rollo solo está disponible para ventas de mostrador."))
             : Resultado.Ok(_generador.EnRollo(await _traduccion.EnAsync(empresaId, factura, Idiomas.Espanol, ct).ConfigureAwait(false), datos.Valor.Empresa));
     }
 
@@ -247,7 +247,7 @@ public sealed class GenerarPdfFactura
         var ids = (facturaIds ?? []).Distinct().ToList();
         if (ids.Count is 0 or > MaximoVarias)
         {
-            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("factura.cuantas_imprimir", $"Elige entre 1 y {MaximoVarias} facturas para imprimirlas juntas."));
+            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("factura.cuantas_imprimir", $"Selecciona entre 1 y {MaximoVarias} facturas para imprimirlas juntas."));
         }
 
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);

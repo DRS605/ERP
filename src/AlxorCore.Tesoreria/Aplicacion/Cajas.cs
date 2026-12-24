@@ -412,7 +412,7 @@ public sealed class GestionCajas : ICajasMostrador
         if (cajaId is not { } id || id == Guid.Empty)
         {
             return paraCobrar && await _cajas.HayActivasAsync(empresaId, ct).ConfigureAwait(false)
-                ? Resultado.Fallo<CajaAbierta?>(Error.Validacion("caja.sin_elegir", "Di en qué caja se cobra.")) : Resultado.Ok<CajaAbierta?>(null);
+                ? Resultado.Fallo<CajaAbierta?>(Error.Validacion("caja.sin_elegir", "Indica la caja del cobro.")) : Resultado.Ok<CajaAbierta?>(null);
         }
 
         if (paraCobrar)
@@ -461,7 +461,7 @@ public sealed class GestionCajas : ICajasMostrador
 
         await TurnoDeAsync(cajaId, ct).ConfigureAwait(false);
         return await _cajas.TurnoAsync(empresaId, id, ct).ConfigureAwait(false) is { Abierto: false } t
-            ? Error.Conflicto("movimiento.caja_cerrada", $"Está en el cierre {t.Numero} de la caja «{t.CajaNombre}», que ya está contado: haz un abono y devuélvele el dinero al cliente, o que alguien con permiso vuelva a abrir ese cierre.")
+            ? Error.Conflicto("movimiento.caja_cerrada", $"Incluido en el cierre {t.Numero} de la caja «{t.CajaNombre}», ya finalizado: emite un abono y devuelve el importe, o reabre el cierre con un usuario autorizado.")
             : null;
     }
 

@@ -131,7 +131,7 @@ export function cuerpoFamilia(f: FormularioFamilia) {
   const dias = (texto: string, campo: string) => {
     if (sinLotes || !texto.trim()) return null;
     const n = numeroDeTexto(texto);
-    if (n === null || !Number.isInteger(n) || n < 0) throw new ErrorFamilia(`${campo}: escribe un número entero de días.`, "articulos-nuevos");
+    if (n === null || !Number.isInteger(n) || n < 0) throw new ErrorFamilia(`${campo}: indica un número entero de días.`, "articulos-nuevos");
     return n;
   };
   return {
@@ -208,13 +208,13 @@ export const VALORES_DE_FAMILIA: { valor: ValorDeFamilia; nombre: string; campo:
   { valor: "IvaVenta", nombre: "IVA de venta", campo: "codigoIva" },
   { valor: "IvaCompra", nombre: "IVA de compra", campo: "codigoIvaCompra" },
   { valor: "Clase", nombre: "Clase", campo: "clase" },
-  { valor: "SeVende", nombre: "Se vende", campo: "seVende" },
-  { valor: "SeCompra", nombre: "Se compra", campo: "seCompra" },
+  { valor: "SeVende", nombre: "Artículo de venta", campo: "seVende" },
+  { valor: "SeCompra", nombre: "Artículo de compra", campo: "seCompra" },
   { valor: "ControlStock", nombre: "Control de stock", campo: "controlarStock" },
   { valor: "Trazabilidad", nombre: "Trazabilidad", campo: "seguimiento" },
   { valor: "VidaUtil", nombre: "Vida útil", campo: "vidaUtilDias" },
   { valor: "DiasMinimosVida", nombre: "Días mínimos al servir", campo: "diasMinimosVida" },
-  { valor: "SalidaLotes", nombre: "Qué lote sale primero", campo: "salidaLotes" },
+  { valor: "SalidaLotes", nombre: "Criterio de salida de lotes", campo: "salidaLotes" },
   { valor: "Proveedor", nombre: "Proveedor habitual", campo: "proveedorHabitualId" },
   { valor: "Intrastat", nombre: "Código de mercancía", campo: "codigoIntrastat" },
   { valor: "PaisOrigen", nombre: "País de origen", campo: "paisOrigen" },
@@ -296,13 +296,13 @@ export function diferenciasConFamilia(form: FormularioArticulo, valores: Valores
   const deGenero = (v: unknown) => (servicio ? null : v);
   const filas: [string, ValorDeFamilia, keyof FormularioArticulo, unknown][] = [
     ["Clase", "Clase", "clase", valores.clase],
-    ["Se vende", "SeVende", "seVende", valores.seVende],
-    ["Se compra", "SeCompra", "seCompra", valores.seCompra],
+    ["Artículo de venta", "SeVende", "seVende", valores.seVende],
+    ["Artículo de compra", "SeCompra", "seCompra", valores.seCompra],
     ["Control de stock", "ControlStock", "controlarStock", valores.controlarStock === null ? null : conStock],
     ["Trazabilidad", "Trazabilidad", "seguimiento", conStock ? valores.seguimiento : null],
     ["Vida útil", "VidaUtil", "vidaUtilDias", dias(valores.vidaUtilDias)],
     ["Días mínimos al servir", "DiasMinimosVida", "diasMinimosVida", dias(valores.diasMinimosVida)],
-    ["Qué lote sale primero", "SalidaLotes", "salidaLotes", deLotes(valores.salidaLotes)],
+    ["Criterio de salida de lotes", "SalidaLotes", "salidaLotes", deLotes(valores.salidaLotes)],
     ["Proveedor habitual", "Proveedor", "proveedorHabitualId", valores.proveedorHabitualId],
     ["Código de mercancía", "Intrastat", "codigoIntrastat", deGenero(valores.codigoIntrastat)],
     ["País de origen", "PaisOrigen", "paisOrigen", deGenero(valores.paisOrigen)],

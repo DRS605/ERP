@@ -196,7 +196,7 @@ public sealed class ConsultarPreciosVenta
     {
         if (new[] { f.TarifaId, f.ClienteId, f.TipoClienteId }.Count(id => id is not null) > 1)
         {
-            return Resultado.Fallo<Lista>(Error.Validacion("informe.lista_de_quien", "Elige una tarifa, un cliente o un tipo de cliente."));
+            return Resultado.Fallo<Lista>(Error.Validacion("informe.lista_de_quien", "Selecciona una tarifa, un cliente o un tipo de cliente."));
         }
 
         var hoy = _reloj.Hoy;
@@ -255,14 +255,14 @@ public sealed class ConsultarPreciosVenta
             if (!tarifa.EstaVigente(d))
             {
                 return Resultado.Fallo<Lista>(Error.Validacion("informe.tarifa_no_vale", !tarifa.Activa ? $"La tarifa «{tarifa.Nombre}» está de baja."
-                    : $"La tarifa «{tarifa.Nombre}» no vale el {Fecha(d)}: {(tarifa.FechaInicio is { } desde && d < desde ? $"empieza el {Fecha(desde)}" : $"terminó el {Fecha(tarifa.FechaFin)}")}."));
+                    : $"La tarifa «{tarifa.Nombre}» no está vigente el {Fecha(d)}: {(tarifa.FechaInicio is { } desde && d < desde ? $"empieza el {Fecha(desde)}" : $"terminó el {Fecha(tarifa.FechaFin)}")}."));
             }
         }
 
         var tasa = await _divisas.TasaVigenteAsync(empresaId, tarifa.Divisa, dia, ct).ConfigureAwait(false);
         if (tasa is not > 0m)
         {
-            return Resultado.Fallo<Lista>(Error.Validacion("informe.falta_cambio", $"Falta el tipo de cambio de {tarifa.Divisa} del {Fecha(dia)}: sin él no se sabe a cuánto salen los artículos sin precio en la tarifa."));
+            return Resultado.Fallo<Lista>(Error.Validacion("informe.falta_cambio", $"Falta el tipo de cambio de {tarifa.Divisa} del {Fecha(dia)}, necesario para los artículos sin precio en la tarifa."));
         }
 
         return Resultado.Ok(new Lista(dia, ListaPreciosDe.Tarifa, tarifa.Id, tarifa.Nombre, tarifa.Divisa, tasa.Value, f.ConIva ?? tarifa.PreciosConIva, tarifa.FechaFin,

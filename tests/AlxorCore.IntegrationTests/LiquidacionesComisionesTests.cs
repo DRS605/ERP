@@ -155,7 +155,7 @@ public sealed class LiquidacionesComisionesTests : IClassFixture<FabricaApiPrueb
         q3.Importe.Should().Be(-120m);
 
         var liquidacion = await LiquidarAsync(c, new { ComercialId = comercial, Desde = Q3Desde, Hasta = Q3Hasta });
-        liquidacion.Importe.Should().Be(-120m, "sale a favor de la empresa");
+        liquidacion.Importe.Should().Be(-120m, "resulta a favor de la empresa");
         (await PendienteAsync(c, comercial, Q3Desde, Q3Hasta)).Importe.Should().Be(0m);
     }
 

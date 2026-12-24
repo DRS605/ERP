@@ -11,8 +11,8 @@ import { redondear } from "./redondeo";
 
 export type EstadoDevolucion = "PorRecibir" | "PorAbonar" | "Abonada" | "Descontada" | "SinAbono" | "Anulada";
 export const ESTADOS_DEVOLUCION: Record<EstadoDevolucion, { nombre: string; clase: string }> = {
-  PorRecibir: { nombre: "Por recibir", clase: "warn" },
-  PorAbonar: { nombre: "Por abonar", clase: "warn" },
+  PorRecibir: { nombre: "Pendiente de recibir", clase: "warn" },
+  PorAbonar: { nombre: "Pendiente de abonar", clase: "warn" },
   Abonada: { nombre: "Abonada", clase: "ok" },
   Descontada: { nombre: "Descontada antes de facturar", clase: "ok" },
   SinAbono: { nombre: "Cerrada sin abono", clase: "" },
@@ -22,9 +22,9 @@ export const ESTADOS_DEVOLUCION: Record<EstadoDevolucion, { nombre: string; clas
 /** Qué se hace con lo que vuelve. */
 export type DestinoDevolucion = "Almacen" | "Revision" | "NoVuelve";
 export const DESTINOS: { valor: DestinoDevolucion; nombre: string; detalle: string }[] = [
-  { valor: "Almacen", nombre: "Vuelve a la venta", detalle: "Entra en el almacén, en su lote" },
-  { valor: "Revision", nombre: "Se aparta para revisarlo", detalle: "Entra en la ubicación de devoluciones, de la que no se vende" },
-  { valor: "NoVuelve", nombre: "No vuelve", detalle: "No entra en el almacén: se lo queda el cliente o se tira" },
+  { valor: "Almacen", nombre: "Vuelve a la venta", detalle: "Entrada en almacén, en su lote" },
+  { valor: "Revision", nombre: "Retener para revisión", detalle: "Entrada en la ubicación de devoluciones, no disponible para la venta" },
+  { valor: "NoVuelve", nombre: "Sin retorno", detalle: "No entra en almacén" },
 ];
 export const nombreDestino = (d: DestinoDevolucion) => DESTINOS.find((x) => x.valor === d)?.nombre ?? d;
 
@@ -288,7 +288,7 @@ export const formularioDevolucion = (): FormularioDevolucion => ({
   motivoId: "", explicacion: "", fecha: hoyIso(), recibida: true, almacenId: "", transportistaId: "", matricula: "", bultos: "", referencia: "", observaciones: "", notasInternas: "", serie: "", partes: [],
 });
 
-/** Una línea que ya está en la devolución, como la que se puede devolver de su documento. */
+/** Una línea que ya está en la devolución, como la máxima a devolver de su documento. */
 const origenDe = (l: LineaDevolucion, d: Pick<DevolucionVenta, "divisa" | "facturarANombre">): LineaDevolvible => ({
   albaranId: l.albaranId, lineaAlbaranId: l.lineaAlbaranId, facturaId: l.facturaId, lineaFacturaId: l.albaranId ? null : l.lineaFacturaId, numero: l.albaranNumero ?? l.facturaNumero ?? "", esTicket: false,
   fecha: l.albaranFecha ?? l.facturaFecha ?? "", productoId: l.productoId, descripcion: l.descripcion, referenciaCliente: l.referenciaCliente ?? null, entregada: l.cantidad, devuelta: 0, devolvible: l.cantidad, porFacturar: 0,
@@ -318,11 +318,11 @@ export const cuerpoDevolucion = (f: FormularioDevolucion, porRecibir: boolean) =
 export function faltaEnDevolucion(f: FormularioDevolucion, motivos: MotivoIncidencia[], actuales: LineaDevolvible[] = []): string | null {
   const suyas = seDevuelve(f);
   const tope = (l: LineaDevolvible) => (actuales.find((a) => claveDevolvible(a) === claveDevolvible(l)) ?? l).devolvible;
-  if (suyas.length === 0) return "Escribe cuánto se devuelve de alguna línea.";
+  if (suyas.length === 0) return "Indica la cantidad a devolver de alguna línea.";
   const deMas = suyas.find((p) => devueltoDe(suyas, claveDevolvible(p.origen)) > tope(p.origen));
-  if (deMas) return `De «${deMas.origen.descripcion}» del ${deMas.origen.numero} no se puede devolver tanto.`;
-  if (!f.motivoId) return "Indica por qué se devuelve.";
-  if (motivos.find((m) => m.id === f.motivoId)?.pideExplicacion && !f.explicacion.trim()) return "Explica qué ha pasado: el motivo lo pide.";
+  if (deMas) return `La cantidad de «${deMas.origen.descripcion}» del ${deMas.origen.numero} supera la máxima a devolver.`;
+  if (!f.motivoId) return "Indica el motivo de la devolución.";
+  if (motivos.find((m) => m.id === f.motivoId)?.pideExplicacion && !f.explicacion.trim()) return "El motivo exige una explicación.";
   return null;
 }
 /** Lo que valía lo que vuelve, sin IVA. */

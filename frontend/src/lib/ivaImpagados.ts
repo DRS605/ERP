@@ -90,8 +90,8 @@ export interface RecuperacionPrevista { clienteId: string; clienteNombre: string
 export interface RecuperacionesHechas { hechas: DocumentoCitado[]; fallos: { clienteNombre: string; motivo: string }[] }
 
 export const ESTADOS_IVA: Record<EstadoIvaImpagado, { nombre: string; clase: string }> = {
-  SePuede: { nombre: "Se puede recuperar", clase: "ok" },
-  FaltaReclamar: { nombre: "Falta reclamar", clase: "warn" },
+  SePuede: { nombre: "Recuperable", clase: "ok" },
+  FaltaReclamar: { nombre: "Pendiente de reclamar", clase: "warn" },
   AunNo: { nombre: "Más adelante", clase: "info" },
   FueraDePlazo: { nombre: "Fuera de plazo", clase: "err" },
   NoProcede: { nombre: "No procede", clase: "" },
@@ -99,7 +99,7 @@ export const ESTADOS_IVA: Record<EstadoIvaImpagado, { nombre: string; clase: str
 
 /** Cómo se le reclama a un cliente. A un ente público no se le reclama: hace falta su certificado. */
 export const MEDIOS_RECLAMACION: { valor: MedioReclamacion; nombre: string }[] = [
-  { valor: "Fehaciente", nombre: "Burofax u otro medio que deja constancia" },
+  { valor: "Fehaciente", nombre: "Burofax u otro medio fehaciente" },
   { valor: "Notarial", nombre: "Requerimiento notarial" },
   { valor: "Judicial", nombre: "Demanda judicial" },
   { valor: "Certificado", nombre: "Certificado del interventor o tesorero del ente público" },
@@ -108,9 +108,9 @@ export const nombreMedio = (medio: MedioReclamacion) => MEDIOS_RECLAMACION.find(
 
 /** Por qué se vuelve a repercutir. Lo de un concurso solo se repercute si acaba de una de las maneras de la ley. */
 export const MOTIVOS_VOLVER: { valor: MotivoVolver; nombre: string }[] = [
-  { valor: "Acuerdo", nombre: "Hay un acuerdo de cobro con el cliente" },
-  { valor: "Desistimiento", nombre: "Se deja de reclamar" },
-  { valor: "Cobro", nombre: "Es un particular y ha pagado" },
+  { valor: "Acuerdo", nombre: "Acuerdo de pago con el cliente" },
+  { valor: "Desistimiento", nombre: "Desistimiento de la reclamación" },
+  { valor: "Cobro", nombre: "Particular con pago posterior" },
   { valor: "ConcursoConcluido", nombre: "Se ha concluido su concurso" },
 ];
 
@@ -125,8 +125,8 @@ export function plazoIva(s: SituacionIva): string {
 
 /** Lo que queda por hacer con una rectificativa ya emitida. Null si nada. */
 export function faltaPorHacer(r: RecuperacionIva, hoy: string): { texto: string; urge: boolean } | null {
-  if (r.concursoConcluido) return { texto: "Su concurso se ha concluido: hay que volver a repercutirle el IVA.", urge: true };
-  if (r.cobradoDespues > 0) return { texto: "Es un particular y ha pagado después: hay que volver a repercutirle el IVA de lo que ha pagado.", urge: true };
-  if (!r.comunicacion) return hoy > r.comunicarHasta ? { texto: `Tenía que comunicarse a Hacienda hasta el ${fecha(r.comunicarHasta)}.`, urge: true } : { texto: `Falta comunicarla a Hacienda, hasta el ${fecha(r.comunicarHasta)}.`, urge: false };
-  return r.enviadaEn ? null : { texto: "Falta enviársela al cliente.", urge: false };
+  if (r.concursoConcluido) return { texto: "Concurso concluido: procede volver a repercutir el IVA.", urge: true };
+  if (r.cobradoDespues > 0) return { texto: "Particular con pago posterior: procede repercutir de nuevo el IVA del importe pagado.", urge: true };
+  if (!r.comunicacion) return hoy > r.comunicarHasta ? { texto: `Plazo de comunicación a la AEAT vencido el ${fecha(r.comunicarHasta)}.`, urge: true } : { texto: `Pendiente de comunicar a la AEAT, hasta el ${fecha(r.comunicarHasta)}.`, urge: false };
+  return r.enviadaEn ? null : { texto: "Pendiente de enviar al cliente.", urge: false };
 }

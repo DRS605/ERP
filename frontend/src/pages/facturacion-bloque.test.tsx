@@ -70,7 +70,7 @@ describe("Facturar en bloque", () => {
 
   it("propone las facturas y solo marca las que se pueden emitir y no esperan más entregas", async () => {
     montar();
-    const tabla = await screen.findByRole("table", { name: "Facturas que saldrán" });
+    const tabla = await screen.findByRole("table", { name: "Facturas a emitir" });
     expect(within(tabla).getByLabelText("Emitir la de Cliente 1, Tienda Norte")).toBeChecked();
     expect(within(tabla).getByLabelText("Emitir la de Cliente 2")).not.toBeChecked();
     expect(within(tabla).getByLabelText("Emitir la de Cliente 3")).toBeDisabled();
@@ -79,14 +79,14 @@ describe("Facturar en bloque", () => {
     expect(tabla).toHaveTextContent("noviembre de 2026");
     expect(tabla).toHaveTextContent("Del 16 al 31 de diciembreSin terminar");
     expect(screen.getByText("1 de 3 facturas")).toBeInTheDocument();
-    expect(screen.getByText("A una le pueden faltar entregas: su periodo no ha terminado. Márcala si quieres emitirla ya.")).toBeInTheDocument();
+    expect(screen.getByText("1 con periodo sin finalizar y posibles entregas pendientes. Selecciónala para emitirla ahora.")).toBeInTheDocument();
     fireEvent.click(within(tabla).getByLabelText("Emitir todas"));
     expect(boton("Emitir 2 facturas")).toBeEnabled();
     expect(screen.getByText("2 de 3 facturas").closest("div")).toHaveTextContent("242,00");
     fireEvent.click(within(tabla).getByLabelText("Emitir todas"));
     expect(boton("Emitir facturas")).toBeDisabled();
     // Lo que no entra, con su porqué.
-    const fuera = screen.getByRole("region", { name: "Albaranes que no entran" });
+    const fuera = screen.getByRole("region", { name: "Albaranes excluidos" });
     expect(fuera).toHaveTextContent("ALB2026/000009");
     expect(fuera).toHaveTextContent("Tiene líneas sin precio.");
     expect(within(fuera).queryByText("Volver a incluir")).toBeNull();
@@ -94,12 +94,12 @@ describe("Facturar en bloque", () => {
 
   it("cada factura enseña sus albaranes y se puede dejar alguno fuera y volver a incluirlo", async () => {
     montar();
-    await screen.findByRole("table", { name: "Facturas que saldrán" });
+    await screen.findByRole("table", { name: "Facturas a emitir" });
     fireEvent.click(boton("2 albaranes"));
     const suyos = screen.getByRole("table", { name: "Albaranes de Cliente 1, Tienda Norte" });
-    expect(suyos).toHaveTextContent("ALB2026/000001Solo una parte");
+    expect(suyos).toHaveTextContent("ALB2026/000001Parcial");
     propuesta = { ...PROPUESTA, fuera: [...PROPUESTA.fuera, { id: "a11", numeroCompleto: "ALB2026/000011", fecha: "2026-11-09", clienteNombre: "Cliente 1", motivo: "Lo has dejado fuera.", elegido: true }] };
-    fireEvent.click(within(suyos).getByLabelText("Dejar fuera ALB2026/000011"));
+    fireEvent.click(within(suyos).getByLabelText("Excluir ALB2026/000011"));
     fireEvent.click(await screen.findByText("Volver a incluir"));
     await waitFor(() => expect(propuestasPedidas()).toHaveLength(3));
     expect(propuestasPedidas().map((c) => (c[1] as { albaranesFuera: string[] | null }).albaranesFuera)).toEqual([null, ["a11"], null]);
@@ -107,9 +107,9 @@ describe("Facturar en bloque", () => {
 
   it("los filtros vuelven a calcular; lo que no se elige no se manda", async () => {
     montar();
-    await screen.findByRole("table", { name: "Facturas que saldrán" });
+    await screen.findByRole("table", { name: "Facturas a emitir" });
     expect(propuestasPedidas()[0][1]).toEqual({ fechaEmision: hoyIso(), desde: null, hasta: null, clienteId: null, tipoCliente: null, zonaId: null, comercialId: null, almacenId: null, periodicidad: null, agrupacion: null, serie: null, formaPagoId: null, albaranesFuera: null });
-    fireEvent.change(screen.getByLabelText("Se les factura"), { target: { value: "Quincenal" } });
+    fireEvent.change(screen.getByLabelText("Facturar a"), { target: { value: "Quincenal" } });
     fireEvent.change(screen.getByLabelText("Facturas de cada cliente"), { target: { value: "PorAlbaran" } });
     fireEvent.click(boton("Más opciones"));
     fireEvent.change(screen.getByLabelText("Tipo de cliente"), { target: { value: "Mayorista" } });
@@ -123,9 +123,9 @@ describe("Facturar en bloque", () => {
 
   it("si se pasa del riesgo, quien puede lo factura pidiéndolo expresamente; quien no, ni lo ve", async () => {
     montar();
-    await screen.findByRole("table", { name: "Facturas que saldrán" });
+    await screen.findByRole("table", { name: "Facturas a emitir" });
     expect(propuestasPedidas()[0][2]).toBeUndefined();
-    fireEvent.click(screen.getByLabelText("Facturar también a quien supera su límite de riesgo"));
+    fireEvent.click(screen.getByLabelText("Incluir clientes por encima del límite de riesgo"));
     await waitFor(() => expect(propuestasPedidas()).toHaveLength(2));
     expect(propuestasPedidas()[1][2]).toEqual({ "X-Forzar-Riesgo": "true" });
     await waitFor(() => expect(boton("Emitir 1 factura")).toBeEnabled());
@@ -137,8 +137,8 @@ describe("Facturar en bloque", () => {
   it("sin permiso para pasar el límite no se ofrece", async () => {
     permisos.sin = "riesgo.forzar";
     montar();
-    await screen.findByRole("table", { name: "Facturas que saldrán" });
-    expect(screen.queryByLabelText(/supera su límite/)).toBeNull();
+    await screen.findByRole("table", { name: "Facturas a emitir" });
+    expect(screen.queryByLabelText(/por encima del límite/)).toBeNull();
   });
 
   it("emite de pocas en pocas, dice las que no se han hecho y luego las imprime y las envía juntas", async () => {
@@ -152,20 +152,20 @@ describe("Facturar en bloque", () => {
     await screen.findByText("6 facturas emitidas");
     expect(emisiones().map((c) => (c[1] as unknown[]).length)).toEqual([5, 2]);
     expect((emisiones()[0][1] as unknown[])[0]).toEqual({ albaranIds: ["a1"], totalPrevisto: 121 });
-    expect(screen.getByRole("region", { name: "Las que no se han emitido" })).toHaveTextContent("Cliente 6ALB2026/000006Ya está facturado.");
+    expect(screen.getByRole("region", { name: "Facturas no emitidas" })).toHaveTextContent("Cliente 6ALB2026/000006Ya está facturado.");
     expect(screen.getByRole("toolbar")).toHaveTextContent("726,00");
 
     archivo.mockResolvedValue(new Blob());
-    fireEvent.click(boton("Imprimir juntas"));
+    fireEvent.click(boton("Imprimir en un PDF"));
     await waitFor(() => expect(archivo).toHaveBeenCalledWith("/facturas/impresion", { ids: ["f1", "f2", "f3", "f4", "f5", "f7"] }));
 
     post.mockImplementation((r: string) => (r === "/facturas/f3/enviar" ? Promise.reject(new Error("El cliente no tiene ningún email.")) : Promise.resolve(undefined)));
     fireEvent.click(boton("Enviar por correo"));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Enviar" }));
     expect(await screen.findByText("5 facturas enviadas.")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Una no se ha enviado:FA2026/000003 de Cliente 3: El cliente no tiene ningún email.");
+    expect(screen.getByRole("alert")).toHaveTextContent("1 no enviada:FA2026/000003 de Cliente 3: El cliente no tiene ningún email.");
 
-    fireEvent.click(boton("Preparar las que falten"));
+    fireEvent.click(boton("Preparar las pendientes"));
     await screen.findByLabelText("Fecha de las facturas");
   });
 
@@ -181,15 +181,15 @@ describe("Facturar en bloque", () => {
     expect(boton("Parando…")).toBeDisabled();
     seguir?.();
     await screen.findByText("5 facturas emitidas");
-    expect(screen.getByText("Has parado antes de terminar: quedan 2 sin emitir.")).toBeInTheDocument();
+    expect(screen.getByText("Proceso detenido: quedan 2 sin emitir.")).toBeInTheDocument();
     expect(emisiones()).toHaveLength(1);
 
     emitir = () => Promise.reject(new Error("Failed to fetch."));
-    fireEvent.click(boton("Preparar las que falten"));
+    fireEvent.click(boton("Preparar las pendientes"));
     await waitFor(() => expect(boton("Emitir 7 facturas")).toBeEnabled());
     emitirMarcadas("7 facturas");
     await screen.findByText("0 facturas emitidas");
-    expect(screen.getByRole("alert")).toHaveTextContent("Puede que alguna de las últimas sí se haya emitido");
+    expect(screen.getByRole("alert")).toHaveTextContent("La última factura puede haberse emitido");
     expect(emisiones()).toHaveLength(2);
   });
 
@@ -197,11 +197,11 @@ describe("Facturar en bloque", () => {
     archivo.mockResolvedValue(new Blob());
     montar("/facturas");
     await screen.findByText("FA2026/000001");
-    fireEvent.click(screen.getByLabelText("Elegir FA2026/000002"));
-    expect(screen.getByRole("toolbar")).toHaveTextContent("1 elegida · 20,00");
-    fireEvent.click(screen.getByLabelText("Elegir todas las facturas a la vista"));
-    expect(screen.getByRole("toolbar")).toHaveTextContent("2 elegidas · 30,00");
-    fireEvent.click(boton("Imprimir juntas"));
+    fireEvent.click(screen.getByLabelText("Seleccionar FA2026/000002"));
+    expect(screen.getByRole("toolbar")).toHaveTextContent("1 seleccionada · 20,00");
+    fireEvent.click(screen.getByLabelText("Seleccionar todas las facturas mostradas"));
+    expect(screen.getByRole("toolbar")).toHaveTextContent("2 seleccionadas · 30,00");
+    fireEvent.click(boton("Imprimir en un PDF"));
     await waitFor(() => expect(archivo).toHaveBeenCalledWith("/facturas/impresion", { ids: ["f1", "f2"] }));
     fireEvent.click(boton("Quitar la selección"));
     expect(screen.queryByRole("toolbar")).toBeNull();

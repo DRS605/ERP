@@ -44,6 +44,6 @@ public static class DevengoIva
         }
 
         var (impuesto, modelo) = cuotaIva != 0m ? ("IVA", "303") : ("IGIC", "420");
-        return $"El {impuesto} de esta factura es del {Trimestre(devengo)}T de {devengo.Year}, que ya se ha tenido que declarar. Si ese {modelo} está presentado, hay que rectificarlo.";
+        return $"El {impuesto} de esta factura corresponde al {Trimestre(devengo)}T de {devengo.Year}, cuyo plazo de declaración ya ha terminado. Si ese {modelo} está presentado, se debe rectificar.";
     }
 }

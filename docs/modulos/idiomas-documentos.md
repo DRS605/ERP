@@ -7,9 +7,9 @@ dice otro), **inglés, francés, alemán, italiano o portugués**. En pantalla y
 
 | Dónde | Qué |
 |---|---|
-| Ficha del cliente, **Comercial** | «Idioma de sus documentos» (`Cliente.Idioma`; código ISO 639-1, vacío = español). También en la importación de clientes, columna *idioma* |
+| Ficha del cliente, **Comercial** | «Idioma de los documentos» (`Cliente.Idioma`; código ISO 639-1, vacío = español). También en la importación de clientes, columna *idioma* |
 | Ficha del artículo, **Datos** | «Nombre en otro idioma»: uno por idioma (`Producto.NombreEnIdiomas`). También al importar y exportar artículos, con una columna por idioma |
-| Forma de pago y cargo o abono por defecto | Lo mismo con su nombre (`FormaPago.NombreEnIdiomas`, `CargoAbonoDefecto.ConceptoEnIdiomas`) |
+| Forma de pago y concepto adicional por defecto | Lo mismo con su nombre (`FormaPago.NombreEnIdiomas`, `CargoAbonoDefecto.ConceptoEnIdiomas`) |
 
 En la API, `nombreEnIdiomas` es un objeto por código: `{ "en": "Navel orange", "de": "Navelorange" }`. Los vacíos se quitan. Un código que no está da
 `idioma.desconocido`; traducir al español, `idioma.espanol_no_se_traduce`.

@@ -75,7 +75,7 @@ function Avisos({ activo, rol, superado, bloqueos }: { activo: boolean; rol: str
   if (activo && !superado && bloqueos.length === 0) return null;
   return (
     <div className="avisos-situacion">
-      {!activo && <p className="aviso">{rol} dado de baja: no se ofrece en los documentos nuevos.</p>}
+      {!activo && <p className="aviso">{rol} dado de baja: no disponible en documentos nuevos.</p>}
       {superado && <p className="aviso error">{superado}</p>}
       {bloqueos.map((b, i) => (
         <p key={i} className={b.nivel === "Bloqueo" ? "aviso error" : "aviso"}>{textoBloqueo(b, fecha)}</p>
@@ -151,10 +151,10 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
         <Cifra titulo="Disponible" valor={r.disponible == null ? "Sin límite" : eur(r.disponible)} tono={r.disponible != null && r.disponible < 0 ? "neg" : undefined}
           detalle={r.avalVigente > 0 ? `avales ${eur(r.avalVigente)}` : null} />
         <Cifra titulo="Vencido" valor={eur(r.vencido)} tono={r.vencido > 0 ? "neg" : undefined}
-          detalle={vencidas === 0 ? "nada vencido" : contar(vencidas, "factura vencida", "facturas vencidas")} />
+          detalle={vencidas === 0 ? "sin importe vencido" : contar(vencidas, "factura vencida", "facturas vencidas")} />
         <Cifra titulo="Por vencer" valor={eur(r.porVencer)} detalle={r.abonosPendientes !== 0 ? `abonos ${eur(r.abonosPendientes)}` : null} />
-        <Cifra titulo="Servido sin facturar" valor={eur(r.servidoSinFacturar)} detalle={r.incluyeServidoSinFacturar ? "suma al riesgo" : "no suma al riesgo"} />
-        <Cifra titulo="Pedido sin servir" valor={eur(r.pedidoSinServir)} detalle={r.incluyePedidosSinServir ? "suma al riesgo" : "no suma al riesgo"} />
+        <Cifra titulo="Servido sin facturar" valor={eur(r.servidoSinFacturar)} detalle={r.incluyeServidoSinFacturar ? "suma al riesgo" : "no computa en el riesgo"} />
+        <Cifra titulo="Pedido sin servir" valor={eur(r.pedidoSinServir)} detalle={r.incluyePedidosSinServir ? "suma al riesgo" : "no computa en el riesgo"} />
         <CifraActividad que="Ventas" a={s.actividad} />
         <Cifra titulo="Presupuestos vigentes" valor={eur(s.totalPresupuestos)}
           detalle={contar(vigentes, "abierto", "abiertos") + (s.presupuestos.length > vigentes ? ` · ${contar(s.presupuestos.length - vigentes, "caducado", "caducados")}` : "")} />
@@ -180,7 +180,7 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
           </table>
         </Seccion>
 
-        <Seccion titulo="Pedidos abiertos" vacia={r.pedidos.length === 0} sinDatos="Sin pedidos abiertos." nota="Con IVA, lo que falta por facturar de cada pedido.">
+        <Seccion titulo="Pedidos abiertos" vacia={r.pedidos.length === 0} sinDatos="Sin pedidos abiertos." nota="Con IVA, importe pendiente de facturar de cada pedido.">
           <table className="tabla-ficha">
             <thead>
               <tr><th>Pedido</th><th>Fecha</th><th>Estado</th><th className="num">Servido sin facturar</th><th className="num">Sin servir</th></tr>
@@ -218,7 +218,7 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
         </Seccion>
 
         <Seccion titulo="Albaranes pendientes de facturar" vacia={s.albaranes.length === 0} sinDatos="Sin albaranes pendientes de facturar." ancha
-          nota="Al precio de cada albarán.">
+          nota="Según el precio del albarán.">
           <table className="tabla-ficha">
             <thead>
               <tr><th>Albarán</th><th>Fecha</th><th>Pedido</th><th>Referencia</th><th className="num">Base</th><th className="num">Con IVA</th></tr>
@@ -269,7 +269,7 @@ export function PestanaSituacionProveedor({ proveedorId }: { proveedorId: string
           detalle={s.limite != null ? `${String(s.porcentajeConsumido ?? 0).replace(".", ",")} % de ${eur(s.limite)} · ${estado.nombre}` : contar(s.vencimientos.length, "plazo", "plazos")} />
         <Cifra titulo="Disponible" valor={s.disponible == null ? "Sin límite" : eur(s.disponible)} tono={s.disponible != null && s.disponible < 0 ? "neg" : undefined} />
         <Cifra titulo="Vencido" valor={eur(s.vencido)} tono={s.vencido > 0 ? "neg" : undefined}
-          detalle={vencidos === 0 ? "nada vencido" : contar(vencidos, "plazo vencido", "plazos vencidos")} />
+          detalle={vencidos === 0 ? "sin importe vencido" : contar(vencidos, "plazo vencido", "plazos vencidos")} />
         <Cifra titulo="Por vencer" valor={eur(s.porVencer)} detalle={contar(s.vencimientos.length - vencidos, "plazo", "plazos")} />
         <Cifra titulo="Recibido sin facturar" valor={eur(c.recibidoSinFacturar)} detalle={contar(c.albaranes.length, "albarán", "albaranes")} />
         <Cifra titulo="Pendiente de recibir" valor={eur(c.pendienteRecibir)} detalle={contar(c.pedidos.length, "pedido abierto", "pedidos abiertos")} />
@@ -300,7 +300,7 @@ export function PestanaSituacionProveedor({ proveedorId }: { proveedorId: string
         <Seccion titulo="Pedidos de compra abiertos" vacia={c.pedidos.length === 0} sinDatos="Sin pedidos de compra abiertos." nota="Sin IVA.">
           <table className="tabla-ficha">
             <thead>
-              <tr><th>Pedido</th><th>Fecha</th><th>Estado</th><th className="num">Recibido sin facturar</th><th className="num">Por recibir</th><th className="num">Por facturar</th></tr>
+              <tr><th>Pedido</th><th>Fecha</th><th>Estado</th><th className="num">Recibido sin facturar</th><th className="num">Pendiente de recibir</th><th className="num">Pendiente de facturar</th></tr>
             </thead>
             <tbody>
               {c.pedidos.map((p) => (
@@ -318,7 +318,7 @@ export function PestanaSituacionProveedor({ proveedorId }: { proveedorId: string
         </Seccion>
 
         <Seccion titulo="Albaranes pendientes de facturar" vacia={c.albaranes.length === 0} sinDatos="Sin albaranes pendientes de facturar."
-          nota="Sin IVA. Lo que falta por facturar de cada línea se atribuye a sus albaranes más recientes.">
+          nota="Sin IVA. El importe pendiente de cada línea se atribuye a sus albaranes más recientes.">
           <table className="tabla-ficha">
             <thead>
               <tr><th>Albarán</th><th>Fecha</th><th>Pedido</th><th>Referencia</th><th className="num">Base</th></tr>

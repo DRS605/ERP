@@ -6,10 +6,10 @@ export type ExencionDeca = "Ninguna" | "Internacional" | "Paqueteria" | "SinAuto
 export type EstadoDeca = "NoNecesita" | "Pendiente" | "Emitido";
 
 export const EXENCIONES: { valor: ExencionDeca; nombre: string }[] = [
-  { valor: "Ninguna", nombre: "Lo necesita" },
-  { valor: "Internacional", nombre: "No: sale de España o entra, lleva la carta internacional (CMR)" },
-  { valor: "Paqueteria", nombre: "No: paquetería, pocos bultos que maneja una persona sola" },
-  { valor: "SinAutorizacion", nombre: "No: el vehículo no necesita autorización de transporte" },
+  { valor: "Ninguna", nombre: "Necesario" },
+  { valor: "Internacional", nombre: "No: transporte internacional, con carta CMR" },
+  { valor: "Paqueteria", nombre: "No: paquetería con bultos de manejo individual" },
+  { valor: "SinAutorizacion", nombre: "No: vehículo sin autorización de transporte" },
   { valor: "Mudanza", nombre: "No: mudanza" },
   { valor: "VehiculosAveriados", nombre: "No: vehículos averiados o accidentados" },
 ];

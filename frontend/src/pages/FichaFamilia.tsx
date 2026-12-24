@@ -90,10 +90,10 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
     [familias, suyas],
   );
 
-  /** Lo que se hereda en un campo vacío, para la opción sin elegir de su desplegable: «El de Fruta (kg)». */
-  function heredado(campo: keyof Familia, texto: (f: Familia) => string, inicio: "El de" | "La de" | "Como" = "El de", nadie = "Sin indicar") {
+  /** Lo que se hereda en un campo vacío, para la opción sin elegir de su desplegable: «Según Fruta (kg)». */
+  function heredado(campo: keyof Familia, texto: (f: Familia) => string, nadie = "Sin indicar") {
     const f = quienFija(form.padreId, familias, campo);
-    return f ? `${inicio} ${f.nombre} (${texto(f)})` : nadie;
+    return f ? `Según ${f.nombre} (${texto(f)})` : nadie;
   }
   /** Lo mismo bajo un campo de texto. */
   function notaHeredado(campo: keyof Familia, valor: string, texto: (f: Familia) => string): ReactNode {
@@ -141,7 +141,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
     const pasos: [() => Promise<unknown>, string, string][] = idGuardada
       ? [
           [() => contables.guardar(idGuardada), "contabilidad", "sus cuentas contables"],
-          [() => guardadoEn.guardar(idGuardada), "almacen", "dónde se guardan sus artículos"],
+          [() => guardadoEn.guardar(idGuardada), "almacen", "las ubicaciones por defecto"],
           [() => adicionales.guardar(idGuardada), "adicionales", "sus datos adicionales"],
         ]
       : [];
@@ -213,7 +213,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
   const selectorSiNo = (campo: "seVende" | "seCompra" | "controlarStock", etiqueta: string) => (
     <Campo etiqueta={etiqueta} id={`fa_${campo}`}>
       <select id={`fa_${campo}`} value={form[campo]} onChange={(e) => set(campo, e.target.value as SiNo)}>
-        <option value="">{heredado(campo, (f) => siONo(f[campo]), "Como")}</option>
+        <option value="">{heredado(campo, (f) => siONo(f[campo]))}</option>
         <option value="si">Sí</option>
         <option value="no">No</option>
       </select>
@@ -232,8 +232,8 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
           <Campo etiqueta="Nombre" id="fa_nombre" ancho={4} obligatorio>
             <input id="fa_nombre" maxLength={80} value={form.nombre} onChange={(e) => set("nombre", e.target.value)} />
           </Campo>
-          <Campo etiqueta="Cuelga de" id="fa_padre" ancho={6}>
-            <SelectorMaestro id="fa_padre" valor={form.padreId} opciones={opcionesPadre} onCambio={(v) => set("padreId", v)} vacioTexto="Ninguna: es una familia principal" />
+          <Campo etiqueta="Depende de" id="fa_padre" ancho={6}>
+            <SelectorMaestro id="fa_padre" valor={form.padreId} opciones={opcionesPadre} onCambio={(v) => set("padreId", v)} vacioTexto="Ninguna: familia principal" />
           </Campo>
           {editando && form.nombre.trim() !== "" && form.nombre.trim() !== editando.nombre && (
             <p className="nota-campo nota-fila" role="note">
@@ -247,7 +247,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
             <>
               <h3 className="seccion-ficha">Subfamilias</h3>
               <div className="nota-fila">
-                {hijas.length === 0 ? <p className="vacio-ficha">No tiene.</p> : (
+                {hijas.length === 0 ? <p className="vacio-ficha">Sin subfamilias.</p> : (
                   <table className="tabla-ficha" aria-label="Subfamilias">
                     <thead><tr><th>Código</th><th>Subfamilia</th><th className="num">Artículos</th></tr></thead>
                     <tbody>
@@ -285,13 +285,13 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
           </Campo>
           <Campo etiqueta="Clase" id="fa_clase">
             <select id="fa_clase" value={form.clase} onChange={(e) => set("clase", e.target.value as ClaseArticulo | "")}>
-              <option value="">{heredado("clase", (f) => (f.clase ? nombreClase(f.clase) : ""), "La de")}</option>
+              <option value="">{heredado("clase", (f) => (f.clase ? nombreClase(f.clase) : ""))}</option>
               {CLASES_ARTICULO.map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
             </select>
           </Campo>
           <Campo etiqueta="Unidad" id="fa_unidad">
             <select id="fa_unidad" value={form.unidad} onChange={(e) => set("unidad", e.target.value)}>
-              <option value="">{heredado("unidad", (f) => f.unidad ?? "", "La de", "La de los ajustes de la empresa")}</option>
+              <option value="">{heredado("unidad", (f) => f.unidad ?? "", "Según ajustes de la empresa")}</option>
               {unidades.filter((u) => u.activa || u.codigo === form.unidad).map((u) => <option key={u.id} value={u.codigo}>{u.codigo} · {u.nombre}</option>)}
             </select>
           </Campo>
@@ -308,8 +308,8 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
             {notaHeredado("comisionVenta", form.comisionVenta, (f) => `${f.comisionVenta?.toLocaleString("es-ES")} %`)}
             {!form.comisionVenta.trim() && !quienFija(form.padreId, familias, "comisionVenta") && <p className="nota-campo">Vacía, la de cada comercial.</p>}
           </Campo>
-          {selectorSiNo("seVende", "Se venden")}
-          {selectorSiNo("seCompra", "Se compran")}
+          {selectorSiNo("seVende", "Uso en ventas")}
+          {selectorSiNo("seCompra", "Uso en compras")}
           {!servicio && (
             <>
               <h3 className="seccion-ficha">Almacén</h3>
@@ -317,7 +317,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
               {!sinStock && (
                 <Campo etiqueta="Trazabilidad" id="fa_seguimiento">
                   <select id="fa_seguimiento" value={form.seguimiento} onChange={(e) => set("seguimiento", e.target.value as SeguimientoArticulo | "")}>
-                    <option value="">{heredado("seguimiento", (f) => SEGUIMIENTOS.find((s) => s.valor === f.seguimiento)?.nombre.toLowerCase() ?? "", "La de")}</option>
+                    <option value="">{heredado("seguimiento", (f) => SEGUIMIENTOS.find((s) => s.valor === f.seguimiento)?.nombre.toLowerCase() ?? "")}</option>
                     {SEGUIMIENTOS.map((s) => <option key={s.valor} value={s.valor}>{s.nombre}</option>)}
                   </select>
                 </Campo>
@@ -332,9 +332,9 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
                     <input id="fa_minvida" className="num" inputMode="numeric" value={form.diasMinimosVida} onChange={(e) => set("diasMinimosVida", e.target.value)} />
                     {notaHeredado("diasMinimosVida", form.diasMinimosVida, (f) => `${f.diasMinimosVida} días`)}
                   </Campo>
-                  <Campo etiqueta="Sale primero" id="fa_salida">
+                  <Campo etiqueta="Salida" id="fa_salida">
                     <select id="fa_salida" value={form.salidaLotes} onChange={(e) => set("salidaLotes", e.target.value as OrdenSalidaLote | "")}>
-                      <option value="">{heredado("salidaLotes", (f) => SALIDAS_LOTE.find((s) => s.valor === f.salidaLotes)?.nombre.toLowerCase() ?? "", "Como")}</option>
+                      <option value="">{heredado("salidaLotes", (f) => SALIDAS_LOTE.find((s) => s.valor === f.salidaLotes)?.nombre.toLowerCase() ?? "")}</option>
                       {SALIDAS_LOTE.map((s) => <option key={s.valor} value={s.valor}>{s.nombre}</option>)}
                     </select>
                   </Campo>
@@ -351,7 +351,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
             </>
           )}
           {!!editando?.articulos && (
-            <p className="nota-campo nota-fila" style={{ marginTop: 10 }}>El margen objetivo y la comisión valen para todos sus artículos. Lo demás no cambia en los que ya tiene: para eso está «Poner los valores de la familia», en la pestaña Artículos.</p>
+            <p className="nota-campo nota-fila" style={{ marginTop: 10 }}>El margen objetivo y la comisión se aplican a todos los artículos. El resto, solo a los nuevos: para los actuales, «Aplicar valores de la familia», en la pestaña Artículos.</p>
           )}
         </div>
       ),
@@ -370,11 +370,11 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
         <div className="rejilla">
           <Campo etiqueta="IVA de venta" id="fa_iva" ancho={3}>
             <SelectorIva id="fa_iva" valor={form.codigoIvaDefecto} opciones={impuestosDeVenta(impuestos)}
-              vacio={heredado("codigoIvaDefecto", (f) => f.codigoIvaDefecto ?? "", "El de", `El general de la empresa (${general})`)} onCambio={(v) => set("codigoIvaDefecto", v)} />
+              vacio={heredado("codigoIvaDefecto", (f) => f.codigoIvaDefecto ?? "", `General de la empresa (${general})`)} onCambio={(v) => set("codigoIvaDefecto", v)} />
           </Campo>
           <Campo etiqueta="IVA de compra" id="fa_ivac" ancho={3}>
             <SelectorIva id="fa_ivac" valor={form.codigoIvaCompraDefecto} opciones={impuestosDeCompra(impuestos)}
-              vacio={heredado("codigoIvaCompraDefecto", (f) => f.codigoIvaCompraDefecto ?? "", "El de", "El mismo que el de venta")} onCambio={(v) => set("codigoIvaCompraDefecto", v)} />
+              vacio={heredado("codigoIvaCompraDefecto", (f) => f.codigoIvaCompraDefecto ?? "", "Igual que en venta")} onCambio={(v) => set("codigoIvaCompraDefecto", v)} />
           </Campo>
         </div>
       ),
@@ -412,17 +412,17 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
         acciones={acciones} soloLectura={!puedeEditar} inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {dialogo === "baja" && editando && (
         <Confirmacion titulo={`Dar de baja «${editando.nombre}»`} textoAceptar="Dar de baja" onAceptar={() => cambiarEstado(false)} onCancelar={() => setDialogo(null)}>
-          No se ofrecerá a los artículos nuevos y los que la tienen la conservan.
-          {activasDebajo > 0 && ` ${activasDebajo === 1 ? "La subfamilia que cuelga de ella se da" : `Las ${activasDebajo} subfamilias que cuelgan de ella se dan`} también de baja.`}
+          No disponible para artículos nuevos. Los actuales la conservan.
+          {activasDebajo > 0 && ` ${activasDebajo === 1 ? "Su subfamilia se da" : `Las ${activasDebajo} subfamilias se dan`} también de baja.`}
         </Confirmacion>
       )}
       {dialogo === "reactivar" && editando && (
         <Confirmacion titulo={`Reactivar «${editando.nombre}»`} textoAceptar="Reactivar" onAceptar={() => cambiarEstado(true)} onCancelar={() => setDialogo(null)}>
-          Vuelve a ofrecerse a los artículos nuevos.
+          Disponible para artículos nuevos.
           {inactivasDebajo > 0 && (
             <label className="casilla">
               <input type="checkbox" checked={conLasSuyas} onChange={(e) => setConLasSuyas(e.target.checked)} />
-              Reactivar también {inactivasDebajo === 1 ? "la subfamilia de baja que cuelga de ella" : `las ${inactivasDebajo} subfamilias de baja que cuelgan de ella`}
+              Reactivar también {inactivasDebajo === 1 ? "su subfamilia de baja" : `las ${inactivasDebajo} subfamilias de baja`}
             </label>
           )}
         </Confirmacion>
@@ -439,7 +439,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
           </Confirmacion>
         ) : (
           <Confirmacion titulo={`No se puede eliminar «${editando.nombre}»`} onCancelar={() => setDialogo(null)}>
-            {dialogo.enUso.split(" Puedes darla de baja")[0]} Ya está de baja: no se ofrece a los artículos nuevos.
+            {dialogo.enUso.split(" Puedes darla de baja")[0]} De baja: no disponible para artículos nuevos.
           </Confirmacion>
         )
       )}

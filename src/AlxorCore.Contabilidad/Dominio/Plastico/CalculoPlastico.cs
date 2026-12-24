@@ -59,7 +59,7 @@ public static class CalculoPlastico
         var avisos = new List<string>();
         if (almacen.SinStock.Count > 0)
         {
-            avisos.Add($"{Nombres(almacen.SinStock)}: sin control de stock no se sabe cuánto se fabrica ni cuánto queda. Actívalo en su ficha o apúntalo a mano.");
+            avisos.Add($"{Nombres(almacen.SinStock)}: sin control de stock no se puede calcular la fabricación ni las existencias. Actívalo en su ficha o regístralo manualmente.");
         }
 
         if (almacen.Iniciales.Concat(almacen.Finales).Where(e => e.Kg < 0m).Select(e => e.Articulo).Distinct().ToList() is { Count: > 0 } negativos)
@@ -70,7 +70,7 @@ public static class CalculoPlastico
         var libro = Numerar(ActividadPlastico.Fabricante, asientos);
         if (libro.Where(a => a.Tributa).Sum(a => a.KgNoReciclado) < 0m)
         {
-            avisos.Add("Las entregas que no se hicieron suman más que las del periodo: la base se queda en cero.");
+            avisos.Add("Las entregas anuladas superan las del periodo: la base queda en cero.");
         }
 
         return new ResultadoPlastico(libro, asientos.Where(a => a.Concepto == ConceptoPlastico.VueltaAlAlmacen).ToList(), Cuadrar(almacen, asientos), porRevisar, [], avisos);

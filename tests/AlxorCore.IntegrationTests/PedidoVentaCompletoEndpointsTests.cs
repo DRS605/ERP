@@ -132,7 +132,7 @@ public sealed class PedidoVentaCompletoEndpointsTests : IClassFixture<FabricaApi
 
         // El mismo número del cliente en otro pedido: casi siempre es que se ha apuntado dos veces.
         var otro = await c.PostAsJsonAsync("/pedidos-venta", new { ClienteId = cliente, Referencia = "po-77", Lineas = new[] { Linea(naranja, 1m) } });
-        JsonSerializer.Deserialize<List<string>>(Uri.UnescapeDataString(otro.Headers.GetValues("X-Avisos").Single())).Should().ContainSingle(a => a.Contains(p.NumeroCompleto) && a.Contains("no esté repetido"));
+        JsonSerializer.Deserialize<List<string>>(Uri.UnescapeDataString(otro.Headers.GetValues("X-Avisos").Single())).Should().ContainSingle(a => a.Contains(p.NumeroCompleto) && a.Contains("no esté duplicado"));
     }
 
     [Fact]
@@ -328,7 +328,7 @@ public sealed class PedidoVentaCompletoEndpointsTests : IClassFixture<FabricaApi
         await LeerAsync<PedidoDto>(await c.PostAsJsonAsync($"/pedidos-venta/{p.Id}/dar-por-servido", new { }));
         using var pdf = PdfDocument.Open(await c.GetByteArrayAsync($"/pedidos-venta/{p.Id}/pdf"));
         var texto = pdf.GetPages().Aggregate(new StringBuilder(), (s, pagina) => s.AppendJoin(' ', pagina.GetWords().Select(w => w.Text)).Append(' ')).ToString();
-        texto.Should().Contain("Giro 60 días").And.Contain("Marisa Gil").And.Contain("De 10 que se pidieron, ya no se entregan 6.").And.Contain("Base imponible").And.Contain("24,20");
+        texto.Should().Contain("Giro 60 días").And.Contain("Marisa Gil").And.Contain("Cantidad pedida: 10. Cantidad cancelada: 6.").And.Contain("Base imponible").And.Contain("24,20");
         texto.Should().NotContain("No fiarse", "las notas internas no salen");
     }
 

@@ -5,9 +5,9 @@ export type QueSeEntrega = "LoQueHay" | "SoloCompletos" | "Todo";
 
 /** Cuánto se entrega según lo que hay en el almacén. */
 export const QUE_SE_ENTREGA: { valor: QueSeEntrega; nombre: string }[] = [
-  { valor: "LoQueHay", nombre: "Lo que haya de cada pedido" },
+  { valor: "LoQueHay", nombre: "Existencias disponibles de cada pedido" },
   { valor: "SoloCompletos", nombre: "Solo los pedidos completos" },
-  { valor: "Todo", nombre: "Todo, aunque no lo haya" },
+  { valor: "Todo", nombre: "Cantidad completa, sin comprobar existencias" },
 ];
 
 export interface PedidoAEntregar { id: string; numeroCompleto: string; fecha: string; fechaEntrega: string | null; entera: boolean; referencia?: string | null }

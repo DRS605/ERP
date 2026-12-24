@@ -119,7 +119,7 @@ describe("Códigos de mercancía", () => {
     expect(screen.getByText("Al guardar, cambia también en 2 artículos y 1 familia.")).toBeInTheDocument();
     await screen.findByRole("option", { name: "p/st · Número de unidades" });
     poner("mn_unidad", "p/st");
-    expect(screen.getByText(/eran de la otra unidad/)).toBeInTheDocument();
+    expect(screen.getByText(/expresadas en la unidad anterior/)).toBeInTheDocument();
     pestana(/Artículos \(2\)/);
     expect(await screen.findByRole("button", { name: "Vino tinto 75 cl" })).toBeInTheDocument();
     pestana(/Familias \(1\)/);
@@ -139,7 +139,7 @@ describe("Códigos de mercancía", () => {
     const dialogo = screen.getByRole("dialog", { name: "Sustituir el código 4901 99 00" });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Sustituir" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/codigos-mercancia/c2/sustituir/c3", {}));
-    expect(await screen.findByText("El código 4901 99 00 se ha sustituido por el 4819 60 00.")).toBeInTheDocument();
+    expect(await screen.findByText("Código 4901 99 00 sustituido por el 4819 60 00.")).toBeInTheDocument();
   });
 
   it("importa la nomenclatura enseñando antes lo que cambia y lo que deja de valer", async () => {
@@ -148,16 +148,16 @@ describe("Códigos de mercancía", () => {
     pulsar("Importar");
     fireEvent.change(campo("im_fichero"), { target: { files: [new File(["x"], "Estruc_NC2026.xlsx")] } });
     const dialogo = screen.getByRole("dialog", { name: "Importar códigos de mercancía" });
-    const cambios = await within(dialogo).findByRole("table", { name: "Códigos que cambian" });
+    const cambios = await within(dialogo).findByRole("table", { name: "Códigos modificados" });
     expect(within(cambios).getByText("8517 13 00").closest("tr")).toHaveTextContent("Nuevo");
-    expect(within(dialogo).getByRole("table", { name: "Códigos en uso que dejan de valer" })).toHaveTextContent("4901 99 00");
+    expect(within(dialogo).getByRole("table", { name: "Códigos en uso caducados" })).toHaveTextContent("4901 99 00");
     expect(within(dialogo).getByText(/Fila 5:/)).toBeInTheDocument();
-    fireEvent.click(within(dialogo).getByLabelText(/nomenclatura completa/));
+    fireEvent.click(within(dialogo).getByLabelText(/Nomenclatura anual completa/));
     // El año sale del nombre del fichero.
     expect((within(dialogo).getByLabelText("Año de la nomenclatura") as HTMLInputElement).value).toBe("2026");
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/codigos-mercancia/importar", expect.objectContaining({ anio: 2026, anadirNuevos: true, previsualizar: true })));
     fireEvent.click(await within(dialogo).findByRole("button", { name: "Importar 3 códigos" }));
-    expect(await screen.findByText("Códigos al día: 1 nuevo, 1 cambiado, 1 que deja de valer.")).toBeInTheDocument();
+    expect(await screen.findByText("Códigos al día: 1 nuevo, 1 cambiado, 1 que caduca.")).toBeInTheDocument();
     expect(post).toHaveBeenLastCalledWith("/codigos-mercancia/importar", expect.objectContaining({ anio: 2026, previsualizar: false }));
   });
 
@@ -196,7 +196,7 @@ describe("Código de mercancía del artículo", () => {
   it("dice cuántas salen si se pueden calcular", async () => {
     comprobado = { ...COMPROBADO, factorCalculado: 0.75 };
     montar(<Prueba datos={{ codigoIntrastat: "22042138" }} />);
-    expect(await screen.findByText("Sale de su unidad o de su peso: 0,75 l.")).toBeInTheDocument();
+    expect(await screen.findByText("Se calcula con su unidad o su peso: 0,75 l.")).toBeInTheDocument();
   });
 
   it("al abrirlo conserva lo escrito, y lo quita si el código nuevo se cuenta en otra unidad", async () => {
@@ -212,7 +212,7 @@ describe("Código de mercancía del artículo", () => {
   it("avisa de uno caducado y de uno que no está", async () => {
     comprobado = { ...COMPROBADO, unidadSuplementaria: null, caducado: true, vigenteHasta: "2025-12-31" };
     montar(<Prueba datos={{ codigoIntrastat: "49019900" }} />);
-    expect(await screen.findByText(/dejó de valer el 31\/12\/2025/)).toBeInTheDocument();
+    expect(await screen.findByText(/Código caducado el 31\/12\/2025/)).toBeInTheDocument();
     comprobado = { ...COMPROBADO, enMaestro: false, descripcion: null, unidadSuplementaria: null };
     poner("ar_nc", "49019901");
     expect(await screen.findByText(/se da de alta al guardar/)).toBeInTheDocument();

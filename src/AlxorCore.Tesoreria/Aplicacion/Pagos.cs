@@ -88,12 +88,12 @@ internal static class Pagos
             var cuenta = bancos is null ? null : await bancos.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
             return cuenta is { Activa: true }
                 ? Resultado.Ok(new CuentaCargoPago(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic))
-                : Resultado.Fallo<CuentaCargoPago>(Error.Validacion("pagos.cuenta_cargo_no_valida", "La cuenta de cargo elegida no es una cuenta bancaria activa de la empresa."));
+                : Resultado.Fallo<CuentaCargoPago>(Error.Validacion("pagos.cuenta_cargo_no_valida", "La cuenta de cargo seleccionada no es una cuenta bancaria activa de la empresa."));
         }
 
         return string.IsNullOrWhiteSpace(empresa.Iban)
             ? Resultado.Fallo<CuentaCargoPago>(Error.Validacion("pagos.empresa_sin_iban",
-                "Elige la cuenta desde la que se paga o configura el IBAN de la empresa (Ajustes → Datos de cobro)."))
+                "Selecciona la cuenta de cargo o configura el IBAN de la empresa (Ajustes → Datos de cobro)."))
             : Resultado.Ok(new CuentaCargoPago(null, CuentaIban.Normalizar(empresa.Iban) ?? empresa.Iban));
     }
 
@@ -176,16 +176,16 @@ internal static class Pagos
 
             if (motivo is null && banco is not null && ibanCargo is not null && !string.Equals(banco.Iban, ibanCargo, StringComparison.Ordinal))
             {
-                motivo = $"se le paga desde {banco.Alias} ({CuentaIban.Formatear(banco.Iban)}): va en una remesa de esa cuenta.";
+                motivo = $"se paga desde {banco.Alias} ({CuentaIban.Formatear(banco.Iban)}): inclúyelo en una remesa de esa cuenta.";
             }
 
-            var motivoTransferencia = !MediosPago.AdmiteTransferencia(medio) ? $"se le paga por {MediosPago.EnFrase(medio)} ({deDonde}), no por transferencia."
+            var motivoTransferencia = !MediosPago.AdmiteTransferencia(medio) ? $"se paga por {MediosPago.EnFrase(medio)} ({deDonde}), no por transferencia."
                 : cuenta is null ? "el proveedor no tiene cuenta para pagarle (pestaña Bancos)."
                 : !CuentaIban.EsValido(cuenta.Iban) ? $"el IBAN {CuentaIban.Formatear(cuenta.Iban)} de {nombre} no es válido; corrígelo en su pestaña Bancos."
                 : !CuentaIban.EsSepa(cuenta.Iban) ? $"la cuenta {CuentaIban.Formatear(cuenta.Iban)} de {nombre} no es de la zona SEPA."
                 : null;
             var motivoConfirming = MediosPago.AdmiteConfirming(medio) ? null
-                : $"se le paga por {MediosPago.EnFrase(medio)} ({deDonde}), no por confirming.";
+                : $"se paga por {MediosPago.EnFrase(medio)} ({deDonde}), no por confirming.";
             destinos[gasto.Id] = new DestinoPago(nombre, cuenta, banco, motivo, motivoTransferencia, bloqueado, motivoConfirming, medio, forma?.Nombre);
         }
 

@@ -115,7 +115,7 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
         var cuenta = VaAparte && !string.IsNullOrWhiteSpace(detalle.Cuenta) ? detalle.Cuenta.Trim() : null;
         var justificante = EsSuplido && !string.IsNullOrWhiteSpace(detalle.Justificante) ? detalle.Justificante.Trim() : null;
         return justificante?.Length > DetalleCargo.LongitudMaximaJustificante
-            ? Fallo("cargo.justificante_largo", $"El justificante de «{Concepto}» tiene como mucho {DetalleCargo.LongitudMaximaJustificante} caracteres.")
+            ? Fallo("cargo.justificante_largo", $"El justificante de «{Concepto}» admite {DetalleCargo.LongitudMaximaJustificante} caracteres como máximo.")
             : cuenta is not null && (cuenta.Length is < DetalleCargo.LongitudMinimaCuenta or > DetalleCargo.LongitudMaximaCuenta || !cuenta.All(char.IsAsciiDigit))
             ? Fallo("cargo.cuenta_invalida", $"La cuenta «{cuenta}» de «{Concepto}» no es válida: han de ser de {DetalleCargo.LongitudMinimaCuenta} a {DetalleCargo.LongitudMaximaCuenta} dígitos.")
             : Resultado.Ok(this with { Detalle = new DetalleCargo(cuenta, detalle.Acreedor, detalle.SinComision && Destino is not (DestinoCargo.SoloCoste or DestinoCargo.Suplido)) { Justificante = justificante } });
@@ -134,13 +134,13 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
         DestinoCargo destino = DestinoCargo.Aparte, RepartoCargo reparto = RepartoCargo.PorImporte, BaseCargo @base = BaseCargo.Neto, bool porDefecto = false)
     {
         var texto = (concepto ?? string.Empty).Trim();
-        return texto.Length == 0 ? Fallo("cargo.concepto_obligatorio", "Cada cargo o abono necesita un concepto.")
-            : texto.Length > LongitudConcepto ? Fallo("cargo.concepto_largo", $"El concepto de un cargo o abono tiene como mucho {LongitudConcepto} caracteres.")
-            : !Enum.IsDefined(calculo) || !Enum.IsDefined(destino) || !Enum.IsDefined(reparto) || !Enum.IsDefined(@base) ? Fallo("cargo.no_valido", $"«{texto}» no dice bien cómo se calcula o a dónde va.")
-            : valor < 0m ? Fallo("cargo.valor_invalido", $"El valor de «{texto}» no puede ser negativo: para restar, ponlo como abono.")
+        return texto.Length == 0 ? Fallo("cargo.concepto_obligatorio", "Indica la descripción de cada concepto adicional.")
+            : texto.Length > LongitudConcepto ? Fallo("cargo.concepto_largo", $"La descripción de un concepto adicional admite {LongitudConcepto} caracteres como máximo.")
+            : !Enum.IsDefined(calculo) || !Enum.IsDefined(destino) || !Enum.IsDefined(reparto) || !Enum.IsDefined(@base) ? Fallo("cargo.no_valido", $"«{texto}» no indica correctamente su base de cálculo o su repercusión.")
+            : valor < 0m ? Fallo("cargo.valor_invalido", $"El valor de «{texto}» no puede ser negativo: para restar, indícalo como descuento.")
             : calculo == CalculoCargo.Porcentaje && valor > 100m ? Fallo("cargo.porcentaje_invalido", $"«{texto}» no puede pasar del 100 %.")
-            : destino == DestinoCargo.Suplido && calculo != CalculoCargo.Importe ? Fallo("cargo.suplido_importe", $"«{texto}» es un suplido: se le pide al cliente justo lo que se pagó por él, así que lleva un importe.")
-            : destino == DestinoCargo.Suplido && esAbono ? Fallo("cargo.suplido_abono", $"«{texto}» es un suplido y no puede restar: si se le cobró de más, corrige esa factura.")
+            : destino == DestinoCargo.Suplido && calculo != CalculoCargo.Importe ? Fallo("cargo.suplido_importe", $"«{texto}» es un suplido: indica el importe exacto pagado por cuenta del cliente.")
+            : destino == DestinoCargo.Suplido && esAbono ? Fallo("cargo.suplido_abono", $"«{texto}» es un suplido y no puede ser un descuento: si se cobró de más, rectifica esa factura.")
             : destino == DestinoCargo.Suplido ? Resultado.Ok(new DatosCargo(texto, Redondeo.Dos(valor), Impuesto.CodigoNoSujeto, Destino: destino, PorDefecto: porDefecto))
             : Resultado.Ok(new DatosCargo(texto, Math.Round(valor, 4, MidpointRounding.AwayFromZero), string.IsNullOrWhiteSpace(codigoIva) ? Impuesto.IvaGeneral.Codigo : codigoIva.Trim(),
                 calculo, esAbono, destino, reparto, @base, porDefecto));
@@ -160,7 +160,7 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
 
     /// <summary>Comprueba que caben en un documento.</summary>
     public static Error? Demasiados(int cuantos) =>
-        cuantos > Maximo ? Error.Validacion("cargo.demasiados", $"Un documento admite como mucho {Maximo} cargos y abonos.") : null;
+        cuantos > Maximo ? Error.Validacion("cargo.demasiados", $"Un documento admite {Maximo} conceptos adicionales como máximo.") : null;
 
     private static Resultado<DatosCargo> Fallo(string codigo, string mensaje) => Resultado.Fallo<DatosCargo>(Error.Validacion(codigo, mensaje));
 }
@@ -444,8 +444,8 @@ public static class CalculoCargos
     {
         var falta = (cargo.Calculo == CalculoCargo.PorKilo || (cargo is { Calculo: CalculoCargo.Importe, Reparto: RepartoCargo.PorKilos, Destino: DestinoCargo.EnElPrecio or DestinoCargo.SoloCoste })) && linea.Medidas?.KilosPorUnidad is null
             ? "lo que pesa"
-            : cargo.Calculo == CalculoCargo.PorPale && linea.Medidas?.UnidadesPorPale is null ? "cuántas unidades lleva un palé" : null;
-        return falta is null ? null : $"La ficha de «{linea.Descripcion}» no dice {falta}, y «{cargo.Concepto}» lo necesita.";
+            : cargo.Calculo == CalculoCargo.PorPale && linea.Medidas?.UnidadesPorPale is null ? "las unidades por palé" : null;
+        return falta is null ? null : $"La ficha de «{linea.Descripcion}» no indica {falta}, necesario para «{cargo.Concepto}».";
     }
 
     private sealed class Reparto
@@ -487,7 +487,7 @@ public static class CalculoCargos
                         return Error.Validacion("cargo.falta_medida", falta);
                     }
 
-                    _avisos.Add($"{falta} No se le ha aplicado.");
+                    _avisos.Add($"{falta} No se ha aplicado.");
                     continue;
                 }
 
@@ -497,7 +497,7 @@ public static class CalculoCargos
             if (elegibles.Count == 0)
             {
                 return d.PorDefecto || (enElPrecio && _lineas.Any(l => l is { Medidas: not null, Cantidad: > 0m, Precio: null })) ? null
-                    : Error.Validacion("cargo.sin_mercancia", $"No hay mercancía en la que repartir «{d.Concepto}»: ponlo aparte.");
+                    : Error.Validacion("cargo.sin_mercancia", $"Sin mercancía entre la que repartir «{d.Concepto}»: indícalo en línea aparte.");
             }
 
             var importes = d.EsFijo ? Partes(d, elegibles) : null;
@@ -519,7 +519,7 @@ public static class CalculoCargos
                         return Error.Validacion("cargo.precio_negativo", negativo);
                     }
 
-                    _avisos.Add($"{negativo} No se le ha aplicado.");
+                    _avisos.Add($"{negativo} No se ha aplicado.");
                     continue;
                 }
 

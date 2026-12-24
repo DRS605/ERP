@@ -51,7 +51,7 @@ Hispatec: liquidación por agente y periodo, a la emisión o al cobro, y factura
 
 ## Devengo: cuándo se gana la comisión
 
-Cada comercial tiene en su ficha (pestaña Datos, «Gana la comisión») su **devengo**:
+Cada comercial tiene en su ficha (pestaña Datos, «Devengo de la comisión») su **devengo**:
 
 | Devengo | Qué entra en un periodo `desde`–`hasta` |
 |---|---|
@@ -123,7 +123,7 @@ motivo. Una liquidación anulada no se vuelve a anular (409 `liquidacion_comisio
 ### Impreso
 
 PDF A4 (`GET …/pdf`, `liquidacion-comisiones-LC-….pdf`): emisor; «LIQUIDACIÓN DE COMISIONES» con número,
-fecha y periodo; recuadro del comercial o agente (NIF, domicilio, email); recuadro «Cómo se calcula» (al
+fecha y periodo; recuadro del comercial o agente (NIF, domicilio, email); recuadro «Base de cálculo» (al
 facturar o al cobrar); tabla de facturas (la columna «% cobr.» solo al cobrar); total «IMPORTE A LIQUIDAR» o
 «A FAVOR DE LA EMPRESA»; recuadro de la factura del agente (número, base, IVA, retención y total);
 observaciones, motivo de anulación y líneas de firma.

@@ -44,7 +44,7 @@ export function AdrArticulo({ form, onForm }: Props) {
       <>
         {titulo}
         <Campo etiqueta="Número ONU o designación" id="ar_onu" ancho={4}>
-          <Buscador id="ar_onu" buscar={buscarPeligrosas} onElegir={poner} etiqueta="Mercancías peligrosas encontradas" nada="No está en la lista de mercancías peligrosas." fila={(m) => <FilaPeligrosa mercancia={m} />} />
+          <Buscador id="ar_onu" buscar={buscarPeligrosas} onElegir={poner} etiqueta="Mercancías peligrosas encontradas" nada="No figura en la lista de mercancías peligrosas." fila={(m) => <FilaPeligrosa mercancia={m} />} />
         </Campo>
       </>
     );
@@ -66,21 +66,21 @@ export function AdrArticulo({ form, onForm }: Props) {
       </Campo>
       {m && (
         <>
-          <Campo etiqueta="Cómo se transporta" id="ar_adr_regimen">
+          <Campo etiqueta="Forma de transporte" id="ar_adr_regimen">
             <select id="ar_adr_regimen" value={form.adrRegimen} onChange={(e) => set({ adrRegimen: e.target.value as RegimenAdr })}>
               {regimenes.map((r) => <option key={r.valor} value={r.valor}>{r.nombre}</option>)}
             </select>
-            {form.adrRegimen === "CantidadLimitada" && m.cantidadLimitada && <p className="nota-campo" role="note">Como mucho, {m.cantidadLimitada} en cada envase interior.</p>}
+            {form.adrRegimen === "CantidadLimitada" && m.cantidadLimitada && <p className="nota-campo" role="note">Máximo {m.cantidadLimitada} por envase interior.</p>}
             {form.adrRegimen === "Exento" && <p className="nota-campo" role="note">Solo en envases de hasta 5 litros o 5 kilos.</p>}
           </Campo>
           <Campo etiqueta={`${m.medida === "Litros" ? "Litros" : "Kilos"} por ${unidad}`} id="ar_adr_cantidad">
             <input id="ar_adr_cantidad" className="num" inputMode="decimal" value={form.adrCantidad} onChange={(e) => set({ adrCantidad: e.target.value })} />
             {!form.adrCantidad.trim() && calculada !== null && (
-              <p className="nota-campo" role="note">Sale de su {m.medida === "Kilos" && numeroDeTexto(form.pesoNeto) === calculada ? "peso neto" : "unidad"}: {cantidad(calculada)} {unidadesMedida(m.medida)}.</p>
+              <p className="nota-campo" role="note">Se calcula con su {m.medida === "Kilos" && numeroDeTexto(form.pesoNeto) === calculada ? "peso neto" : "unidad"}: {cantidad(calculada)} {unidadesMedida(m.medida)}.</p>
             )}
           </Campo>
           {(m.pideNombreTecnico || form.adrNombreTecnico) && (
-            <Campo etiqueta="Nombre técnico (lo que contiene)" id="ar_adr_tecnico">
+            <Campo etiqueta="Nombre técnico" id="ar_adr_tecnico">
               <input id="ar_adr_tecnico" maxLength={200} value={form.adrNombreTecnico} onChange={(e) => set({ adrNombreTecnico: e.target.value })} />
             </Campo>
           )}
@@ -95,7 +95,7 @@ export function AdrArticulo({ form, onForm }: Props) {
           {adr && (
             <div className="nota-campo nota-fila nota-adr" role="note">
               {form.adrRegimen === "Completo" && <p>En la carta de porte: <strong>{adr.enCarta}</strong></p>}
-              {form.adrRegimen !== "Completo" && <p>{form.adrRegimen === "Exento" ? "Va fuera del ADR: en la carta de porte sale como cualquier otro artículo." : "En la carta de porte cuenta el peso bruto de sus bultos, que llevan la marca de cantidad limitada."}</p>}
+              {form.adrRegimen !== "Completo" && <p>{form.adrRegimen === "Exento" ? "Exento de ADR: figura en la carta de porte como mercancía ordinaria." : "La carta de porte indica el peso bruto de los bultos con la marca de cantidad limitada."}</p>}
               {adr.faltan.length > 0 && <p className="mal">Falta: {adr.faltan.join(", ")}.</p>}
             </div>
           )}

@@ -17,15 +17,15 @@ interface EmpresaDto {
 interface AlcanceRiesgo { control: string; servido: boolean; pedidos: boolean }
 
 const POLITICAS_RIESGO: Record<string, string> = {
-  Aviso: "Se puede vender por encima del límite; el pedido o la factura avisan de cuánto se supera.",
-  Bloqueo: "No se confirma el pedido ni se emite la factura que supere el límite, salvo que lo fuerce un usuario con permiso para vender por encima del límite.",
-  ForzarContado: "La factura que supere el límite se emite al contado; al confirmar el pedido se avisa de que se cobrará así.",
+  Aviso: "Permite vender por encima del límite con aviso del exceso.",
+  Bloqueo: "Impide confirmar pedidos y emitir facturas por encima del límite, salvo a los usuarios con permiso.",
+  ForzarContado: "La factura que supere el límite se emite al contado, con aviso al confirmar el pedido.",
 };
 
 const MODALIDADES: Record<string, { nombre: string; texto: string }> = {
   NoVerifactu: { nombre: "No VERI*FACTU", texto: "Los registros de facturación, encadenados con su huella, se guardan en Core Evolution. La factura lleva el QR de cotejo de la AEAT, sin la leyenda VERI*FACTU." },
-  Verifactu: { nombre: "VERI*FACTU", texto: "Los registros se remiten a la AEAT. La factura lleva el QR de cotejo y la leyenda «Factura verificable en la sede electrónica de la AEAT · VERI*FACTU». El envío automático a la AEAT aún no está activo: elige esta modalidad cuando lo esté." },
-  Sii: { nombre: "Acogida al SII", texto: "La empresa lleva sus libros en el SII y queda fuera del reglamento de sistemas de facturación: la factura no lleva QR ni leyenda." },
+  Verifactu: { nombre: "VERI*FACTU", texto: "Los registros se remiten a la AEAT. La factura lleva el QR de cotejo y la leyenda «Factura verificable en la sede electrónica de la AEAT · VERI*FACTU». El envío automático a la AEAT no está activo: selecciona esta modalidad cuando esté disponible." },
+  Sii: { nombre: "Acogida al SII", texto: "La empresa lleva sus libros en el SII, fuera del reglamento de sistemas de facturación: la factura no incluye QR ni leyenda." },
 };
 
 /** El color con el que se empieza al pedir uno propio; se cambia en la paleta. */
@@ -72,7 +72,7 @@ export function Empresa() {
   }
   async function elegirLogo(fichero: File | undefined) {
     if (!fichero) return;
-    if (fichero.type !== "image/png") { toast("El logotipo tiene que ser una imagen PNG.", "err"); return; }
+    if (fichero.type !== "image/png") { toast("El logotipo debe ser una imagen PNG.", "err"); return; }
     if (fichero.size > MAXIMO_LOGO) { toast("El logotipo no puede pasar de 512 KB.", "err"); return; }
     setLogo(await leerImagen(fichero));
   }
@@ -134,17 +134,17 @@ export function Empresa() {
               Imprimir con el color de la empresa
             </label>
             {plantilla.colorPrincipal !== "" && <input id="em_color" type="color" aria-label="Color de la empresa" value={plantilla.colorPrincipal} onChange={(e) => setPlantilla({ ...plantilla, colorPrincipal: e.target.value })} />}
-            <p>{plantilla.colorPrincipal ? "Sale en el nombre de la empresa, el número del documento, las rayas principales y el total. Lo demás, en negro y grises." : "Los documentos salen en negro y grises."}</p>
+            <p>{plantilla.colorPrincipal ? "Se aplica al nombre de la empresa, el número del documento, las líneas principales y el total." : "Los documentos se imprimen en negro y grises."}</p>
           </div>
           <div>
             <span className="rotulo">Logotipo</span>
             {logoActual !== "" && <img src={logoActual} alt="Logotipo de la empresa" />}
             <div className="botones">
-              <button type="button" className="btn small secondary" onClick={() => eligeLogo.current?.click()}>{logoActual === "" ? "Elegir logotipo" : "Cambiar logotipo"}</button>
+              <button type="button" className="btn small secondary" onClick={() => eligeLogo.current?.click()}>{logoActual === "" ? "Seleccionar logotipo" : "Cambiar logotipo"}</button>
               {logoActual !== "" && <button type="button" className="btn small secondary" onClick={() => setLogo("")}>Quitar</button>}
               <input ref={eligeLogo} type="file" accept="image/png" aria-label="Archivo del logotipo" hidden onChange={(e) => { void elegirLogo(e.target.files?.[0]); e.target.value = ""; }} />
             </div>
-            <p>PNG de 512 KB como mucho. Encabeza todos los documentos.</p>
+            <p>PNG de 512 KB como máximo. Encabeza todos los documentos.</p>
           </div>
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}><button className="btn" onClick={guardarPlantilla}>Guardar datos</button></div>
@@ -177,11 +177,11 @@ export function Empresa() {
         <p style={{ margin: "10px 0 4px" }}>{POLITICAS_RIESGO[riesgo.control]}</p>
         <label className="casilla" htmlFor="em_riesgo_servido">
           <input id="em_riesgo_servido" type="checkbox" checked={riesgo.servido} onChange={(e) => guardarRiesgo({ servido: e.target.checked })} />
-          Sumar al riesgo lo servido sin facturar (albaranes pendientes de factura)
+          Incluir en el riesgo los albaranes sin facturar
         </label>
         <label className="casilla" htmlFor="em_riesgo_pedidos">
           <input id="em_riesgo_pedidos" type="checkbox" checked={riesgo.pedidos} onChange={(e) => guardarRiesgo({ pedidos: e.target.checked })} />
-          Sumar al riesgo los pedidos confirmados aún sin servir
+          Incluir en el riesgo los pedidos sin servir
         </label>
       </div>
 

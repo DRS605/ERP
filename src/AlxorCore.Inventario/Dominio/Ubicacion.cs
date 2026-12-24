@@ -204,7 +204,7 @@ public sealed class Ubicacion : RaizAgregadoEmpresaCompartible<Guid>
     {
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            return Fallo("ubicacion.motivo_vacio", "Di por qué se bloquea: es lo que verá quien intente usarla.");
+            return Fallo("ubicacion.motivo_vacio", "Indica el motivo del bloqueo, que se muestra al intentar usarla.");
         }
 
         if (Almacen.Largo("El motivo", motivo, LongitudMaximaMotivo) is { } largo)

@@ -53,7 +53,7 @@ export function NuevoPedidoCompra({ proveedores, productos, transportistas, onCr
   // Lo que lo impide se lanza: el diálogo lo enseña y sigue abierto para corregirlo.
   async function crear() {
     const utiles = lineas.filter((l) => l.descripcion.trim() && Number(l.cantidad) > 0);
-    if (utiles.length === 0) throw new Error("Añade al menos una línea, con su descripción y su cantidad.");
+    if (utiles.length === 0) throw new Error("Añade al menos una línea con descripción y cantidad.");
     onCreado(await api.post<Pedido>("/compras/pedidos", {
       proveedorId: cab.proveedorId || null,
       proveedorTexto: cab.proveedorId ? null : cab.proveedorTexto.trim() || null,
@@ -125,7 +125,7 @@ export function NuevoPedidoCompra({ proveedores, productos, transportistas, onCr
           <thead>
             <tr>
               <th>Artículo o descripción</th>
-              <th>Su referencia</th>
+              <th>Referencia del cliente</th>
               <th className="num">Cantidad</th>
               <th>Unidad</th>
               <th className="num">Precio</th>
@@ -177,7 +177,7 @@ function Linea({ linea: l, n, articulo, productos, unidades, proveedorId, fecha:
             <input aria-label={`Descripción línea ${n}`} value={l.descripcion} onChange={(e) => poner({ descripcion: e.target.value })} />
           </div>
         </td>
-        <td data-titulo="Su referencia"><input aria-label={`Referencia del proveedor línea ${n}`} maxLength={60} value={l.referencia} onChange={(e) => poner({ referencia: e.target.value }, { referencia: true })} /></td>
+        <td data-titulo="Referencia del cliente"><input aria-label={`Referencia del proveedor línea ${n}`} maxLength={60} value={l.referencia} onChange={(e) => poner({ referencia: e.target.value }, { referencia: true })} /></td>
         <td data-titulo="Cantidad" className="num"><input className="num" type="number" step="any" min="0" aria-label={`Cantidad línea ${n}`} value={l.cantidad} onChange={(e) => poner({ cantidad: e.target.value })} /></td>
         <td data-titulo="Unidad">
           {articulo ? (
@@ -216,14 +216,14 @@ function Notas({ linea: l, articulo, conProveedor, malDescuento, onCambio }: {
   const suPrecio = x && `${eurLinea(x.precio)}${x.descuento || x.descuento2 ? ` −${textoDescuento(x.descuento, x.descuento2)} %` : ""}`;
   const notas = [
     malDescuento && <span key="dto" className="mal">El descuento es un porcentaje, o dos con «+»: 40+5.</span>,
-    x?.faltaCambio && <span key="cambio" className="mal">Su precio está en {x.divisa} y no hay tipo de cambio: se propone el de la ficha.</span>,
-    x && conProveedor && x.origen === "Ficha" && !x.faltaCambio && !l.aMano.precio && <span key="ficha">No tiene precio para este artículo: se propone el de la ficha.</span>,
+    x?.faltaCambio && <span key="cambio" className="mal">Precio en {x.divisa} sin tipo de cambio: se propone el de la ficha.</span>,
+    x && conProveedor && x.origen === "Ficha" && !x.faltaCambio && !l.aMano.precio && <span key="ficha">Sin precio para este artículo: se propone el de la ficha.</span>,
     x && x.origen === "Proveedor" && !l.aMano.precio && (x.divisa || x.tramoDesde > 0) && (
-      <span key="tramo">{[x.tramoDesde > 0 ? `Precio desde ${cantidadCon(x.tramoDesde, x.unidadPedido)}` : "Su precio", x.divisa && `convertido de ${x.divisa}`].filter(Boolean).join(", ")}.</span>
+      <span key="tramo">{[x.tramoDesde > 0 ? `Precio desde ${cantidadCon(x.tramoDesde, x.unidadPedido)}` : "Precio del proveedor", x.divisa && `convertido de ${x.divisa}`].filter(Boolean).join(", ")}.</span>
     ),
     cambiado && (
       <span key="suyo">
-        {x.origen === "Proveedor" ? "Su precio" : "El de la ficha"} es {suPrecio}.{" "}
+        {x.origen === "Proveedor" ? "Precio del proveedor" : "Precio de la ficha"}: {suPrecio}.{" "}
         <button type="button" className="enlace" onClick={() => onCambio((y) => conPropuesta({ ...y, aMano: { ...y.aMano, precio: false } }, y.propuesta))}>Usarlo</button>
       </span>
     ),

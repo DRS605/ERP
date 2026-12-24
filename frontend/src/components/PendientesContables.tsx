@@ -106,7 +106,7 @@ export function PendientesContables({ onContabilizado }: { onContabilizado: () =
         </div>
       )}
       <div className="tarjeta-lista">
-        <DataTable nombres={["documento", "documentos"]} exportarComo="pendientes-de-contabilizar" columnas={columnas} filas={pendientes} claveFila={(p) => p.id} onFila={setAbierto} vacio="Nada pendiente de contabilizar." />
+        <DataTable nombres={["documento", "documentos"]} exportarComo="pendientes-de-contabilizar" columnas={columnas} filas={pendientes} claveFila={(p) => p.id} onFila={setAbierto} vacio="Sin documentos pendientes de contabilizar." />
       </div>
       {abierto && (
         <AsientoPendiente documento={abierto} puede={puede}
@@ -199,13 +199,13 @@ function AsientoPendiente({ documento, puede, onCambio, onContabilizar, onCerrar
           </datalist>
         </Campo>
       </div>
-      <p className="nota-campo">{elegida ? elegida.nombre + (elegida.nueva ? ", se da de alta al contabilizar" : "") : cuenta.trim() ? "" : consumo ? "La del artículo o la de su familia." : "Cada línea va a la cuenta de su artículo."}</p>
+      <p className="nota-campo">{elegida ? elegida.nombre + (elegida.nueva ? ", se da de alta al contabilizar" : "") : cuenta.trim() ? "" : consumo ? "Según artículo o familia." : "Según el artículo de cada línea."}</p>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {propuesta?.impedimento && <p className="aviso error" role="alert">No se puede contabilizar: {propuesta.impedimento}</p>}
       {propuesta ? (
         <table className="tabla-ficha" aria-label="Asiento propuesto">
           <thead>
-            <tr><th>Cuenta</th><th>Nombre</th><th>De dónde sale</th><th className="num">Debe</th><th className="num">Haber</th></tr>
+            <tr><th>Cuenta</th><th>Nombre</th><th>Origen</th><th className="num">Debe</th><th className="num">Haber</th></tr>
           </thead>
           <tbody>
             {propuesta.apuntes.map((a, i) => (

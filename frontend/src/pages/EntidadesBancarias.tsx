@@ -103,7 +103,7 @@ export function EntidadesBancarias() {
                 exportarComo="entidades-bancarias"
                 claveFila={(e) => e.id}
                 onFila={(e) => abrir(e)}
-                vacio={busqueda ? "Ninguna coincide con la búsqueda." : "No hay entidades bancarias."}
+                vacio={busqueda ? "Sin resultados." : "No hay entidades bancarias."}
               />
             </div>
           )}

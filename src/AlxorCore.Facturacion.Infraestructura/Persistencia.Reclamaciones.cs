@@ -294,7 +294,7 @@ internal sealed class RepositorioReclamacionesVenta : IRepositorioReclamacionesV
             AgrupacionReclamaciones.Cliente => [Entera(r.ClienteId?.ToString() ?? "", r.ClienteId, r.ClienteId is null ? "Sin cliente" : r.ClienteNombre)],
             AgrupacionReclamaciones.Responsable => [Entera(r.ResponsableId?.ToString() ?? "", null, r.ResponsableNombre ?? "Sin responsable")],
             AgrupacionReclamaciones.Mes => [Entera($"{r.Fecha:yyyy-MM}", null, $"{Meses[r.Fecha.Month - 1]} de {r.Fecha.Year}")],
-            AgrupacionReclamaciones.Articulo when r.Lineas.Count == 0 => [Entera("", null, "Ninguno en concreto")],
+            AgrupacionReclamaciones.Articulo when r.Lineas.Count == 0 => [Entera("", null, "Sin artículo")],
             AgrupacionReclamaciones.Articulo => r.Lineas.Select(l => (l.ProductoId?.ToString() ?? l.Descripcion, l.ProductoId, l.Descripcion, l.ImporteReclamado, l.ImporteReconocido)),
             _ when r.Lineas.Count == 0 => [Entera(r.MotivoId.ToString(), null, r.MotivoNombre)],
             _ => r.Lineas.Select(l => ((l.MotivoId ?? r.MotivoId).ToString(), (Guid?)null, l.MotivoNombre ?? r.MotivoNombre, l.ImporteReclamado, l.ImporteReconocido)),

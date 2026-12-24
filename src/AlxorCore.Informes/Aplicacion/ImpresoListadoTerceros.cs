@@ -118,7 +118,7 @@ public static class ImpresoListadoTerceros
 
         if (l.Potencial)
         {
-            avisos.Add(new FichaPdfAviso("Cliente potencial: todavía no se le ha vendido.", TonoFichaPdf.Normal));
+            avisos.Add(new FichaPdfAviso("Cliente potencial, sin ventas.", TonoFichaPdf.Normal));
         }
 
         foreach (var b in d.Bloqueos)
@@ -174,7 +174,7 @@ public static class ImpresoListadoTerceros
 
         if (observaciones.Count > 0)
         {
-            secciones.Add(new FichaPdfSeccion("Observaciones", [new("Para", false, 0.9f), new("Texto", false, 6f)], observaciones));
+            secciones.Add(new FichaPdfSeccion("Observaciones", [new("Destino", false, 0.9f), new("Texto", false, 6f)], observaciones));
         }
 
         var titulo = string.IsNullOrWhiteSpace(l.Codigo) ? l.Nombre : $"{l.Codigo} · {l.Nombre}";
@@ -307,13 +307,13 @@ public static class ImpresoListadoTerceros
             new("Zona de reparto", d.Linea.Zona ?? "—"),
             new("Forma de cobro", d.Linea.FormaPago ?? "—"),
             new("Días de pago", DiasPago(d.DiasPago)),
-            new("Tarifa", d.Tarifa ?? "La general"),
+            new("Tarifa", d.Tarifa ?? "General"),
             new("Transportista", d.Transportista ?? "—"),
             new("Portes", Portes(c.Portes)),
             new("Incoterm", c.Incoterm ?? "—"),
             new("Dto. pronto pago", c.DescuentoProntoPago > 0m ? Porcentaje(c.DescuentoProntoPago) : "—"),
-            .. c.FacturarANombre is { } otro ? [new FichaPdfDato("Se factura a", otro)] : Array.Empty<FichaPdfDato>(),
-            new("Se le factura", Facturacion(c)),
+            .. c.FacturarANombre is { } otro ? [new FichaPdfDato("Cliente de facturación", otro)] : Array.Empty<FichaPdfDato>(),
+            new("Facturación", Facturacion(c)),
             .. c.Divisa is { } moneda ? [new FichaPdfDato("Moneda", moneda)] : Array.Empty<FichaPdfDato>(),
             new("Albaranes", (c.AlbaranValorado ? "Con precios" : "Sin precios") + c.AgrupacionAlbaran switch
             {
@@ -348,10 +348,10 @@ public static class ImpresoListadoTerceros
     {
         var cada = c.PeriodicidadFactura switch
         {
-            PeriodicidadFactura.Quincenal => "Cada quincena",
-            PeriodicidadFactura.Semanal => "Cada semana",
-            PeriodicidadFactura.Diaria => "Cada día",
-            _ => "Cada mes",
+            PeriodicidadFactura.Quincenal => "Quincenal",
+            PeriodicidadFactura.Semanal => "Semanal",
+            PeriodicidadFactura.Diaria => "Diaria",
+            _ => "Mensual",
         };
         return c.AgrupacionFactura switch
         {
@@ -378,7 +378,7 @@ public static class ImpresoListadoTerceros
             new("Dto. pronto pago", p.DescuentoProntoPago > 0m ? Porcentaje(p.DescuentoProntoPago) : "—"),
             new("Límite pendiente", p.LimiteRiesgo is { } lim ? Eur(lim) : "Sin límite"),
             new("Régimen de IVA", RegimenProveedor(p.RegimenIva)),
-            new("IVA por defecto", p.CodigoIvaDefecto ?? "El general"),
+            new("IVA por defecto", p.CodigoIvaDefecto ?? "General"),
             new("Criterio de caja", p.CriterioCaja ? "Sí" : "No"),
             new("Retención IRPF", p.PorcentajeIrpfDefecto > 0m
                 ? Porcentaje(p.PorcentajeIrpfDefecto) + (string.IsNullOrWhiteSpace(p.ClaveRetencion) ? "" : $" · clave {p.ClaveRetencion}")

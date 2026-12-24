@@ -126,10 +126,10 @@ export function billetesPara(importe: number): number[] {
 /** Por qué no se puede cobrar así. Vacío si se puede. */
 export function errorDePago(total: number, pagos: Pago[], fiar: boolean, cliente: ClienteTicket | null): string {
   const corto = pagos.find((p) => p.entregado.trim() && cifra(p.entregado) < cifra(p.importe));
-  if (corto) return `Lo entregado en ${corto.metodo.toLowerCase()} no llega.`;
+  if (corto) return `El importe entregado en ${corto.metodo.toLowerCase()} no cubre el total.`;
   const falta = faltaPorPagar(total, pagos);
-  if (falta < 0) return "Se cobra de más.";
-  if (falta > 0 && !(fiar && cliente)) return "Falta dinero por cobrar.";
+  if (falta < 0) return "El importe cobrado supera el total.";
+  if (falta > 0 && !(fiar && cliente)) return "El importe cobrado no cubre el total.";
   return "";
 }
 

@@ -158,9 +158,9 @@ public sealed class GestionFacturas
         }
 
         var forma = await _formasPago.ObtenerAsync(id, ct).ConfigureAwait(false);
-        return forma is not { Activo: true } ? Resultado.Fallo<string?>(Error.Validacion("forma_pago.no_encontrada", "Esa forma de pago no existe o está de baja: elige otra."))
+        return forma is not { Activo: true } ? Resultado.Fallo<string?>(Error.Validacion("forma_pago.no_encontrada", "Esa forma de pago no existe o está de baja: selecciona otra."))
             : !MediosPago.ValeParaCobros(forma.Uso) ? Resultado.Fallo<string?>(Error.Validacion("forma_pago.uso_incompatible",
-                $"La forma de pago «{forma.Nombre}» es solo para pagos a proveedores; elige una de cobro."))
+                $"La forma de pago «{forma.Nombre}» es solo para pagos a proveedores; selecciona una de cobro."))
             : Resultado.Ok<string?>(forma.Nombre);
     }
 
@@ -201,5 +201,5 @@ public sealed class GestionFacturas
 
     private static Error NoExiste() => Error.NoEncontrado("factura.no_encontrada", "La factura no existe.");
 
-    internal static Error CuentaNoValida() => Error.Validacion("factura.cuenta_cobro", "Esa cuenta no es de la empresa o está de baja: elige otra.");
+    internal static Error CuentaNoValida() => Error.Validacion("factura.cuenta_cobro", "Esa cuenta no es de la empresa o está de baja: selecciona otra.");
 }

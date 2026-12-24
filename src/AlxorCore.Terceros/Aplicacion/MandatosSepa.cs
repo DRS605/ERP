@@ -73,13 +73,13 @@ public sealed record MandatoSepaDto(
     public string? AvisoEn(DateOnly fecha) => EstadoEn(fecha) switch
     {
         EstadoMandato.Baja => $"el mandato {Referencia} está de baja{(MotivoBaja is null ? string.Empty : $" ({MotivoBaja})")}.",
-        EstadoMandato.SinCuenta when CuentaId is null || Iban is null => $"el mandato {Referencia} no tiene cuenta: elige en su pestaña Bancos en qué cuenta se carga.",
+        EstadoMandato.SinCuenta when CuentaId is null || Iban is null => $"el mandato {Referencia} no tiene cuenta: selecciónala en su pestaña Bancos.",
         EstadoMandato.SinCuenta when !CuentaActiva => $"la cuenta {IbanFormateado} del mandato {Referencia} está de baja.",
         EstadoMandato.SinCuenta when !CuentaIban.EsValido(Iban) => $"el IBAN {IbanFormateado} del mandato {Referencia} no es válido; corrígelo en su pestaña Bancos.",
         EstadoMandato.SinCuenta => $"la cuenta {IbanFormateado} del mandato {Referencia} no es de la zona SEPA.",
-        EstadoMandato.PendienteFirma => $"el mandato {Referencia} está pendiente de firma (falta la fecha en que lo firmó).",
+        EstadoMandato.PendienteFirma => $"el mandato {Referencia} está pendiente de firma (falta la fecha de firma).",
         EstadoMandato.Usado => $"el mandato {Referencia} es de un solo adeudo y ya se usó.",
-        EstadoMandato.Caducado => $"el mandato {Referencia} caducó el {CaducaEl!.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} (36 meses sin adeudos): hace falta uno nuevo firmado.",
+        EstadoMandato.Caducado => $"el mandato {Referencia} caducó el {CaducaEl!.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} (36 meses sin adeudos): se requiere uno nuevo firmado.",
         _ => null,
     };
 
@@ -424,7 +424,7 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
         }
 
         var candidato = Ordenar(mandatos.Where(m => esquema is null || m.Esquema == esquema)).FirstOrDefault() ?? Ordenar(mandatos).First();
-        return new EleccionMandato(null, candidato.AvisoEn(cargo) ?? "el cliente no tiene un mandato SEPA que se pueda usar.");
+        return new EleccionMandato(null, candidato.AvisoEn(cargo) ?? "el cliente no tiene un mandato SEPA válido.");
     }
 
     /// <summary>El mandato que muestra la ficha: el activo de la cuenta predeterminada para cobros o, si no, el más reciente.</summary>
@@ -558,7 +558,7 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
 
         if (!cuenta.Activa)
         {
-            return Resultado.Fallo<CuentaBancariaSujeto>(Error.Validacion("mandato.cuenta_baja", $"La cuenta {cuenta.IbanFormateado} está de baja: elige una activa."));
+            return Resultado.Fallo<CuentaBancariaSujeto>(Error.Validacion("mandato.cuenta_baja", $"La cuenta {cuenta.IbanFormateado} está de baja: selecciona una activa."));
         }
 
         if (!CuentaIban.EsValido(cuenta.Iban))
@@ -618,8 +618,8 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
 
     private static Error NoEncontrado() => Error.NoEncontrado("mandato.no_encontrado", "El mandato no existe.");
 
-    private static Error SinEmpresa() => Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero: el mandato es de la empresa que cobra.");
+    private static Error SinEmpresa() => Error.Validacion("empresa.no_seleccionada", "Selecciona antes una empresa: el mandato pertenece a la empresa acreedora.");
 
     private static Error ReferenciaRepetida(string referencia) =>
-        Error.Conflicto("mandato.referencia_repetida", $"La referencia {referencia} ya es de otro mandato de la empresa: cada mandato lleva la suya.");
+        Error.Conflicto("mandato.referencia_repetida", $"La referencia {referencia} ya corresponde a otro mandato de la empresa: debe ser única.");
 }

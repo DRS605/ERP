@@ -65,13 +65,13 @@ export function ImportarMercancias({ onCerrar, onImportados }: Props) {
 
   const cambia = previa ? previa.nuevos + previa.cambian + previa.terminan : 0;
   async function importar() {
-    if (!fichero) throw new Error("Elige el fichero.");
-    if (faltaAnio) throw new Error("Indica de qué año es la nomenclatura.");
-    if (leyendo || !previa) throw new Error(error || "Espera a que se lea el fichero.");
+    if (!fichero) throw new Error("Selecciona el fichero.");
+    if (faltaAnio) throw new Error("Indica el año de la nomenclatura.");
+    if (leyendo || !previa) throw new Error(error || "Leyendo el fichero.");
     if (cambia === 0) throw new Error("El fichero no cambia ningún código.");
     const r = await leer(false);
     const parte = (n: number | undefined, uno: string, varios: string) => (n ? [n === 1 ? `1 ${uno}` : `${cantidad(n)} ${varios}`] : []);
-    const partes = [...parte(r?.nuevos, "nuevo", "nuevos"), ...parte(r?.cambian, "cambiado", "cambiados"), ...parte(r?.terminan, "que deja de valer", "que dejan de valer")];
+    const partes = [...parte(r?.nuevos, "nuevo", "nuevos"), ...parte(r?.cambian, "cambiado", "cambiados"), ...parte(r?.terminan, "que caduca", "que caducan")];
     onImportados(`Códigos al día: ${partes.join(", ")}.`);
   }
 
@@ -83,21 +83,21 @@ export function ImportarMercancias({ onCerrar, onImportados }: Props) {
       <div className="opciones-tarifa">
         <label className="casilla">
           <input type="checkbox" checked={anadirNuevos} onChange={(e) => setAnadirNuevos(e.target.checked)} />
-          Dar de alta los códigos que no están
+          Crear los códigos que no existen
         </label>
         <div className="casilla-anio">
           <label className="casilla">
             <input type="checkbox" checked={completa} onChange={(e) => setCompleta(e.target.checked)} />
-            Es la nomenclatura completa de un año: los códigos que no vienen dejan de valer
+            Nomenclatura anual completa: caducan los códigos ausentes
           </label>
           {completa && <input className="num" inputMode="numeric" maxLength={4} aria-label="Año de la nomenclatura" value={anio} onChange={(e) => setAnio(e.target.value.trim())} />}
         </div>
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
-      {faltaAnio && <p className="aviso error" role="alert">Indica de qué año es la nomenclatura.</p>}
+      {faltaAnio && <p className="aviso error" role="alert">Indica el año de la nomenclatura.</p>}
       {leyendo && !previa && <p className="vacio-ficha">Leyendo el fichero…</p>}
       {!previa && !leyendo && !error && (
-        <p className="nota-precios">Vale el fichero de la nomenclatura combinada que publica cada año la Agencia Tributaria, o una lista propia con el código, la descripción y la unidad suplementaria.</p>
+        <p className="nota-precios">Admite el fichero anual de la nomenclatura combinada de la Agencia Tributaria o una lista propia con código, descripción y unidad suplementaria.</p>
       )}
       {previa && <Previa previa={previa} leyendo={leyendo} />}
     </Modal>
@@ -106,8 +106,8 @@ export function ImportarMercancias({ onCerrar, onImportados }: Props) {
 
 function Previa({ previa: p, leyendo }: { previa: ImportacionMercancias; leyendo: boolean }) {
   const cifras = [
-    { nombre: "En el fichero", n: p.leidos }, { nombre: "Nuevos", n: p.nuevos }, { nombre: "Cambian", n: p.cambian }, { nombre: "Siguen igual", n: p.iguales },
-    ...(p.noEstan > 0 ? [{ nombre: "No se añaden", n: p.noEstan }] : []), { nombre: "Dejan de valer", n: p.terminan },
+    { nombre: "En el fichero", n: p.leidos }, { nombre: "Nuevos", n: p.nuevos }, { nombre: "Cambian", n: p.cambian }, { nombre: "Sin cambios", n: p.iguales },
+    ...(p.noEstan > 0 ? [{ nombre: "No incluidos", n: p.noEstan }] : []), { nombre: "Caducan", n: p.terminan },
   ];
   return (
     <div aria-busy={leyendo}>
@@ -116,10 +116,10 @@ function Previa({ previa: p, leyendo }: { previa: ImportacionMercancias; leyendo
       </dl>
       {p.sinRelevo.length > 0 && (
         <>
-          <h3 className="seccion-ficha">En uso y ya no valen</h3>
-          <p className="nota-precios">Al importar quedan caducados. Sustitúyelos después, en la ficha de cada uno, por el código que les corresponda.</p>
+          <h3 className="seccion-ficha">En uso y caducados</h3>
+          <p className="nota-precios">Quedarán caducados al importar. Sustitúyelos en la ficha de cada uno por el código vigente.</p>
           <div className="tabla-desplazable previo-precios">
-            <table className="tabla-ficha tabla-riesgo" aria-label="Códigos en uso que dejan de valer">
+            <table className="tabla-ficha tabla-riesgo" aria-label="Códigos en uso caducados">
               <thead><tr><th>Código</th><th>Descripción</th><th className="num">Artículos</th><th className="num">Familias</th></tr></thead>
               <tbody>
                 {p.sinRelevo.map((c) => (
@@ -137,9 +137,9 @@ function Previa({ previa: p, leyendo }: { previa: ImportacionMercancias; leyendo
       )}
       {p.cambios.length > 0 && (
         <>
-          <h3 className="seccion-ficha">Qué cambia</h3>
+          <h3 className="seccion-ficha">Cambios</h3>
           <div className="tabla-desplazable previo-precios">
-            <table className="tabla-ficha tabla-riesgo" aria-label="Códigos que cambian">
+            <table className="tabla-ficha tabla-riesgo" aria-label="Códigos modificados">
               <thead><tr><th>Código</th><th>Descripción</th><th>Unidad suplementaria</th><th className="num">Artículos</th><th>Situación</th></tr></thead>
               <tbody>
                 {p.cambios.map((c) => (
@@ -154,7 +154,7 @@ function Previa({ previa: p, leyendo }: { previa: ImportacionMercancias; leyendo
               </tbody>
             </table>
           </div>
-          {p.nuevos + p.cambian > p.cambios.length && <p className="nota-precios">Se muestran {p.cambios.length} de {cantidad(p.nuevos + p.cambian)}, los que se usan primero.</p>}
+          {p.nuevos + p.cambian > p.cambios.length && <p className="nota-precios">{p.cambios.length} de {cantidad(p.nuevos + p.cambian)} cambios, primero los códigos en uso.</p>}
         </>
       )}
       {p.conError > 0 && (

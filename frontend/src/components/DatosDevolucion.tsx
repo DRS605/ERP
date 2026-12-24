@@ -19,28 +19,28 @@ export function CamposDevolucion({ form, poner, motivos, almacenes, serie, de, e
   return (
     <>
       <div className="rejilla">
-        <Campo etiqueta="Por qué lo devuelve" id="dv_motivo" ancho={3} obligatorio>
+        <Campo etiqueta="Motivo" id="dv_motivo" ancho={3} obligatorio>
           <select id="dv_motivo" value={form.motivoId} onChange={(e) => poner({ motivoId: e.target.value })}>
             {!form.motivoId && <option value=""></option>}
             {elegibles.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta="Qué ha pasado" id="dv_explicacion" ancho={3} obligatorio={motivo?.pideExplicacion}><input id="dv_explicacion" maxLength={500} value={form.explicacion} onChange={(e) => poner({ explicacion: e.target.value })} /></Campo>
+        <Campo etiqueta="Descripción" id="dv_explicacion" ancho={3} obligatorio={motivo?.pideExplicacion}><input id="dv_explicacion" maxLength={500} value={form.explicacion} onChange={(e) => poner({ explicacion: e.target.value })} /></Campo>
         {!de && <Campo etiqueta="Fecha" id="dv_fecha"><input id="dv_fecha" type="date" value={form.fecha} onChange={(e) => poner({ fecha: e.target.value })} /></Campo>}
         {almacenes.length > 1 && !recibida && !esFalta && (
-          <Campo etiqueta="Entra en" id="dv_almacen">
+          <Campo etiqueta="Almacén de entrada" id="dv_almacen">
             <select id="dv_almacen" value={form.almacenId} onChange={(e) => poner({ almacenId: e.target.value })}>
-              <option value="">El almacén del que salió</option>
+              <option value="">Almacén de origen</option>
               {suyos.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
             </select>
           </Campo>
         )}
-        <Campo etiqueta="Su referencia" id="dv_ref"><input id="dv_ref" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
+        <Campo etiqueta="Referencia del cliente" id="dv_ref"><input id="dv_ref" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
         {serie}
       </div>
-      {esFalta && !de && <p className="aviso" role="note">No le llegó: no entra nada en el almacén, y se le quita de lo que paga.</p>}
+      {esFalta && !de && <p className="aviso" role="note">No recibido por el cliente: sin entrada en almacén, se descuenta del importe pendiente.</p>}
       {!de && !esFalta && (
-        <div className="elegir-destino donde-esta" role="radiogroup" aria-label="Dónde está la mercancía">
+        <div className="elegir-destino donde-esta" role="radiogroup" aria-label="Situación de la mercancía">
           {LLEGADA.map((x) => (
             <label key={x.nombre} className="casilla">
               <input type="radio" name="dv_llegada" checked={form.recibida === x.recibida} onChange={() => poner({ recibida: x.recibida })} />
@@ -53,8 +53,8 @@ export function CamposDevolucion({ form, poner, motivos, almacenes, serie, de, e
   );
 }
 const LLEGADA = [
-  { recibida: true, nombre: "Ya está aquí", detalle: "Entra ahora en el almacén, y se le puede abonar." },
-  { recibida: false, nombre: "Está por llegar", detalle: "Queda anunciada. Se recibe cuando llegue, y hasta entonces no se abona." },
+  { recibida: true, nombre: "Recibida", detalle: "Con entrada en almacén. Permite el abono." },
+  { recibida: false, nombre: "Pendiente de recibir", detalle: "Pendiente de recibir. Se abona una vez recibida." },
 ];
 
 /** Quién la trae. */
@@ -64,7 +64,7 @@ export function CamposTransporte({ form, poner, transportistas }: Props & { tran
     <div className="rejilla">
       <Campo etiqueta="Transportista" id="dv_transportista" ancho={3}>
         <select id="dv_transportista" value={form.transportistaId} onChange={(e) => poner({ transportistaId: e.target.value })}>
-          <option value="">La trae el cliente</option>
+          <option value="">Entregada por el cliente</option>
           {transportistas.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
         </select>
       </Campo>
@@ -80,7 +80,7 @@ export function CamposTransporte({ form, poner, transportistas }: Props & { tran
 export function CamposTextos({ form, poner }: Props) {
   return (
     <div className="rejilla">
-      <Campo etiqueta="Observaciones que salen en el justificante" id="dv_obs" ancho={6}><textarea id="dv_obs" rows={5} maxLength={1000} value={form.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} /></Campo>
+      <Campo etiqueta="Observaciones del justificante" id="dv_obs" ancho={6}><textarea id="dv_obs" rows={5} maxLength={1000} value={form.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} /></Campo>
       <Campo etiqueta="Notas internas" id="dv_notas" ancho={6}><textarea id="dv_notas" rows={5} maxLength={1000} value={form.notasInternas} onChange={(e) => poner({ notasInternas: e.target.value })} /></Campo>
     </div>
   );

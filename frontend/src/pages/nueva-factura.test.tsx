@@ -102,7 +102,7 @@ async function anadirNaranja(cantidad = "10") {
 async function recuperar(...documentos: string[]) {
   fireEvent.click(await screen.findByRole("button", { name: /^Recuperar de sus albaranes, pedidos y presupuestos/ }));
   const dialogo = await screen.findByRole("dialog", { name: "Recuperar de albaranes, pedidos y presupuestos" });
-  for (const d of documentos) fireEvent.click(within(dialogo).getByLabelText(`Elegir todo lo del ${d}`));
+  for (const d of documentos) fireEvent.click(within(dialogo).getByLabelText(`Seleccionar todas las líneas del ${d}`));
   fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir a la factura" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 }
@@ -113,13 +113,13 @@ describe("Factura nueva", () => {
     fireEvent.click(await screen.findByRole("button", { name: "+ Nueva factura" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/facturas/nuevo"));
     pulsar("Emitir factura");
-    expect(await screen.findByText("Elige a quién se factura.")).toBeInTheDocument();
+    expect(await screen.findByText("Selecciona el cliente de facturación.")).toBeInTheDocument();
     await elegirCliente();
     await waitFor(() => expect(screen.getByLabelText("Comercial")).toHaveValue("co1"));
-    expect(screen.getByRole("option", { name: "La del cliente · Giro 30 días" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Según cliente · Giro 30 días" })).toBeInTheDocument();
     expect(screen.getByText(/2 albaranes sin facturar/)).toBeInTheDocument();
     pulsar("Emitir factura");
-    expect(await screen.findByText("Añade lo que se factura.")).toBeInTheDocument();
+    expect(await screen.findByText("Añade al menos una línea.")).toBeInTheDocument();
 
     await anadirNaranja();
     await waitFor(() => expect(totales()).toBe("Base imponible30,00 €IVA 21 %6,30 €Total36,30 €"));
@@ -127,14 +127,14 @@ describe("Factura nueva", () => {
     escribir("Retención de IRPF, %", "15");
     // 30 − 3 = 27; 5,67 de IVA y 4,05 de retención.
     await waitFor(() => expect(totales()).toBe("Suma de las líneas30,00 €Descuento por pronto pago (10%)-3,00 €Base imponible27,00 €IVA 21 %5,67 €Retención IRPF 15 %-4,05 €Total28,62 €"));
-    escribir("Su número de pedido o referencia", " PO-1 ");
+    escribir("Pedido o referencia del cliente", " PO-1 ");
     escribir("Serie", "EXP");
     escribir("Almacén", "a2");
     enPestana("Envío");
     escribir("Portes", "Debidos");
     enPestana("Periodo y notas");
-    expect(screen.getByLabelText("Observaciones que salen en la factura")).toHaveValue("Llamar antes");
-    escribir("Observaciones que salen en la factura", "");
+    expect(screen.getByLabelText("Observaciones en la factura")).toHaveValue("Llamar antes");
+    escribir("Observaciones en la factura", "");
     escribir("Notas internas", "Cobrar en mano");
     pulsar("Emitir factura");
     await waitFor(() => expect(mandado("/facturas")).toBeDefined());
@@ -154,26 +154,26 @@ describe("Factura nueva", () => {
     // El que no se puede facturar aún dice por qué, y no se deja elegir.
     fireEvent.click(await screen.findByRole("button", { name: "Recuperar de sus albaranes, pedidos y presupuestos (4)" }));
     expect(await screen.findByText(/El albarán ALB-2 tiene líneas sin precio/)).toBeInTheDocument();
-    expect(screen.queryByLabelText("Elegir todo lo del albarán ALB-2")).toBeNull();
-    expect(within(screen.getByRole("table", { name: "Por facturar del ALB-2" })).getByText("Sin precio")).toBeInTheDocument();
-    expect(screen.getByRole("table", { name: "Por facturar del ALB-1" })).toHaveTextContent("Del pedido PV-7, su ref. PO-7");
+    expect(screen.queryByLabelText("Seleccionar todas las líneas del albarán ALB-2")).toBeNull();
+    expect(within(screen.getByRole("table", { name: "Pendiente del ALB-2" })).getByText("Sin precio")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Pendiente del ALB-1" })).toHaveTextContent("Del pedido PV-7, su ref. PO-7");
     pulsar("Cancelar");
 
     await recuperar("albarán ALB-1");
     // Solo lo entregado: la operación es del día de la entrega, y su precio ya no cambia.
     await waitFor(() => expect(screen.getByLabelText("Fecha de la operación")).toHaveValue("2026-12-04"));
-    expect(screen.getByLabelText("Su número de pedido o referencia")).toHaveValue("PO-7");
+    expect(screen.getByLabelText("Pedido o referencia del cliente")).toHaveValue("PO-7");
     expect(screen.getByLabelText("Comercial")).toHaveValue("co2");
     expect(screen.queryByLabelText("Precio de Naranja de mesa")).toBeNull();
-    expect(screen.getByText(/un albarán sin facturar/)).toHaveTextContent("ALB-2");
+    expect(screen.getByText(/1 albarán sin facturar/)).toHaveTextContent("ALB-2");
 
     await recuperar("pedido PV-8", "presupuesto P-9");
-    expect(await nota(/quiere una factura por pedido, y aquí van PV-7 y PV-8/)).toBeInTheDocument();
+    expect(await nota(/tiene configurada una factura por pedido y esta incluye PV-7 y PV-8/)).toBeInTheDocument();
     // Ahora también se entrega algo hoy, y ya no coinciden en la referencia.
     expect(screen.getByLabelText("Fecha de la operación")).toHaveValue(hoyIso());
-    expect(screen.getByLabelText("Su número de pedido o referencia")).toHaveValue("");
+    expect(screen.getByLabelText("Pedido o referencia del cliente")).toHaveValue("");
     // Se cobran de formas distintas: lo decide quien factura.
-    expect(within(screen.getByLabelText("Forma de pago")).getByRole("option", { name: "Elige cómo se cobra" })).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Forma de pago")).getByRole("option", { name: "Selecciona la forma de cobro" })).toBeInTheDocument();
     await waitFor(() => expect(mandado("/facturas/prever")).toMatchObject({ formaPagoId: null }));
     escribir("Forma de pago", "fp2");
     pulsar("Emitir factura");
@@ -192,7 +192,7 @@ describe("Factura nueva", () => {
     await waitFor(() => expect(screen.getByLabelText("Forma de pago")).toHaveValue("fp2"));
     escribir("Cantidad de Naranja de zumo", "11");
     pulsar("Emitir factura");
-    expect(await screen.findByText("De «Naranja de zumo» quedan 10 por entregar en el pedido PV-8.")).toBeInTheDocument();
+    expect(await screen.findByText("«Naranja de zumo»: 10 pendientes de entregar en el pedido PV-8.")).toBeInTheDocument();
     expect(mandado("/facturas")).toBeUndefined();
   });
 
@@ -212,10 +212,10 @@ describe("Factura nueva", () => {
 
   it("de un documento ya facturado lo dice, y a un cliente potencial no se le factura", async () => {
     montar("/facturas/nuevo?albaran=v5");
-    expect(await screen.findByText("De ese documento no queda nada por facturar.")).toBeInTheDocument();
+    expect(await screen.findByText("El documento no tiene cantidades pendientes de facturar.")).toBeInTheDocument();
     pulsar("Cambiar");
     await elegirCliente(/Quizá SL/);
-    expect(await screen.findByText("Quizá SL es un cliente potencial: solo se le hacen presupuestos.")).toBeInTheDocument();
+    expect(await screen.findByText("Quizá SL es un cliente potencial: solo admite presupuestos.")).toBeInTheDocument();
   });
 
   it("al cambiar de cliente se queda lo suelto y se quita lo que salía de los documentos del otro", async () => {
@@ -257,13 +257,13 @@ describe("Factura nueva", () => {
 
   it("dice lo que falta en cada línea antes de calcular nada", () => {
     const linea = (cambio: Partial<LineaEnAlbaran>) => ({ clave: "x", productoId: "", descripcion: "Portes", cantidad: 1, precioUnitario: 5, codigoIva: "IVA21", lote: "", esKit: false, facturada: 0, descuento: 0, ...cambio }) as LineaEnAlbaran;
-    expect(faltaEnFactura([linea({}), linea({ descripcion: " " })])).toBe("Describe qué se factura en la línea 2.");
-    expect(faltaEnFactura([linea({ cantidad: 0 })])).toBe("Indica cuánto se factura de «Portes».");
-    expect(faltaEnFactura([linea({ precioUnitario: null })])).toBe("Ponle precio a «Portes».");
+    expect(faltaEnFactura([linea({}), linea({ descripcion: " " })])).toBe("Indica la descripción de la línea 2.");
+    expect(faltaEnFactura([linea({ cantidad: 0 })])).toBe("Indica la cantidad de «Portes».");
+    expect(faltaEnFactura([linea({ precioUnitario: null })])).toBe("Indica el precio de «Portes».");
     // Una misma línea del albarán en dos de la factura: cuenta lo que suman.
     const media = (cantidad: number) => ({ ...lineaRecuperada(ALBARAN, ALBARAN.lineas[0]), cantidad });
     expect(faltaEnFactura([media(6), media(4)])).toBeNull();
-    expect(faltaEnFactura([media(6), media(4.5)])).toBe("De «Naranja de mesa» quedan 10 por facturar en el albarán ALB-1.");
+    expect(faltaEnFactura([media(6), media(4.5)])).toBe("«Naranja de mesa»: 10 pendientes de facturar en el albarán ALB-1.");
   });
 });
 
@@ -274,7 +274,7 @@ describe("Cómo se cobra la factura nueva", () => {
     await waitFor(() => expect(totales()).toContain("Total36,30 €"));
     enPestana("Vencimientos y cobro");
     expect(screen.getByLabelText("Fecha del vencimiento 1")).toHaveValue("2099-01-31");
-    expect(liso(within(screen.getByLabelText("Se ingresa en")).getAllByRole("option")[0].textContent)).toMatch(/^La que le toca · ES91 .* CaixaBank$/);
+    expect(liso(within(screen.getByLabelText("Cuenta de ingreso")).getAllByRole("option")[0].textContent)).toMatch(/^Automática · ES91 .* CaixaBank$/);
     escribir("Importe del vencimiento 1", "20");
     pulsar("Emitir factura");
     expect(liso((await screen.findByText(/Los vencimientos tienen que sumar/)).textContent)).toBe("Los vencimientos tienen que sumar 36,30 €.");
@@ -282,10 +282,10 @@ describe("Cómo se cobra la factura nueva", () => {
     expect(screen.getByLabelText("Importe del vencimiento 2")).toHaveValue(16.3);
     escribir("Fecha del vencimiento 2", "");
     pulsar("Emitir factura");
-    expect(await screen.findByText("Pon la fecha de cada vencimiento.")).toBeInTheDocument();
+    expect(await screen.findByText("Indica la fecha de cada vencimiento.")).toBeInTheDocument();
     escribir("Fecha del vencimiento 2", "2099-02-28");
     await screen.findByRole("option", { name: /Campaña/ });
-    escribir("Se ingresa en", "b2");
+    escribir("Cuenta de ingreso", "b2");
     pulsar("Emitir factura");
     await waitFor(() => expect(mandado("/facturas")).toMatchObject({ vencimientos: [{ fecha: "2099-01-31", importe: 20 }, { fecha: "2099-02-28", importe: 16.3 }], cuentaCobro: { cuentaId: "b2" }, sinCuentaCobro: false }));
   });
@@ -296,15 +296,15 @@ describe("Cómo se cobra la factura nueva", () => {
     await waitFor(() => expect(totales()).toContain("Total36,30 €"));
     enPestana("Vencimientos y cobro");
     escribir("Importe del vencimiento 1", "20");
-    pulsar("Poner los de su forma de pago");
+    pulsar("Aplicar los de la forma de pago");
     expect(screen.getByLabelText("Importe del vencimiento 1")).toHaveValue(36.3);
     escribir("Importe del vencimiento 1", "20");
-    escribir("Se ingresa en", "");
+    escribir("Cuenta de ingreso", "");
     enPestana("Factura");
     escribir("Forma de pago", "fp2");
     enPestana("Vencimientos y cobro");
     await waitFor(() => expect(screen.getByLabelText("Importe del vencimiento 1")).toHaveValue(36.3));
-    escribir("Se ingresa en", "");
+    escribir("Cuenta de ingreso", "");
     pulsar("Emitir factura");
     await waitFor(() => expect(mandado("/facturas")).toMatchObject({ formaPagoId: "fp2", vencimientos: null, cuentaCobro: null, sinCuentaCobro: true }));
   });
@@ -329,9 +329,9 @@ describe("Lo que dice el servidor de la factura nueva", () => {
     post.mockImplementation((r: string, c: Cuerpo) => Promise.resolve(r === "/facturas/prever" ? prever(c, mas) : r === "/facturas" ? { id: "s1", numeroCompleto: "", estado: "PendienteAprobacion", total: 36.3 } : []));
     const router = montar();
     await anadirNaranja();
-    expect(await screen.findByText(/tiene que aprobarla otra persona/)).toBeInTheDocument();
-    pulsar("Pedir su aprobación");
-    expect(await screen.findByText(/Se ha pedido la aprobación de la factura, de 36,30/)).toBeInTheDocument();
+    expect(await screen.findByText(/Requiere aprobación por su importe/)).toBeInTheDocument();
+    pulsar("Solicitar aprobación");
+    expect(await screen.findByText(/Factura enviada a aprobación, de 36,30/)).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe("/facturas"));
   });
 
@@ -343,7 +343,7 @@ describe("Lo que dice el servidor de la factura nueva", () => {
     await anadirNaranja();
     expect(await screen.findByText("Supera su límite de riesgo en 40,00 €.")).toHaveAttribute("role", "alert");
     pulsar("Emitir factura");
-    fireEvent.click(await screen.findByRole("button", { name: /igualmente|de todos modos/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /continuar/i }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/facturas/f9"));
     expect(post.mock.calls.filter((c) => c[0] === "/facturas")[1][2]).toBeTruthy();
   });
@@ -387,8 +387,8 @@ describe("Una factura como otra", () => {
     datos["/facturas/f1"] = ORIGINAL;
     datos["/ventas/cargos/cliente/c1"] = [GESTION];
     montar("/facturas/nuevo?copia=f1");
-    expect(await screen.findByText(/Es lo mismo que la FA2026\/000001, con los precios de hoy/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Su número de pedido o referencia")).toHaveValue("");
+    expect(await screen.findByText(/Copia de la FA2026\/000001/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Pedido o referencia del cliente")).toHaveValue("");
     await waitFor(() => expect(totales()).toContain("Vale-5,00 €"));
     pulsar("Emitir factura");
     await waitFor(() => expect(mandado("/facturas")).toBeDefined());
@@ -404,8 +404,8 @@ describe("Una factura como otra", () => {
     datos["/ventas/cargos/cliente/c1"] = [GESTION];
     mas = { anadidas: [{ descripcion: "Portes", cantidad: 1, precioUnitario: 30, base: 30, codigoIva: "IVA21", porcentajeIva: 21 }] };
     montar("/facturas/nuevo?copia=f1");
-    expect(await screen.findByText(/se ha vuelto a recuperar de ellos/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Su número de pedido o referencia")).toHaveValue("PO-7");
+    expect(await screen.findByText(/se han recuperado de nuevo/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Pedido o referencia del cliente")).toHaveValue("PO-7");
     await waitFor(() => expect(screen.queryByLabelText("Precio de Naranja de mesa")).toBeNull());
     pulsar("Emitir factura");
     await waitFor(() => expect(mandado("/facturas")).toMatchObject({ observaciones: "De aquel día", referencia: "PO-7" }));
@@ -467,11 +467,11 @@ describe("Lo que se propone y se avisa según los documentos", () => {
     const enero = documento("v4", "Albarán", "ALB-4", [sinFacturar("lv4", "Limón")], { fecha: "2026-11-30", direccionEnvio: "Otra" });
     const todos = [ALBARAN, enero, PEDIDO];
     expect(avisoFacturasSeparadas("TodoJunto", de(...todos), todos)).toBeNull();
-    expect(avisoFacturasSeparadas("PorAlbaran", de(...todos), todos)).toBe("Este cliente quiere una factura por albarán, y aquí van ALB-1 y ALB-4.");
-    expect(avisoFacturasSeparadas("PorReferencia", de(...todos), todos)).toBe("Este cliente quiere una factura por referencia, y aquí van PO-7 y PO-8.");
-    expect(avisoFacturasSeparadas("PorDireccion", de(...todos), todos)).toBe("Este cliente quiere una factura por dirección de envío, y aquí van Muelle 9 y Otra.");
+    expect(avisoFacturasSeparadas("PorAlbaran", de(...todos), todos)).toBe("El cliente tiene configurada una factura por albarán y esta incluye ALB-1 y ALB-4.");
+    expect(avisoFacturasSeparadas("PorReferencia", de(...todos), todos)).toBe("El cliente tiene configurada una factura por referencia y esta incluye PO-7 y PO-8.");
+    expect(avisoFacturasSeparadas("PorDireccion", de(...todos), todos)).toBe("El cliente tiene configurada una factura por dirección de envío y esta incluye Muelle 9 y Otra.");
     expect(avisoFacturasSeparadas("PorPedido", de(ALBARAN), todos)).toBeNull();
-    expect(avisoVariosMeses(de(...todos), todos)).toMatch(/^Hay entregas de 2 meses distintos/);
+    expect(avisoVariosMeses(de(...todos), todos)).toMatch(/^Entregas de 2 meses distintos/);
     expect(avisoVariosMeses(de(ALBARAN, PEDIDO), todos)).toBeNull();
   });
 });

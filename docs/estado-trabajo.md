@@ -167,7 +167,7 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
       factura vigente de cada pedido y acepta los presupuestos ya convertidos en pedido;
     - `FacturacionPorRecepciones`: sin relleno, porque los pedidos de compra no guardaban su gasto.
   - *UI (clásica y React):*
-    - «Facturar lo entregado» / «Facturar lo recibido» solo cuando hay algo por facturar;
+    - «Facturar entregas» / «Facturar recepciones» solo cuando hay algo por facturar;
     - columna Facturado y lista de facturas del pedido;
     - presupuesto «Convertir en pedido» y estado «En pedido»;
     - «Recibir» en pedidos de compra facturados con mercancía pendiente.
@@ -517,7 +517,7 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - API: `/clientes/{id}/riesgo`, `/clientes/riesgos`, `/clientes/{id}/credito`,
       `/clientes/{id}/limite-riesgo`, `/clientes/{id}/avales` y alcance en `/empresas/actual/control-riesgo`;
     - React: pestañas **Riesgo** y **Avales** en la ficha, columna de riesgo en la lista, sección
-      «Riesgo de clientes» en Empresa, y diálogo de bloqueo (con «Vender igualmente» si hay permiso) y
+      «Riesgo de clientes» en Empresa, y diálogo de bloqueo (con «Continuar con la venta» si hay permiso) y
       de aviso en pedidos y facturas;
     - demo: tres clientes con límite e historial y uno con aval.
   - *Fuera de T3c, a propósito:*
@@ -962,7 +962,7 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - **API** `/comisiones/pendiente` y `/comisiones/liquidaciones` (detalle, pdf, factura-agente, anular);
       comercial con liquidaciones en uso.
     - **Pantallas**: React «Comisiones» (pendiente por comercial y liquidaciones) y pestaña
-      **Liquidaciones** en la ficha del comercial; selector «Gana la comisión» en Datos; en la clásica, botón
+      **Liquidaciones** en la ficha del comercial; selector «Devengo de la comisión» en Datos; en la clásica, botón
       «Liquidar» por comercial en el análisis de comisiones.
     - **Demo**: el agente gana al cobrar; liquidaciones del 1.er trimestre al vendedor y al agente (con su
       factura como gasto); lo demás queda pendiente.
@@ -1735,7 +1735,7 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   aunque el kit cambie después; los impresos lo detallan si se quiere. Antes, vender un compuesto no movía sus componentes. Migraciones
   `KitsYEscandallos`, `KitDeLinea` y `CantidadUnitariaPlan`. Ver `docs/modulos/catalogo.md`.
 - **A7e Referencias del cliente** ✅ — cada cliente, o cada tipo de cliente, puede tener su código, su nombre y su código de barras para un
-  artículo, con fechas. Sale como «Su ref.» en presupuesto, pedido, albarán, factura, ticket y Facturae, y la línea lleva el nombre que le da
+  artículo, con fechas. Sale como «Ref. cliente» en presupuesto, pedido, albarán, factura, ticket y Facturae, y la línea lleva el nombre que le da
   el cliente si no se escribe otro. Con el cliente elegido, buscar y leer códigos entienden los suyos. Se copian de otro y se importan de
   Excel. También en la lista de precios del cliente y en el portal, que ya no ofrece los artículos que no se venden. Migraciones
   `ReferenciasCliente`, `ReferenciaClienteDeLinea` y `UsoReferenciasCliente`. Ver `docs/modulos/catalogo.md`.
@@ -1774,11 +1774,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **AL2 Lotes** ✅ — página **Lotes** con lo que hay de cada uno, lo que vale y si se puede servir; ficha con sus existencias, movimientos y
   bloqueos. **Cuarentena, bloqueo y retirada** de uno o varios, con motivo, fecha y resultado: lo bloqueado ni se sirve, ni se reserva, ni se
   fabrica con ello. **Trazabilidad** del proveedor al cliente pasando por lo fabricado, con el contacto de cada cliente, el balance del lote y
-  «Bloquear lo que queda», en PDF y CSV. Corregido: el abono de una factura hecha desde un pedido ya entregado devolvía la mercancía sin su
+  «Bloquear las existencias», en PDF y CSV. Corregido: el abono de una factura hecha desde un pedido ya entregado devolvía la mercancía sin su
   lote. Migración `BloqueoDeLotes`. Ver `docs/modulos/lotes-caducidad.md`.
 - **AL3 Documentos de almacén** ✅ — **Entradas y salidas**: entradas, salidas, consumos y regularizaciones de varias líneas, con motivo,
   número por tipo y año, borrador, registro todo o nada, anulación que lo devuelve a su sitio e impreso para firmar (justificante de baja en
-  mermas, caducados, roturas y robos). **Dar de baja lo caducado** o lo que queda de un lote desde su ficha. Maestro de **motivos** y página
+  mermas, caducados, roturas y robos). **Dar de baja lotes caducados** o lo que queda de un lote desde su ficha. Maestro de **motivos** y página
   con **todos los movimientos**, que ahora dicen quién los hizo y de qué documento salen. Migración `DocumentosDeAlmacen`. Ver
   `docs/modulos/inventario.md`.
 - **AL4 Traspasos con documento** ✅ — **Traspasos** entre almacenes con número, transportista, bultos, peso y albarán para firmar. Se envían y se
@@ -1837,15 +1837,15 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   ella. Migración `EnviosCartaPorte`. Ver `docs/carta-de-porte.md`.
 - **Impresos sin el azul** ✅ — todos los impresos comparten un aspecto sobrio, en negro y grises, y solo llevan color si la empresa lo elige (en su nombre, el
   número, las rayas principales y el total). El **QR tributario** va arriba y en el centro, con la medida que pide la Orden. Las páginas van numeradas y desde la
-  segunda la cabecera es un renglón. El presupuesto y el pedido llevan el NIF y el domicilio del cliente, y el pedido sus cargos y abonos uno a uno (antes el total
+  segunda la cabecera es un renglón. El presupuesto y el pedido llevan el NIF y el domicilio del cliente, y el pedido sus conceptos adicionales uno a uno (antes el total
   los sumaba sin decirlos). El logotipo se elige también en la pantalla nueva de la empresa. El ticket que la caja manda directo a la
   impresora salía sin el QR tributario, obligatorio: ahora lo lleva, igual que su PDF. Migración `ImpresosSinColorImpuesto`. Ver
   `docs/modulos/documentos.md`.
-- **V1c Cargos y abonos en el precio de la mercancía** ✅ — portes, seguro, ecotasa, envases, comisión o descuentos en presupuesto, pedido, albarán y factura: por
+- **V1c Conceptos adicionales en el precio de la mercancía** ✅ — portes, seguro, ecotasa, envases, comisión o descuentos en presupuesto, pedido, albarán y factura: por
   importe, tanto por ciento, kilo, unidad, bulto o palé, y cada uno **aparte**, **dentro del precio** o **solo como coste**. Se reparten al céntimo por importe, kilos, unidades o
   bultos y pasan de un documento a otro sin volver a ponerse. La pantalla los calcula mientras se escribe y dice en cuánto queda cada línea. Los que la empresa aplica
-  siempre tienen su página, **Cargos y abonos**, para todos los clientes, los de un tipo o uno. Hasta ahora solo los admitían el pedido y la factura, siempre aparte.
-  Migración `CargosEnElPrecio`. Ver `docs/modulos/cargos-abonos.md`.
+  siempre tienen su página, **Conceptos adicionales**, para todos los clientes, los de un tipo o uno. Hasta ahora solo los admitían el pedido y la factura, siempre aparte.
+  Migración `CargosEnElPrecio`. Ver `docs/modulos/conceptos-adicionales.md`.
 - **Varias personas a la vez** ✅ — cada número y cada código se da por turno: dos altas a la vez ya no chocan (error 500) ni se llevan el mismo número, que en
   presupuestos y albaranes de compra podía pasar sin avisar. Tampoco se recibe o se factura dos veces el mismo pedido de compra, ni va el mismo recibo en dos
   remesas, ni se liquida dos veces una comisión o se cierra dos veces un ejercicio. Lo que nadie ha previsto se explica con una referencia en lugar de un error
@@ -1857,7 +1857,7 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **V2b1 Presupuesto a página completa** ✅ — toda su cabecera (a la atención de quién, plazo de entrega, forma de pago, envío, notas internas), y dice en qué está: borrador,
   **enviado**, **caducado**, rechazado con su motivo, o en qué acabó. Lo que ya tiene el cliente no se cambia: se hace **otra versión** con el mismo número. Un solo botón **Aceptar**
   pregunta si se hace un pedido, un albarán o la factura. Avisa de los que van a caducar y de los que el cliente tiene sin contestar, se copia con los precios de hoy, y sus totales
-  llevan los impuestos y el recargo. Los días que vale son un ajuste de la empresa. El portal ya no enseña los borradores. Repetir un pedido vuelve a llevar sus cargos y abonos, que se
+  llevan los impuestos y el recargo. Los días que vale son un ajuste de la empresa. El portal ya no enseña los borradores. Repetir un pedido vuelve a llevar sus conceptos adicionales, que se
   perdían. Migración `PresupuestoCompleto`. Ver `docs/modulos/ventas.md`.
 - **V2b2 Presupuestos que se aceptan por partes** ✅ — un pedido puede llevar líneas de **uno o varios presupuestos** del cliente, eligiendo cuánto de cada una, a los precios que se ofrecieron y
   con sus cargos; y un presupuesto se puede repartir en varios pedidos y albaranes. La ficha dice qué va en pedidos, qué se ha entregado y qué falta; lo que falta se pide, se entrega o se
@@ -1939,20 +1939,23 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   con recargo de equivalencia no sumaba el recargo a la cuota. Ahora el registro, su huella, el QR y el SII llevan la base más el IVA y el recargo.
   Los registros ya hechos no se tocan: siguen mostrando lo que declararon. Una rectificativa por diferencias lleva también el recargo que devuelve.
   Migración `ImporteDeclaradoEnVerifactu`. Tests: `VerifactuTests` y `VerifactuXmlEndpointsTests`.
-- **V4c2 Acreedor, cuenta y comisión de los cargos** ✅ — en cada cargo o abono se dice a qué **proveedor** se lo paga la empresa, en qué **cuenta** va su línea y si
-  cuenta para la **comisión** del comercial. El cliente no lo ve. Pasa del presupuesto a la factura y llega al asiento y a la comisión. **Cargos por acreedor** (Ventas ›
+- **V4c2 Acreedor, cuenta y comisión de los cargos** ✅ — en cada concepto adicional se dice a qué **proveedor** se lo paga la empresa, en qué **cuenta** va su línea y si
+  cuenta para la **comisión** del comercial. El cliente no lo ve. Pasa del presupuesto a la factura y llega al asiento y a la comisión. **Conceptos por acreedor** (Ventas ›
   Análisis) junta lo que se debe a cada uno por lo facturado y por lo entregado sin facturar. Además se pueden **guardar cargos para elegirlos** en un documento, sin que se
   pongan solos. Un proveedor que solo sale en un cargo ya no se puede eliminar, aunque vaya dentro del precio o en una periódica. Migraciones `DetalleDeLosCargos`
-  (Facturación) y `UsoEnListas` (Organización). Ver `docs/modulos/cargos-abonos.md`.
+  (Facturación) y `UsoEnListas` (Organización). Ver `docs/modulos/conceptos-adicionales.md`.
 - **V4c3 Suplidos** ✅ — lo que se paga por cuenta del cliente (tasas, un mensajero) va en la factura sin IVA, sin retención y sin comisión, con su justificante. Suma en lo que se paga, no en lo que se declara. **Arreglado**: el total de la
-  factura electrónica no restaba la retención de IRPF. Migraciones `Suplidos` (Facturación) y `SuplidosDelDocumento` (Contabilidad). Ver `docs/modulos/cargos-abonos.md`.
+  factura electrónica no restaba la retención de IRPF. Migraciones `Suplidos` (Facturación) y `SuplidosDelDocumento` (Contabilidad). Ver `docs/modulos/conceptos-adicionales.md`.
 - **V4d Series y numeración** ✅ — cada serie lleva su propia cuenta, con nombre, primer número y si empieza cada año; se dan de alta, se cambian y se dan de baja, y se ve quién usa cada una. Los trece documentos que se numeran van igual, y
   se puede elegir la serie en todos. Manda la elegida, luego la del cliente o proveedor, la del centro y la general. El **repaso** dice los números que faltan, los repetidos y las fechas desordenadas. **Arreglado**: el número se tomaba antes de
   guardar y un fallo dejaba un hueco; los pedidos y albaranes compartían la cuenta entre series y salían a saltos; y los pedidos de compra repetían el «1» con cada proveedor. Al actualizar, ningún documento cambia de número. Migraciones
   `SeriesConSuCuenta`, `NumerosPorSerie`, `NumerosPorSerieEnCompras` y `NumeroDelDocumentoExpedido`. Ver `docs/modulos/numeracion-series.md`.
 - **V4e Cierre de periodos** ✅ — su propia pantalla, con todos los documentos a la vez, quién cerró y quién abrió, y lo que queda a medias antes de cerrar. **Arreglado**: la fecha de cierre de los albaranes de venta y de compra se
   guardaba, pero nadie la miraba, y una factura o un ticket de un periodo cerrado se podían anular. Migración `CierreConQuienLoHizo`. Ver `docs/modulos/parametros.md`.
-- Siguiente: los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **Nombres y textos profesionales** ✅ — «Cargos y abonos» pasa a llamarse **«Conceptos adicionales»**, con tipo *Incremento* o *Descuento* y repercusión *Línea aparte*, *Incluido en el precio*, *Solo coste interno* o
+  *Suplido*. Todas las pantallas, los mensajes del servidor, los listados y los impresos usan términos de gestión: los títulos son nombres («Destino», «Pendiente»), no frases, y se han quitado las notas que solo explicaban la pantalla.
+  Los códigos de error, los valores de la API y las rutas no cambian. Dos pruebas (`vocabulario.test.ts` y `VocabularioTests`) impiden que vuelvan.
+- Siguiente: los conceptos adicionales por línea, los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

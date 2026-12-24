@@ -27,7 +27,7 @@ async function buscar(texto: string): Promise<Encontrado[]> {
 /** Busca de qué es lo que se devuelve: por el cliente o por el número del albarán, de la factura o del ticket que trae. */
 export function BuscarOrigenDevolucion({ id, onElegir }: { id: string; onElegir: (fuente: FuenteDevolvible) => void }) {
   return (
-    <Buscador id={id} autoFocus buscar={buscar} onElegir={(e) => onElegir(e.fuente)} etiqueta="Clientes y documentos encontrados" nada="No hay ningún cliente ni documento que coincida."
+    <Buscador id={id} autoFocus buscar={buscar} onElegir={(e) => onElegir(e.fuente)} etiqueta="Clientes y documentos encontrados" nada="Sin resultados."
       fila={(e) => <span className="documento-encontrado"><span className="clase-encontrado">{e.clase}</span><strong className="mono">{e.numero}</strong><span>{e.nombre}</span>{e.fecha && <span className="fecha-encontrado">{fecha(e.fecha)}</span>}</span>} />
   );
 }

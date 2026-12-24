@@ -139,8 +139,8 @@ export function useFichaDeLista<T extends { id: string }>(lista: T[] | null, { c
     };
     opciones.current
       .cargar(p.id)
-      .then((r) => (r ? abrir(r, p.consulta) : noEsta("No se encuentra ese registro.")))
-      .catch((e: Error) => noEsta(e.message || "No se encuentra ese registro."));
+      .then((r) => (r ? abrir(r, p.consulta) : noEsta("Registro no encontrado.")))
+      .catch((e: Error) => noEsta(e.message || "Registro no encontrado."));
   }, [lista, abrir]);
   useEffect(resolver, [resolver]);
 

@@ -25,7 +25,7 @@ export function Login() {
         setPide2fa(true);
         setError(pide2fa ? "Código incorrecto. Inténtalo de nuevo." : "Introduce el código de tu app de autenticación.");
       } else if (r.empresas.length === 0) {
-        setError("Tu usuario aún no tiene ninguna empresa. Créala en la interfaz clásica.");
+        setError("Usuario sin empresas. Crea una en la interfaz clásica.");
       } else if (r.empresas.length === 1) {
         await elegir(r.empresas[0]);
       } else {
@@ -53,7 +53,7 @@ export function Login() {
 
         {empresas ? (
           <>
-            <p style={{ margin: "8px 0 16px" }}>Elige la empresa con la que quieres trabajar.</p>
+            <p style={{ margin: "8px 0 16px" }}>Selecciona la empresa.</p>
             {empresas.map((e) => (
               <button key={e.id} className="btn secondary" style={{ width: "100%", textAlign: "left", marginBottom: 8 }} onClick={() => void elegir(e)}>
                 <strong>{e.razonSocial}</strong> <span className="muted mono">· {e.nif}</span>

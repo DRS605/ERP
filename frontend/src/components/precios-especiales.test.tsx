@@ -62,8 +62,8 @@ describe("precios especiales de un cliente", () => {
   it("dice qué va antes, sus reglas y los precios que hay, y los cuenta", async () => {
     const contar = vi.fn();
     render(<PreciosEspeciales dueno={{ clienteId: "c1" }} onContar={contar} />);
-    expect(await screen.findByText("Se aplican antes que los de su tipo, Horeca (2), y la tarifa Mayorista.")).toBeTruthy();
-    expect(screen.getByText("Su descuento se suma al de la tarifa")).toBeTruthy();
+    expect(await screen.findByText("Prevalecen sobre los de su tipo, Horeca (2), y la tarifa Mayorista.")).toBeTruthy();
+    expect(screen.getByText("Se acumula al descuento de la tarifa")).toBeTruthy();
     expect(screen.getByText("Contrato 12")).toBeTruthy();
     expect(texto(screen.getByText("Conservas").closest("tr")!)).toContain("Tarifa −5 %");
     expect(contar).toHaveBeenCalledWith(2);
@@ -71,14 +71,14 @@ describe("precios especiales de un cliente", () => {
 
   it("al poner un descuento enseña cómo queda sobre su tarifa y lo guarda en la empresa elegida", async () => {
     render(<PreciosEspeciales dueno={{ clienteId: "c1" }} />);
-    fireEvent.change(await screen.findByLabelText("Valen en"), { target: { value: "una" } });
-    expect(screen.getByText("No tiene precios especiales: se le vende con su tarifa.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "+ Poner precio" }));
-    const dialogo = within(screen.getByRole("dialog", { name: "Poner precio" }));
+    fireEvent.change(await screen.findByLabelText("Ámbito"), { target: { value: "una" } });
+    expect(screen.getByText("Sin precios especiales: se aplica su tarifa.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "+ Añadir precio" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Asignar precio" }));
     fireEvent.change(dialogo.getByLabelText("Artículo"), { target: { value: "ace" } });
     fireEvent.mouseDown(await dialogo.findByRole("option", { name: /Aceite/ }));
     expect(await dialogo.findByText(/Con la tarifa Mayorista/)).toBeTruthy();
-    fireEvent.change(dialogo.getByLabelText("Cómo se pone, precio 1"), { target: { value: "Descuento" } });
+    fireEvent.change(dialogo.getByLabelText("Tipo, precio 1"), { target: { value: "Descuento" } });
     expect(dialogo.getByRole("option", { name: "Tarifa menos %" })).toBeTruthy();
     fireEvent.change(dialogo.getByLabelText("Valor, precio 1"), { target: { value: "5" } });
     // 10 € −10 % −5 %
@@ -92,11 +92,11 @@ describe("precios especiales de un cliente", () => {
   it("se calculan en bloque aunque aún no tenga ninguno en esa empresa", async () => {
     post.mockResolvedValue({ lineas: [], cambian: 0, nuevas: 0, conError: 0, aplicado: false });
     render(<PreciosEspeciales dueno={{ clienteId: "c1" }} />);
-    fireEvent.change(await screen.findByLabelText("Valen en"), { target: { value: "una" } });
+    fireEvent.change(await screen.findByLabelText("Ámbito"), { target: { value: "una" } });
     fireEvent.click(screen.getByRole("button", { name: "Calcular precios" }));
     const dialogo = within(screen.getByRole("dialog", { name: "Calcular precios" }));
     // Sin precios suyos no hay de los que partir.
-    expect(dialogo.queryByRole("option", { name: "El precio que tienen" })).toBeNull();
+    expect(dialogo.queryByRole("option", { name: "Precio actual" })).toBeNull();
     fireEvent.click(dialogo.getByRole("button", { name: "Margen de su familia" }));
     expect(dialogo.queryByLabelText(/Margen sobre la venta/)).toBeNull();
     await waitFor(() => expect(post).toHaveBeenCalledWith("/precios-especiales/calcular", {
@@ -109,7 +109,7 @@ describe("precios especiales de un cliente", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Cambiar" }));
     const dialogo = within(screen.getByRole("dialog", { name: "Precios especiales en todas las empresas" }));
     fireEvent.change(dialogo.getByLabelText("Hasta"), { target: { value: "2027-12-31" } });
-    fireEvent.change(dialogo.getByLabelText("Sus descuentos"), { target: { value: "sustituye" } });
+    fireEvent.change(dialogo.getByLabelText("Descuentos"), { target: { value: "sustituye" } });
     fireEvent.change(dialogo.getByLabelText("IVA"), { target: { value: "con" } });
     expect(dialogo.getByRole("note").textContent).toContain("no se convierten");
     fireEvent.click(dialogo.getByRole("button", { name: "Guardar" }));
@@ -127,7 +127,7 @@ describe("precios especiales de un cliente", () => {
     fireEvent.mouseDown(await dialogo.findByRole("option", { name: /Hotel Mar/ }));
     fireEvent.click(dialogo.getByRole("button", { name: "Copiar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/precios-especiales/copia", { clienteId: "c1", deClienteId: "c2" }));
-    expect(await screen.findByText("Copiados 3 precios de Hotel Mar. Otro se queda como estaba: ya tenía el suyo.")).toBeTruthy();
+    expect(await screen.findByText("Copiados 3 precios de Hotel Mar. Otro queda sin cambios: con precio propio.")).toBeTruthy();
   });
 
   it("consulta el precio de un artículo a una cantidad y dice de dónde sale", async () => {
@@ -139,7 +139,7 @@ describe("precios especiales de un cliente", () => {
     fireEvent.change(dialogo.getByLabelText("Cantidad (ud)"), { target: { value: "6" } });
     const sale = texto(await dialogo.findByRole("status"));
     expect(sale).toContain("8,55 € por ud, 9,41 € con IVA");
-    expect(sale).toContain("Precio especial del cliente, por su familia, sobre la tarifa Mayorista. No se puede cambiar en el documento.");
+    expect(sale).toContain("Precio especial del cliente, por su familia, sobre la tarifa Mayorista. No modificable en el documento.");
   });
 
   it("sin permiso se ven, pero no se tocan", async () => {
@@ -152,7 +152,7 @@ describe("precios especiales de un cliente", () => {
 
   it("los de un tipo no tienen consulta de precio: depende de cada cliente", async () => {
     render(<PreciosEspeciales dueno={{ tipoClienteId: "tc1" }} />);
-    expect(await screen.findByText(/a los clientes de este tipo/)).toBeTruthy();
+    expect(await screen.findByText(/Los precios propios del cliente tienen prioridad/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Consultar un precio" })).toBeNull();
   });
 });
@@ -178,7 +178,7 @@ describe("precios especiales de un artículo", () => {
     montar();
     const hotel = texto((await screen.findByText("Hotel Mar")).closest("tr")!);
     expect(hotel).toContain("Tarifa −5 %");
-    expect(hotel).toContain("Por su familia, Conservas");
+    expect(hotel).toContain("De la familia Conservas");
     fireEvent.click(screen.getByRole("button", { name: "Poner el precio de Hotel Mar" }));
     expect(await screen.findByRole("dialog", { name: "Aceite para Hotel Mar" })).toBeTruthy();
   });

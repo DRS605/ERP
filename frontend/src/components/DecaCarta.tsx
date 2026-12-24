@@ -70,7 +70,7 @@ export function DecaCarta({ carta, sinGuardar, email, telefono, onCambio }: Prop
   const emitir = () => hacer("emitir", async () => {
     const r = await api.post<CartaPorte>(`/cartas-porte/${carta.id}/deca`);
     if (r) onCambio(r);
-    return "DeCA emitido. Haz llegar al conductor el PDF o su código QR antes de que salga.";
+    return "DeCA emitido. Entrega al conductor el PDF o su código QR antes de la salida.";
   });
   const enviar = () => hacer("correo", async () => {
     const r = await api.post<{ enviadoA: string }>(`/cartas-porte/${carta.id}/deca/enviar`, { email: destinatarios.trim() || null });
@@ -103,8 +103,8 @@ export function DecaCarta({ carta, sinGuardar, email, telefono, onCambio }: Prop
           {anulada
             ? "La carta está anulada y no llegó a tener DeCA."
             : exencion
-              ? `Este transporte no necesita DeCA. ${exencion.nombre.replace(/^No: (.)/, (_, letra: string) => letra.toUpperCase())}.`
-              : "El DeCA es obligatorio en los transportes desde el 5 de octubre de 2026; este es anterior y le vale la carta de porte en papel."}
+              ? `Transporte exento de DeCA. ${exencion.nombre.replace(/^No: (.)/, (_, letra: string) => letra.toUpperCase())}.`
+              : "El DeCA es obligatorio en los transportes desde el 5 de octubre de 2026. Para este es válida la carta de porte en papel."}
         </div>
       );
     }
@@ -115,8 +115,8 @@ export function DecaCarta({ carta, sinGuardar, email, telefono, onCambio }: Prop
           {faltan.length
             ? `Para emitirlo falta: ${faltan.join(", ")}.`
             : sinGuardar
-              ? "Guarda antes los cambios de la carta: el DeCA sale de lo que está guardado."
-              : "La carta tiene todo lo que pide el documento de control. Emítelo antes de que salga el camión; el conductor lo lleva en el móvil o impreso."}
+              ? "Guarda los cambios de la carta antes de emitir el DeCA."
+              : "Datos completos para el documento de control. Debe emitirse antes de la salida; el conductor debe disponer de él en el móvil o impreso."}
         </div>
         {mensajes}
         <div className="acciones-deca">
@@ -130,11 +130,11 @@ export function DecaCarta({ carta, sinGuardar, email, telefono, onCambio }: Prop
 
   const viaje = `${carta.lugarOrigen} → ${carta.envios.length === 1 ? carta.envios[0].lugarDestino : `${carta.envios.length} entregas`}`;
   const texto = anulada
-    ? `El DeCA ${carta.numeroCompleto} (${viaje}) está ANULADO: no salgas con él. ${deca.url}`
-    : `DeCA ${carta.numeroCompleto}: ${viaje}${carta.fechaCarga ? `, ${fecha(carta.fechaCarga)}` : ""}. Llévalo en el viaje: si te lo piden, enseña este documento o su código QR. ${deca.url}`;
+    ? `El DeCA ${carta.numeroCompleto} (${viaje}) está ANULADO y no es válido para circular. ${deca.url}`
+    : `DeCA ${carta.numeroCompleto}: ${viaje}${carta.fechaCarga ? `, ${fecha(carta.fechaCarga)}` : ""}. Debe llevarse durante el transporte y mostrarse, en papel o con su código QR, si se requiere. ${deca.url}`;
   return (
     <>
-      {anulada && <div className="aviso error" role="status">Anulado: quien lea su código QR ve que ya no ampara ningún transporte.</div>}
+      {anulada && <div className="aviso error" role="status">Anulado: su código QR indica que ya no ampara ningún transporte.</div>}
       {mensajes}
       <div className="deca-emitido">
         <figure className="deca-qr">
@@ -148,7 +148,7 @@ export function DecaCarta({ carta, sinGuardar, email, telefono, onCambio }: Prop
           <Campo etiqueta="Última modificación" id="cp_deca_modif">
             <input id="cp_deca_modif" value={deca.modificadoEn ? fechaHora(deca.modificadoEn) : "Sin cambios"} readOnly />
           </Campo>
-          <Campo etiqueta="Se puede descargar hasta" id="cp_deca_hasta">
+          <Campo etiqueta="Disponible para descarga hasta" id="cp_deca_hasta">
             <input id="cp_deca_hasta" value={fecha(deca.descargaHasta)} readOnly />
           </Campo>
           <Campo etiqueta="Dirección de descarga (la del código QR)" id="cp_deca_url" ancho={6}>
@@ -175,13 +175,13 @@ export function DecaCarta({ carta, sinGuardar, email, telefono, onCambio }: Prop
       <h3 className="seccion-ficha">Versiones</h3>
       <table className="tabla-ficha tabla-versiones">
         <thead>
-          <tr><th>Versión</th><th>Cuándo</th><th>Motivo y cambios</th><th /></tr>
+          <tr><th>Versión</th><th>Fecha</th><th>Motivo y cambios</th><th /></tr>
         </thead>
         <tbody>
           {versionesDeca(deca).map((v) => (
             <tr key={v.version}>
               <td data-titulo="Versión">{v.version}</td>
-              <td data-titulo="Cuándo" className="sin-partir">{fechaHora(v.momento)}</td>
+              <td data-titulo="Fecha" className="sin-partir">{fechaHora(v.momento)}</td>
               <td data-titulo="Motivo y cambios">
                 {v.motivo || "Emisión"}
                 {v.cambios.map((c, i) => (

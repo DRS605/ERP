@@ -328,7 +328,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
 
         var nueva = new FacturaRecurrente(empresaId, clienteId, reloj.AhoraUtc);
         nueva.Poner(datos, DiaDe(datos, null));
-        nueva.Apuntar(TipoSucesoPeriodica.Creada, "Se da de alta.", quien, reloj.AhoraUtc);
+        nueva.Apuntar(TipoSucesoPeriodica.Creada, "Alta.", quien, reloj.AhoraUtc);
         nueva.RegistrarEvento(new FacturaRecurrenteCreada(nueva.Id, empresaId, nueva.Nombre, reloj.AhoraUtc));
         return Resultado.Ok(nueva);
     }
@@ -378,7 +378,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
 
         if (FacturasGeneradas > 0)
         {
-            return Resultado.Fallo(Error.Conflicto("recurrente.otro_cliente", $"De «{Nombre}» ya han salido facturas a su cliente: para facturar a otro, haz una copia."));
+            return Resultado.Fallo(Error.Conflicto("recurrente.otro_cliente", $"«{Nombre}» ya tiene facturas emitidas a su cliente: para facturar a otro, crea una copia."));
         }
 
         ClienteId = clienteId;
@@ -470,7 +470,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
 
         if (quedan.Count > 0)
         {
-            Apuntar(TipoSucesoPeriodica.SinFacturar, quedan.Count == 1 ? $"Queda sin facturar la{Cual(quedan[0])}." : $"Quedan sin facturar {quedan.Count}: del {quedan[0].Fecha:dd/MM/yyyy} al {quedan[^1].Fecha:dd/MM/yyyy}.", quien, ahora);
+            Apuntar(TipoSucesoPeriodica.SinFacturar, quedan.Count == 1 ? $"Sin facturar la{Cual(quedan[0])}." : $"{quedan.Count} periodos sin facturar: del {quedan[0].Fecha:dd/MM/yyyy} al {quedan[^1].Fecha:dd/MM/yyyy}.", quien, ahora);
         }
 
         Terminar(quien, ahora);
@@ -494,7 +494,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
     /// <returns>Si no se había dicho ya: no se avisa dos veces de lo mismo.</returns>
     public bool AnotarFallo(string motivo, DateTimeOffset ahora)
     {
-        var suyo = CabeceraPresupuesto.Recortar(motivo, LongitudMaximaFallo) ?? "No se sabe por qué.";
+        var suyo = CabeceraPresupuesto.Recortar(motivo, LongitudMaximaFallo) ?? "Motivo sin indicar.";
         if (suyo == UltimoFallo && EmisionAvisada == ProximaEmision)
         {
             return false;
@@ -508,7 +508,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
     /// <summary>Anota lo que ha pasado al mandársela al cliente.</summary>
     /// <param name="error">Null si se ha mandado.</param>
     public void AnotarCorreo(string numero, Guid facturaId, string? error, DateTimeOffset ahora) =>
-        Apuntar(TipoSucesoPeriodica.Correo, error is null ? $"Se manda por correo la factura {numero}." : $"No se ha podido mandar por correo la factura {numero}: {error}", null, ahora, facturaId);
+        Apuntar(TipoSucesoPeriodica.Correo, error is null ? $"Factura {numero} enviada por correo." : $"No se ha podido enviar por correo la factura {numero}: {error}", null, ahora, facturaId);
 
     // ------------------------------------------------------------------ Lo que decide alguien
 
@@ -535,11 +535,11 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
         var fuera = SinFacturar.Where(s => numeros is null || numeros.Contains(s.Numero)).ToList();
         if (fuera.Count == 0)
         {
-            return Resultado.Fallo(Error.NoEncontrado("recurrente.sin_pendientes", "Eso ya no está entre lo que quedó sin facturar."));
+            return Resultado.Fallo(Error.NoEncontrado("recurrente.sin_pendientes", "El periodo ya no está pendiente de facturar."));
         }
 
         SinFacturar = SinFacturar.Except(fuera).ToList();
-        Apuntar(TipoSucesoPeriodica.Descartada, fuera.Count == 1 ? $"Se decide no facturar la{Cual(fuera[0])}." : $"Se decide no facturar {fuera.Count} que quedaban: del {fuera[0].Fecha:dd/MM/yyyy} al {fuera[^1].Fecha:dd/MM/yyyy}.", quien, ahora);
+        Apuntar(TipoSucesoPeriodica.Descartada, fuera.Count == 1 ? $"Se decide no facturar la{Cual(fuera[0])}." : $"{fuera.Count} periodos descartados sin facturar: del {fuera[0].Fecha:dd/MM/yyyy} al {fuera[^1].Fecha:dd/MM/yyyy}.", quien, ahora);
         return Resultado.Ok();
     }
 
@@ -577,7 +577,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
             ProximaRevision = tocaba.AddYears(1);
         }
 
-        Apuntar(TipoSucesoPeriodica.Revisada, porcentaje == 0m ? "Se revisan los precios y se dejan como están." : $"Los precios cambian un {EnTantoPorCiento(porcentaje)}.", quien, ahora);
+        Apuntar(TipoSucesoPeriodica.Revisada, porcentaje == 0m ? "Precios revisados sin cambios." : $"Los precios cambian un {EnTantoPorCiento(porcentaje)}.", quien, ahora);
         return Resultado.Ok();
     }
 
@@ -615,8 +615,8 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
         var mientras = pasadas switch
         {
             0 => string.Empty,
-            1 => " Mientras ha estado parada ha pasado una que no se factura.",
-            _ => $" Mientras ha estado parada han pasado {pasadas} que no se facturan.",
+            1 => " Un periodo de la pausa queda sin facturar.",
+            _ => $" {pasadas} periodos de la pausa quedan sin facturar.",
         };
         Apuntar(TipoSucesoPeriodica.Reanudada, $"Se reanuda{(HaTerminado ? string.Empty : $": la próxima, el {ProximaEmision:dd/MM/yyyy}")}.{mientras}", quien, ahora);
         Terminar(quien, ahora);
@@ -739,13 +739,13 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
 
     private static string EnTantoPorCiento(decimal porcentaje) => $"{Redondeo.FormatearCompacto(porcentaje)} %";
 
-    private Error YaTermino() => Error.Conflicto("recurrente.terminada", $"«{Nombre}» ya ha terminado. Para seguir facturándola, cambia hasta cuándo dura.");
+    private Error YaTermino() => Error.Conflicto("recurrente.terminada", $"«{Nombre}» está finalizada. Para seguir facturándola, modifica su duración.");
 
     /// <summary>Lo que se dice en el historial cuando cambia.</summary>
     private List<(string Que, string Valor)> Resumen() =>
     [
         ("Nombre", Nombre),
-        ("Cada cuánto", Periodicidad.ToString().ToLowerInvariant()),
+        ("Periodicidad", Periodicidad.ToString().ToLowerInvariant()),
         ("Próxima", $"{ProximaEmision:dd/MM/yyyy}"),
         ("Hasta", FechaFin is { } fin ? $"{fin:dd/MM/yyyy}" : MaximoFacturas is { } maximo ? $"{maximo} facturas" : "sin fin"),
         ("Suma de sus líneas", $"{Redondeo.Formatear(_lineas.Sum(l => l.Base))} {(DivisasConocidas.EsEuro(Divisa) ? "€" : Divisa)}"),
@@ -756,9 +756,9 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
             RevisionPrecios.Avisar => $"avisar el {ProximaRevision:dd/MM/yyyy}",
             _ => "no",
         }),
-        ("Se emite", EmisionAutomatica ? "sola" : "a mano"),
-        ("Se manda por correo", EnviarPorCorreo ? "sí" : "no"),
-        ("La lleva", ResponsableNombre ?? "nadie"),
+        ("Emisión", EmisionAutomatica ? "automática" : "manual"),
+        ("Envío por correo", EnviarPorCorreo ? "sí" : "no"),
+        ("Responsable", ResponsableNombre ?? "sin asignar"),
     ];
 
     private static bool PorcentajeValido(decimal porcentaje) => porcentaje is > -100m and <= 100m;
@@ -794,7 +794,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
 
         if (d.MaximoFacturas is { } maximo && maximo < Math.Max(1, ultimaCuota))
         {
-            return No("maximo_facturas", ultimaCuota > 0 ? $"Ya van {ultimaCuota}: no pueden ser menos en total." : "Ha de ser al menos una factura.");
+            return No("maximo_facturas", ultimaCuota > 0 ? $"Ya se han emitido {ultimaCuota}: el total no puede ser menor." : "Indica al menos una factura.");
         }
 
         if (d.PorcentajeIrpf is < 0 or > IrpfMaximo)
@@ -804,12 +804,12 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
 
         if (!Enum.IsDefined(d.Revision) || (d.Revision != RevisionPrecios.Ninguna && d.ProximaRevision is null))
         {
-            return No("revision_fecha", "Di desde qué fecha se revisan los precios.");
+            return No("revision_fecha", "Indica la fecha de revisión de precios.");
         }
 
         if (d.Revision == RevisionPrecios.Porcentaje && (d.RevisionPorcentaje is not { } tanto || tanto == 0m || !PorcentajeValido(tanto)))
         {
-            return d.RevisionPorcentaje is null or 0m ? No("revision_sin_porcentaje", "Di cuánto cambian los precios cada año.") : RevisionNoValida();
+            return d.RevisionPorcentaje is null or 0m ? No("revision_sin_porcentaje", "Indica la variación anual de los precios.") : RevisionNoValida();
         }
 
         if (DatosCargo.Demasiados(d.Cargos?.Count ?? 0) is { } demasiados)

@@ -293,7 +293,7 @@ public sealed class EditorDeFichas
         List<string> avisos = [];
         if ((p.PrecioSegunComponentes && edicion.Datos.PrecioUnitario != p.PrecioUnitario) || (p.CosteSegunComponentes && edicion.Datos.PrecioCompra != p.PrecioCompra))
         {
-            avisos.Add("Su precio sale de sus componentes: no se cambia.");
+            avisos.Add("El precio se calcula a partir de sus componentes: no se modifica.");
         }
 
         return (new FichaTratada(ficha.Fila, antes is null ? EstadoFicha.Nueva : cambios.Count > 0 ? EstadoFicha.Cambia : EstadoFicha.Igual, producto is null ? null : p.Id, p.Referencia, p.Nombre, cambios, avisos, null), preparado.Valor);

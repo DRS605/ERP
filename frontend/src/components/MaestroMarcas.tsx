@@ -51,7 +51,7 @@ export function useAccionesMarca<T extends Registro>({ que, registro, activo, en
 
   async function unificar() {
     const elegido = otros.find((x) => x.id === destino);
-    if (!elegido) throw new Error(que === "marca" ? "Elige la marca con la que se unifica." : "Elige el fabricante con el que se unifica.");
+    if (!elegido) throw new Error(que === "marca" ? "Selecciona la marca de destino." : "Selecciona el fabricante de destino.");
     const quedo = await api.post<T>(`${base}/${registro.id}/unificar/${elegido.id}`, {});
     cerrar();
     onTerminado(quedo ?? elegido, `«${registro.nombre}» se ha unificado con «${elegido.nombre}».`);
@@ -80,27 +80,27 @@ export function useAccionesMarca<T extends Registro>({ que, registro, activo, en
 
   const dialogo = abierto === "baja" ? (
     <Confirmacion titulo={`Dar de baja «${registro.nombre}»`} textoAceptar="Dar de baja" onAceptar={() => estado("baja")} onCancelar={cerrar}>
-      Deja de ofrecerse al dar de alta o cambiar artículos.{n > 0 ? ` Los que ya ${lo} llevan (${n}) ${lo} conservan.` : ""}
+      No disponible para artículos nuevos.{n > 0 ? ` ${n === 1 ? "El artículo que ya" : `Los ${n} artículos que ya`} ${lo} ${n === 1 ? "tiene" : "tienen"} no ${n === 1 ? "cambia" : "cambian"}.` : ""}
     </Confirmacion>
   ) : abierto === "unificar" ? (
     <Confirmacion titulo={`Unificar «${registro.nombre}» con ${otro}`} textoAceptar="Unificar" onAceptar={unificar} onCancelar={cerrar}>
       <span className="campo">
-        <label htmlFor="mm_destino">{que === "marca" ? "Marca" : "Fabricante"} que se queda</label>
+        <label htmlFor="mm_destino">{que === "marca" ? "Marca" : "Fabricante"} que se conserva</label>
         <select id="mm_destino" value={destino} onChange={(e) => setDestino(e.target.value)}>
-          <option value="">{que === "marca" ? "Elige marca" : "Elige fabricante"}</option>
+          <option value="">{que === "marca" ? "Selecciona marca" : "Selecciona fabricante"}</option>
           {otros.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
         </select>
       </span>
-      {n > 0 ? `${articulos} ${n === 1 ? "pasa" : "pasan"} a ${ella}. ` : ""}«{registro.nombre}» desaparece y queda como otra forma de escribir{lo}.
+      {n > 0 ? `${articulos} ${n === 1 ? "pasa" : "pasan"} a ${ella}. ` : ""}«{registro.nombre}» se elimina y se conserva como sinónimo.
     </Confirmacion>
   ) : abierto === "eliminar" ? (
     uso ? (
       <Confirmacion titulo={`No se puede eliminar «${registro.nombre}»`} onCancelar={cerrar}>
-        {uso} Unifíca{lo} con {otro} o da{lo} de baja para que no se ofrezca.
+        {uso} Unifíca{lo} con {otro} o da{lo} de baja.
       </Confirmacion>
     ) : (
       <Confirmacion titulo={`Eliminar «${registro.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={cerrar}>
-        No {lo} lleva ningún artículo. Se elimina del todo.
+        Sin artículos asignados: se elimina definitivamente.
       </Confirmacion>
     )
   ) : null;
@@ -120,7 +120,7 @@ export function ArticulosDeMarca({ que, id }: { que: "marca" | "fabricante"; id:
 
   if (error) return <p className="ayuda-error" role="alert">{error}</p>;
   if (!uso) return <p className="vacio-ficha">Cargando…</p>;
-  if (uso.total === 0) return <p className="vacio-ficha">No tiene artículos.</p>;
+  if (uso.total === 0) return <p className="vacio-ficha">Sin artículos.</p>;
   const otra = que === "marca" ? "Fabricante" : "Marca";
   return (
     <>
@@ -140,7 +140,7 @@ export function ArticulosDeMarca({ que, id }: { que: "marca" | "fabricante"; id:
           ))}
         </tbody>
       </table>
-      {uso.total > uso.articulos.length && <p className="nota-campo">Se muestran los {uso.articulos.length} primeros de {uso.total}.</p>}
+      {uso.total > uso.articulos.length && <p className="nota-campo">{uso.articulos.length} de {uso.total} artículos.</p>}
     </>
   );
 }

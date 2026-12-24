@@ -232,7 +232,7 @@ y se puede buscar por ambos.
   - La lista enseña «Recibo {nº}» o «Autofra. {nº}» y la marca «Sin firmar» o «Sin conformidad»; el filtro «Tipo de
     documento» separa recibos, autofacturas y pendientes de firma.
   - El detalle enseña el estado de la firma y el lugar, **Imprimir recibo/autofactura** y, según el caso, la fecha y
-    **Anotar firma/conformidad** o **Quitar firma**. En la edición, el nº y la fecha quedan bloqueados (con la nota de
+    **Anotar firma/conformidad** o **Eliminar firma**. En la edición, el nº y la fecha quedan bloqueados (con la nota de
     por qué) y se corrige el lugar.
 - **Clásica (Gastos).** Filtro por documento, referencia y marca de firma en la lista, botones Imprimir y Firma; el alta
   oculta el nº y pide el lugar cuando toca; «Editar gasto» enseña el bloque del documento (imprimir, anotar y quitar la

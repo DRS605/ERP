@@ -210,7 +210,7 @@ public sealed class NuevaFacturaEndpointsTests : IClassFixture<FabricaApiPruebas
         await ProblemaAsync(await EmitirAsync(c, otro, [DeOferta(oferta, 0, 1m)]), HttpStatusCode.BadRequest, "factura.otro_cliente");
 
         // Cuenta lo que suman las líneas que salen de la misma.
-        (await ProblemaAsync(await EmitirAsync(c, cliente, [DeAlbaran(albaran, 0, 3m), DeAlbaran(albaran, 0, 2m)]), HttpStatusCode.BadRequest, "albaranventa.cantidad_factura")).Should().Contain("quedan 4 por facturar");
+        (await ProblemaAsync(await EmitirAsync(c, cliente, [DeAlbaran(albaran, 0, 3m), DeAlbaran(albaran, 0, 2m)]), HttpStatusCode.BadRequest, "albaranventa.cantidad_factura")).Should().Contain("quedan 4 pendientes de facturar");
         (await ProblemaAsync(await EmitirAsync(c, cliente, [DePedido(pedido, 0, 11m)]), HttpStatusCode.BadRequest, "pedidoventa.cantidad_factura")).Should().Contain("quedan 10 por entregar");
         (await ProblemaAsync(await EmitirAsync(c, cliente, [DeOferta(oferta, 0, 4m)]), HttpStatusCode.BadRequest, "presupuesto.cantidad_factura")).Should().Contain("quedan 3 en el presupuesto");
         await ProblemaAsync(await EmitirAsync(c, cliente, [DeAlbaran(albaran, 0, 0m)]), HttpStatusCode.BadRequest, "factura.cantidad_recuperada");
@@ -318,7 +318,7 @@ public sealed class NuevaFacturaEndpointsTests : IClassFixture<FabricaApiPruebas
         var pedido = await PedidoAsync(c, cliente, [new { ProductoId = naranja, Cantidad = 3m }], new { ComercialId = luis, FormaPagoId = transferencia });
         object[] lineas = [DeAlbaran(a3, 0, 1m), DePedido(pedido, 0, 3m)];
         (await ProblemaAsync(await EmitirAsync(c, cliente, lineas), HttpStatusCode.BadRequest, "factura.formas_pago")).Should()
-            .Be($"El albarán {a3.NumeroCompleto} se cobra con «Recibo 30 días» y el pedido {pedido.NumeroCompleto}, con «Transferencia 60 días»: elige cómo se cobra la factura.");
+            .Be($"El albarán {a3.NumeroCompleto} se cobra con «Recibo 30 días» y el pedido {pedido.NumeroCompleto}, con «Transferencia 60 días»: selecciona la forma de cobro de la factura.");
         var elegida = await FacturarAsync(c, cliente, lineas, new { FormaPagoId = transferencia, Referencia = "Todo junto", Observaciones = "", NotasInternas = "Avisar a Pepa" });
         elegida.Should().Match<FacturaDto>(x => x.FormaPagoNombre == "Transferencia 60 días" && x.ComercialNombre == null && x.Referencia == "Todo junto" && x.Observaciones == null && x.NotasInternas == "Avisar a Pepa"
             && x.FechaOperacion == Ayudas.Hoy);

@@ -294,8 +294,8 @@ public static class EndpointsTarifas
 
         var lector = abierto.Valor;
         var mapa = p.Mapa ?? lector.Reconocidas;
-        var falta = !mapa.ContainsKey(CampoTarifa.Precio) ? "Indica en qué columna está el precio."
-            : !mapa.ContainsKey(CampoTarifa.Codigo) && !mapa.ContainsKey(CampoTarifa.CodigoBarras) ? "Indica en qué columna está el código del artículo o su código de barras." : null;
+        var falta = !mapa.ContainsKey(CampoTarifa.Precio) ? "Indica la columna del precio."
+            : !mapa.ContainsKey(CampoTarifa.Codigo) && !mapa.ContainsKey(CampoTarifa.CodigoBarras) ? "Indica la columna del código del artículo o de su código de barras." : null;
         if (falta is not null)
         {
             return p.Previsualizar ? Results.Ok(new EndpointsPreciosCompra.LecturaTarifaDto(lector.Columnas, mapa, falta, null))

@@ -146,7 +146,7 @@ public sealed class CategoriaTercero : RaizAgregadoGrupo<Guid>
             if (cod.Any(char.IsWhiteSpace))
             {
                 return Resultado.Fallo<(string?, string, string?)>(Error.Validacion(
-                    "categoria_tercero.codigo_espacios", "El código del tipo no lleva espacios."));
+                    "categoria_tercero.codigo_espacios", "El código del tipo no admite espacios."));
             }
         }
 

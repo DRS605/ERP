@@ -92,7 +92,7 @@ public sealed class ResolverSerie : IResolverSerie
         var documento = DocumentosDeSerie.De(tipo);
         if (series.FirstOrDefault(s => s.TipoDocumento == tipo && s.Prefijo == prefijo) is { } suya)
         {
-            return suya.Activa ? Resultado.Ok(suya) : Resultado.Fallo<SerieNumeracion>(Error.Conflicto("serie.de_baja", $"La serie «{prefijo}» está de baja: elige otra."));
+            return suya.Activa ? Resultado.Ok(suya) : Resultado.Fallo<SerieNumeracion>(Error.Conflicto("serie.de_baja", $"La serie «{prefijo}» está de baja: selecciona otra."));
         }
 
         return Resultado.Fallo<SerieNumeracion>(DeOtros(series, tipo, prefijo) is { } otra ? NoSeMezclan(otra)

@@ -85,7 +85,7 @@ public sealed class GestionMotivosAlmacen
         ArgumentNullException.ThrowIfNull(datos);
         if (_contexto.GrupoId is not { } grupo)
         {
-            return Resultado.Fallo<MotivoAlmacenDto>(Error.Validacion("motivo_almacen.sin_grupo", "Elige antes la empresa."));
+            return Resultado.Fallo<MotivoAlmacenDto>(Error.Validacion("motivo_almacen.sin_grupo", "Selecciona antes la empresa."));
         }
 
         var motivo = MotivoAlmacen.Crear(grupo, datos.Datos);

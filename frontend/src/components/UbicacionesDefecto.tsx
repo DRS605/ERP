@@ -26,20 +26,20 @@ export function UbicacionesDefecto({ estado, proveedores, nombreFamilia }: Props
   const hay = filas.length > 0 || heredadas.length > 0;
   return (
     <>
-      <h3 className="seccion-ficha">Dónde se guarda</h3>
+      <h3 className="seccion-ficha">Ubicación</h3>
       {estado.fallo ? (
-        <p className="ayuda-error" role="alert">No se han podido leer sus ubicaciones: vuelve a abrir la ficha para cambiarlas.</p>
+        <p className="ayuda-error" role="alert">No se han podido leer las ubicaciones. Abre de nuevo la ficha.</p>
       ) : estado.cargando ? (
         <p className="vacio-ficha">Cargando…</p>
       ) : almacenes.length === 0 && !hay ? (
-        <p className="vacio-ficha">Ningún almacén tiene ubicaciones: se crean en Almacén → Almacenes.</p>
+        <p className="vacio-ficha">Sin ubicaciones. Se crean en Almacén › Almacenes.</p>
       ) : (
         <>
-          {!hay && <p className="vacio-ficha">Lo que entra sin decir dónde se queda sin ubicación.</p>}
+          {!hay && <p className="vacio-ficha">Sin ubicación indicada, la mercancía entra sin ubicar.</p>}
           {hay && (
             <table className="tabla-ficha tabla-ubicaciones" aria-label="Ubicaciones por defecto">
               <thead>
-                <tr><th>Almacén</th><th>Ubicación</th><th>Si lo sirve</th><th aria-label="Quitar" /></tr>
+                <tr><th>Almacén</th><th>Ubicación</th><th>Proveedor</th><th aria-label="Quitar" /></tr>
               </thead>
               <tbody>
                 {filas.map((f, i) => {
@@ -64,7 +64,7 @@ export function UbicacionesDefecto({ estado, proveedores, nombreFamilia }: Props
                       </td>
                       <td data-titulo="Ubicación">
                         <select aria-label={`Ubicación ${i + 1}`} value={f.ubicacionId} onChange={(e) => cambiar(f.clave, { ubicacionId: e.target.value })}>
-                          <option value="">Elegir</option>
+                          <option value="">Seleccionar</option>
                           {suyas.map((u) => <option key={u.id} value={u.id}>{nombreUbicacion(u)}</option>)}
                         </select>
                       </td>

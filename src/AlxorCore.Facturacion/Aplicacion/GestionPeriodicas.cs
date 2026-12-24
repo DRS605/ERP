@@ -110,7 +110,7 @@ public sealed class GestionPeriodicas
         ArgumentNullException.ThrowIfNull(ids);
         if (ids.Count == 0)
         {
-            return Resultado.Fallo<RevisionHecha>(Error.Validacion("recurrente.ninguna", "Elige al menos una factura periódica."));
+            return Resultado.Fallo<RevisionHecha>(Error.Validacion("recurrente.ninguna", "Selecciona al menos una factura periódica."));
         }
 
         var (revisadas, sin) = (0, new List<string>());
@@ -152,7 +152,7 @@ public sealed class GestionPeriodicas
 
         if (r.FacturasGeneradas > 0)
         {
-            return Resultado.Fallo(Error.Conflicto("recurrente.con_facturas", $"De «{r.Nombre}» ya han salido facturas: no se puede borrar. Páusala o ponle fecha de fin."));
+            return Resultado.Fallo(Error.Conflicto("recurrente.con_facturas", $"«{r.Nombre}» ya tiene facturas emitidas: no se puede eliminar. Páusala o indica una fecha de fin."));
         }
 
         _repositorio.Eliminar(r);

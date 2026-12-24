@@ -196,7 +196,7 @@ public sealed class FacturasPeriodicasEndpointsTests : IClassFixture<FabricaApiP
         var hecho = await CrearAsync(c, $"{Ruta}/{id}/emitir", new { });
 
         L(hecho, "quedan").Select(q => I(q, "numero")).Should().Equal(1, 2, 3);
-        L(hecho, "avisos").Single().GetString().Should().StartWith("Quedan sin facturar 3");
+        L(hecho, "avisos").Single().GetString().Should().StartWith("3 periodos sin facturar");
         L(await LeerAsync(c, $"/facturas/{Id(hecho, "facturaId")}"), "lineas").Select(l => T(l, "descripcion")).Should().Equal("Cuota 4");
         I(await ProcesarAsync(c), "emitidas").Should().Be(0);
 
@@ -287,7 +287,7 @@ public sealed class FacturasPeriodicasEndpointsTests : IClassFixture<FabricaApiP
         (await PasadaAsync(_fabrica, empresa)).Emitidas.Should().Be(0);
         await PasadaAsync(_fabrica, empresa);
 
-        (await AvisosAsync(c)).Select(a => a.Split(':')[0]).Should().BeEquivalentTo("Toca emitirla", "Toca revisar sus precios");
+        (await AvisosAsync(c)).Select(a => a.Split(':')[0]).Should().BeEquivalentTo("Factura pendiente de emitir", "Revisión de precios pendiente");
         var fila = (await LeerAsync(c, Ruta)).EnumerateArray().Single();
         (fila.GetProperty("tocaEmitir").GetBoolean(), fila.GetProperty("tocaRevisar").GetBoolean(), N(fila, "alMes")).Should().Be((true, true, 100m));
 
@@ -314,8 +314,8 @@ public sealed class FacturasPeriodicasEndpointsTests : IClassFixture<FabricaApiP
 
         pasada.Emitidas.Should().Be(2);
         correo.Mensajes.Should().ContainSingle().Which.Para.Should().Be("facturas@concorreo.es");
-        pasada.Avisos.Should().ContainSingle().Which.Should().StartWith("Cuota de Sin correo SL: La factura ").And.Contain("no se ha podido mandar por correo");
-        (await AvisosAsync(c)).Should().ContainSingle().Which.Should().StartWith("La factura no ha salido por correo: Cuota de Sin correo SL");
+        pasada.Avisos.Should().ContainSingle().Which.Should().StartWith("Cuota de Sin correo SL: La factura ").And.Contain("no se ha podido enviar por correo");
+        (await AvisosAsync(c)).Should().ContainSingle().Which.Should().StartWith("Factura sin enviar por correo: Cuota de Sin correo SL");
         var facturas = L(await LeerAsync(c, "/facturas/lista"), "facturas");
         facturas.Single(f => T(f, "clienteNombre") == "Con correo SL").GetProperty("enviadaEn").ValueKind.Should().Be(JsonValueKind.String);
         facturas.Single(f => T(f, "clienteNombre") == "Sin correo SL").GetProperty("enviadaEn").ValueKind.Should().Be(JsonValueKind.Null);
@@ -324,7 +324,7 @@ public sealed class FacturasPeriodicasEndpointsTests : IClassFixture<FabricaApiP
         correo.Falla = true;
         var id = Id(await CrearAsync(c, Ruta, new { Nombre = "Otra", ClienteId = Id(con), Periodicidad = "Mensual", PrimeraEmision = DiaUno(), Lineas = Cuota(), EnviarPorCorreo = true }));
         var hecha = await CrearAsync(c, $"{Ruta}/{id}/emitir", new { });
-        L(hecha, "avisos").Single().GetString().Should().EndWith("no se ha podido mandar por correo: el servidor de correo no la ha admitido.");
+        L(hecha, "avisos").Single().GetString().Should().EndWith("no se ha podido enviar por correo: el servidor de correo no la ha admitido.");
         T(L(await VerAsync(c, id), "sucesos")[0], "tipo").Should().Be("Correo");
     }
 

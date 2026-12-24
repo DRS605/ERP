@@ -98,12 +98,12 @@ public class CalculoCargosTests
 
         var puesto = CalculoCargos.Repartir(lineas, [EnElPrecio(0.1m, CalculoCargo.PorKilo)]);
         puesto.Error.Codigo.Should().Be("cargo.falta_medida");
-        puesto.Error.Mensaje.Should().Be("La ficha de «Caja sin peso» no dice lo que pesa, y «Transporte» lo necesita.");
+        puesto.Error.Mensaje.Should().Be("La ficha de «Caja sin peso» no indica lo que pesa, necesario para «Transporte».");
         CalculoCargos.Repartir(lineas, [EnElPrecio(10m, reparto: RepartoCargo.PorKilos)]).Error.Codigo.Should().Be("cargo.falta_medida");
 
         var deSiempre = CalculoCargos.Repartir(lineas, [EnElPrecio(0.1m, CalculoCargo.PorKilo, porDefecto: true)]).Valor;
         deSiempre.PorLinea.Select(l => l.Count).Should().Equal(1, 0);
-        deSiempre.Avisos.Should().ContainSingle().Which.Should().EndWith("lo necesita. No se le ha aplicado.");
+        deSiempre.Avisos.Should().ContainSingle().Which.Should().EndWith("«Transporte». No se ha aplicado.");
     }
 
     [Fact]

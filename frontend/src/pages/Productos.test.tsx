@@ -90,7 +90,7 @@ describe("Lista de artículos", () => {
     expect(within(fila).getByText("Envase o embalaje")).toBeInTheDocument();
     expect(within(fila).getByText("Solo compra")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Se venden" }));
+    fireEvent.click(screen.getByRole("button", { name: "De venta" }));
     fireEvent.change(screen.getByLabelText("Clase", { selector: "select" }), { target: { value: "Envase" } });
     fireEvent.click(screen.getByRole("button", { name: "Incluir bajas" }));
     await waitFor(() => {
@@ -113,7 +113,7 @@ describe("Ficha del artículo", () => {
     fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f1" } });
     pestana("Precios");
     // Sin elegir IVA, el artículo toma el de su familia: lo resuelve el servidor y la ficha enseña cuál será.
-    expect((document.getElementById("ar_iva") as HTMLSelectElement).selectedOptions[0].text).toBe("El de la familia (IVA10)");
+    expect((document.getElementById("ar_iva") as HTMLSelectElement).selectedOptions[0].text).toBe("Según familia (IVA10)");
     escribir("Precio de venta sin IVA", "2,5");
     guardar();
     await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({ nombre: "Zumo", referencia: null, familiaId: "f1", codigoIva: null, codigoIvaCompra: null, sinRecargo: false, precioUnitario: 2.5, clase: "Mercaderia" })));
@@ -128,7 +128,7 @@ describe("Ficha del artículo", () => {
     fireEvent.click(screen.getByText("+ Nuevo artículo"));
     await screen.findByRole("option", { name: "Fruta" });
     fireEvent.change(document.getElementById("ar_nombre")!, { target: { value: "Naranja" } });
-    fireEvent.click(screen.getByLabelText("Se vende"));
+    fireEvent.click(screen.getByLabelText("Artículo de venta"));
     fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f3" } });
     await waitFor(() => expect(screen.getByLabelText("Código")).toHaveAttribute("placeholder", "FR-0001"));
     expect(document.getElementById("ar_clase")).toHaveValue("MateriaPrima");
@@ -167,7 +167,7 @@ describe("Ficha del artículo", () => {
     fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f3" } });
     expect(screen.getByRole("note")).toHaveTextContent("Fruta lleva clase: Materia prima");
     expect(document.getElementById("ar_clase")).not.toHaveValue("MateriaPrima");
-    fireEvent.click(screen.getByRole("button", { name: "Poner lo de la familia" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar los datos de la familia" }));
     expect(document.getElementById("ar_clase")).toHaveValue("MateriaPrima");
     expect(screen.queryByRole("note")).toBeNull();
   });
@@ -189,7 +189,7 @@ describe("Ficha del artículo", () => {
     fireEvent.change(campo, { target: { value: "40" } });
     fireEvent.blur(campo);
     expect(document.getElementById("ar_venta")).toHaveValue("22");
-    expect(screen.getByText("Vacía, la de cada comercial.")).toBeInTheDocument();
+    expect(screen.getByText("Sin indicar: según comercial.")).toBeInTheDocument();
     escribir("Comisión del comercial (%)", "101");
     guardar();
     expect(await screen.findByText("La comisión del comercial va de 0 a 100 %.")).toBeInTheDocument();
@@ -215,15 +215,15 @@ describe("Ficha del artículo", () => {
     await screen.findByRole("option", { name: "Libros" });
     fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f9" } });
     pestana("Precios");
-    const tabla = await screen.findByRole("table", { name: "Lo que cuesta" });
+    const tabla = await screen.findByRole("table", { name: "Costes" });
     const filas = within(tabla).getAllByRole("row").slice(1).map((f) => (f.textContent ?? "").replace(/\s/g, " "));
     expect(filas).toHaveLength(4);
     expect(filas[0]).toContain("Precio de compra de la ficha13,20 €");
     expect(filas[1]).toContain("Valora las existencias");
     expect(filas[2]).toContain("01/12/2026 · AC-7");
     expect(filas[3]).toContain("Imprenta SurProveedor habitual12,54 €");
-    expect(screen.getByText(/La de Libros: 3 %/)).toBeInTheDocument();
-    expect(screen.getByText(/Hay 40 .*560,00/)).toBeInTheDocument();
+    expect(screen.getByText(/Según Libros: 3 %/)).toBeInTheDocument();
+    expect(screen.getByText(/^Existencias: 40 .*560,00/)).toBeInTheDocument();
     // Lo que se escribe en la ficha se ve al momento en su fila.
     escribir("Precio de compra", "10");
     expect(within(tabla).getAllByRole("row")[1]).toHaveTextContent("10,00");
@@ -238,12 +238,12 @@ describe("Ficha del artículo", () => {
     await abrirFicha("Libro técnico");
     pestana("Fiscal");
     const compra = document.getElementById("ar_iva_compra") as HTMLSelectElement;
-    expect(compra.selectedOptions[0].text).toBe("El de venta (IVA4)");
+    expect(compra.selectedOptions[0].text).toBe("Igual que en venta (IVA4)");
     const tabla = screen.getByRole("table", { name: "Impuestos en los documentos" });
     expect(within(tabla).getByText("0,5%")).toBeInTheDocument();
     fireEvent.change(document.getElementById("ar_iva_venta")!, { target: { value: "IVA10" } });
     fireEvent.change(compra, { target: { value: "IVA4" } });
-    fireEvent.click(screen.getByLabelText("No lleva recargo de equivalencia"));
+    fireEvent.click(screen.getByLabelText("Sin recargo de equivalencia"));
     expect(within(tabla).queryByText("1,4%")).toBeNull();
     expect(within(tabla).getByRole("row", { name: /Compra a un proveedor/ })).toHaveTextContent("IVA superreducido (4%)");
     guardar();
@@ -409,7 +409,7 @@ describe("Ficha del artículo", () => {
     post.mockResolvedValue({ id: "p1", eliminado: false, activo: false });
     await abrirFicha("Libro técnico");
     fireEvent.click(screen.getByRole("button", { name: "Dar de baja" }));
-    const dialogo = await screen.findByText(/No se podrá poner en/);
+    const dialogo = await screen.findByText(/^No se admitirá en/);
     expect(dialogo).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Dar de baja" }).pop()!);
     await waitFor(() => expect(post).toHaveBeenCalledWith("/productos/p1/baja"));

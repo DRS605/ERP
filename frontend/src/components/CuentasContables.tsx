@@ -9,9 +9,9 @@ import {
 
 const PARA = { cliente: "Todos los clientes", proveedor: "Todos los proveedores", almacen: "" };
 const SIN_CUENTA: Record<string, string> = {
-  Ventas: "La de las reglas de contabilización o la general (705)",
-  Compras: "La del proveedor, la de las reglas o la general (629)",
-  Consumo: "Ninguna: lo consumido se queda en la variación de existencias",
+  Ventas: "Según las reglas de contabilización o la general (705)",
+  Compras: "Según el proveedor, las reglas o la general (629)",
+  Consumo: "Ninguna: el consumo queda en la variación de existencias",
 };
 
 /**
@@ -43,12 +43,12 @@ export function CuentasContables({ estado, clase }: { estado: EstadoCuentasConta
     if (uso.valor === "Existencias") {
       if (clase === "Servicio") return "Un servicio no tiene existencias";
       const suya = clase && existenciasPorClase(clase);
-      return suya ? `${conNombre(suya)}, por su clase` : "La de la clase de cada artículo (300 mercaderías, 310 materias primas…)";
+      return suya ? `${conNombre(suya)}, por su clase` : "Según la clase del artículo (300 mercaderías, 310 materias primas…)";
     }
     if (uso.valor === "VariacionExistencias") {
       if (clase === "Servicio") return "";
       const de = deExistencias || heredadas.find((x) => x.uso === "Existencias")?.cuenta || (clase && existenciasPorClase(clase));
-      return de ? `${conNombre(variacionDe(de))}, por la de existencias` : "La que corresponde a la de existencias (610 para la 300…)";
+      return de ? `${conNombre(variacionDe(de))}, por la de existencias` : "Según la cuenta de existencias (610 para la 300…)";
     }
     return uso.siNo ? `La misma que en ${uso.siNo.toLowerCase()}` : SIN_CUENTA[uso.valor];
   }
@@ -56,14 +56,14 @@ export function CuentasContables({ estado, clase }: { estado: EstadoCuentasConta
     const cuenta = f.cuenta.trim();
     if (!cuenta) return f.excepcion ? "" : heredada(uso);
     const d = describirCuenta(cuenta, plan);
-    if (!d) return plan.length > 0 && cuenta.length >= 3 ? "No está en el plan ni cuelga de ninguna de sus cuentas" : "";
+    if (!d) return plan.length > 0 && cuenta.length >= 3 ? "La cuenta no existe en el plan contable" : "";
     return d.nombre + (d.nueva ? ", se da de alta al contabilizar" : "");
   }
 
   const guardado = estado.centroGuardado;
   const hayCentros = estado.centros.length > 0 || !!estado.centro || !!estado.centroHeredado;
 
-  if (estado.fallo) return <p className="vacio-ficha">No se han podido leer las cuentas de {empresa}. Cierra la ficha y vuelve a abrirla.</p>;
+  if (estado.fallo) return <p className="vacio-ficha">No se han podido leer las cuentas de {empresa}. Abre de nuevo la ficha.</p>;
   if (estado.cargando) return <p className="vacio-ficha">Cargando…</p>;
   return (
     <>
@@ -79,7 +79,7 @@ export function CuentasContables({ estado, clase }: { estado: EstadoCuentasConta
             <th>Operación</th>
             <th>Para</th>
             <th>Cuenta</th>
-            <th>Cuenta que se usa</th>
+            <th>Cuenta aplicada</th>
             <th />
           </tr>
         </thead>
@@ -96,7 +96,7 @@ export function CuentasContables({ estado, clase }: { estado: EstadoCuentasConta
                       {f.excepcion ? (
                         <select aria-label={`Tipo de ${uso.lado} de la cuenta de ${uso.nombre.toLowerCase()}`} value={f.tipoTercero} disabled={!puede}
                           onChange={(e) => cambiar(f.clave, { tipoTercero: e.target.value })}>
-                          <option value="">Elige un tipo</option>
+                          <option value="">Selecciona un tipo</option>
                           {f.tipoTercero && !elegibles.some((t) => t.nombre === f.tipoTercero) && <option value={f.tipoTercero}>{f.tipoTercero}</option>}
                           {elegibles.map((t) => <option key={t.id} value={t.nombre}>{t.nombre}</option>)}
                         </select>
@@ -138,10 +138,10 @@ export function CuentasContables({ estado, clase }: { estado: EstadoCuentasConta
             <Campo etiqueta="Centro por defecto" id={`${lista}-centro`} ancho={3}>
               <SelectorCentroCoste id={`${lista}-centro`} centros={estado.centros} valor={estado.centro} disabled={!puede} onCambio={estado.setCentro}
                 actual={guardado && `${guardado.texto}${guardado.activo ? "" : " (inactivo)"}`}
-                vacio={estado.centroHeredado ? `El de ${estado.centroHeredado.origen} (${estado.centroHeredado.texto})` : "Ninguno"} />
+                vacio={estado.centroHeredado ? `Según ${estado.centroHeredado.origen} (${estado.centroHeredado.texto})` : "Ninguno"} />
             </Campo>
           </div>
-          <p className="nota-campo">Su parte de cada factura o gasto que no indique otro centro va a este, y también su consumo interno.</p>
+          <p className="nota-campo">Centro de los importes de facturas y gastos sin otro centro asignado y del consumo interno.</p>
         </>
       )}
     </>

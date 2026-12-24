@@ -285,12 +285,12 @@ public sealed class ConsultarPreciosCompra
 
     private static string NombreSituacion(SituacionPrecioCompra s) => s switch
     {
-        SituacionPrecioCompra.Suben => "Han subido",
-        SituacionPrecioCompra.Bajan => "Han bajado",
-        SituacionPrecioCompra.HayMasBarato => "Otro proveedor lo da más barato",
+        SituacionPrecioCompra.Suben => "Subidas",
+        SituacionPrecioCompra.Bajan => "Bajadas",
+        SituacionPrecioCompra.HayMasBarato => "Otro proveedor con precio inferior",
         SituacionPrecioCompra.Terminan => "Terminan en 30 días",
         SituacionPrecioCompra.Antiguos => "Más de un año sin cambiar",
         SituacionPrecioCompra.SinPrecio => "Sin precio",
-        _ => "Con otro precio ya puesto",
+        _ => "Con otro precio registrado",
     };
 }

@@ -41,7 +41,7 @@ export function FichaDivisa({ divisa, puede, onCerrar, onCambio }: Props) {
     { clave: "fecha", titulo: "Fecha", valor: (c) => c.fecha, render: (c) => fecha(c.fecha) },
     { clave: "porEuro", titulo: `${divisa.codigo} por 1 €`, numerica: true, valor: (c) => c.porEuro, render: (c) => numeroCambio(c.porEuro) },
     { clave: "tasa", titulo: `Euros por 1 ${divisa.codigo}`, numerica: true, valor: (c) => c.tasaEur, render: (c) => numeroCambio(c.tasaEur) },
-    { clave: "origen", titulo: "De dónde sale", filtro: "opciones", render: (c) => nombreOrigenCambio(c.origen) },
+    { clave: "origen", titulo: "Origen", filtro: "opciones", render: (c) => nombreOrigenCambio(c.origen) },
     ...(puede ? [{ clave: "acciones", titulo: "", render: (c: TipoCambio) => (
       <div className="botones-lineas" style={{ marginBottom: 0 }}>
         <button type="button" className="btn small terciario" onClick={() => setPoner(c)}>Cambiar</button>
@@ -64,7 +64,7 @@ export function FichaDivisa({ divisa, puede, onCerrar, onCambio }: Props) {
           id: "cambios",
           titulo: "Tipos de cambio",
           contenido: error ? <p className="aviso error" role="alert">{error}</p> : cambios === null ? <p className="vacio-ficha">Cargando…</p> : (
-            <DataTable nombres={["tipo de cambio", "tipos de cambio"]} exportarComo={`cambios-${divisa.codigo}`} columnas={columnas} filas={cambios} claveFila={(c) => c.id} vacio="Aún no tiene ningún tipo de cambio." />
+            <DataTable nombres={["tipo de cambio", "tipos de cambio"]} exportarComo={`cambios-${divisa.codigo}`} columnas={columnas} filas={cambios} claveFila={(c) => c.id} vacio="Sin tipos de cambio." />
           ),
         }]}
       />
@@ -72,7 +72,7 @@ export function FichaDivisa({ divisa, puede, onCerrar, onCambio }: Props) {
       {quitar && (
         <Confirmacion titulo="Quitar el tipo de cambio" textoAceptar="Quitar" peligro onCancelar={() => setQuitar(null)}
           onAceptar={async () => { await api.del(`/tipos-cambio/${quitar.id}`); hecho("Tipo de cambio quitado."); }}>
-          Se quita el del {fecha(quitar.fecha)}. Lo que ya se hizo con él no cambia.
+          Se elimina el del {fecha(quitar.fecha)}. Los documentos ya emitidos no cambian.
         </Confirmacion>
       )}
     </>

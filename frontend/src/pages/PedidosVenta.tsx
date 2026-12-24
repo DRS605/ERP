@@ -60,8 +60,8 @@ export function PedidosVenta() {
   const columnas = useMemo<Columna<ResumenPedido>[]>(() => [
     { clave: "fecha", titulo: "Fecha", valor: (p) => p.fecha, render: (p) => fecha(p.fecha) },
     { clave: "numero", titulo: "Número", valor: (p) => p.numeroCompleto, render: (p) => <><strong className="mono entero">{p.numeroCompleto}</strong>{p.referencia && <span className="dato-menor entero">{p.referencia}</span>}</> },
-    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (p) => p.clienteNombre, render: (p) => <>{p.clienteNombre}{p.direccionEnvio && <span className="dato-menor dos-lineas" title={p.direccionEnvio}>{p.direccionEnvio}</span>}{p.facturarANombre && <span className="dato-menor">Se factura a {p.facturarANombre}</span>}</> },
-    { clave: "paga", titulo: "Se factura a", soloExportar: true, valor: (p) => p.facturarANombre ?? "", render: () => null },
+    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (p) => p.clienteNombre, render: (p) => <>{p.clienteNombre}{p.direccionEnvio && <span className="dato-menor dos-lineas" title={p.direccionEnvio}>{p.direccionEnvio}</span>}{p.facturarANombre && <span className="dato-menor">Facturar a {p.facturarANombre}</span>}</> },
+    { clave: "paga", titulo: "Facturar a", soloExportar: true, valor: (p) => p.facturarANombre ?? "", render: () => null },
     { clave: "entrega", titulo: "Entrega", valor: (p) => p.fechaEntrega ?? "", render: (p) => (p.fechaEntrega ? <>{fecha(p.fechaEntrega)}{conRetraso(p) && <span className="dato-menor mal">Con retraso</span>}</> : "") },
     {
       clave: "estado", titulo: "Estado", filtro: "opciones", valor: (p) => situacionDe(p).nombre,
@@ -71,13 +71,13 @@ export function PedidosVenta() {
     { clave: "almacen", titulo: "Almacén", soloExportar: true, valor: (p) => p.almacenNombre ?? "", render: () => null }, // Se busca arriba.
     { clave: "urgente", titulo: "Urgente", soloExportar: true, valor: (p) => (p.urgente ? "Sí" : ""), render: () => null },
     { clave: "solicitado", titulo: "Solicitado por", soloExportar: true, valor: (p) => p.solicitadoPor ?? "", render: () => null },
-    { clave: "via", titulo: "Ha llegado por", soloExportar: true, valor: (p) => nombreVia(p.via), render: () => null },
+    { clave: "via", titulo: "Vía de recepción", soloExportar: true, valor: (p) => nombreVia(p.via), render: () => null },
     { clave: "transportista", titulo: "Transportista", soloExportar: true, valor: (p) => p.transportistaNombre ?? "", render: () => null },
     { clave: "pago", titulo: "Forma de pago", soloExportar: true, valor: (p) => p.formaPagoNombre ?? "", render: () => null },
     // Lo cancelado no suma.
     { clave: "base", titulo: "Base", numerica: true, valor: (p) => (p.situacion === "Cancelado" ? 0 : p.base), suma: (t) => eur(t), render: (p) => (p.situacion === "Cancelado" ? <s className="muted">{eur(p.base)}</s> : <>{eur(p.base)}<EnSuMoneda divisa={p.divisa} importe={p.baseDivisa} /></>) },
-    { clave: "servir", titulo: "Por servir", numerica: true, valor: (p) => p.porServir, suma: (t) => eur(t), render: (p) => (p.porServir !== 0 ? <strong>{eur(p.porServir)}</strong> : "") },
-    { clave: "facturar", titulo: "Por facturar", numerica: true, valor: (p) => p.porFacturar, suma: (t) => eur(t), render: (p) => (p.porFacturar !== 0 ? eur(p.porFacturar) : "") },
+    { clave: "servir", titulo: "Pendiente de servir", numerica: true, valor: (p) => p.porServir, suma: (t) => eur(t), render: (p) => (p.porServir !== 0 ? <strong>{eur(p.porServir)}</strong> : "") },
+    { clave: "facturar", titulo: "Pendiente de facturar", numerica: true, valor: (p) => p.porFacturar, suma: (t) => eur(t), render: (p) => (p.porFacturar !== 0 ? eur(p.porFacturar) : "") },
   ], []);
   const tabla = useTabla(columnas, pedidos);
 
@@ -121,11 +121,11 @@ export function PedidosVenta() {
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {lista === null && !error && <p className="muted">Cargando…</p>}
-          {lista?.hayMas && <p className="aviso" role="note">Hay más pedidos de los que caben. Acorta las fechas o busca algo concreto para verlos.</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
           {lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["pedido", "pedidos"]} exportarComo="pedidos-venta" claveFila={(p) => p.id} onFila={(p) => abrir(p)}
-                vacio={Object.values(filtros).some(Boolean) ? "Ninguno coincide con la búsqueda." : "Aún no hay pedidos de venta."} />
+                vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "No hay pedidos de venta."} />
             </div>
           )}
         </div>

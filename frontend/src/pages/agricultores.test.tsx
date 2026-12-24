@@ -131,7 +131,7 @@ describe("Agricultores: lista y ficha", () => {
     fireEvent.click(pestana("Fiscal"));
     expect(screen.getByLabelText("Régimen de IVA")).toHaveValue("Reagp");
     expect(screen.getByLabelText("Compensación")).toHaveValue("REAGP12");
-    expect(opciones("Compensación")).toEqual(["El de su régimen (REAGP12)", "REAGP12 · REAGP agrícola", "REAGP105 · REAGP ganadería y pesca"]);
+    expect(opciones("Compensación")).toEqual(["Según régimen (REAGP12)", "REAGP12 · REAGP agrícola", "REAGP105 · REAGP ganadería y pesca"]);
     expect(screen.queryByLabelText("Autofacturación desde")).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Clave de retención (190)"), { target: { value: "H04" } });
@@ -139,8 +139,8 @@ describe("Agricultores: lista y ficha", () => {
 
     // En régimen general repercute IVA: la compensación ya no vale y se vuelve al propuesto.
     fireEvent.change(screen.getByLabelText("Régimen de IVA"), { target: { value: "General" } });
-    expect(screen.getByLabelText("IVA de lo que vende")).toHaveValue("");
-    expect(opciones("IVA de lo que vende")).toEqual(["El de su régimen (IVA4)", "IVA21 · IVA general", "IVA4 · IVA superreducido"]);
+    expect(screen.getByLabelText("IVA de sus ventas")).toHaveValue("");
+    expect(opciones("IVA de sus ventas")).toEqual(["Según régimen (IVA4)", "IVA21 · IVA general", "IVA4 · IVA superreducido"]);
     fireEvent.change(screen.getByLabelText("Autofacturación desde"), { target: { value: "2026-01-01" } });
 
     fireEvent.click(pestana("Socio"));
@@ -179,7 +179,7 @@ describe("Agricultores: lista y ficha", () => {
     expect(screen.getByLabelText("Régimen de IVA")).toHaveValue("General");
 
     fireEvent.change(screen.getByLabelText("Régimen de IVA"), { target: { value: "Reagp" } });
-    expect(screen.getByText(/no pueden estar en el REAGP/)).toBeInTheDocument();
+    expect(screen.getByText(/no pueden acogerse al REAGP/)).toBeInTheDocument();
     fireEvent.click(pestana("Datos"));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(pestana("Fiscal")).toHaveAttribute("aria-selected", "true"));
@@ -196,14 +196,14 @@ describe("Agricultores: lista y ficha", () => {
     del.mockResolvedValue(JOAQUIN);
     await abrir("Joaquín Pérez Lloret");
     fireEvent.click(pestana("Fiscal"));
-    fireEvent.click(await screen.findByRole("button", { name: "Comprarle con su ficha de proveedor 40" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Usar la ficha de proveedor 40" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/agricultores/a1/proveedor", { proveedorId: "p1" }));
     expect(await screen.findByLabelText("Ficha de proveedor")).toHaveValue("40 · Joaquín Pérez Lloret");
-    expect(screen.getByText(/su régimen, IVA y retención se llevan desde aquí/)).toBeInTheDocument();
+    expect(screen.getByText(/el régimen, el IVA y la retención se gestionan desde aquí/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Dejar de usar esta ficha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desvincular ficha" }));
     await waitFor(() => expect(del).toHaveBeenCalledWith("/agricultores/a1/proveedor"));
-    expect(await screen.findByRole("button", { name: "Comprarle con su ficha de proveedor 40" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Usar la ficha de proveedor 40" })).toBeInTheDocument();
   });
 
   it("si su NIF no tiene ficha de proveedor se la crea", async () => {
@@ -224,10 +224,10 @@ describe("Agricultores: lista y ficha", () => {
     await abrir("Joaquín Pérez Lloret");
     fireEvent.click(pestana("Fiscal"));
     const elegir = await screen.findByLabelText("Ficha de proveedor de su NIF");
-    expect(opciones("Ficha de proveedor de su NIF")).toEqual(["Elige una", "40 · Joaquín Pérez Lloret", "45 · Huerta Pérez (de baja)"]);
-    expect(screen.getByRole("button", { name: "Comprarle con esta ficha" })).toBeDisabled();
+    expect(opciones("Ficha de proveedor de su NIF")).toEqual(["Selecciona una", "40 · Joaquín Pérez Lloret", "45 · Huerta Pérez (de baja)"]);
+    expect(screen.getByRole("button", { name: "Usar esta ficha de proveedor" })).toBeDisabled();
     fireEvent.change(elegir, { target: { value: "p5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Comprarle con esta ficha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Usar esta ficha de proveedor" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/agricultores/a1/proveedor", { proveedorId: "p5" }));
     expect(await screen.findByText("De baja", { selector: ".pill" })).toBeInTheDocument();
   });
@@ -291,7 +291,7 @@ describe("Proveedor con el que se le compra a un agricultor", () => {
         <FichaProveedor proveedor={proveedor} pestana="fiscal" onCerrar={() => undefined} onGuardado={() => undefined} onCambio={() => undefined} />
       </ProveedorToast>,
     );
-    expect(await screen.findByText(/se llevan en la ficha del agricultor «Joaquín Pérez Lloret»/)).toBeInTheDocument();
+    expect(await screen.findByText(/se gestionan en la ficha del agricultor «Joaquín Pérez Lloret»/)).toBeInTheDocument();
     expect(screen.getByLabelText("Régimen de IVA")).toBeDisabled();
     expect(screen.getByLabelText("IVA por defecto en sus gastos")).toBeDisabled();
     expect(screen.getByLabelText("Retención IRPF por defecto (%)")).toBeDisabled();

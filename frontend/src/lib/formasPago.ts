@@ -82,19 +82,19 @@ export const etiquetaUso = (u: UsoFormaPago | null | undefined) => USOS.find((x)
 export function efectoMedio(m: MedioPago): string {
   switch (m) {
     case "Domiciliacion":
-      return "Cobros: entran en la remesa de recibos SEPA. Pagos: no salen en ningún fichero, los carga el proveedor.";
+      return "Cobros: incluidos en la remesa de recibos SEPA. Pagos: sin fichero, los carga el proveedor.";
     case "Transferencia":
-      return "Cobros: no van en la remesa de recibos. Pagos: salen en el fichero de transferencias SEPA.";
+      return "Cobros: sin remesa de recibos. Pagos: incluidos en el fichero de transferencias SEPA.";
     case "Confirming":
-      return "Pagos: salen en el fichero de confirming, no en el de transferencias. Cobros: no van en la remesa de recibos.";
+      return "Cobros: sin remesa de recibos. Pagos: incluidos en el fichero de confirming.";
     case "Efectivo":
     case "Tarjeta":
     case "Cheque":
     case "Pagare":
     case "Compensacion":
-      return "No sale en ninguna remesa ni fichero bancario.";
+      return "No se incluye en remesas ni ficheros bancarios.";
     default:
-      return "Vale para cualquier remesa o fichero bancario.";
+      return "Válido para cualquier remesa o fichero bancario.";
   }
 }
 

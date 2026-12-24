@@ -39,12 +39,12 @@ public class BloqueoDocumentoTests
         var control = new Cerrado(new DateOnly(2025, 6, 30));
         var fecha = DateOnly.Parse(dia, System.Globalization.CultureInfo.InvariantCulture);
         var nuevo = await control.NoAdmiteAsync(Empresa, TipoDocumento.AlbaranVenta, fecha, "albaranventa");
-        var hecho = await control.NoDejaTocarAsync(Empresa, TipoDocumento.Factura, fecha, "factura", "La factura FA2025/000001", "haz una rectificativa");
+        var hecho = await control.NoDejaTocarAsync(Empresa, TipoDocumento.Factura, fecha, "factura", "La factura FA2025/000001", "crea una rectificativa");
         (nuevo is not null, hecho is not null).Should().Be((cerrado, cerrado));
         if (cerrado)
         {
-            (nuevo!.Codigo, nuevo.Mensaje).Should().Be(("albaranventa.periodo_bloqueado", "El periodo está cerrado hasta el 30/06/2025 para albaranes de venta: tiene que llevar una fecha posterior."));
-            hecho!.Mensaje.Should().StartWith("La factura FA2025/000001 es del").And.EndWith("cerrado hasta el 30/06/2025: haz una rectificativa.");
+            (nuevo!.Codigo, nuevo.Mensaje).Should().Be(("albaranventa.periodo_bloqueado", "El periodo está cerrado hasta el 30/06/2025 para albaranes de venta: indica una fecha posterior."));
+            hecho!.Mensaje.Should().StartWith("La factura FA2025/000001 es del").And.EndWith("cerrado hasta el 30/06/2025: crea una rectificativa.");
         }
 
         (await new Cerrado(null).NoAdmiteAsync(Empresa, TipoDocumento.Factura, fecha, "factura")).Should().BeNull();

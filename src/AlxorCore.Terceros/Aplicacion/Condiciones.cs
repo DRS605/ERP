@@ -177,7 +177,7 @@ public sealed class GuardarCondicionesTercero
             var quien = tipo == TipoTercero.Cliente ? "del cliente" : "del proveedor";
             if (cuenta is null || cuenta.SujetoId != sujetoId)
             {
-                return Resultado.Fallo(Error.Validacion("condiciones.cuenta_tercero_ajena", $"La cuenta bancaria elegida no es {quien}: elige una de su pestaña Bancos."));
+                return Resultado.Fallo(Error.Validacion("condiciones.cuenta_tercero_ajena", $"La cuenta bancaria seleccionada no es {quien}: selecciona una de su pestaña Bancos."));
             }
 
             if (!cuenta.Activa)
@@ -197,28 +197,28 @@ public sealed class GuardarCondicionesTercero
             if (uso is null)
             {
                 return Resultado.Fallo(Error.Validacion("condiciones.forma_pago_no_encontrada",
-                    tipo == TipoTercero.Cliente ? "La forma de cobro elegida no existe en esta empresa." : "La forma de pago elegida no existe en esta empresa."));
+                    tipo == TipoTercero.Cliente ? "La forma de cobro seleccionada no existe en esta empresa." : "La forma de pago seleccionada no existe en esta empresa."));
             }
 
             if (tipo == TipoTercero.Cliente ? !MediosPago.ValeParaCobros(uso.Value) : !MediosPago.ValeParaPagos(uso.Value))
             {
                 return Resultado.Fallo(Error.Validacion("condiciones.forma_pago_uso",
                     tipo == TipoTercero.Cliente
-                        ? "La forma elegida es solo para pagos a proveedores: elige una forma de cobro."
-                        : "La forma elegida es solo para cobros a clientes: elige una forma de pago."));
+                        ? "La forma seleccionada es solo para pagos a proveedores: selecciona una forma de cobro."
+                        : "La forma seleccionada es solo para cobros a clientes: selecciona una forma de pago."));
             }
         }
 
         if (datos.CuentaBancariaEmpresaId is { } bancoId && bancoId != Guid.Empty
             && !await _referencias.CuentaBancariaEmpresaActivaAsync(empresaId, bancoId, ct).ConfigureAwait(false))
         {
-            return Resultado.Fallo(Error.Validacion("condiciones.banco_propio_no_valido", "El banco propio elegido no es una cuenta activa de esta empresa."));
+            return Resultado.Fallo(Error.Validacion("condiciones.banco_propio_no_valido", "El banco propio seleccionado no es una cuenta activa de esta empresa."));
         }
 
         if (tipo == TipoTercero.Cliente && datos.TarifaId is { } tarifaId && tarifaId != Guid.Empty
             && !await _referencias.TarifaDeEmpresaAsync(empresaId, tarifaId, ct).ConfigureAwait(false))
         {
-            return Resultado.Fallo(Error.Validacion("condiciones.tarifa_no_valida", "La tarifa elegida no existe en esta empresa."));
+            return Resultado.Fallo(Error.Validacion("condiciones.tarifa_no_valida", "La tarifa seleccionada no existe en esta empresa."));
         }
 
         if (tipo == TipoTercero.Proveedor && !string.IsNullOrWhiteSpace(datos.CuentaGasto)

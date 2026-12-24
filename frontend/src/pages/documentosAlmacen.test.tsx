@@ -95,18 +95,18 @@ describe("Documentos de almacén", () => {
     await screen.findByRole("option", { name: "Robo o extravío" });
     expect(screen.queryByRole("option", { name: "Existencias iniciales" })).not.toBeInTheDocument();
     await anadirZumo();
-    escribir("Salen, línea 1", "50");
+    escribir("Salida, línea 1", "50");
     // Lo caducado no sale solo: hay que elegirlo.
-    expect(await screen.findByText(/Solo hay 40 botellas sin contar lo caducado/)).toBeInTheDocument();
-    escribir("De dónde, línea 1", "u1|Z-1");
-    escribir("Salen, línea 1", "6");
-    expect(screen.queryByText(/Solo hay/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Existencias: 40 botellas sin incluir lotes caducados/)).toBeInTheDocument();
+    escribir("Origen, línea 1", "u1|Z-1");
+    escribir("Salida, línea 1", "6");
+    expect(screen.queryByText(/Existencias:/)).not.toBeInTheDocument();
     expect(await screen.findAllByText(/13,50/)).toHaveLength(2);
     fireEvent.click(screen.getByText("Registrar"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Elige el motivo.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Selecciona el motivo.");
     escribir("Motivo", "robo");
     fireEvent.click(screen.getByText("Registrar"));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("«Robo o extravío» pide una explicación"));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("«Robo o extravío» exige una explicación"));
     escribir(/^Observaciones/, "Faltaba una caja");
     fireEvent.click(screen.getByText("Registrar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/documentos", expect.objectContaining({
@@ -123,12 +123,12 @@ describe("Documentos de almacén", () => {
     responder({ "/productos/p": PAPEL });
     montar("/documentos-almacen/nuevo?tipo=Regularizacion&productoId=p");
     // Solo está en un sitio: no hace falta elegirlo.
-    await waitFor(() => expect(screen.getByLabelText("Qué se ha contado, línea 1")).toHaveValue("u1|"));
-    escribir("Hay de verdad, línea 1", "0");
+    await waitFor(() => expect(screen.getByLabelText("Ubicación y lote, línea 1")).toHaveValue("u1|"));
+    escribir("Existencias reales, línea 1", "0");
     expect(screen.getByText("−10 paquetes")).toBeInTheDocument();
-    escribir("Hay de verdad, línea 1", "10");
+    escribir("Existencias reales, línea 1", "10");
     expect(screen.getByText("Cuadra")).toBeInTheDocument();
-    escribir("Hay de verdad, línea 1", "0");
+    escribir("Existencias reales, línea 1", "0");
     fireEvent.click(screen.getByText("Guardar borrador"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/documentos", expect.objectContaining({
       motivoId: "inventario", registrar: false, lineas: [{ productoId: "p", cantidad: 0, ubicacionId: "u1", lote: null, observaciones: null, exacta: true }],
@@ -139,12 +139,12 @@ describe("Documentos de almacén", () => {
     const lineas = [{ productoId: "z", codigo: "ZUMO", articulo: "Zumo de naranja", unidad: "botella", cantidad: 6, ubicacionId: "u1", ubicacion: "B-01", lote: "Z-1", caducidad: "2026-12-19" }];
     responder({ "/inventario/documentos/propuesta": [{ almacenId: "a1", almacen: "Central", lineas }, { almacenId: "a2", almacen: "Tienda", lineas }] });
     const router = montar("/documentos-almacen");
-    fireEvent.click(await screen.findByText("Dar de baja lo caducado"));
+    fireEvent.click(await screen.findByText("Dar de baja lotes caducados"));
     fireEvent.click((await screen.findAllByText("Preparar la salida"))[0]);
     await waitFor(() => expect(router.state.location.search).toBe("?tipo=Salida&almacenId=a1&baja=caducado"));
-    await waitFor(() => expect(screen.getByLabelText("De dónde, línea 1")).toHaveValue("u1|Z-1"));
+    await waitFor(() => expect(screen.getByLabelText("Origen, línea 1")).toHaveValue("u1|Z-1"));
     await waitFor(() => expect(screen.getByLabelText("Motivo")).toHaveValue("caducado"));
-    expect(screen.getByLabelText("Salen, línea 1")).toHaveValue(6);
+    expect(screen.getByLabelText("Salida, línea 1")).toHaveValue(6);
   });
 
   it("anular pide el motivo y el documento queda anulado a la vista", async () => {
@@ -165,7 +165,7 @@ describe("Documentos de almacén", () => {
     montar("/documentos-almacen/d1");
     expect(await screen.findByRole("heading", { name: "Salida en borrador" })).toBeInTheDocument();
     expect(screen.queryByText("Registrar")).not.toBeInTheDocument();
-    expect(screen.queryByText("Hacer otro igual")).not.toBeInTheDocument();
+    expect(screen.queryByText("Duplicar")).not.toBeInTheDocument();
     expect(screen.getByText("Imprimir")).toBeInTheDocument();
   });
 
@@ -189,7 +189,7 @@ describe("Documentos de almacén", () => {
     };
     responder({ "/inventario/movimientos": { movimientos: [mov, { ...mov, id: "m2", tipo: "Venta", referencia: "A-7", origenTipo: "AlbaranVenta", origenId: "x", anulado: true }], hayMas: true } });
     const router = montar("/movimientos-almacen");
-    expect(await screen.findByText(/Hay más movimientos/)).toBeInTheDocument();
+    expect(await screen.findByText(/Demasiados resultados/)).toBeInTheDocument();
     // Un albarán no tiene página propia: su número se lee, pero no lleva a ningún sitio.
     expect(screen.queryByRole("button", { name: "A-7" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "SAL2026/000001" }));
@@ -207,8 +207,8 @@ describe("Lo que se envía de las líneas", () => {
 
   it("no confunde los decimales con miles y dice en qué línea falta algo", () => {
     expect(cuerpoLineas("Salida", [de({ cantidad: "1.255" })])[0]).toMatchObject({ cantidad: 1.255, exacta: false });
-    expect(() => cuerpoLineas("Salida", [de({ cantidad: "1" }), de({ cantidad: "0" })])).toThrow("Línea 2, Báscula: la cantidad tiene que ser mayor que cero.");
-    expect(() => cuerpoLineas("Regularizacion", [de({ cantidad: "4" })])).toThrow("di qué sitio o qué lote has contado");
+    expect(() => cuerpoLineas("Salida", [de({ cantidad: "1" }), de({ cantidad: "0" })])).toThrow("Línea 2, Báscula: la cantidad debe ser mayor que cero.");
+    expect(() => cuerpoLineas("Regularizacion", [de({ cantidad: "4" })])).toThrow("indica la ubicación o el lote contado");
   });
 
   it("al hacer otro igual se junta cada artículo y no se copian ni su lote ni su coste", () => {

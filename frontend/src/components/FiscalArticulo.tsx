@@ -26,7 +26,7 @@ export function FiscalArticulo({ form, onForm, impuestos, familia, nuevo, ivaVen
   const compraFamilia = nuevo && !form.codigoIva ? familia?.efectivos?.codigoIvaCompra : null;
   const compraDeducida = impuestoDeCompra(ivaVenta, impuestos)?.codigo;
   const ivaCompra = form.codigoIvaCompra || compraFamilia || compraDeducida;
-  const vacioCompra = compraFamilia ? `El de la familia (${compraFamilia})` : compraDeducida ? `El de venta (${compraDeducida})` : "El del proveedor o el general";
+  const vacioCompra = compraFamilia ? `Según familia (${compraFamilia})` : compraDeducida ? `Igual que en venta (${compraDeducida})` : "Según proveedor o general";
 
   const venta = buscar(ivaVenta);
   const puedeRecargo = form.clase !== "Servicio" && !esIgic(ivaVenta);
@@ -48,7 +48,7 @@ export function FiscalArticulo({ form, onForm, impuestos, familia, nuevo, ivaVen
           <div className="campo ancho-6 campo-casilla">
             <label className="casilla" htmlFor="ar_sin_recargo">
               <input id="ar_sin_recargo" type="checkbox" checked={form.sinRecargo} onChange={(e) => set({ sinRecargo: e.target.checked })} />
-              No lleva recargo de equivalencia
+              Sin recargo de equivalencia
             </label>
           </div>
         )}
@@ -81,9 +81,9 @@ export function FiscalArticulo({ form, onForm, impuestos, familia, nuevo, ivaVen
             </>
           )}
           {form.seCompra && (
-            <tr><td>Compra a un proveedor en régimen general</td><td>{ivaCompra ? nombre(ivaCompra) : "El del proveedor o el general de la empresa"}</td><td className="num">—</td></tr>
+            <tr><td>Compra a un proveedor en régimen general</td><td>{ivaCompra ? nombre(ivaCompra) : "Según proveedor o general de la empresa"}</td><td className="num">—</td></tr>
           )}
-          <tr><td>Cliente o proveedor en otro régimen</td><td>El de su régimen</td><td className="num">—</td></tr>
+          <tr><td>Cliente o proveedor en otro régimen</td><td>Según régimen</td><td className="num">—</td></tr>
         </tbody>
       </table>
     </>

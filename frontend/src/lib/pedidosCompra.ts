@@ -158,7 +158,7 @@ export function comoSirve(x: PropuestaCompra): string {
 /** Lo que se envía a la API de una línea. Lo que aún se está preguntando va sin decir: lo pone el servidor con las mismas condiciones. */
 export function cuerpoLinea(l: LineaForm, n: number) {
   const descuento = leerDescuento(l.descuento);
-  if (!descuento) throw new Error(`Línea ${n}: «${l.descuento.trim()}» no es un descuento. Escribe un porcentaje, o dos con «+»: 40+5.`);
+  if (!descuento) throw new Error(`Línea ${n}: «${l.descuento.trim()}» no es un descuento válido. Indica un porcentaje, o dos con «+»: 40+5.`);
   const porDecir = l.leyendo && !l.aMano.precio;
   const sinPrecio = l.precioUnitario.trim() === "";
   return {

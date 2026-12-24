@@ -62,34 +62,34 @@ export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = 
   const diferencia = redondear(devolver ? salda - Number(euros) : Number(euros) - salda);
 
   async function cobrar() {
-    if (!euro && !(Number(euros) > 0)) throw new Error(`Escribe los euros que han ${devolver ? "salido del" : "entrado en el"} banco.`);
+    if (!euro && !(Number(euros) > 0)) throw new Error(`Indica el importe en euros ${devolver ? "salido del" : "entrado en el"} banco.`);
     const datos = { importe: Number(euro ? importe : euros) || 0, ...(!euro && { importeDivisa: Number(importe) || 0 }), fecha: fecha || null, metodo, ...(caja && { cajaId: caja }) };
     if (devolver) await api.post(`/facturas/${factura.id}/devolver`, datos);
     else await api.post("/cobros", { facturaId: factura.id, ...datos });
-    toast(devolver ? "Devolución apuntada." : "Cobro registrado.", "ok");
+    toast(devolver ? "Devolución registrada." : "Cobro registrado.", "ok");
     onHecho();
   }
 
   return (
-    <Modal titulo={`${devolver ? "Devolver dinero de" : "Cobrar"} ${factura.numeroCompleto}`} onGuardar={cobrar} onCerrar={onCerrar} textoGuardar={devolver ? "Apuntar la devolución" : "Registrar cobro"}>
-      <p>{factura.clienteNombre} tiene {devolver ? "a favor" : "por pagar"} <strong>{dinero(suma(porPagar))}</strong>.</p>
+    <Modal titulo={`${devolver ? "Devolver dinero de" : "Cobrar"} ${factura.numeroCompleto}`} onGuardar={cobrar} onCerrar={onCerrar} textoGuardar={devolver ? "Registrar devolución" : "Registrar cobro"}>
+      <p>{factura.clienteNombre}: {devolver ? "saldo a favor" : "importe pendiente"} <strong>{dinero(suma(porPagar))}</strong>.</p>
       <div className="rejilla">
-        <Campo etiqueta={euro ? "Importe (€)" : `${devolver ? "Se le devuelven" : "Ha pagado"} (${divisa})`} id="co_importe" ancho={2}>
+        <Campo etiqueta={euro ? "Importe (€)" : `${devolver ? "Importe devuelto" : "Importe cobrado"} (${divisa})`} id="co_importe" ancho={2}>
           <input id="co_importe" type="number" step="0.01" min="0" value={importe} onChange={(e) => setImporte(e.target.value)} />
         </Campo>
         <Campo etiqueta="Fecha" id="co_fecha" ancho={2}><input id="co_fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo>
         <Campo etiqueta="Método" id="co_metodo" ancho={2}>
           <select id="co_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>{METODOS_COBRO.filter((m) => !devolver || m.valor !== "Domiciliacion").map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
         </Campo>
-        <CampoCaja id="co_caja" etiqueta={devolver ? "Sale de la caja" : "Entra en la caja"} abiertas={abiertas} caja={caja} onCambio={setEnCaja} />
+        <CampoCaja id="co_caja" etiqueta={devolver ? "Salida de caja" : "Entrada en caja"} abiertas={abiertas} caja={caja} onCambio={setEnCaja} />
         {!euro && (
           <>
-            <Campo etiqueta={devolver ? "Sale del banco (€)" : "Entra en el banco (€)"} id="co_banco" ancho={2}>
+            <Campo etiqueta={devolver ? "Salida de banco (€)" : "Entrada en banco (€)"} id="co_banco" ancho={2}>
               <input id="co_banco" type="number" step="0.01" min="0" value={euros} onChange={(e) => setEnBanco(e.target.value)} />
             </Campo>
             <div className="campo ancho-4 nota-cobro">
               {enBanco === null && cambio && <p>A {textoCambio(cambio.porEuro, divisa)}{cambio.fecha === fecha ? "" : `, del ${dia(cambio.fecha)}`}. Si el banco ha {devolver ? "cargado" : "abonado"} otra cantidad, cámbiala.</p>}
-              {enBanco === null && cambio === null && <p>No hay un cambio de {divisa} para ese día: escribe los euros que han {devolver ? "salido" : "entrado"}.</p>}
+              {enBanco === null && cambio === null && <p>Sin tipo de cambio de {divisa} para esa fecha: indica el importe en euros {devolver ? "pagado" : "ingresado"}.</p>}
               {Number(euros) > 0 && salda > 0 && (
                 <p>Salda {eur(salda)} de la factura.{diferencia !== 0 && <> Diferencia de cambio: <strong className={diferencia < 0 ? "mal" : undefined}>{conSuSigno(diferencia)}</strong>.</>}</p>
               )}

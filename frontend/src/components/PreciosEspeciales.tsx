@@ -62,11 +62,11 @@ export function PreciosEspeciales({ dueno, onContar }: Props) {
     <>
       <p className="nota-campo">
         {ordenDeAplicacion(datos, dueno)}
-        {(datos.deLaEmpresa?.precios.length ?? 0) > 0 && ` Los que son solo de ${empresa} van antes que los de todas las empresas.`}
+        {(datos.deLaEmpresa?.precios.length ?? 0) > 0 && ` Las condiciones de ${empresa} prevalecen sobre las de todas las empresas.`}
       </p>
       <div className="reglas-precios">
         <div>
-          <label htmlFor="pe_alcance">Valen en</label>
+          <label htmlFor="pe_alcance">Ámbito</label>
           <select id="pe_alcance" value={alcance} onChange={(e) => { setAviso(""); setElegido(e.target.value as "todas" | "una"); }}>
             <option value="todas">Todas las empresas{cuantos(datos.delGrupo)}</option>
             <option value="una">Solo {empresa}{cuantos(datos.deLaEmpresa)}</option>
@@ -82,7 +82,7 @@ export function PreciosEspeciales({ dueno, onContar }: Props) {
       {aviso && <p className="aviso" role="status">{aviso}</p>}
       <TablaPrecios key={alcance} tarifa={{ divisa: hoja?.divisa ?? "EUR", preciosConIva: hoja?.preciosConIva ?? false }} lineas={hoja?.precios ?? []} puedeEditar={puedeEditar}
         sobre={{ tarifaId: datos.tarifaId, suma: hoja?.sumaDescuentos ?? true }} donde="sus precios especiales" exportarComo={`precios-${datos.nombre}`}
-        vacio={esCliente ? "No tiene precios especiales: se le vende con su tarifa." : "No tiene precios especiales."}
+        vacio={esCliente ? "Sin precios especiales: se aplica su tarifa." : "Sin precios especiales."}
         poner={(d) => api.put<LineaPrecios>("/precios-especiales/precios", { ...dueno, soloEmpresa, ...d })} calcular={(calculo) => api.post("/precios-especiales/calcular", { ...dueno, soloEmpresa, calculo })}
         importar={(fichero) => api.post("/precios-especiales/importar", { ...dueno, soloEmpresa, fichero })} onGuardado={cargar} onAbrirArticulo={ir && ((id) => ir(`/productos/${id}`))}>
         {puedeEditar && <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("copiar"); }}>Copiar de otro</button>}
@@ -101,11 +101,11 @@ export function PreciosEspeciales({ dueno, onContar }: Props) {
       )}
       {dialogo === "copiar" && (
         <CopiarDeOtro dueno={dueno} titulo="Copiar los precios especiales de otro" onCerrar={() => setDialogo(null)}
-          nota="Se copian los que valen hoy y los que aún no han empezado. Los artículos y familias que ya tengan precio se quedan como están."
+          nota="Se copian los vigentes y los futuros. Los artículos y las familias con precio propio no cambian."
           copiar={async (de, origen) => {
             const { copiados = 0, yaTenia = 0 } = (await api.post<{ copiados: number; yaTenia: number }>("/precios-especiales/copia", { ...dueno, ...de })) ?? {};
-            return copiados + yaTenia === 0 ? `${origen} no tiene precios especiales que valgan.`
-              : `${copiados === 1 ? "Copiado 1 precio" : `Copiados ${copiados} precios`} de ${origen}.${yaTenia ? ` ${yaTenia === 1 ? "Otro se queda" : `Otros ${yaTenia} se quedan`} como estaba${yaTenia === 1 ? "" : "n"}: ya tenía el suyo.` : ""}`;
+            return copiados + yaTenia === 0 ? `${origen} no tiene precios especiales vigentes.`
+              : `${copiados === 1 ? "Copiado 1 precio" : `Copiados ${copiados} precios`} de ${origen}.${yaTenia ? ` ${yaTenia === 1 ? "Otro queda" : `Otros ${yaTenia} quedan`} sin cambios: con precio propio.` : ""}`;
           }}
           onCopiado={(mensaje) => {
             setDialogo(null);
@@ -150,22 +150,22 @@ function ReglasPrecios({ hoja, titulo, onGuardar, onCerrar }: { hoja: HojaPrecio
         </Campo>
         {cambiaSentido && (
           <p className="nota-campo nota-fila" role="note">
-            Los precios que ya hay no se convierten: siguen siendo los mismos números, ahora en {form.divisa} y {form.preciosConIva ? "con IVA" : "sin IVA"}.
+            Los precios existentes no se convierten: conservan su importe, ahora en {form.divisa} y {form.preciosConIva ? "con IVA" : "sin IVA"}.
           </p>
         )}
-        <Campo etiqueta="Sus descuentos" id="pe_suma" ancho={6}>
+        <Campo etiqueta="Descuentos" id="pe_suma" ancho={6}>
           <select id="pe_suma" value={form.sumaDescuentos ? "suma" : "sustituye"} onChange={(e) => set("sumaDescuentos", e.target.value === "suma")}>
-            <option value="suma">Se suman al descuento de la tarifa: uno detrás de otro</option>
+            <option value="suma">Acumulados a los descuentos de la tarifa</option>
             <option value="sustituye">Sustituyen al descuento de la tarifa</option>
           </select>
         </Campo>
         <div className="campo ancho-6 campo-casilla">
           <label className="casilla" htmlFor="pe_permite">
             <input id="pe_permite" type="checkbox" checked={form.permiteCambiarPrecio} onChange={(e) => set("permiteCambiarPrecio", e.target.checked)} />
-            Se puede cambiar el precio en el documento
+            Precio modificable en el documento
           </label>
         </div>
-        <Campo etiqueta="Lo acordado" id="pe_notas" ancho={6}><textarea id="pe_notas" rows={3} maxLength={1000} value={form.notas} onChange={(e) => set("notas", e.target.value)} /></Campo>
+        <Campo etiqueta="Condiciones" id="pe_notas" ancho={6}><textarea id="pe_notas" rows={3} maxLength={1000} value={form.notas} onChange={(e) => set("notas", e.target.value)} /></Campo>
       </div>
     </Modal>
   );
@@ -214,10 +214,10 @@ function ConsultarPrecio({ clienteId, nombre, onCerrar }: { clienteId: string; n
           {precio.descuentoPorcentaje > 0 && <span className="dato-menor">{eurPrecio(precio.precioSinDescuento)} con un {cantidad(precio.descuentoPorcentaje)} % de descuento</span>}
           <span className="dato-menor">
             {explicaPrecio(precio)}{precio.cantidadDesde > 0 && `, a partir de ${cantidad(precio.cantidadDesde)} ${articulo.unidad}`}.
-            {!precio.permiteCambiar && " No se puede cambiar en el documento."}
-            {precio.delCliente && ` Su referencia: ${precio.delCliente.codigo}.`}
+            {!precio.permiteCambiar && " No modificable en el documento."}
+            {precio.delCliente && ` Referencia: ${precio.delCliente.codigo}.`}
           </span>
-          {precio.faltaCambio && <span className="dato-menor">Hay un precio en {precio.faltaCambio} que no se aplica: ese día no hay tipo de cambio.</span>}
+          {precio.faltaCambio && <span className="dato-menor">Precio en {precio.faltaCambio} no aplicado: sin tipo de cambio para esa fecha.</span>}
         </div>
       )}
     </Modal>

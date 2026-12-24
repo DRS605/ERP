@@ -22,20 +22,20 @@ const COLUMNAS: Columna<SituacionNivel>[] = [
   { clave: "nombre", titulo: "Artículo", exporta: (n) => n.nombre, render: (n) => <div><strong>{n.nombre}</strong> <span className="dato-menor mono">{n.referencia}</span></div> },
   { clave: "familia", titulo: "Familia", filtro: "opciones", valor: (n) => n.familia, render: (n) => n.familia ?? "—" },
   { clave: "almacen", titulo: "Almacén", filtro: "opciones", valor: (n) => n.almacenNombre ?? EMPRESA, render: (n) => n.almacenNombre ?? EMPRESA },
-  numero("fisico", "Hay", { render: (n) => <div>{cantidad(n.fisico)} <span className="dato-menor">{unidadPara(n.fisico, n.unidad)}</span></div> }),
+  numero("fisico", "Existencias", { render: (n) => <div>{cantidad(n.fisico)} <span className="dato-menor">{unidadPara(n.fisico, n.unidad)}</span></div> }),
   numero("comprometido", "Comprometido", { soloExportar: true }),
   numero("enCamino", "En camino", { soloExportar: true }),
   numero("previsto", "Previsto"),
   numero("minimo", "Mínimo", { render: (n) => nivel(n.minimo) }),
-  numero("puntoPedido", "Pedir con", { render: (n) => (n.puntoPedido > 0 ? redonda(n.puntoPedido) : "—") }),
+  numero("puntoPedido", "Pedir en", { render: (n) => (n.puntoPedido > 0 ? redonda(n.puntoPedido) : "—") }),
   numero("maximo", "Máximo", { render: (n) => nivel(n.maximo) }),
-  numero("consumoDiario", "Consumo al día", { soloExportar: true }),
+  numero("consumoDiario", "Consumo diario", { soloExportar: true }),
   numero("coberturaDias", "Días", { render: (n) => (n.coberturaDias === null ? "—" : redonda(n.coberturaDias)) }),
   { clave: "estado", titulo: "Situación", filtro: "opciones", valor: (n) => estadoNivel(n.estado).nombre, render: (n) => <span className={`pill ${estadoNivel(n.estado).tono}`}>{estadoNivel(n.estado).nombre}</span> },
-  numero("falta", "Falta", { render: (n) => nivel(n.falta) }),
-  numero("exceso", "Sobra", { render: (n) => nivel(n.exceso) }),
+  numero("falta", "Faltante", { render: (n) => nivel(n.falta) }),
+  numero("exceso", "Exceso", { render: (n) => nivel(n.exceso) }),
   numero("valorExceso", "Valor", { render: (n) => (n.valorExceso > 0 ? eur(n.valorExceso) : "—"), suma: (t) => (t > 0 ? eur(t) : "—") }),
-  { clave: "origen", titulo: "Se trae de", soloExportar: true, valor: (n) => n.seTraeDe, render: (n) => n.seTraeDe },
+  { clave: "origen", titulo: "Almacén de origen", soloExportar: true, valor: (n) => n.seTraeDe, render: (n) => n.seTraeDe },
 ];
 
 /** Informe de los artículos con niveles de stock, por almacén y en toda la empresa, y cómo está cada uno hoy. */
@@ -71,13 +71,13 @@ export function NivelesDeStock() {
       <div className="cabecera-lista">
         <h1>Niveles de stock</h1>
         <div className="acciones-lista">
-          {sesion.tienePermiso("compra.leer") && <Link className="btn secondary" to="/reposicion">Reponer lo que falta</Link>}
+          {sesion.tienePermiso("compra.leer") && <Link className="btn secondary" to="/reposicion">Reponer pendiente</Link>}
           {sesion.tienePermiso("datos.exportar") && <button type="button" className="btn" onClick={imprimir} disabled={imprimiendo || tabla.visibles.length === 0}>Imprimir PDF</button>}
         </div>
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {!datos && !error && <p className="vacio-ficha">Cargando…</p>}
-      {datos && datos.length === 0 && <p className="vacio-ficha">Ningún artículo tiene niveles de stock. Se ponen en su ficha, en la pestaña Almacén.</p>}
+      {datos && datos.length === 0 && <p className="vacio-ficha">Sin niveles de stock. Se indican en la ficha del artículo, pestaña Almacén.</p>}
       {datos && datos.length > 0 && (
         <>
           <div className="filtro-criterio">
@@ -91,7 +91,7 @@ export function NivelesDeStock() {
             </div>
           </div>
           <div className="tarjeta-lista">
-            <DataTable tabla={tabla} nombres={["nivel", "niveles"]} exportarComo="niveles-de-stock" claveFila={(n) => `${n.productoId}|${n.almacenId ?? ""}`} vacio="Ningún artículo está en esa situación."
+            <DataTable tabla={tabla} nombres={["nivel", "niveles"]} exportarComo="niveles-de-stock" claveFila={(n) => `${n.productoId}|${n.almacenId ?? ""}`} vacio="Sin resultados."
               onFila={(n) => navegar(`/productos/${n.productoId}?pestana=almacen`)} />
           </div>
         </>

@@ -170,7 +170,7 @@ public sealed class DeclararPlastico
         periodo.EsMensual != EsMensual(actividad, configuracion) ? $"La empresa presenta este impuesto cada {(periodo.EsMensual ? "trimestre" : "mes")}: cámbialo en Datos del impuesto si no es así."
         : liquidaciones.FirstOrDefault(l => l.Desde <= periodo.Hasta && l.Hasta >= periodo.Desde) is { } otra ? $"Parte de ese periodo ya se presentó en el {otra.Periodo} de {otra.Ejercicio}."
         : periodo.Hasta >= _reloj.Hoy ? $"El periodo acaba el {periodo.Hasta:dd/MM/yyyy}: hasta entonces puede cambiar."
-        : configuracion?.Cip(actividad) is null ? "Falta el CIP de la empresa: ponlo en Datos del impuesto."
+        : configuracion?.Cip(actividad) is null ? "Falta el CIP de la empresa: indícalo en Datos del impuesto."
         : destinos.Count == 0 ? "No hay nada que pedir en ese trimestre."
         : null;
 
@@ -234,7 +234,7 @@ public sealed class DeclararPlastico
         if (estado.Presentada is not null || estado.Impedimento is not null)
         {
             return Resultado.Fallo<LiquidacionPlasticoDto>(estado.Presentada is { } ya
-                ? Error.Conflicto("plastico.ya_presentada", $"El {periodo} ya se presentó el {ya.Fecha:dd/MM/yyyy}. Anúlalo si hay que cambiarlo.")
+                ? Error.Conflicto("plastico.ya_presentada", $"El {periodo} ya se presentó el {ya.Fecha:dd/MM/yyyy}. Anúlalo para modificarlo.")
                 : Error.Conflicto("plastico.no_se_puede", estado.Impedimento!));
         }
 
@@ -293,7 +293,7 @@ public sealed class DeclararPlastico
             var otras = await _plastico.LiquidacionesAsync(empresaId, l.Actividad, ct: ct).ConfigureAwait(false);
             if (otras.FirstOrDefault(o => o.Compensaciones.Any(c => c.LiquidacionId == id)) is { } posterior)
             {
-                return Resultado.Fallo(Error.Conflicto("plastico.saldo_usado", $"Anula antes la del {posterior.Periodo} de {posterior.Ejercicio}: compensó lo que esta dejó a favor."));
+                return Resultado.Fallo(Error.Conflicto("plastico.saldo_usado", $"Anula antes la del {posterior.Periodo} de {posterior.Ejercicio}: compensó el saldo a favor de esta."));
             }
 
             var deshecha = await _asientos.DeshacerAsync(empresaId, l, ct).ConfigureAwait(false);

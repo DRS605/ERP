@@ -48,8 +48,8 @@ public class DevengoIvaTests
         DevengoIva.AvisoFueraDePlazo(F("2026-03-31"), 0m, 0m, F("2026-05-02")).Should().BeNull("no lleva cuota");
 
         DevengoIva.AvisoFueraDePlazo(F("2026-03-31"), 21m, 0m, F("2026-04-21")).Should()
-            .Be("El IVA de esta factura es del 1T de 2026, que ya se ha tenido que declarar. Si ese 303 está presentado, hay que rectificarlo.");
+            .Be("El IVA de esta factura corresponde al 1T de 2026, cuyo plazo de declaración ya ha terminado. Si ese 303 está presentado, se debe rectificar.");
         DevengoIva.AvisoFueraDePlazo(F("2026-12-31"), 0m, 7m, F("2027-02-01")).Should()
-            .Be("El IGIC de esta factura es del 4T de 2026, que ya se ha tenido que declarar. Si ese 420 está presentado, hay que rectificarlo.");
+            .Be("El IGIC de esta factura corresponde al 4T de 2026, cuyo plazo de declaración ya ha terminado. Si ese 420 está presentado, se debe rectificar.");
     }
 }

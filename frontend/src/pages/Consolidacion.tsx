@@ -31,7 +31,7 @@ export function Consolidacion() {
       {datos === null && !error && <p className="muted">Cargando…</p>}
       {datos && (
         <>
-          <p className="muted" style={{ marginTop: 0 }}>Consolidando {datos.sociedadesVisibles} de {datos.sociedadesGrupo} sociedades del grupo (solo las que tienes acceso).</p>
+          <p className="muted" style={{ marginTop: 0 }}>Consolidando {datos.sociedadesVisibles} de {datos.sociedadesGrupo} sociedades del grupo con acceso.</p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 16 }}>
             <Kpi titulo="Ventas" valor={eur(datos.ventas)} />
             <Kpi titulo="Gastos" valor={eur(datos.gastos)} />

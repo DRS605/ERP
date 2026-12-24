@@ -163,7 +163,7 @@ Presupuesto, pedido, factura, ticket, factura periódica y pedidos del portal po
 - **El albarán** entrega líneas del pedido, con su precio.
 
 Las pantallas preguntan con `POST /precios-venta` al elegir el artículo y al cambiar el cliente, la fecha o la cantidad. Debajo de cada
-línea dicen de dónde sale el precio. El que se escribe a mano no se toca, y «Poner su precio» vuelve al del cliente. Las líneas sin tocar se
+línea dicen de dónde sale el precio. El que se escribe a mano no se toca, y «Indicar precio» vuelve al del cliente. Las líneas sin tocar se
 envían sin precio, para que lo ponga el servidor.
 
 En el **punto de venta** se puede elegir el cliente: cambian los precios de las tarjetas y del carrito, y el ticket sale a su nombre. Antes de
@@ -175,7 +175,7 @@ cobrar se vuelven a leer; si el total ha cambiado, se enseña y no se cobra hast
 
 - **Datos**: los de la tabla de arriba.
 - **Precios**: cada línea con el precio de hoy, cuántos tramos tiene, hasta cuándo dura la oferta, cuándo cambia, el precio sin IVA de la
-  unidad base, el de la ficha y el margen. «Poner precio» busca el artículo, o elige familia o todos. El diálogo enseña cómo
+  unidad base, el de la ficha y el margen. «Asignar precio» busca el artículo, o elige familia o todos. El diálogo enseña cómo
   queda cada precio y su margen mientras se escribe; «Cambiar precios desde hoy» copia los que valen a una lista nueva y deja los
   de antes. Se guarda al aceptar cada línea. «Calcular precios» e «Importar de Excel» ponen muchos a la vez.
 - **Clientes**: los que la tienen y dónde (en su ficha, solo en esta empresa, o en su ficha pero aquí llevan otra). Ponérsela y quitársela

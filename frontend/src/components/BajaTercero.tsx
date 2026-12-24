@@ -41,12 +41,12 @@ const PERMISO: Record<Opciones<TerceroConBaja>["recurso"], string> = {
 
 /** Qué documentos nuevos dejan de admitirlo al darlo de baja. */
 const DOCUMENTOS: Record<Opciones<TerceroConBaja>["recurso"], string> = {
-  clientes: "presupuestos, pedidos y facturas nuevos (lo ya pedido se puede seguir sirviendo y facturando)",
+  clientes: "presupuestos, pedidos y facturas nuevos. Los pedidos en curso se pueden servir y facturar",
   proveedores: "pedidos de compra y facturas de gasto nuevos",
-  comerciales: "presupuestos, pedidos ni facturas nuevos con él: los de sus clientes saldrán sin comercial hasta que les asignes otro",
-  transportistas: "pedidos, albaranes, facturas ni cartas de porte nuevos con él (lo ya pedido con él se sigue sirviendo y facturando), ni se propondrá a sus clientes, proveedores y rutas",
-  agricultores: "recibos de compensación ni liquidaciones nuevos; si se le compra con una ficha de proveedor, esa ficha sigue como está (dala de baja aparte si ya no se le compra)",
-  productos: "presupuestos, pedidos, facturas ni tickets nuevos, ni en pedidos de compra (lo ya pedido se sigue sirviendo y facturando); conserva su stock",
+  comerciales: "presupuestos, pedidos ni facturas nuevos. Los documentos de sus clientes quedarán sin comercial hasta asignar otro",
+  transportistas: "pedidos, albaranes, facturas ni cartas de porte nuevos, ni se propondrá a clientes, proveedores y rutas. Los pedidos en curso se pueden servir y facturar",
+  agricultores: "recibos de compensación ni liquidaciones nuevos. La ficha de proveedor vinculada no cambia",
+  productos: "presupuestos, pedidos, facturas, tickets ni pedidos de compra nuevos. Los pedidos en curso se pueden servir y facturar y el stock se conserva",
 };
 
 /** Qué se borra al eliminarlo, además de la ficha. */
@@ -55,7 +55,7 @@ const ELIMINA: Record<Opciones<TerceroConBaja>["recurso"], string> = {
   proveedores: "sus condiciones en todas las empresas del grupo",
   comerciales: "sus comisiones particulares",
   transportistas: "sus vehículos y conductores",
-  agricultores: "sus datos de socio (su ficha de proveedor, si la tiene, no se toca)",
+  agricultores: "sus datos de socio (la ficha de proveedor vinculada no cambia)",
   productos: "su histórico de precios, su imagen, sus proveedores y su composición",
 };
 
@@ -136,13 +136,13 @@ export function useBajaTercero<T extends TerceroConBaja>({ recurso, articulo, te
   if (dialogo?.tipo === "baja") {
     contenido = (
       <Confirmacion titulo={`Dar de baja ${esCosa ? "" : "a "}«${nombre}»`} textoAceptar="Dar de baja" onAceptar={darDeBaja} onCancelar={() => setDialogo(null)}>
-        {esCosa ? "No se podrá poner en" : "No se le podrán hacer"} {DOCUMENTOS[recurso]}. Se conserva todo su histórico y puedes reactivarlo cuando quieras.
+        No se admitirá en {DOCUMENTOS[recurso]}. El histórico se conserva y se puede reactivar.
       </Confirmacion>
     );
   } else if (dialogo?.tipo === "eliminar") {
     contenido = (
       <Confirmacion titulo={`Eliminar «${nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-        Se borra la ficha y {ELIMINA[recurso]}. Solo es posible si {articulo} no se ha usado en ningún documento ni apunte.
+        Se eliminan la ficha y {ELIMINA[recurso]}. Solo es posible si {articulo} no tiene documentos ni apuntes.
       </Confirmacion>
     );
   } else if (dialogo?.tipo === "en-uso") {
@@ -152,7 +152,7 @@ export function useBajaTercero<T extends TerceroConBaja>({ recurso, articulo, te
       </Confirmacion>
     ) : (
       <Confirmacion titulo={`No se puede eliminar «${nombre}»`} onCancelar={() => setDialogo(null)}>
-        {dialogo.mensaje.split(/ Puedes darl[oa] de baja/)[0]} Ya está dado de baja: {esCosa ? "no se pone en" : "no se le hacen"} documentos nuevos y se
+        {dialogo.mensaje.split(/ Puedes darl[oa] de baja/)[0]} Está dado de baja: no se admite en documentos nuevos y se
         conserva su histórico.
       </Confirmacion>
     );

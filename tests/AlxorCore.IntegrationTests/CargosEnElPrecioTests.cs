@@ -181,7 +181,7 @@ public sealed class CargosEnElPrecioTests : IClassFixture<FabricaApiPruebas>
         var pedido = await LeerAsync<PedidoDto>(alta);
         pedido.Lineas.Select(l => l.PrecioUnitario).Should().Equal(10.5m, 20m);
         JsonSerializer.Deserialize<List<string>>(Uri.UnescapeDataString(alta.Headers.GetValues("X-Avisos").Single()))!.Should().ContainSingle()
-            .Which.Should().Be("La ficha de «Caja surtida» no dice lo que pesa, y «Ecotasa» lo necesita. No se le ha aplicado.");
+            .Which.Should().Be("La ficha de «Caja surtida» no indica lo que pesa, necesario para «Ecotasa». No se ha aplicado.");
         pedido.Cargos.Should().ContainSingle("el que va aparte se cobra al facturar").Which.Should().Match<CargoDto>(x => x.Concepto == "Ecotasa" && x.PorDefecto && x.Importe == 5m);
 
         await LeerAsync<PedidoDto>(await c.PostAsync($"/pedidos-venta/{pedido.Id}/confirmar", null));

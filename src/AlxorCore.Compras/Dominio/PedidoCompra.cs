@@ -561,7 +561,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
         if (lineas.Count == 0)
         {
             return Resultado.Fallo<IReadOnlyList<LineaAFacturarCompra>>(Error.Conflicto("pedido.nada_que_facturar",
-                "Todo lo recibido ya está facturado. Registra la recepción de lo que falta para poder facturarlo."));
+                "Las recepciones ya están facturadas. Registra la recepción del resto para facturarlo."));
         }
 
         return Resultado.Ok(lineas);
@@ -584,7 +584,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
             var linea = _lineas.SingleOrDefault(x => x.Id == l.Linea.Id);
             if (linea is null || l.Cantidad <= 0m || l.Cantidad > linea.PendienteFacturar)
             {
-                return Resultado.Fallo(Error.Validacion("pedido.factura_invalida", "Una línea a facturar no cuadra con el pedido."));
+                return Resultado.Fallo(Error.Validacion("pedido.factura_invalida", "Una línea a facturar no corresponde al pedido."));
             }
         }
 

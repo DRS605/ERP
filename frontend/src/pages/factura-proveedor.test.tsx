@@ -130,7 +130,7 @@ describe("Factura del proveedor y clave de retención", () => {
     post.mockResolvedValue({ ...pedido, estado: "Facturado" });
     montar(PedidosCompra);
     fireEvent.click(await screen.findByText("PC2026/000001"));
-    fireEvent.click(await screen.findByText("Facturar lo recibido"));
+    fireEvent.click(await screen.findByText("Facturar recepciones"));
     cambiar("Nº factura del proveedor", "E-7781");
     cambiar("Fecha de la factura", "2026-03-20");
     // La retención se propone de la ficha del proveedor (19 %).

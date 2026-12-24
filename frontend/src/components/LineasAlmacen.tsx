@@ -96,15 +96,15 @@ export function LineasAlmacen({ tipo, almacenId, destinoId = "", lineas, onCambi
         <Campo etiqueta="Añadir un artículo" id="la_articulo" ancho={3}><BuscadorArticulo key={busquedas} id="la_articulo" onElegir={anadir} /></Campo>
         <div className="campo ancho-3"><LectorCodigos onLeido={(l: ArticuloLeido) => onCambio((antes) => conLeidoAlmacen(antes, l, tipo))} /></div>
       </div>
-      {lineas.length === 0 ? <p className="vacio-ficha">Todavía no hay ningún artículo.</p> : (
+      {lineas.length === 0 ? <p className="vacio-ficha">Sin artículos.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha tabla-lineas lineas-almacen" aria-label="Artículos del documento">
             <thead>
               <tr>
                 <th>Artículo</th>
                 {entrada ? <><th className="num">{datos.cantidad}</th><th>Lote</th><th>Caducidad</th><th>Ubicación</th><th className="num">Coste</th></>
-                  : <><th>{contado ? "Qué se ha contado" : "De dónde"}</th>{contado && <th className="num">Había</th>}<th className="num">{datos.cantidad}</th></>}
-                {traspaso ? enDestino.length > 0 && <th>Dónde se deja</th> : <th className="num">{contado ? "Diferencia" : "Valor"}</th>}
+                  : <><th>{contado ? "Ubicación y lote" : "Origen"}</th>{contado && <th className="num">Existencias</th>}<th className="num">{datos.cantidad}</th></>}
+                {traspaso ? enDestino.length > 0 && <th>Ubicación de destino</th> : <th className="num">{contado ? "Diferencia" : "Valor"}</th>}
                 <th aria-label="Acciones" />
               </tr>
             </thead>
@@ -115,7 +115,7 @@ export function LineasAlmacen({ tipo, almacenId, destinoId = "", lineas, onCambi
             ))}
             {!contado && total > 0 && (
               <tfoot>
-                <tr><td colSpan={entrada ? 6 : 3}>{entrada ? "Valor de lo que lleva coste" : "Valor aproximado de lo que sale"}</td><td className="num"><strong>{eur(total)}</strong></td><td /></tr>
+                <tr><td colSpan={entrada ? 6 : 3}>{entrada ? "Valor con coste" : "Valor aproximado de la salida"}</td><td className="num"><strong>{eur(total)}</strong></td><td /></tr>
               </tfoot>
             )}
           </table>
@@ -183,19 +183,19 @@ function Linea({ linea: l, n, tipo, huecos, ubicaciones, destinos, mismoAlmacen,
                 : conLotes && <input className="mono" maxLength={80} aria-label={`Lote línea ${n}`} value={l.lote} onChange={escribir("lote")} />}
             </td>
             <td data-titulo="Caducidad">{conLotes && <input type="date" aria-label={`Caducidad línea ${n}`} value={l.caducidad} onChange={escribir("caducidad")} />}</td>
-            <td data-titulo="Ubicación">{ubicaciones.length > 0 && ubicacion("La del artículo")}</td>
+            <td data-titulo="Ubicación">{ubicaciones.length > 0 && ubicacion("Según artículo")}</td>
             <td data-titulo="Coste" className="num"><input className="num" type="number" step="any" min="0" aria-label={`Coste línea ${n}`} value={l.coste} onChange={escribir("coste")} /></td>
             <td data-titulo="Valor" className="num">{importe !== null && eur(importe)}</td>
           </>
         ) : (
           <>
-            <td data-titulo={contado ? "Qué se ha contado" : "De dónde"}>
-              <select className="de-donde" aria-label={`${contado ? "Qué se ha contado" : "De dónde"}, línea ${n}`} value={origen} onChange={(e) => onCambio({ origen: e.target.value, ubicacionId: "", lote: "" })}>
-                <option value={DE_DONDE_TOQUE}>{contado ? "Sin elegir" : "De donde toque"}</option>
-                {lote !== null && <option value={origenDeLote(lote)}>Lote {lote}, de donde haya</option>}
+            <td data-titulo={contado ? "Ubicación y lote" : "Origen"}>
+              <select className="de-donde" aria-label={`${contado ? "Ubicación y lote" : "Origen"}, línea ${n}`} value={origen} onChange={(e) => onCambio({ origen: e.target.value, ubicacionId: "", lote: "" })}>
+                <option value={DE_DONDE_TOQUE}>{contado ? "Sin seleccionar" : "Automático"}</option>
+                {lote !== null && <option value={origenDeLote(lote)}>Lote {lote}, automático</option>}
                 {elegibles.map((h) => <option key={claveHueco(h)} value={claveHueco(h)}>{describirHueco(h, unidad)}</option>)}
-                {yaNo && <option value={origen}>{[ubicaciones.find((u) => u.id === l.ubicacionId)?.codigo, l.lote && `lote ${l.lote}`].filter(Boolean).join(" · ") || "Sin ubicación"}: no hay</option>}
-                {contado && <option value={OTRO_SITIO}>{huecos?.length === 0 && ubicaciones.length === 0 && !conLotes ? "Todo el almacén" : "Otro sitio u otro lote"}</option>}
+                {yaNo && <option value={origen}>{[ubicaciones.find((u) => u.id === l.ubicacionId)?.codigo, l.lote && `lote ${l.lote}`].filter(Boolean).join(" · ") || "Sin ubicación"}: sin existencias</option>}
+                {contado && <option value={OTRO_SITIO}>{huecos?.length === 0 && ubicaciones.length === 0 && !conLotes ? "Todo el almacén" : "Otra ubicación o lote"}</option>}
               </select>
               {otroSitio && (ubicaciones.length > 0 || conLotes) && (
                 <div className="otro-sitio">
@@ -204,12 +204,12 @@ function Linea({ linea: l, n, tipo, huecos, ubicaciones, destinos, mismoAlmacen,
                 </div>
               )}
             </td>
-            {contado && <td data-titulo="Había" className="num">{huecos !== null && origen !== "" && cantidadCon(hueco?.cantidad ?? 0, unidad)}</td>}
+            {contado && <td data-titulo="Existencias" className="num">{huecos !== null && origen !== "" && cantidadCon(hueco?.cantidad ?? 0, unidad)}</td>}
             <td data-titulo={datosTipo(tipo).cantidad} className="num"><span className="cantidad-unidad">{cantidad}<span>{unidad && unidadPara(puesta ?? 0, unidad)}</span></span></td>
             {traspaso ? destinos.length > 0 && (
-              <td data-titulo="Dónde se deja">
-                <select aria-label={`Dónde se deja, línea ${n}`} value={l.destinoId} onChange={(e) => onCambio({ destinoId: e.target.value })}>
-                  <option value="">{mismoAlmacen ? "Sin elegir" : "La del artículo"}</option>
+              <td data-titulo="Ubicación de destino">
+                <select aria-label={`Ubicación de destino, línea ${n}`} value={l.destinoId} onChange={(e) => onCambio({ destinoId: e.target.value })}>
+                  <option value="">{mismoAlmacen ? "Sin seleccionar" : "Según artículo"}</option>
                   {destinos.map((u) => <option key={u.id} value={u.id}>{nombreUbicacion(u)}</option>)}
                 </select>
               </td>
@@ -225,9 +225,9 @@ function Linea({ linea: l, n, tipo, huecos, ubicaciones, destinos, mismoAlmacen,
       </tr>
       {(falta || yaNo) && (
         <tr className="notas-linea"><td colSpan={columnas}><span className="mal">
-          {yaNo ? "De ahí ya no queda nada: elige otro sitio."
-            : disponible ? `Solo hay ${cantidadCon(disponible, unidad)}${elegibles.length > servible.length && !hueco ? " sin contar lo caducado ni lo bloqueado, que hay que elegirlo" : ""}.`
-              : elegibles.length > 0 ? "Lo que hay está caducado o bloqueado: elige de dónde sacarlo." : "No hay nada en este almacén."}
+          {yaNo ? "Sin existencias en esa ubicación. Selecciona otra."
+            : disponible ? `Existencias: ${cantidadCon(disponible, unidad)}${elegibles.length > servible.length && !hueco ? " sin incluir lotes caducados ni bloqueados, que se seleccionan manualmente" : ""}.`
+              : elegibles.length > 0 ? "Existencias caducadas o bloqueadas. Selecciona la ubicación de origen." : "Almacén sin existencias."}
         </span></td></tr>
       )}
       {mas && (

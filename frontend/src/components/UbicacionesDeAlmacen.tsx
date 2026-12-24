@@ -71,9 +71,9 @@ export function UbicacionesDeAlmacen({ almacen, puede, onCambio }: Props) {
       todas.some((u) => u[clave]) ? [{ clave, titulo, render: (f) => f.ubicacion[clave] }] : [];
     return [
       {
-        clave: "marca", titulo: "", cabecera: (v) => <MarcaFilas claves={v.map((f) => f.ubicacion.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Elegir todas las ubicaciones" />,
+        clave: "marca", titulo: "", cabecera: (v) => <MarcaFilas claves={v.map((f) => f.ubicacion.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Seleccionar todas las ubicaciones" />,
         // Marcar una no abre su ficha.
-        render: (f) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.ubicacion.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${f.ubicacion.codigo}`} /></span>,
+        render: (f) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.ubicacion.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${f.ubicacion.codigo}`} /></span>,
       },
       {
         clave: "codigo", titulo: "Ubicación", valor: (f) => f.ubicacion.codigo,
@@ -120,9 +120,9 @@ export function UbicacionesDeAlmacen({ almacen, puede, onCambio }: Props) {
           {puede && <button type="button" className="btn small" onClick={() => setDialogo({ tipo: "ficha", ubicacion: null })}>+ Nueva ubicación</button>}
         </div>
       </div>
-      {sobrecargadas > 0 && <p className="aviso" role="note">{sobrecargadas === 1 ? "Una ubicación pasa" : `${cuantasUbicaciones(sobrecargadas)} pasan`} de los kilos o los metros que aguanta.</p>}
+      {sobrecargadas > 0 && <p className="aviso" role="note">{sobrecargadas === 1 ? "Una ubicación pasa" : `${cuantasUbicaciones(sobrecargadas)} pasan`} de la capacidad en kilos o metros cúbicos.</p>}
       {marcadas.length > 0 && (
-        <div className="barra-elegidos" role="toolbar" aria-label="Con las ubicaciones elegidas">
+        <div className="barra-elegidos" role="toolbar" aria-label="Con las ubicaciones seleccionadas">
           <strong>{cuantasUbicaciones(marcadas.length)}</strong>
           <button type="button" className="btn small secondary" onClick={() => setDialogo({ tipo: "etiquetas" })}>Etiquetas</button>
           {puede && (
@@ -138,9 +138,9 @@ export function UbicacionesDeAlmacen({ almacen, puede, onCambio }: Props) {
         </div>
       )}
       {lista.length === 0
-        ? <p className="vacio-ficha">Sin ubicaciones, la mercancía va directa al almacén. Crea una a una las que haya, o un pasillo entero de una vez.</p>
+        ? <p className="vacio-ficha">Sin ubicaciones: la mercancía entra directamente en el almacén. Se pueden crear de una en una o por pasillos.</p>
         : <DataTable tabla={tabla} nombres={["ubicación", "ubicaciones"]} exportarComo={`ubicaciones-${almacen.codigo}`} claveFila={(f) => f.ubicacion.id} onFila={(f) => setDialogo({ tipo: "ficha", ubicacion: f.ubicacion })}
-            vacio={busqueda ? "Ninguna coincide con la búsqueda." : "Están todas de baja."} />}
+            vacio={busqueda ? "Sin resultados." : "Están todas de baja."} />}
 
       {dialogo?.tipo === "ficha" && (
         <FichaUbicacion almacenId={almacen.id} ubicacion={dialogo.ubicacion} puede={puede} onCerrar={() => setDialogo(null)} onGuardada={(codigo) => hecho(dialogo.ubicacion ? "Ubicación guardada." : `Ubicación ${codigo} dada de alta.`)} />
@@ -149,20 +149,20 @@ export function UbicacionesDeAlmacen({ almacen, puede, onCambio }: Props) {
       {dialogo?.tipo === "etiquetas" && <EtiquetasUbicaciones almacenId={almacen.id} ubicaciones={marcadas.length > 0 ? marcadas.map((u) => u.id) : null} onCerrar={() => setDialogo(null)} />}
       {dialogo?.tipo === "accion" && dialogo.accion === "Bloquear" && (
         <DialogoMotivo titulo={`Bloquear ${cuantasUbicaciones(marcadas.length)}`} textoAceptar="Bloquear" onCancelar={() => setDialogo(null)} onAceptar={(motivo) => aplicar("Bloquear", motivo)}>
-          No entrará nada, y lo que hay ni se servirá ni se reservará. A mano se podrá sacar, traspasar y contar.
+          No admite entradas y sus existencias no se sirven ni se reservan. Solo movimientos manuales.
         </DialogoMotivo>
       )}
       {dialogo?.tipo === "accion" && dialogo.accion === "Desactivar" && (
         <Confirmacion titulo={`Dar de baja ${cuantasUbicaciones(marcadas.length)}`} textoAceptar="Dar de baja" onAceptar={() => aplicar("Desactivar")} onCancelar={() => setDialogo(null)}>
-          Dejan de poder elegirse. Tienen que estar vacías. Se conservan sus movimientos y se pueden reactivar.
+          Dejan de estar disponibles. Deben estar vacías. Conservan sus movimientos y se pueden reactivar.
         </Confirmacion>
       )}
       {dialogo?.tipo === "accion" && dialogo.accion === "Eliminar" && (
         <Confirmacion titulo={`Eliminar ${cuantasUbicaciones(marcadas.length)}`} textoAceptar="Eliminar" peligro onAceptar={() => aplicar("Eliminar")} onCancelar={() => setDialogo(null)}>
-          Solo se pueden eliminar las que no se han usado nunca. Si alguna ya tiene movimientos, no se elimina ninguna: dalas de baja.
+          Solo se eliminan las ubicaciones sin movimientos. Si alguna los tiene, no se elimina ninguna: dalas de baja.
         </Confirmacion>
       )}
-      {dialogo?.tipo === "error" && <Confirmacion titulo="No se ha podido hacer" onCancelar={() => setDialogo(null)}>{dialogo.mensaje}</Confirmacion>}
+      {dialogo?.tipo === "error" && <Confirmacion titulo="Errores" onCancelar={() => setDialogo(null)}>{dialogo.mensaje}</Confirmacion>}
     </>
   );
 }

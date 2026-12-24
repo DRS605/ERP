@@ -32,14 +32,14 @@ export function ClienteDocumento({ cliente, onOtroCliente, pagador: { otro }, on
       </p>
       {buscando ? (
         <div className="rejilla">
-          <Campo etiqueta="Se factura a" id="dv_paga" ancho={4}><BuscadorCliente id="dv_paga" autoFocus onElegir={elegir} /></Campo>
-          <div className="campo ancho-2 casilla-campo"><button type="button" className="btn small ghost" onClick={() => setBuscando(false)}>Dejarlo como estaba</button></div>
+          <Campo etiqueta="Facturar a" id="dv_paga" ancho={4}><BuscadorCliente id="dv_paga" autoFocus onElegir={elegir} /></Campo>
+          <div className="campo ancho-2 casilla-campo"><button type="button" className="btn small ghost" onClick={() => setBuscando(false)}>Restaurar</button></div>
         </div>
       ) : otro && (
         <p className="elegido-documento">
-          <span>Se factura a</span> <strong><Enlace a={`/clientes/${otro.id}`}>{otro.nombre}</Enlace></strong>
-          {onPagador && <button type="button" className="btn small ghost" aria-label="Cambiar a quién se factura" onClick={() => setBuscando(true)}>Cambiar</button>}
-          {onPagador && <button type="button" className="btn small ghost" onClick={() => elegir(null)}>Facturar al que lo recibe</button>}
+          <span>Facturar a</span> <strong><Enlace a={`/clientes/${otro.id}`}>{otro.nombre}</Enlace></strong>
+          {onPagador && <button type="button" className="btn small ghost" aria-label="Cambiar cliente de facturación" onClick={() => setBuscando(true)}>Cambiar</button>}
+          {onPagador && <button type="button" className="btn small ghost" onClick={() => elegir(null)}>Facturar al receptor</button>}
         </p>
       )}
     </>

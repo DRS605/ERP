@@ -126,8 +126,8 @@ internal static class ValidacionTipoTercero
             categoria is null
                 ? $"El tipo «{limpio}» no existe en el maestro de tipos de {cual}. Créalo primero o deja el tipo vacío."
                 : !aplica
-                    ? $"El tipo «{categoria.Nombre}» no es de {cual}s. Cambia su ámbito en el maestro o elige otro."
-                    : $"El tipo «{categoria.Nombre}» está desactivado. Actívalo en el maestro o elige otro."));
+                    ? $"El tipo «{categoria.Nombre}» no es de {cual}s. Cambia su ámbito en el maestro o selecciona otro."
+                    : $"El tipo «{categoria.Nombre}» está desactivado. Actívalo en el maestro o selecciona otro."));
     }
 }
 
@@ -151,8 +151,8 @@ public static class UsoTiposTercero
         ("precio_especial", false) => "precios especiales de ese tipo de cliente",
         ("referencia_articulo", true) => "referencia de un artículo para ese tipo de cliente",
         ("referencia_articulo", false) => "referencias de artículos para ese tipo de cliente",
-        ("cargo_defecto", true) => "cargo o abono por defecto de ese tipo de cliente",
-        ("cargo_defecto", false) => "cargos y abonos por defecto de ese tipo de cliente",
+        ("cargo_defecto", true) => "concepto adicional por defecto de ese tipo de cliente",
+        ("cargo_defecto", false) => "conceptos adicionales por defecto de ese tipo de cliente",
         _ => origen,
     };
 
@@ -192,8 +192,8 @@ public static class UsoTiposTercero
         return uso.EnUso
             ? Resultado.Fallo(Error.Conflicto(
                 "tipo_tercero.en_uso",
-                $"No se puede eliminar «{tipo.Nombre}»: está en uso por {Resumen(uso)}. Desactívalo para que no se asigne a nadie más, " +
-                "o pasa antes sus clientes y proveedores a otro tipo y quita las reglas y cargos que lo usan."))
+                $"No se puede eliminar «{tipo.Nombre}»: está en uso por {Resumen(uso)}. Desactívalo para que no se asigne de nuevo, " +
+                "o asigna antes sus clientes y proveedores a otro tipo y elimina las reglas y los conceptos adicionales que lo usan."))
             : Resultado.Ok();
     }
 
@@ -449,19 +449,19 @@ public sealed class UsoCategoriaTercero
         {
             if (d == id)
             {
-                return Resultado.Fallo<TraspasoTipoTerceroDto>(Error.Validacion("tipo_tercero.traspaso_mismo", "Elige otro tipo: es el mismo."));
+                return Resultado.Fallo<TraspasoTipoTerceroDto>(Error.Validacion("tipo_tercero.traspaso_mismo", "Selecciona otro tipo: es el mismo."));
             }
 
             destino = await _repositorio.ObtenerPorIdAsync(d, ct).ConfigureAwait(false);
             if (destino is null)
             {
-                return Resultado.Fallo<TraspasoTipoTerceroDto>(Error.NoEncontrado("tipo_tercero.traspaso_destino", "El tipo al que se pasan no existe."));
+                return Resultado.Fallo<TraspasoTipoTerceroDto>(Error.NoEncontrado("tipo_tercero.traspaso_destino", "El tipo de destino no existe."));
             }
 
             if (!destino.Activo)
             {
                 return Resultado.Fallo<TraspasoTipoTerceroDto>(Error.Validacion(
-                    "tipo_tercero.traspaso_inactivo", $"«{destino.Nombre}» está desactivado: elige uno activo."));
+                    "tipo_tercero.traspaso_inactivo", $"«{destino.Nombre}» está desactivado: selecciona uno activo."));
             }
         }
 
@@ -470,13 +470,13 @@ public sealed class UsoCategoriaTercero
         if (destino is not null && clientes.Count > 0 && !destino.AplicaACliente)
         {
             return Resultado.Fallo<TraspasoTipoTerceroDto>(Error.Validacion(
-                "tipo_tercero.traspaso_ambito", $"«{destino.Nombre}» no es de clientes y {clientes.Count} cliente(s) llevan «{tipo.Nombre}»."));
+                "tipo_tercero.traspaso_ambito", $"«{destino.Nombre}» no es de clientes y {clientes.Count} cliente(s) tienen «{tipo.Nombre}»."));
         }
 
         if (destino is not null && proveedores.Count > 0 && !destino.AplicaAProveedor)
         {
             return Resultado.Fallo<TraspasoTipoTerceroDto>(Error.Validacion(
-                "tipo_tercero.traspaso_ambito", $"«{destino.Nombre}» no es de proveedores y {proveedores.Count} proveedor(es) llevan «{tipo.Nombre}»."));
+                "tipo_tercero.traspaso_ambito", $"«{destino.Nombre}» no es de proveedores y {proveedores.Count} proveedor(es) tienen «{tipo.Nombre}»."));
         }
 
         var (c, p) = await _repositorio.TraspasarAsync(tipo.Nombre, destino?.Nombre, clientes: true, proveedores: true, ct).ConfigureAwait(false);

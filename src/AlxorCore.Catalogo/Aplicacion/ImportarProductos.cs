@@ -89,7 +89,7 @@ public sealed class ImportarProductos
             }
             else if (actual is not null && opciones.SiYaExiste == SiYaExiste.Actualizar && !actual.EsDeAlguna(actividades))
             {
-                resueltas.Add(Resuelta(EstadoFicha.Error, null, "Es de una actividad de negocio que no tienes asignada."));
+                resueltas.Add(Resuelta(EstadoFicha.Error, null, "Pertenece a una actividad de negocio que no tienes asignada."));
             }
             else
             {

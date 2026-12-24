@@ -76,27 +76,27 @@ export function CalcularPreciosVenta({ tarifa, lineas, visibles, familias, tarif
   }, [cuerpo]);
 
   async function guardar() {
-    if (!cuerpo) throw new Error(motivo || "Indica cómo se calculan los precios.");
+    if (!cuerpo) throw new Error(motivo || "Indica el método de cálculo.");
     if (error) throw new Error(error);
-    if (previo && previo.cambian === 0) throw new Error("Con estos datos no cambia ningún precio.");
+    if (previo && previo.cambian === 0) throw new Error("Sin precios modificados.");
     const r = await calcular({ ...JSON.parse(cuerpo), previsualizar: false });
-    onAplicados(`${r.cambian === 1 ? "Puesto" : "Puestos"} ${cuantosPrecios(r.cambian)}.${r.conError > 0 ? ` ${r.conError} no se ${r.conError === 1 ? "ha podido calcular y se queda como estaba" : "han podido calcular y se quedan como estaban"}.` : ""}`);
+    onAplicados(`${r.cambian === 1 ? "Actualizado" : "Actualizados"} ${cuantosPrecios(r.cambian)}.${r.conError > 0 ? ` ${r.conError} no se ${r.conError === 1 ? "ha podido calcular y no cambia" : "han podido calcular y no cambian"}.` : ""}`);
   }
 
   const conValor = f.modo !== "MargenFamilia";
   const conRedondeo = f.modo !== "Descuento";
   return (
-    <Modal titulo="Calcular precios" ancho={1000} onGuardar={guardar} onCerrar={onCerrar} textoGuardar={previo && previo.cambian > 0 ? `Poner ${cuantosPrecios(previo.cambian)}` : "Poner precios"}>
+    <Modal titulo="Calcular precios" ancho={1000} onGuardar={guardar} onCerrar={onCerrar} textoGuardar={previo && previo.cambian > 0 ? `Asignar ${cuantosPrecios(previo.cambian)}` : "Asignar precios"}>
       <div className="cabecera-pedido">
         <div className="ancha">
-          <label htmlFor="cv_alcance">Qué artículos</label>
+          <label htmlFor="cv_alcance">Artículos</label>
           <select id="cv_alcance" value={f.alcance} onChange={(e) => {
             const alcance = e.target.value as FormularioCalculo["alcance"];
             poner({ alcance, ...(alcance === "todos" && f.partida === "Suyo" ? { partida: "Coste" as const, modo: "Margen" as const, valor: "" } : {}) });
           }}>
-            {visibles && <option value="visibles">Los {visibles.length} que se ven en la lista</option>}
-            {lineas.length > 0 && <option value="conPrecio">Los que ya tienen precio</option>}
-            <option value="todos">Todos los que se venden, tengan precio o no</option>
+            {visibles && <option value="visibles">Mostrados en la lista ({visibles.length})</option>}
+            {lineas.length > 0 && <option value="conPrecio">Artículos con precio</option>}
+            <option value="todos">Todos los artículos de venta</option>
           </select>
         </div>
         {f.alcance !== "visibles" && marcas.length > 0 && (
@@ -127,14 +127,14 @@ export function CalcularPreciosVenta({ tarifa, lineas, visibles, familias, tarif
           <div className="ancha">
             <label htmlFor="cv_tarifa">Tarifa</label>
             <select id="cv_tarifa" value={f.tarifaBaseId} onChange={(e) => poner({ tarifaBaseId: e.target.value })}>
-              <option value="">Elegir</option>
+              <option value="">Seleccionar</option>
               {tarifas.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
             </select>
           </div>
         )}
       </div>
       <div className="modo-precios">
-        <div className="segmentado" role="group" aria-label="Cómo se calculan">
+        <div className="segmentado" role="group" aria-label="Método de cálculo">
           {modosDe(f.partida).map((m) => (
             <button key={m.valor} type="button" className={f.modo === m.valor ? "activo" : ""} aria-pressed={f.modo === m.valor} onClick={() => poner({ modo: m.valor, valor: "" })}>{m.nombre}</button>
           ))}
@@ -144,7 +144,7 @@ export function CalcularPreciosVenta({ tarifa, lineas, visibles, familias, tarif
         {conValor && (
           <div>
             <label htmlFor="cv_valor">{nombreValor(f.modo)}</label>
-            <input id="cv_valor" inputMode="decimal" autoFocus value={f.valor} aria-invalid={motivo === "Escribe un número."} onChange={(e) => poner({ valor: e.target.value })} />
+            <input id="cv_valor" inputMode="decimal" autoFocus value={f.valor} aria-invalid={motivo === "Indica un número."} onChange={(e) => poner({ valor: e.target.value })} />
           </div>
         )}
         {conRedondeo && (
@@ -160,7 +160,7 @@ export function CalcularPreciosVenta({ tarifa, lineas, visibles, familias, tarif
           <input id="cv_desde" type="date" value={f.desde} onChange={(e) => poner({ desde: e.target.value })} />
         </div>
         <div>
-          <label htmlFor="cv_hasta" title="Con fecha de fin es una oferta: al acabar vuelven los de antes">Hasta</label>
+          <label htmlFor="cv_hasta" title="Con fecha de fin es una oferta: al finalizar se aplican de nuevo los precios anteriores">Hasta</label>
           <input id="cv_hasta" type="date" value={f.hasta} min={f.desde} onChange={(e) => poner({ hasta: e.target.value })} />
         </div>
       </div>
@@ -172,11 +172,11 @@ export function CalcularPreciosVenta({ tarifa, lineas, visibles, familias, tarif
       )}
       <p className="nota-precios">
         {[
-          (f.modo === "Porcentaje" || f.modo === "Importe") && "Para bajarlos, pon el valor en negativo.",
-          f.modo === "MargenFamilia" && "Cada artículo, con el margen objetivo de su familia.",
-          f.partida !== "Suyo" && tarifa.preciosConIva && "Los precios llevan IVA: se suma el de cada artículo.",
-          f.partida !== "Suyo" && tarifa.divisa !== "EUR" && `Se pasan a ${tarifa.divisa} con el cambio de ese día.`,
-          f.hasta ? "Es una oferta: al acabar vuelven los de antes." : "Los precios anteriores quedan en el histórico.",
+          (f.modo === "Porcentaje" || f.modo === "Importe") && "Los valores negativos reducen el precio.",
+          f.modo === "MargenFamilia" && "Según el margen objetivo de la familia de cada artículo.",
+          f.partida !== "Suyo" && tarifa.preciosConIva && "Precios con IVA incluido: se suma el de cada artículo.",
+          f.partida !== "Suyo" && tarifa.divisa !== "EUR" && `Se convierten a ${tarifa.divisa} al cambio del día.`,
+          f.hasta ? "Oferta: al finalizar se aplican de nuevo los precios anteriores." : "Los precios anteriores quedan en el histórico.",
         ].filter(Boolean).join(" ")}
       </p>
       {(error || motivo) && <p className="aviso error" role="alert">{error || motivo}</p>}
@@ -192,12 +192,12 @@ function PreciosQueQuedan({ previo, pedido, divisa, partida }: { previo: Precios
   const elegidas = grupo ? previo.lineas.filter(GRUPOS_LINEAS.find((g) => g.valor === grupo)!.es) : previo.lineas;
   const visibles = todas ? elegidas : elegidas.slice(0, LINEAS_VISIBLES);
   const conPartida = previo.lineas.some((l) => l.partida !== null);
-  if (previo.lineas.length === 0) return <p className="vacio-ficha">No hay artículos que calcular.</p>;
+  if (previo.lineas.length === 0) return <p className="vacio-ficha">Sin artículos para calcular.</p>;
   return (
     <>
       <h3 className="seccion-ficha">
-        {previo.cambian === 0 ? "No cambia ningún precio" : previo.cambian === 1 ? "Cómo queda el precio" : `Cómo quedan los ${previo.cambian} precios`}
-        {previo.nuevas > 0 && ` · ${previo.nuevas} no ${previo.nuevas === 1 ? "tenía" : "tenían"}`}
+        {previo.cambian === 0 ? "No cambia ningún precio" : previo.cambian === 1 ? "Precio resultante" : `Precios resultantes (${previo.cambian})`}
+        {previo.nuevas > 0 && ` · ${previo.nuevas} ${previo.nuevas === 1 ? "nuevo" : "nuevos"}`}
       </h3>
       <div className="segmentado separado" role="group" aria-label="Precios calculados">
         <button type="button" className={grupo === null ? "activo" : ""} aria-pressed={grupo === null} onClick={() => setGrupo(null)}>Todos <span className="cuenta">{previo.lineas.length}</span></button>
@@ -206,9 +206,9 @@ function PreciosQueQuedan({ previo, pedido, divisa, partida }: { previo: Precios
         ))}
       </div>
       <div className="tabla-desplazable previo-precios">
-        <table className="tabla-ficha tabla-riesgo" aria-label="Cómo quedan los precios">
+        <table className="tabla-ficha tabla-riesgo" aria-label="Precios resultantes">
           <thead>
-            <tr><th>Artículo</th><th>Cantidad</th>{conPartida && <th className="num">Se parte de</th>}<th className="num">Ahora</th><th className="num">Queda</th><th className="num">Margen</th><th>Desde</th></tr>
+            <tr><th>Artículo</th><th>Cantidad</th>{conPartida && <th className="num">Precio base</th>}<th className="num">Actual</th><th className="num">Nuevo</th><th className="num">Margen</th><th>Desde</th></tr>
           </thead>
           <tbody>{visibles.map((l) => <FilasCalculadas key={`${l.ambito}|${l.productoId ?? l.familiaId ?? ""}`} l={l} pedido={pedido} divisa={divisa} partida={partida} conPartida={conPartida} />)}</tbody>
         </table>
@@ -236,9 +236,9 @@ function FilasCalculadas({ l, pedido, divisa, partida, conPartida }: { l: LineaC
         <tr key={t.cantidadDesde}>
           {i === 0 && nombre}
           <td data-titulo="Cantidad">{t.cantidadDesde > 0 ? `${cantidadCon(t.cantidadDesde)} o más` : l.tramos.length > 1 ? `Menos de ${cantidadCon(l.tramos[1].cantidadDesde)}` : "Cualquiera"}</td>
-          {conPartida && <td className="num" data-titulo="Se parte de">{i === 0 && l.partida !== null ? enDivisa(l.partida, divisa) : "—"}</td>}
-          <td className="num" data-titulo="Ahora">{t.antes ? precio(t.antes) : "—"}</td>
-          <td className="num" data-titulo="Queda"><strong>{precio(t.despues)}</strong>{i === 0 && l.ambito === "Articulo" && <span className="detalle-cliente">por {porUnidad(l.unidad, l.precioPor)}</span>}</td>
+          {conPartida && <td className="num" data-titulo="Precio base">{i === 0 && l.partida !== null ? enDivisa(l.partida, divisa) : "—"}</td>}
+          <td className="num" data-titulo="Actual">{t.antes ? precio(t.antes) : "—"}</td>
+          <td className="num" data-titulo="Nuevo"><strong>{precio(t.despues)}</strong>{i === 0 && l.ambito === "Articulo" && <span className="detalle-cliente">por {porUnidad(l.unidad, l.precioPor)}</span>}</td>
           <td className="num" data-titulo="Margen">{t.margen === null ? "—" : <span className={t.margen < 0 ? "neg" : undefined}>{t.margen.toLocaleString("es-ES")} %</span>}</td>
           <td data-titulo="Desde">{l.desde ? <span className={l.desde !== pedido ? "mal" : undefined}>{fecha(l.desde)}</span> : "No cambia"}</td>
         </tr>

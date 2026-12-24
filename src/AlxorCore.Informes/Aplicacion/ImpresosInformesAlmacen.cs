@@ -17,15 +17,15 @@ public static class ImpresosInformesAlmacen
         var (conAlmacen, conLote) = (k.AlmacenId is null, k.Lineas.Any(l => l.Lote is not null));
         string[] Celdas(string fecha, string que, string donde, string lote, string entra, string sale, string queda, string coste, string importe, string valor) =>
             [fecha, que, .. conAlmacen ? [donde] : Array.Empty<string>(), .. conLote ? [lote] : Array.Empty<string>(), entra, sale, queda, coste, importe, valor];
-        var filas = new List<IReadOnlyList<string>> { Celdas(Fecha(k.Desde), "Había", "", "", "", "", k.SaldoInicial.EnEspanol(), "", "", Redondeo.Formatear(k.ValorInicial)) };
+        var filas = new List<IReadOnlyList<string>> { Celdas(Fecha(k.Desde), "Inicial", "", "", "", "", k.SaldoInicial.EnEspanol(), "", "", Redondeo.Formatear(k.ValorInicial)) };
         filas.AddRange(k.Lineas.Select(l => Celdas(Fecha(l.Fecha), Concepto(l), string.Join(" · ", new[] { l.Almacen, l.Ubicacion }.OfType<string>()), l.Lote ?? "", l.Cantidad > 0m ? l.Cantidad.EnEspanol() : "",
             l.Cantidad < 0m ? (-l.Cantidad).EnEspanol() : "", l.Saldo.EnEspanol(), Redondeo.FormatearPrecio(l.Coste), Redondeo.Formatear(l.Importe), Redondeo.Formatear(l.Valor))));
         return new InformePdf("Kardex", string.Join(" · ", new[]
             {
                 k.Codigo is null ? k.Articulo : $"{k.Codigo} · {k.Articulo}", k.Almacen, k.Lote is null ? null : $"Lote {k.Lote}", Periodo(k.Desde, k.Hasta), $"En {Unidad(k.Unidad)}", $"Valorado {Metodo(k.Metodo)}",
             }.OfType<string>()),
-            [Col("Fecha", 1.2f), Col("Movimiento", 3f), .. conAlmacen ? [Col("Almacén", 1.8f)] : Array.Empty<InformePdfColumna>(), .. conLote ? [Col("Lote", 1.3f)] : Array.Empty<InformePdfColumna>(), Cifra("Entra"), Cifra("Sale"),
-                Cifra("Queda"), Cifra("Coste"), Cifra("Importe"), Cifra("Valor")],
+            [Col("Fecha", 1.2f), Col("Movimiento", 3f), .. conAlmacen ? [Col("Almacén", 1.8f)] : Array.Empty<InformePdfColumna>(), .. conLote ? [Col("Lote", 1.3f)] : Array.Empty<InformePdfColumna>(), Cifra("Entrada"), Cifra("Salida"),
+                Cifra("Saldo"), Cifra("Coste"), Cifra("Importe"), Cifra("Valor")],
             filas, Celdas("Total", "", "", "", k.Entradas.Cantidad.EnEspanol(), (-k.Salidas.Cantidad).EnEspanol(), k.SaldoFinal.EnEspanol(), "", Redondeo.Formatear(k.Entradas.Importe + k.Salidas.Importe), Redondeo.Formatear(k.ValorFinal)));
     }
 
@@ -33,13 +33,13 @@ public static class ImpresosInformesAlmacen
     {
         ArgumentNullException.ThrowIfNull(k);
         string?[] Saldo(DateOnly? dia, string que, decimal cantidad, decimal valor) => [Fecha(dia), que, "", "", "", "", "", "", "", Num(cantidad), "", "", Num(valor), "", ""];
-        return Tabla(["Fecha", "Clase", "Motivo", "Documento", "Almacén", "Ubicación", "Lote", "Entra", "Sale", "Queda", "Coste", "Importe", "Valor", "Unidad", "Hecho por"],
+        return Tabla(["Fecha", "Clase", "Motivo", "Documento", "Almacén", "Ubicación", "Lote", "Entrada", "Salida", "Saldo", "Coste", "Importe", "Valor", "Unidad", "Usuario"],
             k.Lineas.Select(l => new string?[]
                 {
                     Fecha(l.Fecha), Clase(l.Clase), l.Motivo, l.Referencia, l.Almacen, l.Ubicacion, l.Lote, l.Cantidad > 0m ? Num(l.Cantidad) : "", l.Cantidad < 0m ? Num(-l.Cantidad) : "", Num(l.Saldo), Num(l.Coste), Num(l.Importe),
                     Num(l.Valor), k.Unidad, l.Usuario,
                 })
-                .Prepend(Saldo(k.Desde, "Había", k.SaldoInicial, k.ValorInicial)).Append(Saldo(k.Hasta, "Queda", k.SaldoFinal, k.ValorFinal)));
+                .Prepend(Saldo(k.Desde, "Inicial", k.SaldoInicial, k.ValorInicial)).Append(Saldo(k.Hasta, "Final", k.SaldoFinal, k.ValorFinal)));
     }
 
     // ------------------------------------------------------------------------------ Valoración
@@ -77,8 +77,8 @@ public static class ImpresosInformesAlmacen
 
     private static readonly (string Titulo, Func<RenglonMovimientosDto, Movido> De)[] Movidos =
     [
-        ("Había", r => r.Inicial), ("Compras", r => r.Compras), ("Fabricado", r => r.Fabricado), ("Otras entradas", r => r.OtrasEntradas), ("Ventas", r => r.Ventas), ("Componentes", r => r.Componentes), ("Consumos", r => r.Consumos),
-        ("Bajas", r => r.Bajas), ("Regulariz.", r => r.Regularizaciones), ("Traspasos", r => r.Traspasos), ("Cambio de valor", r => new Movido(0m, r.CambioDeValor)), ("Queda", r => r.Final),
+        ("Inicial", r => r.Inicial), ("Compras", r => r.Compras), ("Fabricado", r => r.Fabricado), ("Otras entradas", r => r.OtrasEntradas), ("Ventas", r => r.Ventas), ("Componentes", r => r.Componentes), ("Consumos", r => r.Consumos),
+        ("Bajas", r => r.Bajas), ("Regulariz.", r => r.Regularizaciones), ("Traspasos", r => r.Traspasos), ("Cambio de valor", r => new Movido(0m, r.CambioDeValor)), ("Saldo", r => r.Final),
     ];
 
     /// <param name="enEuros">Lo que vale lo que se movió, y no cuánto.</param>
@@ -90,7 +90,7 @@ public static class ImpresosInformesAlmacen
         decimal Lo(Movido x) => enEuros ? x.Importe : x.Cantidad;
         string Escribir(decimal n) => n == 0m ? "" : enEuros ? Redondeo.Formatear(n) : n.EnEspanol();
         // Las columnas en las que no hay nada sobran.
-        var columnas = Movidos.Where(c => c.Titulo is "Había" or "Queda" || m.Filas.Any(f => Lo(c.De(f)) != 0m)).ToList();
+        var columnas = Movidos.Where(c => c.Titulo is "Inicial" or "Saldo" || m.Filas.Any(f => Lo(c.De(f)) != 0m)).ToList();
         return new InformePdf("Entradas y salidas de almacén", Subtitulo([Periodo(m.Desde, m.Hasta)!, .. m.Filtros, enEuros ? $"En euros, valorado {Metodo(m.Metodo)}" : "En unidades de cada artículo"]),
             [.. porFamilia ? [Col("Familia", 3f)] : new[] { Col("Código", 1.4f), Col("Artículo", 3f) }, .. columnas.Select(c => Cifra(c.Titulo == "Componentes" ? "Compon." : c.Titulo))],
             m.Filas.Select(f => (string[])[.. porFamilia ? [f.Nombre] : new[] { f.Codigo ?? "", enEuros ? f.Nombre : $"{f.Nombre} ({f.Unidad})" }, .. columnas.Select(c => Escribir(Lo(c.De(f))))]).ToList(),
@@ -111,7 +111,7 @@ public static class ImpresosInformesAlmacen
     {
         ArgumentNullException.ThrowIfNull(r);
         return new InformePdf("Rotación de existencias", Subtitulo([Periodo(r.Desde, r.Hasta)!, .. r.Filtros, $"Valorado {Metodo(r.Metodo)}"]),
-            [Col("Código", 1.4f), Col("Artículo", 3f), Cifra("Hay"), Cifra("Valor"), Cifra("Medio"), Cifra("Salidas"), Cifra("Veces al año"), Cifra("Días que cubre"), Cifra("Última entrada"), Cifra("Última salida"), Cifra("Días parado")],
+            [Col("Código", 1.4f), Col("Artículo", 3f), Cifra("Existencias"), Cifra("Valor"), Cifra("Stock medio"), Cifra("Salidas"), Cifra("Rotación anual"), Cifra("Días de cobertura"), Cifra("Última entrada"), Cifra("Última salida"), Cifra("Días sin movimiento")],
             r.Filas.Select(f => Celdas(f.Codigo ?? "", f.Articulo, CantidadEscrita.Con(f.Hay, f.Unidad), Redondeo.Formatear(f.Valor), Redondeo.Dos(f.Medio).EnEspanol(), f.Salidas == 0m ? "" : f.Salidas.EnEspanol(),
                 f.Rotacion is { } n ? Redondeo.Formatear(n) : "", f.Cobertura is { } c ? c.EnEspanol() : "", Fecha(f.UltimaEntrada), Fecha(f.UltimaSalida), f is { DiasParado: { } d and > 0, Hay: > 0m } ? ((decimal)d).EnEspanol() : "")).ToList(),
             Celdas("Total", "", "", Redondeo.Formatear(r.Valor), "", "", r.Rotacion is { } total ? Redondeo.Formatear(total) : "", "", "", "", ""));
@@ -120,7 +120,7 @@ public static class ImpresosInformesAlmacen
     public static string CsvRotacion(RotacionAlmacenDto r)
     {
         ArgumentNullException.ThrowIfNull(r);
-        return Tabla(["Código", "Artículo", "Familia", "Unidad", "Hay", "Valor", "Medio", "Valor medio", "Salidas", "Coste de las salidas", "Veces al año", "Días que cubre", "Última entrada", "Última salida", "Días parado"],
+        return Tabla(["Código", "Artículo", "Familia", "Unidad", "Existencias", "Valor", "Stock medio", "Valor medio", "Salidas", "Coste de las salidas", "Rotación anual", "Días de cobertura", "Última entrada", "Última salida", "Días sin movimiento"],
             r.Filas.Select(f => new string?[] { f.Codigo, f.Articulo, f.Familia, f.Unidad, Num(f.Hay), Num(f.Valor), Num(f.Medio), Num(f.ValorMedio), Num(f.Salidas), Num(f.CosteSalidas), Num(f.Rotacion), Num(f.Cobertura),
                 Fecha(f.UltimaEntrada), Fecha(f.UltimaSalida), Num(f.DiasParado) }));
     }

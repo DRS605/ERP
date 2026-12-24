@@ -47,10 +47,10 @@ export const conPropuesta = <F extends object, P extends Partial<F>>(f: F, antes
   ({ ...f, ...Object.fromEntries((Object.keys(ahora) as (keyof P & keyof F)[]).filter((k) => (f[k] as unknown) === antes[k]).map((k) => [k, ahora[k]])) });
 
 /**
- * «La del cliente · Giro 30 días»
+ * «Según cliente · Giro 30 días»
  * @param pagaOtro Se factura a otro cliente, y es él quien la dice.
  */
 export function laDelCliente(nombre: string | null | undefined, pagaOtro = false): string {
-  const cual = pagaOtro ? "La de quien lo paga" : "La del cliente";
+  const cual = pagaOtro ? "Según cliente de facturación" : "Según cliente";
   return nombre ? `${cual} · ${nombre}` : cual;
 }

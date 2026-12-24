@@ -110,7 +110,7 @@ public sealed class AvalCliente
         var entidad = string.IsNullOrWhiteSpace(datos.Entidad) ? null : datos.Entidad.Trim();
         if (entidad is null)
         {
-            return Resultado.Fallo<AvalCliente>(Error.Validacion("cliente.aval_sin_entidad", $"{cual}: indica la entidad que avala."));
+            return Resultado.Fallo<AvalCliente>(Error.Validacion("cliente.aval_sin_entidad", $"{cual}: indica la entidad avalista."));
         }
 
         if (entidad.Length > LongitudMaximaEntidad)

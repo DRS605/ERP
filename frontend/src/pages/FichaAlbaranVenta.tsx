@@ -123,7 +123,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     // Lo que se ha escrito se guarda antes: la factura lleva los precios del albarán.
     const listo = cambiado ? await guardar() : a;
     if (!listo) return;
-    if (!facturable(listo.estado)) throw new Error("Pon el precio de todas las líneas antes de facturarlo.");
+    if (!facturable(listo.estado)) throw new Error("Indica el precio de todas las líneas antes de facturar.");
     setDialogo("facturar");
   }
   const recuperar = () => api.get<ParaAlbaran>(`/albaranes-venta/nuevo?clienteId=${a.clienteId}`).then(setRecuperables).catch((e: Error) => toast(e.message, "err"));
@@ -132,7 +132,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     setDialogo(null);
     toast(mensaje, "ok");
   };
-  const reabrir = () => hacer("reabrir", "Vuelve a estar por facturar.")().catch((e: Error) => toast(e.message, "err"));
+  const reabrir = () => hacer("reabrir", "Pendiente de facturar de nuevo.")().catch((e: Error) => toast(e.message, "err"));
   const imprimir = (valorado: boolean, mas = "") => descargarListado(`/albaranes-venta/${a.id}/pdf?valorado=${valorado}${mas}`, `Albaran-${a.numeroCompleto.replace(/\//g, "-")}.pdf`).catch((e: Error) => toast(e.message, "err"));
 
   const { dinero, unitario } = dineroEn(a.divisa);
@@ -140,14 +140,14 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const centro = maestros.centros.find((c) => c.id === a.centroCosteId);
   const lista = (datos: [string, ReactNode][]) => <dl className="datos-lote sin-raya">{datos.filter(([, v]) => v).map(([t, v]) => <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>;
   const suyos: [string, ReactNode][] = [
-    ["Cliente", !edita && <Enlace a={`/clientes/${a.clienteId}`}>{a.clienteNombre}</Enlace>], ["Se factura a", !edita && a.facturarAId && <Enlace a={`/clientes/${a.facturarAId}`}>{a.facturarANombre}</Enlace>],
+    ["Cliente", !edita && <Enlace a={`/clientes/${a.clienteId}`}>{a.clienteNombre}</Enlace>], ["Facturar a", !edita && a.facturarAId && <Enlace a={`/clientes/${a.facturarAId}`}>{a.facturarANombre}</Enlace>],
     ["Fecha", !edita && fecha(a.fecha)],
     ["Almacén", (!edita || maestros.almacenes.length < 2) && a.almacenId && <Enlace a={`/almacenes/${a.almacenId}`}>{a.almacenNombre ?? "Almacén"}</Enlace>],
     [a.pedidos.length === 1 ? "Pedido" : "Pedidos", a.pedidos.length > 0 && <DocumentosEnlazados documentos={a.pedidos} base="/pedidos-venta" />],
     [a.presupuestos?.length === 1 ? "Presupuesto" : "Presupuestos", !!a.presupuestos?.length && <DocumentosEnlazados documentos={a.presupuestos} base="/presupuestos" />],
     [a.facturas.length === 1 ? "Factura" : "Facturas", a.facturas.length > 0 && <DocumentosEnlazados documentos={a.facturas} base="/facturas" />],
     [a.devoluciones?.length === 1 ? "Devolución" : "Devoluciones", !!a.devoluciones?.length && <DocumentosEnlazados documentos={a.devoluciones} base="/devoluciones" />],
-    ["Se le manda en", nombreDeIdioma(a.idioma).toLowerCase()],
+    ["Idioma", nombreDeIdioma(a.idioma).toLowerCase()],
     ["Sin facturar", a.basePendiente !== 0 && a.basePendiente !== a.base && dinero(a.basePendiente)],
   ];
 
@@ -160,7 +160,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const lotesDe = (l: LineaAlbaran) => l.lotes.map((x) => (l.kit || l.lotes.length > 1 ? `${x.lote} (${cantidad(x.cantidad)})` : x.lote)).join(", ");
   const leidas = (
     <div className="tabla-desplazable">
-      <table className="tabla-ficha tabla-lineas" aria-label="Lo que se entregó">
+      <table className="tabla-ficha tabla-lineas" aria-label="Líneas">
         <thead>
           <tr><th>Artículo</th><th className="num">Cantidad</th>{facturado && <th className="num">Facturado</th>}{devuelto && <th className="num">Devuelto</th>}<th className="num">Precio</th><th className="num">Dto. %</th><th>{nombreImpuesto(a.lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th></tr>
         </thead>
@@ -207,8 +207,8 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     <CamposEnvio form={form} poner={poner} maestros={maestros} direcciones={direcciones ?? []} />
   ) : lista([
     ["Dirección de envío", a.direccionEnvio], ["Transportista", a.transportistaId && <Enlace a={`/transportistas/${a.transportistaId}`}>{a.transportistaNombre ?? "Transportista"}</Enlace>],
-    ["Portes", a.portes !== "NoAplica" && PORTES.find((p) => p.valor === a.portes)?.nombre], ["Matrícula", a.matricula], ["Conductor", a.conductor], ["Salió el", a.fechaSalida && fecha(a.fechaSalida)],
-    ["Llegó el", a.fechaLlegada && fecha(a.fechaLlegada)], ["Incoterm", nombreIncoterm(a.incoterm)], ["Bultos", a.bultos], ["Peso", a.pesoKg && `${cantidad(a.pesoKg)} kg`],
+    ["Portes", a.portes !== "NoAplica" && PORTES.find((p) => p.valor === a.portes)?.nombre], ["Matrícula", a.matricula], ["Conductor", a.conductor], ["Salida", a.fechaSalida && fecha(a.fechaSalida)],
+    ["Recibido el", a.fechaLlegada && fecha(a.fechaLlegada)], ["Incoterm", nombreIncoterm(a.incoterm)], ["Bultos", a.bultos], ["Peso", a.pesoKg && `${cantidad(a.pesoKg)} kg`],
   ]);
 
   return (
@@ -237,16 +237,16 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
               <>
                 {a.estado === "Anulado" && <p className="aviso error" role="note">Anulado el {fechaHora(a.cerradoEn)}: {a.motivoCierre}. La mercancía volvió al almacén.</p>}
                 {a.estado === "SinFactura" && <p className="aviso" role="note">Cerrado sin factura el {fechaHora(a.cerradoEn)}: {a.motivoCierre}.</p>}
-                {a.estado === "Devuelto" && <p className="aviso" role="note">El cliente lo ha devuelto entero: no queda nada por facturar.</p>}
-                {edita && devuelto && <p className="aviso" role="note">Ha devuelto {a.lineas.filter((l) => l.cantidadDevuelta).map((l) => `${cantidad(l.cantidadDevuelta!)} de «${l.descripcion}»`).join(", ")}. Lo que aún no se le había facturado ya no se le factura.</p>}
-                {sinPrecio > 0 && abierto(a.estado) && <p className="aviso" role="note">{sinPrecio === 1 ? "Hay una línea sin precio" : `Hay ${sinPrecio} líneas sin precio`}: hasta ponerlo no se puede facturar.</p>}
+                {a.estado === "Devuelto" && <p className="aviso" role="note">Devuelto por completo: sin cantidades pendientes de facturar.</p>}
+                {edita && devuelto && <p className="aviso" role="note">Devuelto {a.lineas.filter((l) => l.cantidadDevuelta).map((l) => `${cantidad(l.cantidadDevuelta!)} de «${l.descripcion}»`).join(", ")}. La cantidad sin facturar se ha descontado.</p>}
+                {sinPrecio > 0 && abierto(a.estado) && <p className="aviso" role="note">{sinPrecio === 1 ? "1 línea sin precio" : `${sinPrecio} líneas sin precio`}: el albarán no se puede facturar.</p>}
                 {/* Con algo ya facturado, no cambia a quién se factura. */}
                 {edita && <ClienteDocumento cliente={{ id: a.clienteId, nombre: a.clienteNombre, codigo: cliente?.codigo }} pagador={pagador} onPagador={cerrados ? undefined : cambiarPagador} />}
                 {lista([...suyos, ...(edita ? [] : [["Referencia", a.referencia], ["Comercial", a.comercialNombre], ["Forma de pago", a.formaPagoNombre ?? a.formaPagoCliente], ["Divisa", textoMoneda(a)], ["Centro de coste", centro && textoCentro(centro)]] as [string, ReactNode][])])}
                 {edita && <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} suAlmacen={a.almacenId ?? ""} almacenFijo={conCarta}
                   divisa={{ moneda, cambiar: cambiarDivisa, fija: cerrados || form.lineas.some((l) => l.origen) }} />}
-                <h3 className="seccion-ficha">Lo que se entregó</h3>
-                {edita && conCarta && <p className="aviso" role="note">Va en la carta de porte {a.cartas[0].numeroCompleto}, que dice qué mercancía lleva: para cambiar lo que se entrega, {a.cartas[0].envios > 1 ? "quítalo de la carta antes, o anúlala" : "anúlala antes"}.</p>}
+                <h3 className="seccion-ficha">Líneas</h3>
+                {edita && conCarta && <p className="aviso" role="note">En la carta de porte {a.cartas[0].numeroCompleto}: para modificar las cantidades, {a.cartas[0].envios > 1 ? "retira antes el albarán de la carta o anúlala" : "anúlala antes"}.</p>}
                 {edita ? (
                   <LineasVenta lineas={form.lineas} onCambio={setLineas} clienteId={a.clienteId} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
                     conRecargo={pagador.conRecargo} guardadas={a.lineas} mismoAlmacen={form.almacenId === (a.almacenId ?? "")} soloPrecios={conCarta} cargos={cargos} cargosCerrados={cerrados ? a.cargos ?? [] : undefined} onRecuperar={() => void recuperar()} />
@@ -261,7 +261,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
               <>
                 {envio}
                 {a.cartas.length > 0 ? lista([[a.cartas.length === 1 ? "Carta de porte" : "Cartas de porte", <DocumentosEnlazados documentos={a.cartas.map((c) => ({ id: c.id, numero: c.numeroCompleto }))} base="/cartas-porte" />]])
-                  : a.estado !== "Anulado" && puede && ir && <p><button type="button" className="btn small secondary" onClick={() => ir(rutaCartaDeAlbaranes([a.id]))}>Hacer su carta de porte</button></p>}
+                  : a.estado !== "Anulado" && puede && ir && <p><button type="button" className="btn small secondary" onClick={() => ir(rutaCartaDeAlbaranes([a.id]))}>Crear carta de porte</button></p>}
               </>
             ),
           },
@@ -285,7 +285,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
       )}
       {dialogo === "cerrar" && (
         <DialogoMotivo titulo={`Cerrar ${a.numeroCompleto} sin factura`} textoAceptar="Cerrar sin factura" onAceptar={hacer("cerrar", "Albarán cerrado sin factura.")} onCancelar={() => setDialogo(null)}>
-          Lo que queda por facturar no se cobrará: una muestra, una reposición o un regalo. Se puede volver a abrir.
+          La cantidad pendiente no se facturará (muestras, reposiciones o regalos). El albarán se puede reabrir.
         </DialogoMotivo>
       )}
       {recuperables && (

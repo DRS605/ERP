@@ -102,7 +102,7 @@ export function AvisoIdentidad({ identificacion, idFicha, nombre, onUsarNombre }
   return (
     <div className="aviso" role="status">
       <span>
-        Este NIF ya está en {otras.map(describir).join(", ")}. La razón social «{razon}» es común a todas sus fichas: si la cambias aquí, cambia en todas.
+        NIF registrado en {otras.map(describir).join(", ")}. La razón social «{razon}» es común a todas sus fichas y se modifica en todas.
       </span>
       {distinta && (
         <button type="button" className="btn small secondary" onClick={() => onUsarNombre(razon)}>

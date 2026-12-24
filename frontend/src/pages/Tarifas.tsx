@@ -50,10 +50,10 @@ export function Tarifas() {
         );
       },
     },
-    { clave: "vigencia", titulo: "Cuándo vale", filtro: false, valor: (t) => t.fechaInicio ?? "", render: (t) => vigencia(t) || "Siempre" },
+    { clave: "vigencia", titulo: "Vigencia", filtro: false, valor: (t) => t.fechaInicio ?? "", render: (t) => vigencia(t) || "Siempre" },
     { clave: "divisa", titulo: "Divisa", filtro: "opciones", valor: (t) => t.divisa, render: (t) => t.divisa },
     { clave: "iva", titulo: "Precios", filtro: "opciones", valor: (t) => (t.preciosConIva ? "Con IVA" : "Sin IVA"), render: (t) => (t.preciosConIva ? "Con IVA" : "Sin IVA") },
-    { clave: "empresa", titulo: "La usan", filtro: "opciones", valor: (t) => (t.empresaId ? "Solo esta empresa" : "Todo el grupo"), render: (t) => (t.empresaId ? "Solo esta empresa" : "Todo el grupo") },
+    { clave: "empresa", titulo: "Ámbito", filtro: "opciones", valor: (t) => (t.empresaId ? "Solo esta empresa" : "Todo el grupo"), render: (t) => (t.empresaId ? "Solo esta empresa" : "Todo el grupo") },
     { clave: "articulos", titulo: "Artículos", numerica: true, valor: (t) => t.articulos, render: (t) => t.articulos || "—" },
     { clave: "familias", titulo: "Familias", numerica: true, valor: (t) => t.familias, render: (t) => t.familias || "—" },
     { clave: "clientes", titulo: "Clientes", numerica: true, valor: (t) => clientes[t.id] ?? 0, render: (t) => clientes[t.id] ?? "—" },
@@ -106,7 +106,7 @@ export function Tarifas() {
           {tarifas && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["tarifa", "tarifas"]} exportarComo="tarifas" claveFila={(t) => t.id} onFila={(t) => abrir(t)}
-                vacio={busqueda ? "Ninguna coincide con la búsqueda." : "No hay tarifas: todo se vende al precio de la ficha de cada artículo."} />
+                vacio={busqueda ? "Sin resultados." : "No hay tarifas: se aplica el precio de la ficha de cada artículo."} />
             </div>
           )}
         </div>

@@ -81,7 +81,7 @@ public sealed class GestionMotivosIncidencia
         ArgumentNullException.ThrowIfNull(datos);
         if (_contexto.GrupoId is not { } grupo)
         {
-            return Resultado.Fallo<MotivoIncidenciaDto>(Error.Validacion("motivo_incidencia.sin_grupo", "Elige antes la empresa."));
+            return Resultado.Fallo<MotivoIncidenciaDto>(Error.Validacion("motivo_incidencia.sin_grupo", "Selecciona antes la empresa."));
         }
 
         var motivo = MotivoIncidencia.Crear(grupo, datos.Datos);
@@ -143,7 +143,7 @@ public sealed class GestionMotivosIncidencia
     /// <summary>Uno que se puede poner en una devolución.</summary>
     /// <param name="actual">El que ya lleva: vale aunque ahora esté de baja.</param>
     internal async Task<Resultado<MotivoIncidencia>> ParaDevolverAsync(Guid? id, Guid? actual, CancellationToken ct) =>
-        id is not { } elegido || elegido == Guid.Empty ? Resultado.Fallo<MotivoIncidencia>(Error.Validacion("devolucion.sin_motivo", "Di por qué se devuelve."))
+        id is not { } elegido || elegido == Guid.Empty ? Resultado.Fallo<MotivoIncidencia>(Error.Validacion("devolucion.sin_motivo", "Indica el motivo de la devolución."))
         : await _motivos.ObtenerAsync(elegido, ct).ConfigureAwait(false) is not { } motivo ? Resultado.Fallo<MotivoIncidencia>(NoEncontrado)
         : motivo is { Activo: true, ParaDevoluciones: true } || elegido == actual ? Resultado.Ok(motivo)
         : Resultado.Fallo<MotivoIncidencia>(Error.Validacion("motivo_incidencia.no_vale", motivo.Activo ? $"El motivo «{motivo.Nombre}» no es para devoluciones." : $"El motivo «{motivo.Nombre}» está de baja."));
@@ -151,7 +151,7 @@ public sealed class GestionMotivosIncidencia
     /// <summary>Uno que se puede poner en una reclamación.</summary>
     /// <param name="actual">El que ya lleva: vale aunque ahora esté de baja.</param>
     internal async Task<Resultado<MotivoIncidencia>> ParaReclamarAsync(Guid? id, Guid? actual, CancellationToken ct) =>
-        id is not { } elegido || elegido == Guid.Empty ? Resultado.Fallo<MotivoIncidencia>(Error.Validacion("reclamacion.sin_motivo", "Di por qué reclama."))
+        id is not { } elegido || elegido == Guid.Empty ? Resultado.Fallo<MotivoIncidencia>(Error.Validacion("reclamacion.sin_motivo", "Indica el motivo de la reclamación."))
         : await _motivos.ObtenerAsync(elegido, ct).ConfigureAwait(false) is not { } motivo ? Resultado.Fallo<MotivoIncidencia>(NoEncontrado)
         : motivo is { Activo: true, ParaReclamaciones: true } || elegido == actual ? Resultado.Ok(motivo)
         : Resultado.Fallo<MotivoIncidencia>(Error.Validacion("motivo_incidencia.no_vale", motivo.Activo ? $"El motivo «{motivo.Nombre}» no es para reclamaciones." : $"El motivo «{motivo.Nombre}» está de baja."));

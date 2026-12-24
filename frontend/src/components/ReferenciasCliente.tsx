@@ -30,7 +30,7 @@ function Situacion({ r }: { r: ReferenciaCliente }) {
     <>
       {motivo && <span className="pill">{motivo}</span>}
       {!motivo && r.hasta && <span className="pill warn">Hasta el {fecha(r.hasta)}</span>}
-      {r.repetida && <span className="pill warn" title="Con ese código no se sabe cuál de los dos pide">También {r.repetida}</span>}
+      {r.repetida && <span className="pill warn" title="Código común a varios artículos: selecciona el pedido">También {r.repetida}</span>}
     </>
   );
 }
@@ -63,9 +63,9 @@ export function ReferenciasDelCliente({ dueno, onContar }: { dueno: DuenoPrecios
   const columnas: Columna<ReferenciaCliente>[] = useMemo(() => [
     { clave: "referencia", titulo: "Nuestro código", valor: (r) => r.referencia ?? "", render: (r) => <span className="mono">{r.referencia}</span> },
     { clave: "articulo", titulo: "Artículo", valor: (r) => r.articulo, render: (r) => <>{r.articulo}{!r.articuloActivo && <span className="pill err marca-baja">De baja</span>}</> },
-    { clave: "codigo", titulo: "Su código", valor: (r) => r.codigo, render: (r) => <span className="mono">{r.codigo}</span> },
-    { clave: "nombre", titulo: "Su nombre", valor: (r) => r.nombre ?? "", render: (r) => r.nombre },
-    { clave: "barras", titulo: "Su código de barras", valor: (r) => r.codigoBarras ?? "", render: (r) => <span className="mono">{r.codigoBarras}</span> },
+    { clave: "codigo", titulo: "Código del cliente", valor: (r) => r.codigo, render: (r) => <span className="mono">{r.codigo}</span> },
+    { clave: "nombre", titulo: "Nombre del cliente", valor: (r) => r.nombre ?? "", render: (r) => r.nombre },
+    { clave: "barras", titulo: "Código de barras del cliente", valor: (r) => r.codigoBarras ?? "", render: (r) => <span className="mono">{r.codigoBarras}</span> },
     { clave: "situacion", titulo: "Situación", filtro: "opciones", valor: (r) => porQueNoVale(r, hoyIso()) || (r.repetida ? "Repetida" : "En uso"), render: (r) => <Situacion r={r} /> },
     { clave: "notas", titulo: "Notas", valor: (r) => r.notas ?? "", render: (r) => r.notas },
   ], []);
@@ -87,8 +87,8 @@ export function ReferenciasDelCliente({ dueno, onContar }: { dueno: DuenoPrecios
   return (
     <>
       <p className="nota-campo">
-        {dueno.clienteId ? "Su código sale en sus documentos, y también sirve para buscar el artículo cuando se le vende." : "Valen para los clientes de este tipo que no tengan la suya."}
-        {datos.deSuTipo > 0 && ` Para los demás artículos valen las de su tipo, ${datos.tipo}: ${cuantasReferencias(datos.deSuTipo)}.`}
+        {dueno.clienteId ? "Se imprime en sus documentos y permite buscar el artículo en las ventas." : "Se aplican a los clientes de este tipo sin referencia propia."}
+        {datos.deSuTipo > 0 && ` En el resto de artículos se aplican las de su tipo, ${datos.tipo}: ${cuantasReferencias(datos.deSuTipo)}.`}
       </p>
       <div className="acciones-lista acciones-pestana">
         {puedeEditar && <button type="button" className="btn small" onClick={() => abrir(null)}>+ Añadir referencia</button>}
@@ -99,18 +99,18 @@ export function ReferenciasDelCliente({ dueno, onContar }: { dueno: DuenoPrecios
       {aviso && <p className="aviso" role="status">{aviso}</p>}
       {error && <p className="ayuda-error" role="alert">{error}</p>}
       <DataTable columnas={columnas} filas={datos.referencias} nombres={["referencia", "referencias"]} exportarComo={`referencias-${datos.nombre}`} claveFila={(r) => r.id} onFila={abrir}
-        vacio={dueno.clienteId ? "Llama a los artículos como nosotros." : "No tiene referencias."} />
+        vacio={dueno.clienteId ? "Sin referencias propias." : "Sin referencias."} />
       {abierta && (
         <DialogoReferencia abierta={abierta} soloLectura={!puedeEditar} onCerrar={() => setAbierta(null)} onGuardada={(r) => hecho(`Referencia guardada: ${r.codigo}, ${r.articulo}.`)}
-          onQuitada={(r) => hecho(`${r.articulo} ya no lleva ${r.codigo}.`)} onAbrirArticulo={ir && ((id) => ir(`/productos/${id}`))} />
+          onQuitada={(r) => hecho(`${r.articulo} sin la referencia ${r.codigo}.`)} onAbrirArticulo={ir && ((id) => ir(`/productos/${id}`))} />
       )}
       {dialogo === "copiar" && (
         <CopiarDeOtro dueno={dueno} titulo="Copiar las referencias de otro" onCerrar={() => setDialogo(null)} onCopiado={hecho}
-          nota="Se copian las que valen hoy y las que aún no han empezado. Los artículos que ya tengan una se quedan como están."
+          nota="Se copian las vigentes y las futuras. Los artículos con referencia propia no cambian."
           copiar={async (de, origen) => {
             const { copiadas = 0, yaTenia = 0 } = (await api.post<{ copiadas: number; yaTenia: number }>("/referencias-cliente/copia", { ...dueno, ...de })) ?? {};
-            return copiadas + yaTenia === 0 ? `${origen} no tiene referencias que valgan.`
-              : `${copiadas === 1 ? "Copiada 1 referencia" : `Copiadas ${copiadas} referencias`} de ${origen}.${yaTenia ? ` ${yaTenia === 1 ? "Otro artículo se queda como estaba: ya tenía la suya." : `Otros ${yaTenia} artículos se quedan como estaban: ya tenían la suya.`}` : ""}`;
+            return copiadas + yaTenia === 0 ? `${origen} no tiene referencias vigentes.`
+              : `${copiadas === 1 ? "Copiada 1 referencia" : `Copiadas ${copiadas} referencias`} de ${origen}.${yaTenia ? ` ${yaTenia === 1 ? "1 artículo sin cambios: con referencia propia." : `${yaTenia} artículos sin cambios: con referencia propia.`}` : ""}`;
           }} />
       )}
       {dialogo === "importar" && <ImportarReferencias dueno={dueno} onCerrar={() => setDialogo(null)} onAplicadas={hecho} />}
@@ -136,17 +136,17 @@ export function ReferenciasDelArticulo({ articulo, soloLectura, onContar }: { ar
   return (
     <>
       {error && <p className="ayuda-error" role="alert">{error}</p>}
-      {filas.length === 0 ? <p className="vacio-ficha">Ningún cliente le da otro código.</p> : (
+      {filas.length === 0 ? <p className="vacio-ficha">Sin referencias de clientes.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Referencias de clientes">
-            <thead><tr><th>Cliente</th><th>Su código</th><th>Su nombre</th><th>Su código de barras</th><th>Situación</th><th aria-label="Acciones" /></tr></thead>
+            <thead><tr><th>Cliente</th><th>Código del cliente</th><th>Nombre del cliente</th><th>Código de barras del cliente</th><th>Situación</th><th aria-label="Acciones" /></tr></thead>
             <tbody>
               {filas.map((r) => (
                 <tr key={r.id} className={r.vigente ? undefined : "fila-apagada"}>
                   <td data-titulo="Cliente">{r.codigoCliente && <span className="mono">{r.codigoCliente} </span>}{r.dueno}{r.tipoClienteId && <span className="pill info">Tipo de cliente</span>}</td>
-                  <td data-titulo="Su código" className="mono">{r.codigo}</td>
-                  <td data-titulo="Su nombre">{r.nombre}</td>
-                  <td data-titulo="Su código de barras" className="mono">{r.codigoBarras}</td>
+                  <td data-titulo="Código del cliente" className="mono">{r.codigo}</td>
+                  <td data-titulo="Nombre del cliente">{r.nombre}</td>
+                  <td data-titulo="Código de barras del cliente" className="mono">{r.codigoBarras}</td>
                   <td data-titulo="Situación"><Situacion r={r} /></td>
                   <td className="acciones-fila">
                     <button type="button" className="btn small secondary" aria-label={`${soloLectura ? "Ver" : "Editar"} la referencia de ${r.dueno}`}
@@ -158,9 +158,9 @@ export function ReferenciasDelArticulo({ articulo, soloLectura, onContar }: { ar
           </table>
         </div>
       )}
-      {!soloLectura && <div className="pie-lista"><button type="button" className="btn small secondary" onClick={() => setEligiendo(true)}>+ Añadir la de un cliente</button></div>}
+      {!soloLectura && <div className="pie-lista"><button type="button" className="btn small secondary" onClick={() => setEligiendo(true)}>+ Añadir referencia de cliente</button></div>}
       {eligiendo && (
-        <Modal titulo="¿Qué cliente?" onCerrar={() => setEligiendo(false)}>
+        <Modal titulo="Cliente" onCerrar={() => setEligiendo(false)}>
           <Campo etiqueta="Cliente" id="ra_cliente" ancho={6}>
             <BuscadorCliente id="ra_cliente" autoFocus onElegir={(c: Cliente) => { setEligiendo(false); setAbierta({ referencia: null, dueno: { clienteId: c.id }, nombreDueno: c.nombre, articulo }); }} />
           </Campo>
@@ -182,8 +182,8 @@ function DialogoReferencia({ abierta, soloLectura, onGuardada, onQuitada, onCerr
   // El cliente numera a su manera, así que se avisa sin impedirlo.
   const correcto = revisarCodigo(form.codigoBarras).correcto;
   async function aceptar() {
-    if (!articulo) throw new Error("Elige el artículo.");
-    if (!form.codigo.trim()) throw new Error("Escribe el código que le da.");
+    if (!articulo) throw new Error("Selecciona el artículo.");
+    if (!form.codigo.trim()) throw new Error("Indica el código del cliente.");
     const guardada = await guardar(abierta, articulo.id, form);
     if (guardada) onGuardada(guardada);
   }
@@ -199,15 +199,15 @@ function DialogoReferencia({ abierta, soloLectura, onGuardada, onQuitada, onCerr
             </div>
           ) : <BuscadorArticulo id="rc_articulo" uso="Venta" autoFocus onElegir={(a: Articulo) => setArticulo(a)} />}
         </Campo>
-        <Campo etiqueta="Su código" id="rc_codigo" ancho={2}><input id="rc_codigo" className="mono" maxLength={60} readOnly={soloLectura} value={form.codigo} onChange={(e) => set("codigo", e.target.value)} /></Campo>
-        <Campo etiqueta="Su nombre" id="rc_nombre" ancho={4}><input id="rc_nombre" maxLength={200} readOnly={soloLectura} value={form.nombre} onChange={(e) => set("nombre", e.target.value)} /></Campo>
-        <Campo etiqueta="Su código de barras" id="rc_barras" ancho={2}>
+        <Campo etiqueta="Código del cliente" id="rc_codigo" ancho={2}><input id="rc_codigo" className="mono" maxLength={60} readOnly={soloLectura} value={form.codigo} onChange={(e) => set("codigo", e.target.value)} /></Campo>
+        <Campo etiqueta="Nombre del cliente" id="rc_nombre" ancho={4}><input id="rc_nombre" maxLength={200} readOnly={soloLectura} value={form.nombre} onChange={(e) => set("nombre", e.target.value)} /></Campo>
+        <Campo etiqueta="Código de barras del cliente" id="rc_barras" ancho={2}>
           <input id="rc_barras" className="mono" maxLength={48} readOnly={soloLectura} value={form.codigoBarras} onChange={(e) => set("codigoBarras", e.target.value)} />
-          {correcto && !soloLectura && <p className="nota-campo" role="note">Si es un EAN, sería {correcto}.</p>}
+          {correcto && !soloLectura && <p className="nota-campo" role="note">EAN correcto: {correcto}.</p>}
         </Campo>
         <Campo etiqueta="Desde" id="rc_desde" ancho={2}><input id="rc_desde" type="date" readOnly={soloLectura} value={form.desde} onChange={(e) => set("desde", e.target.value)} /></Campo>
         <Campo etiqueta="Hasta" id="rc_hasta" ancho={2}><input id="rc_hasta" type="date" readOnly={soloLectura} min={form.desde || undefined} value={form.hasta} onChange={(e) => set("hasta", e.target.value)} /></Campo>
-        <p className="nota-campo nota-fila">Si escribes su nombre, sale en sus documentos en lugar del nuestro. Si algún día cambia de código, añade otra referencia con la fecha en que empieza.</p>
+        <p className="nota-campo nota-fila">El nombre del cliente sustituye al nuestro en sus documentos.</p>
         <Campo etiqueta="Notas" id="rc_notas" ancho={6}><textarea id="rc_notas" rows={2} maxLength={500} readOnly={soloLectura} value={form.notas} onChange={(e) => set("notas", e.target.value)} /></Campo>
       </div>
       {error && <p className="ayuda-error" role="alert">{error}</p>}
@@ -238,24 +238,24 @@ function ImportarReferencias({ dueno, onAplicadas, onCerrar }: { dueno: DuenoPre
   const elegidas = estado ? filas.filter((f) => f.estado === estado) : filas;
   const visibles = todas ? elegidas : elegidas.slice(0, FILAS_VISIBLES);
   return (
-    <Modal titulo="Importar referencias" ancho={1000} onCerrar={onCerrar} textoGuardar={cambian > 0 ? `Poner en ${articulos(cambian)}` : "Poner referencias"}
-      onGuardar={async () => { const r = await aplicar(); onAplicadas(`Referencias puestas en ${articulos(r.referencias?.cambian ?? 0)}.`); }}>
+    <Modal titulo="Importar referencias" ancho={1000} onCerrar={onCerrar} textoGuardar={cambian > 0 ? `Asignar a ${articulos(cambian)}` : "Asignar referencias"}
+      onGuardar={async () => { const r = await aplicar(); onAplicadas(`Referencias asignadas en ${articulos(r.referencias?.cambian ?? 0)}.`); }}>
       <div className="cabecera-pedido">
         <CampoFichero id="ir_fichero" onElegir={(f) => void elegir(f)} />
         <div>
-          <label htmlFor="ir_desde" title="Con fecha, las de ahora valen hasta el día antes. Sin fecha, se corrigen las de ahora">Valen desde</label>
+          <label htmlFor="ir_desde" title="Con fecha, las actuales rigen hasta el día anterior. Sin fecha, se corrigen las actuales">Vigentes desde</label>
           <input id="ir_desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
         </div>
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {leyendo && !lectura && <p className="vacio-ficha">Leyendo el fichero…</p>}
-      {!lectura && !leyendo && !error && <p className="nota-precios">Hacen falta el código que da el cliente y, para saber de qué artículo es, nuestro código o su código de barras.</p>}
+      {!lectura && !leyendo && !error && <p className="nota-precios">Columnas necesarias: código del cliente y nuestro código o código de barras.</p>}
       {lectura && (
         <div aria-busy={leyendo}>
           <ColumnasTarifa lectura={lectura} campos={CAMPOS_REFERENCIA} onPoner={ponerColumna} />
           {lectura.referencias && (
             <>
-              <h3 className="seccion-ficha">Qué cambia</h3>
+              <h3 className="seccion-ficha">Cambios</h3>
               <div className="segmentado separado" role="group" aria-label="Filas del fichero">
                 <button type="button" className={estado === null ? "activo" : ""} aria-pressed={estado === null} onClick={() => setEstado(null)}>Todas <span className="cuenta">{filas.length}</span></button>
                 {(Object.keys(ESTADOS_REFERENCIA) as EstadoReferencia[]).filter((e) => cuantas(e) > 0).map((e) => (
@@ -264,7 +264,7 @@ function ImportarReferencias({ dueno, onAplicadas, onCerrar }: { dueno: DuenoPre
               </div>
               <div className="tabla-desplazable previo-precios">
                 <table className="tabla-ficha tabla-riesgo" aria-label="Filas del fichero">
-                  <thead><tr><th>Fila</th><th>Artículo</th><th>Su código</th><th>Su nombre</th><th>Ahora</th><th>Situación</th></tr></thead>
+                  <thead><tr><th>Fila</th><th>Artículo</th><th>Código del cliente</th><th>Nombre del cliente</th><th>Actual</th><th>Situación</th></tr></thead>
                   <tbody>{visibles.map((f) => <FilaLeida key={f.fila} f={f} />)}</tbody>
                 </table>
                 {visibles.length < elegidas.length && <button type="button" className="btn small secondary" onClick={() => setTodas(true)}>Ver las {elegidas.length} filas</button>}
@@ -286,9 +286,9 @@ function FilaLeida({ f }: { f: FilaReferencia }) {
         {f.codigoArticulo && <span className="mono">{f.codigoArticulo} </span>}{f.articulo}
         {f.motivo && <span className="detalle-cliente mal">{f.motivo}</span>}
       </td>
-      <td data-titulo="Su código"><span className="mono">{f.codigo}</span>{f.codigoBarras && <span className="detalle-cliente mono">{f.codigoBarras}</span>}</td>
-      <td className="texto" data-titulo="Su nombre">{f.nombre}</td>
-      <td className="mono" data-titulo="Ahora">{f.antes}</td>
+      <td data-titulo="Código del cliente"><span className="mono">{f.codigo}</span>{f.codigoBarras && <span className="detalle-cliente mono">{f.codigoBarras}</span>}</td>
+      <td className="texto" data-titulo="Nombre del cliente">{f.nombre}</td>
+      <td className="mono" data-titulo="Actual">{f.antes}</td>
       <td data-titulo="Situación"><span className={`pill ${tono}`.trim()}>{nombre}</span></td>
     </tr>
   );

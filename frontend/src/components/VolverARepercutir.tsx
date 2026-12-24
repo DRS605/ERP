@@ -25,27 +25,27 @@ export function VolverARepercutir({ recuperacion: r, onHecho, onCerrar }: { recu
   const { prevista, error, alDia } = usePrevisto<RectificativaImpagoPrevista>(`${ruta}/prever`, cuerpo, (p) => !!p?.importes);
 
   async function emitir() {
-    if (!cuerpo) throw new Error(fecha ? "Escribe cuánto ha pagado." : "Pon la fecha.");
-    if (!alDia) throw new Error(error || "Espera a que se calcule la rectificativa.");
+    if (!cuerpo) throw new Error(fecha ? "Indica el importe pagado." : "Indica la fecha.");
+    if (!alDia) throw new Error(error || "Calculando la rectificativa.");
     const f = await api.post<Factura>(ruta, { ...cuerpo, notas: notas.trim() || null });
     toast(`Rectificativa ${f.numeroCompleto} emitida.`, "ok");
     onHecho();
   }
   return (
     <Modal titulo={`Volver a repercutir el IVA de la ${r.numero}`} textoGuardar="Emitir la rectificativa" onGuardar={emitir} onCerrar={onCerrar} ancho={620}>
-      <p>De {r.clienteNombre} siguen recuperados <strong>{dinero(r.quedaCuota)}</strong> de IVA, de los {dinero(r.queda)} que debía.</p>
+      <p>{r.clienteNombre}: IVA recuperado de <strong>{dinero(r.quedaCuota)}</strong> sobre una deuda de {dinero(r.queda)}.</p>
       <div className="rejilla">
-        <Campo etiqueta="Por qué" id="vr_motivo" ancho={4}>
+        <Campo etiqueta="Motivo" id="vr_motivo" ancho={4}>
           <select id="vr_motivo" value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoVolver)}>{motivos.map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
         </Campo>
         <Campo etiqueta="Fecha" id="vr_fecha" ancho={2} obligatorio><input id="vr_fecha" type="date" max={hoyIso()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo>
-        {motivo === "Cobro" && <Campo etiqueta={`Lo que ha pagado${r.divisa === "EUR" ? "" : ` (${importeEn(r.divisa).toLowerCase()})`}`} id="vr_cobrado" ancho={2} obligatorio><input id="vr_cobrado" className="num" inputMode="decimal" value={cobrado} onChange={(e) => setCobrado(e.target.value)} /></Campo>}
-        <Campo etiqueta="Explicación que sale en la rectificativa" id="vr_notas" ancho={motivo === "Cobro" ? 4 : 6}><input id="vr_notas" maxLength={300} value={notas} onChange={(e) => setNotas(e.target.value)} /></Campo>
+        {motivo === "Cobro" && <Campo etiqueta={`Importe pagado${r.divisa === "EUR" ? "" : ` (${importeEn(r.divisa).toLowerCase()})`}`} id="vr_cobrado" ancho={2} obligatorio><input id="vr_cobrado" className="num" inputMode="decimal" value={cobrado} onChange={(e) => setCobrado(e.target.value)} /></Campo>}
+        <Campo etiqueta="Explicación impresa en la rectificativa" id="vr_notas" ancho={motivo === "Cobro" ? 4 : 6}><input id="vr_notas" maxLength={300} value={notas} onChange={(e) => setNotas(e.target.value)} /></Campo>
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {prevista && !error && (
         <p className={`nota-campo${alDia ? "" : " calculando"}`} role="note">
-          Se le repercuten <strong>{dinero(prevista.importes.iva + prevista.importes.recargo)}</strong>, de una base de {dinero(prevista.importes.base)}, en una rectificativa con la clave {prevista.tipo}. Los debe en ella; la base la sigue debiendo en su factura.
+          Se repercuten <strong>{dinero(prevista.importes.iva + prevista.importes.recargo)}</strong>, de una base de {dinero(prevista.importes.base)}, en una rectificativa con la clave {prevista.tipo}. La base sigue pendiente en la factura original.
         </p>
       )}
     </Modal>

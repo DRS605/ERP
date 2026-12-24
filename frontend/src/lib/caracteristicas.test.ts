@@ -20,7 +20,7 @@ describe("Características", () => {
     expect(planValores([filaValor("Rojo", "Rojo"), filaValor("rojo", "Rjo")]).valores).toEqual(["Rojo"]);
     expect(planValores([filaValor("ROJO", "Rojo"), filaValor("")]).cambios).toHaveLength(1);
     expect(() => planValores([filaValor("Rojo", "Rojo"), filaValor("rojo")])).toThrow("«rojo» está repetido.");
-    expect(() => planValores([filaValor("B", "A"), filaValor("A", "B")])).toThrow(/intercambian/);
+    expect(() => planValores([filaValor("B", "A"), filaValor("A", "B")])).toThrow(/intercambiados/);
     expect(() => planValores([filaValor(" ", "A")])).toThrow(/en blanco/);
   });
 

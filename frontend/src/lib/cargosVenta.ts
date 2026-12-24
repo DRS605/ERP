@@ -13,20 +13,20 @@ export type BaseCargo = "Neto" | "Bruto" | "Acumulado";
 
 interface Opcion<T> { valor: T; nombre: string }
 export const CALCULOS_CARGO: Opcion<CalculoCargo>[] = [
-  { valor: "Importe", nombre: "€ en total" }, { valor: "Porcentaje", nombre: "%" }, { valor: "PorKilo", nombre: "€ por kilo" },
+  { valor: "Importe", nombre: "Importe fijo" }, { valor: "Porcentaje", nombre: "%" }, { valor: "PorKilo", nombre: "€ por kilo" },
   { valor: "PorUnidad", nombre: "€ por unidad" }, { valor: "PorBulto", nombre: "€ por bulto" }, { valor: "PorPale", nombre: "€ por palé" },
 ];
 /** Los mismos en la moneda de un documento: «USD por kilo». */
 export const calculosEn = (divisa: string) => CALCULOS_CARGO.map((c) => ({ ...c, nombre: c.nombre.replace("€", simboloDe(divisa)) }));
 export const DESTINOS_CARGO: Opcion<DestinoCargo>[] = [
-  { valor: "Aparte", nombre: "En una línea aparte" }, { valor: "EnElPrecio", nombre: "Dentro del precio de la mercancía" }, { valor: "SoloCoste", nombre: "Solo como coste: el cliente no lo paga" },
-  { valor: "Suplido", nombre: "Suplido: lo pagado por cuenta del cliente" },
+  { valor: "Aparte", nombre: "Línea aparte" }, { valor: "EnElPrecio", nombre: "Incluido en el precio" }, { valor: "SoloCoste", nombre: "Solo coste interno" },
+  { valor: "Suplido", nombre: "Suplido" },
 ];
 export const REPARTOS_CARGO: Opcion<RepartoCargo>[] = [
   { valor: "PorImporte", nombre: "Repartido por importe" }, { valor: "PorKilos", nombre: "Repartido por kilos" }, { valor: "PorUnidades", nombre: "Repartido por unidades" }, { valor: "PorBultos", nombre: "Repartido por bultos" },
 ];
 export const BASES_CARGO: Opcion<BaseCargo>[] = [
-  { valor: "Neto", nombre: "Sobre el precio con descuento" }, { valor: "Bruto", nombre: "Sobre el precio sin descuento" }, { valor: "Acumulado", nombre: "Sobre el precio con los cargos anteriores" },
+  { valor: "Neto", nombre: "Sobre el precio con descuento" }, { valor: "Bruto", nombre: "Sobre el precio sin descuento" }, { valor: "Acumulado", nombre: "Sobre el precio con los conceptos anteriores" },
 ];
 
 /** Lo que un cargo tiene además de cuánto es: salvo el justificante, el cliente no lo ve. */

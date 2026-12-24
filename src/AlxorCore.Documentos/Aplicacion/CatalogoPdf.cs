@@ -56,12 +56,12 @@ public sealed class GenerarPdfCatalogo(IConsultaEmpresas empresas, IGeneradorPdf
         var cuantos = catalogo.Grupos.Sum(g => g.Articulos.Count);
         if (cuantos == 0)
         {
-            return Resultado.Fallo<byte[]>(Error.Validacion("catalogo.vacio", "Ningún artículo cumple los filtros."));
+            return Resultado.Fallo<byte[]>(Error.Validacion("catalogo.vacio", "Sin artículos con los filtros aplicados."));
         }
 
         if (cuantos > MaximoArticulos)
         {
-            return Resultado.Fallo<byte[]>(Error.Validacion("catalogo.demasiados", $"Son {cuantos} artículos y un catálogo lleva como mucho {MaximoArticulos}: haz uno por familia."));
+            return Resultado.Fallo<byte[]>(Error.Validacion("catalogo.demasiados", $"Son {cuantos} artículos y un catálogo admite {MaximoArticulos} como máximo: crea uno por familia."));
         }
 
         var empresa = await empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);

@@ -11,9 +11,9 @@ public sealed record NuevoSuplido(string Concepto, decimal Importe, DetalleCargo
 {
     internal static NuevoSuplido De(CargoAparte cargo) => new(cargo.Cargo.Concepto, cargo.Importe, cargo.Cargo.Detalle);
 
-    internal Error? Comprobar() => string.IsNullOrWhiteSpace(Concepto) ? Error.Validacion("cargo.concepto_obligatorio", "Escribe qué se ha pagado por cuenta del cliente.")
-        : Concepto.Trim().Length > DatosCargo.LongitudConcepto ? Error.Validacion("cargo.concepto_largo", $"El concepto «{Concepto.Trim()[..40]}…» tiene como mucho {DatosCargo.LongitudConcepto} caracteres.")
-        : Importe <= 0m && Rectifica is null ? Error.Validacion("cargo.valor_invalido", $"El importe de «{Concepto.Trim()}» tiene que ser mayor que cero.")
+    internal Error? Comprobar() => string.IsNullOrWhiteSpace(Concepto) ? Error.Validacion("cargo.concepto_obligatorio", "Indica el concepto pagado por cuenta del cliente.")
+        : Concepto.Trim().Length > DatosCargo.LongitudConcepto ? Error.Validacion("cargo.concepto_largo", $"El concepto «{Concepto.Trim()[..40]}…» admite {DatosCargo.LongitudConcepto} caracteres como máximo.")
+        : Importe <= 0m && Rectifica is null ? Error.Validacion("cargo.valor_invalido", $"El importe de «{Concepto.Trim()}» debe ser mayor que cero.")
         : null;
 }
 

@@ -300,7 +300,7 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             if (NifIva is null || paisOperador == "ES" || !PaisesUe.Contiene(paisOperador))
             {
                 return Resultado.Fallo(Error.Validacion("proveedor.regimen_intracomunitario",
-                    "Para comprarle como intracomunitario el proveedor necesita NIF-IVA y estar en otro país de la UE."));
+                    "La compra intracomunitaria requiere que el proveedor tenga NIF-IVA y esté en otro país de la UE."));
             }
         }
 
@@ -319,7 +319,7 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         if (criterioCaja && (!espanol || regimenIva != RegimenIvaProveedor.General))
         {
             return Resultado.Fallo(Error.Validacion("proveedor.criterio_caja",
-                "El criterio de caja es un régimen del IVA español: solo vale para un proveedor de la península o Baleares en régimen general."));
+                "El criterio de caja es un régimen del IVA español: solo es válido para proveedores de la península o Baleares en régimen general."));
         }
 
         var codigo = NormalizarCodigoIva(codigoIvaDefecto);

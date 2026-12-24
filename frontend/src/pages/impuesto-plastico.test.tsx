@@ -96,9 +96,9 @@ describe("la declaración de un periodo", () => {
     await abrir();
     const r = texto(region("Declaración del periodo"));
     expect(r).toContain("Modelo 592 · Fabricante · 4.º trimestre de 2026");
-    expect(r).toContain("se presenta hasta el 20/01/2027");
+    expect(r).toContain("presentación hasta el 20/01/2027");
     expect(r).toContain("8Resultado6,30 €");
-    expect(r).toContain("al presentarla no hace falta asiento");
+    expect(r).toContain("la presentación no genera asiento");
     expect(within(region("Contabilidad de productos")).getAllByRole("row")).toHaveLength(3);
 
     fireEvent.change(screen.getByLabelText("Periodo"), { target: { value: "2T" } });
@@ -116,15 +116,15 @@ describe("la declaración de un periodo", () => {
   });
 
   it("si faltan facturas por contabilizar, avisa y no propone el asiento", async () => {
-    datos = periodo({ asiento: { impedimento: null, enFacturas: 0, lineas: [{ cuenta: "631", nombre: "Otros tributos", debe: 6.3, haber: 0, concepto: null }, { cuenta: "4755", nombre: "Hacienda", debe: 0, haber: 6.3, concepto: null }] } });
+    datos = periodo({ asiento: { impedimento: null, enFacturas: 0, lineas: [{ cuenta: "631", nombre: "Otros tributos", debe: 6.3, haber: 0, concepto: null }, { cuenta: "4755", nombre: "AEAT", debe: 0, haber: 6.3, concepto: null }] } });
     await abrir();
-    expect(screen.getByRole("link", { name: "Mira si falta alguna por contabilizar" }).getAttribute("href")).toBe("/contabilidad");
+    expect(screen.getByRole("link", { name: "Comprobar facturas sin contabilizar" }).getAttribute("href")).toBe("/contabilidad");
     fireEvent.click(screen.getByRole("button", { name: "Registrar presentación" }));
     expect((within(dialogo()).getByLabelText("Contabilizarla") as HTMLInputElement).checked).toBe(false);
   });
 
   it("se registra con su justificante, su NRC y su asiento", async () => {
-    datos = periodo({ actividad: "Adquirente", cuadre: [], asiento: { impedimento: null, enFacturas: null, lineas: [{ cuenta: "602", nombre: "Compras", debe: 6.3, haber: 0, concepto: null }, { cuenta: "4755", nombre: "Hacienda", debe: 0, haber: 6.3, concepto: null }] } });
+    datos = periodo({ actividad: "Adquirente", cuadre: [], asiento: { impedimento: null, enFacturas: null, lineas: [{ cuenta: "602", nombre: "Compras", debe: 6.3, haber: 0, concepto: null }, { cuenta: "4755", nombre: "AEAT", debe: 0, haber: 6.3, concepto: null }] } });
     post.mockResolvedValue({ asientoNumero: 27 });
     await abrir("/impuesto-plastico?actividad=Adquirente&ejercicio=2026&periodo=4T");
     fireEvent.click(screen.getByRole("button", { name: "Registrar presentación" }));
@@ -144,7 +144,7 @@ describe("la declaración de un periodo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pedir la devolución" }));
     await waitFor(() => expect(pedidas().pop()).toContain("&destino=Devolver"));
     fireEvent.click(screen.getByRole("button", { name: "Registrar presentación" }));
-    poner("IBAN donde se cobra", "ES9121000418450200051332");
+    poner("IBAN para la devolución", "ES9121000418450200051332");
     fireEvent.click(within(dialogo()).getByRole("button", { name: "Registrar como presentada" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/impuesto-plastico/presentadas", expect.objectContaining({ destino: "Devolver", iban: "ES9121000418450200051332", contabilizar: false })));
   });
@@ -154,18 +154,18 @@ describe("la declaración de un periodo", () => {
     await abrir();
     expect(screen.getByText("Presentada el 10/01/2027")).toBeTruthy();
     expect(screen.getByText(/ahora daría 7,20 €/)).toBeTruthy();
-    for (const boton of ["Nuevo apunte", "Registrar presentación", "Corregir", "Quitar", "Apuntar la diferencia"]) expect(screen.queryByRole("button", { name: boton })).toBeNull();
+    for (const boton of ["Nuevo apunte", "Registrar presentación", "Corregir", "Quitar", "Registrar diferencia"]) expect(screen.queryByRole("button", { name: boton })).toBeNull();
   });
 });
 
 describe("lo que hay que mirar antes", () => {
   it("la diferencia con el almacén se apunta ya rellena", async () => {
     await abrir();
-    fireEvent.click(screen.getByRole("button", { name: "Apuntar la diferencia" }));
+    fireEvent.click(screen.getByRole("button", { name: "Registrar diferencia" }));
     expect((within(dialogo()).getByLabelText(/Kilos de plástico/) as HTMLInputElement).value).toBe("1,5");
     expect(texto(dialogo())).toContain("Tarrina 500 mlCambiar");
     poner(/Justificante/, "Parte 9");
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Apuntar" }));
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Registrar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/impuesto-plastico/apuntes", expect.objectContaining({
       actividad: "Fabricante", concepto: "Baja", regimen: "PerdidoAntesDeEntregar", productoId: "tar", kg: 1.5, kgNoReciclado: 1.05, fecha: "2026-12-31", justificante: "Parte 9", tercero: null,
     })));
@@ -174,26 +174,26 @@ describe("lo que hay que mirar antes", () => {
   it("lo que quita una rectificativa se decide antes que la diferencia", async () => {
     datos = periodo({ porRevisar: [{ documentoId: "r1", documento: "R2026/1", fecha: "2026-12-02", corrige: "FA2026/12", productoId: "tar", articulo: "Tarrina 500 ml", clave: "Envase", kg: 3, kgNoReciclado: 2.1, tercero: "Bar Pepe", nif: "B12345674" }] });
     await abrir();
-    expect(screen.queryByRole("button", { name: "Apuntar la diferencia" })).toBeNull();
-    expect(screen.getByText("Antes, lo que hay por revisar")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Qué pasó con lo de R2026/1"), { target: { value: "VueltaAlAlmacen" } });
-    expect(texto(dialogo())).toContain("No cambia la cuota.");
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Apuntar" }));
+    expect(screen.queryByRole("button", { name: "Registrar diferencia" })).toBeNull();
+    expect(screen.getByText("Avisos previos")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Resultado de R2026/1"), { target: { value: "VueltaAlAlmacen" } });
+    expect(texto(dialogo())).toContain("Sin efecto en la cuota.");
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Registrar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/impuesto-plastico/apuntes", expect.objectContaining({ concepto: "VueltaAlAlmacen", documentoId: "r1", kg: 3, justificante: "R2026/1", tercero: "Bar Pepe" })));
   });
 
   it("un apunte nuevo calcula los kilos con la ficha del artículo; de lo reciclado, solo lo certificado", async () => {
     await abrir();
     fireEvent.click(screen.getByRole("button", { name: "Nuevo apunte" }));
-    poner("Qué es", "Entrega");
+    poner("Tipo", "Entrega");
     poner("Artículo", "bot");
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Botella 1 l/ }));
     poner("Cantidad (ud)", "200");
     expect((within(dialogo()).getByLabelText(/Kilos de plástico/) as HTMLInputElement).value).toBe("10");
     expect((within(dialogo()).getByLabelText(/no reciclados/) as HTMLInputElement).value).toBe("6");
     expect(texto(dialogo())).toContain("Suma 2,70 € de cuota.");
-    poner("Cómo tributa", "EnviadoFuera");
-    expect(texto(dialogo())).toContain("No cambia la cuota.");
+    poner("Tratamiento fiscal", "EnviadoFuera");
+    expect(texto(dialogo())).toContain("Sin efecto en la cuota.");
   });
 
   it("un apunte se corrige y se quita", async () => {
@@ -213,10 +213,10 @@ describe("lo que hay que mirar antes", () => {
       propuestas: [{ documentoId: "f9", documento: "FA2026/16", fecha: "2026-12-20", productoId: "ban", articulo: "Bandeja", clave: "Envase", kg: 36, kgNoReciclado: 36, tercero: "Embalagens Lda", nif: "PT501964843", origen: "Factura" }],
     });
     await abrir("/impuesto-plastico?actividad=Devolucion&ejercicio=2026&periodo=4T");
-    expect(texto(region("Se puede pedir"))).toContain("16,20 €");
+    expect(texto(region("Devolución que se puede solicitar"))).toContain("16,20 €");
     fireEvent.click(screen.getByRole("button", { name: "Pedir" }));
     poner(/Justificante/, "Factura 88 del proveedor");
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Apuntar" }));
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Registrar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/impuesto-plastico/apuntes", expect.objectContaining({ concepto: "Solicitud", motivo: "d", documentoId: "f9", kgNoReciclado: 36, nif: "PT501964843" })));
   });
 });
@@ -227,7 +227,7 @@ describe("las presentadas", () => {
     await abrir();
     const t = await screen.findByRole("table", { name: "Declaraciones presentadas" });
     expect(within(t).getAllByRole("row")).toHaveLength(2);
-    expect(within(t).getByText("Por pagar")).toBeTruthy();
+    expect(within(t).getByText("Pendiente de pago")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Ver anuladas (1)"));
     expect(within(t).getAllByRole("row")).toHaveLength(3);
 
@@ -256,7 +256,7 @@ it("los datos del impuesto se guardan, y al cambiar un CIP se quita su oficina",
   expect(await screen.findByText("Oficina de Valencia.")).toBeTruthy();
   poner("CIP como fabricante", "ES00028FP001A");
   expect(screen.queryByText("Oficina de Valencia.")).toBeNull();
-  poner("Cada cuánto se declara", "mes");
+  poner("Periodicidad de la declaración", "mes");
   fireEvent.click(within(dialogo()).getByRole("button", { name: "Guardar" }));
   await waitFor(() => expect(put).toHaveBeenCalledWith("/impuesto-plastico/datos", expect.objectContaining({ cipFabricante: "ES00028FP001A", mensual: true })));
 });
@@ -266,7 +266,7 @@ it("quien solo consulta ve la declaración y no puede cambiar nada", async () =>
   lista = [presentada({})];
   await abrir();
   await screen.findByRole("table", { name: "Declaraciones presentadas" });
-  for (const boton of ["Nuevo apunte", "Registrar presentación", "Corregir", "Apuntar la diferencia", "Pagar", "Anular", "Imprimir"]) expect(screen.queryByRole("button", { name: boton })).toBeNull();
+  for (const boton of ["Nuevo apunte", "Registrar presentación", "Corregir", "Registrar diferencia", "Pagar", "Anular", "Imprimir"]) expect(screen.queryByRole("button", { name: boton })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Datos del impuesto" }));
   expect(((await screen.findByLabelText("CIP como fabricante")) as HTMLInputElement).readOnly).toBe(true);
   expect(within(dialogo()).queryByRole("button", { name: "Guardar" })).toBeNull();

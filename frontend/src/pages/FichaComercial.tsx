@@ -114,7 +114,7 @@ export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pest
   /** Da de alta su ficha de acreedor (tipo comisionista, con la propuesta fiscal según su NIF) y la enlaza. */
   async function crearAcreedor() {
     if (!form.nombre.trim()) {
-      setAvisoAcreedor({ texto: "Escribe antes el nombre del agente.", error: true });
+      setAvisoAcreedor({ texto: "Indica antes el nombre del agente.", error: true });
       return;
     }
     setCreandoAcreedor(true);
@@ -138,7 +138,7 @@ export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pest
       if (creado?.id) {
         setAcreedores((l) => [...l, { id: creado.id, nombre: creado.nombre, codigo: creado.codigo, activo: true }]);
         set("proveedorId", creado.id);
-        setAvisoAcreedor({ texto: `Ficha de acreedor ${creado.codigo ?? ""} creada; se enlaza al guardar.`.replace("  ", " "), error: false });
+        setAvisoAcreedor({ texto: `Ficha de acreedor ${creado.codigo ?? ""} creada. Se vincula al guardar.`.replace("  ", " "), error: false });
       }
     } catch (e) {
       setAvisoAcreedor({ texto: e instanceof Error ? e.message : "No se pudo crear la ficha de acreedor.", error: true });
@@ -224,7 +224,7 @@ export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pest
             <Campo etiqueta="Comisión general (%)" id="co_comision" ancho={1}>
               <input id="co_comision" inputMode="decimal" className="num" value={form.comisionPorcentaje} onChange={(e) => set("comisionPorcentaje", e.target.value)} />
             </Campo>
-            <Campo etiqueta="Gana la comisión" id="co_devengo" ancho={1}>
+            <Campo etiqueta="Devengo de la comisión" id="co_devengo" ancho={1}>
               <select id="co_devengo" value={form.devengo} title={DEVENGOS.find((d) => d.valor === form.devengo)?.ayuda}
                 onChange={(e) => set("devengo", e.target.value as Devengo)}>
                 {DEVENGOS.map((d) => (
@@ -233,11 +233,11 @@ export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pest
               </select>
             </Campo>
             <Campo etiqueta="Depende de (responsable)" id="co_resp">
-              <SelectorMaestro id="co_resp" valor={form.responsableId} opciones={comerciales} onCambio={(v) => set("responsableId", v)} vacioTexto="No depende de nadie" />
+              <SelectorMaestro id="co_resp" valor={form.responsableId} opciones={comerciales} onCambio={(v) => set("responsableId", v)} vacioTexto="Sin responsable" />
             </Campo>
             {form.tipo === "Agente" && (
               <>
-                <Campo etiqueta="Factura sus comisiones como" id="co_acreedor" ancho={3}>
+                <Campo etiqueta="Facturación de comisiones como" id="co_acreedor" ancho={3}>
                   <SelectorMaestro id="co_acreedor" valor={form.proveedorId} opciones={acreedores} onCambio={(v) => { set("proveedorId", v); setAvisoAcreedor(null); }}
                     vacioTexto="Sin ficha de acreedor" />
                 </Campo>
@@ -294,7 +294,7 @@ export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pest
           emailFicha={form.email}
           etiquetaEmailFicha="Email"
           onEmailFicha={(v) => set("email", v)}
-          sinEmails="Sin emails por documento: sus liquidaciones se envían al email de la ficha."
+          sinEmails="Sin emails por documento: las liquidaciones se envían al email de la ficha."
         />
       ),
     },
@@ -356,18 +356,17 @@ function PestanaComisiones({ form, clientes, familias, onCambiar, onAnadir, onQu
   return (
     <>
       <p className="nota-campo">
-        Gana la regla más concreta: cliente en la familia, después la del cliente y después la de la familia más cercana al artículo. Sin ninguna, la
-        general ({general} %). El porcentaje queda fijado en cada línea de la factura al emitirla.
+        Prioridad: cliente en la familia, cliente y familia más próxima al artículo. En su defecto, la general ({general} %). El porcentaje se fija en cada línea al emitir la factura.
       </p>
       {form.comisiones.length === 0 ? (
-        <p className="vacio-ficha">Sin comisiones particulares: todas sus ventas van a la comisión general.</p>
+        <p className="vacio-ficha">Sin comisiones particulares: se aplica la comisión general.</p>
       ) : (
         <table className="tabla-ficha" aria-label="Comisiones particulares">
           <thead>
             <tr>
               <th>Cliente</th>
               <th>Familia de artículos</th>
-              <th>Se aplica a</th>
+              <th>Aplicable a</th>
               <th>Comisión (%)</th>
               <th />
             </tr>
@@ -476,7 +475,7 @@ function PestanaClientes({ comercial, comerciales, onCambio }: PestanaClientesPr
     <>
       {hecho && <div className="aviso" role="status">{hecho}</div>}
       {lista.length === 0 ? (
-        <p className="vacio-ficha">No atiende a ningún cliente. Se le asignan desde la ficha de cada cliente (pestaña Comercial).</p>
+        <p className="vacio-ficha">Sin clientes asignados.</p>
       ) : (
         <>
           <table className="tabla-ficha" aria-label="Clientes del comercial">
@@ -511,7 +510,7 @@ function PestanaClientes({ comercial, comerciales, onCambio }: PestanaClientesPr
           </table>
           {puedeTraspasar && (
             <div className="pie-lista">
-              <label htmlFor="co_destino">{marcados.size ? `Pasar los ${marcados.size} marcados a` : "Pasar todos a"}</label>
+              <label htmlFor="co_destino">{marcados.size ? `Traspasar los ${marcados.size} seleccionados a` : "Traspasar todos a"}</label>
               <select id="co_destino" value={destino} onChange={(e) => setDestino(e.target.value)}>
                 <option value="">Ningún comercial</option>
                 {destinos.map((c) => (
@@ -525,8 +524,7 @@ function PestanaClientes({ comercial, comerciales, onCambio }: PestanaClientesPr
       )}
       {confirmar && (
         <Confirmacion titulo="Traspasar clientes" textoAceptar="Traspasar" onAceptar={traspasar} onCancelar={() => setConfirmar(false)}>
-          {cuantos} {cuantos === 1 ? "cliente pasará" : "clientes pasarán"} {destino ? `a ${nombreDestino}` : "a no tener comercial"}. Sus documentos nuevos
-          llevarán ese comercial; las facturas ya emitidas no cambian.
+          {cuantos} {cuantos === 1 ? "cliente pasará" : "clientes pasarán"} {destino ? `a ${nombreDestino}` : "a no tener comercial"}. Los documentos nuevos llevarán ese comercial. Las facturas emitidas no cambian.
         </Confirmacion>
       )}
     </>

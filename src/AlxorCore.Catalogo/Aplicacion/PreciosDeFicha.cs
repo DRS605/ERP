@@ -110,16 +110,16 @@ public sealed class PreciosDeFicha
     {
         var deCoste = c.Partida is PartidaPrecio.Coste or PartidaPrecio.CosteMedio or PartidaPrecio.UltimaCompra;
         return !Enum.IsDefined(c.Precio) || !Enum.IsDefined(c.Partida) || !Enum.IsDefined(c.Modo) || c.Modo == ModoCalculoPrecio.Descuento
-                ? No("precios.modo_no_valido", "Indica cómo se calculan los precios.")
+                ? No("precios.modo_no_valido", "Indica el método de cálculo de los precios.")
             : c.Partida is PartidaPrecio.Ficha or PartidaPrecio.OtraTarifa || (c.Precio == PrecioFicha.Compra && c.Partida == PartidaPrecio.Coste)
-                ? No("precios.partida_no_valida", "Elige de qué precio o de qué coste se parte.")
-            : c.ProductoIds is { Count: 0 } ? No("precios.sin_articulos", "Elige al menos un artículo.")
+                ? No("precios.partida_no_valida", "Selecciona el precio o el coste de origen.")
+            : c.ProductoIds is { Count: 0 } ? No("precios.sin_articulos", "Selecciona al menos un artículo.")
             : c.Modo is ModoCalculoPrecio.Margen or ModoCalculoPrecio.MargenFamilia && (!deCoste || c.Precio == PrecioFicha.Compra)
                 ? No("precios.margen_sin_coste", "El margen se calcula sobre un coste para poner el precio de venta.")
             : c.Modo == ModoCalculoPrecio.Margen && c.Valor is >= 100m or <= -1000m ? No("precios.margen_no_valido", "El margen sobre la venta tiene que ser menor que el 100 %.")
             : c.Modo == ModoCalculoPrecio.Porcentaje && c.Valor <= -100m ? No("precios.porcentaje_no_valido", "Un precio no puede bajar un 100 % o más.")
             : !new RedondeoComercial(c.Multiplo, c.Menos).EsValido ? No("precios.redondeo_no_valido", "El redondeo no es válido.")
-            : c is { Partida: PartidaPrecio.Suyo, Valor: 0m, Multiplo: 0m } ? No("precios.sin_cambio", "Indica cuánto cambian los precios.")
+            : c is { Partida: PartidaPrecio.Suyo, Valor: 0m, Multiplo: 0m } ? No("precios.sin_cambio", "Indica la variación de los precios.")
             : null;
 
         static Error No(string codigo, string mensaje) => Error.Validacion(codigo, mensaje);
@@ -163,7 +163,7 @@ public sealed class PreciosDeFicha
 
         if (venta ? a.PrecioSegunComponentes : a.CosteSegunComponentes)
         {
-            return Vista(null, antes, error: venta ? "Su precio sale de sus componentes." : "Su coste sale de sus componentes.");
+            return Vista(null, antes, error: venta ? "El precio se calcula a partir de sus componentes." : "El coste se calcula a partir de sus componentes.");
         }
 
         var avisos = new List<string>();
@@ -175,20 +175,20 @@ public sealed class PreciosDeFicha
                 return Vista(null, antes, error: "Nunca ha entrado en el almacén con un coste.");
             }
 
-            avisos.Add("Aún no ha entrado en el almacén: se parte del coste de su ficha.");
+            avisos.Add("Sin entradas en almacén: se usa el coste de su ficha.");
         }
 
         var coste = delAlmacen ?? a.PrecioCompra;
         var partida = c.Partida == PartidaPrecio.Suyo ? antes : coste;
         if (partida <= 0m)
         {
-            return Vista(null, antes, error: c.Partida == PartidaPrecio.Suyo && venta ? "No tiene precio." : "No tiene coste.");
+            return Vista(null, antes, error: c.Partida == PartidaPrecio.Suyo && venta ? "Sin precio." : "Sin coste.");
         }
 
         decimal? valor = c.Modo != ModoCalculoPrecio.MargenFamilia ? c.Valor : a.FamiliaId is { } f ? familias.GetValueOrDefault(f)?.Efectivos.MargenObjetivo : null;
         if (valor is null)
         {
-            return Vista(Redondeo.Precio(partida), antes, error: a.FamiliaId is null ? "No tiene familia." : "Su familia no dice qué margen se quiere.");
+            return Vista(Redondeo.Precio(partida), antes, error: a.FamiliaId is null ? "Sin familia." : "Su familia no tiene margen indicado.");
         }
 
         // Con IVA, el importe y el redondeo son del precio que ve el comprador; el de la ficha se guarda sin él.
@@ -212,7 +212,7 @@ public sealed class PreciosDeFicha
 
         if (venta && coste > despues)
         {
-            avisos.Add("Queda por debajo del coste.");
+            avisos.Add("Por debajo del coste.");
         }
 
         if (antes > 0m && Math.Abs((despues / antes) - 1m) * 100m > CalculoDeTarifa.VariacionLlamativa)

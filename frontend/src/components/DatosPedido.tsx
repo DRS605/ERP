@@ -43,12 +43,12 @@ export function CamposPedido({ formaPagoCliente, personas, suAlmacen, fechaFija,
     <div className="rejilla">
       <Campo etiqueta="Fecha" id="pv_fecha"><input id="pv_fecha" type="date" value={form.fecha} disabled={fechaFija} onChange={(e) => poner({ fecha: e.target.value })} /></Campo>
       <Campo etiqueta="Fecha de entrega" id="pv_entrega"><input id="pv_entrega" type="date" min={form.fecha} value={form.fechaEntrega} onChange={(e) => poner({ fechaEntrega: e.target.value })} /></Campo>
-      <Campo etiqueta="Su número de pedido" id="pv_suyo"><input id="pv_suyo" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
+      <Campo etiqueta="Pedido del cliente" id="pv_suyo"><input id="pv_suyo" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
       <Campo etiqueta="Solicitado por" id="pv_quien">
         <input id="pv_quien" maxLength={120} list="pv_personas" value={form.solicitadoPor} onChange={(e) => poner({ solicitadoPor: e.target.value })} />
         <datalist id="pv_personas">{personas.map((p) => <option key={p} value={p} />)}</datalist>
       </Campo>
-      <Campo etiqueta="Ha llegado por" id="pv_via">
+      <Campo etiqueta="Vía de recepción" id="pv_via">
         <select id="pv_via" value={form.via} onChange={(e) => poner({ via: e.target.value as ViaPedido | "" })}>
           <option value="">Sin indicar</option>
           {VIAS_PEDIDO.map((v) => <option key={v.valor} value={v.valor}>{v.nombre}</option>)}

@@ -80,8 +80,8 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
   }
 
   async function guardar() {
-    if (deArticulo && !articulo) throw new Error("Elige el artículo.");
-    if (ambito === "Familia" && !familiaId) throw new Error("Elige la familia.");
+    if (deArticulo && !articulo) throw new Error("Selecciona el artículo.");
+    if (ambito === "Familia" && !familiaId) throw new Error("Selecciona la familia.");
     const datos = cuerpoPrecios(form);
     await onGuardar({ ...datos, unidad: deArticulo ? datos.unidad : null, precioPor: deArticulo ? datos.precioPor : 1, productoId: deArticulo ? articulo!.id : null, familiaId: ambito === "Familia" ? familiaId : null });
   }
@@ -109,7 +109,7 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
               )}
               {ambito === "Familia" && (
                 <Campo etiqueta="Familia y sus subfamilias" id="pv_familia" ancho={4}>
-                  <SelectorMaestro id="pv_familia" valor={familiaId} opciones={familias.map((f) => ({ id: f.id, nombre: f.rutaCompleta, activo: f.activo }))} onCambio={setFamiliaId} vacioTexto="Elige familia" />
+                  <SelectorMaestro id="pv_familia" valor={familiaId} opciones={familias.map((f) => ({ id: f.id, nombre: f.rutaCompleta, activo: f.activo }))} onCambio={setFamiliaId} vacioTexto="Selecciona familia" />
                 </Campo>
               )}
             </>
@@ -130,7 +130,7 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
                   En su ficha: {eurPrecio(articulo.precioUnitario)} por {articulo.unidad}, {precioConIva(conIva(articulo.precioUnitario, articulo.porcentajeIva))} con IVA
                   {articulo.precioCompra > 0 && `; cuesta ${eurPrecio(articulo.precioCompra)}`}.
                   {enTarifa && enTarifa.origen !== "Catalogo" && ` Con la tarifa ${enTarifa.tarifaNombre}: ${eurPrecio(enTarifa.precio)}.`}
-                  {onAbrirArticulo && <> <button type="button" className="enlace" onClick={onAbrirArticulo}>Abrir su ficha</button></>}
+                  {onAbrirArticulo && <> <button type="button" className="enlace" onClick={onAbrirArticulo}>Abrir ficha</button></>}
                 </p>
               )}
             </>
@@ -145,12 +145,12 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
                   <th>Desde</th>
                   <th>Hasta</th>
                   <th className="num">A partir de{deArticulo && unidad ? ` (${unidadPara(2, unidad)})` : ""}</th>
-                  <th>Se pone</th>
+                  <th>Valor</th>
                   <th className="num">Valor</th>
                   <th className="num">Dto. %</th>
-                  {conColumnaQueda && <><th className="num">Queda{tarifa.preciosConIva ? " con IVA" : ""}</th><th className="num">Margen</th></>}
-                  <th>Vale</th>
-                  <th>Puesto</th>
+                  {conColumnaQueda && <><th className="num">Precio neto{tarifa.preciosConIva ? " con IVA" : ""}</th><th className="num">Margen</th></>}
+                  <th>Vigencia</th>
+                  <th>Registrado</th>
                   {!soloLectura && <th aria-label="Acciones" />}
                 </tr>
               </thead>
@@ -166,8 +166,8 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
                       <td data-titulo="Desde"><input type="date" aria-label={`Desde, precio ${n}`} value={p.desde} onChange={(e) => setPrecio(p.clave, { desde: e.target.value })} /></td>
                       <td data-titulo="Hasta"><input type="date" aria-label={`Hasta, precio ${n}`} value={p.hasta} onChange={(e) => setPrecio(p.clave, { hasta: e.target.value })} /></td>
                       <td data-titulo="A partir de"><input className="num" inputMode="decimal" aria-label={`A partir de, precio ${n}`} value={p.cantidadDesde} onChange={(e) => setPrecio(p.clave, { cantidadDesde: e.target.value })} /></td>
-                      <td data-titulo="Se pone">
-                        <select aria-label={`Cómo se pone, precio ${n}`} value={p.clase} onChange={(e) => setPrecio(p.clave, { clase: e.target.value as ClasePrecio, descuento: "" })}>
+                      <td data-titulo="Valor">
+                        <select aria-label={`Tipo, precio ${n}`} value={p.clase} onChange={(e) => setPrecio(p.clave, { clase: e.target.value as ClasePrecio, descuento: "" })}>
                           {clases.map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
                         </select>
                       </td>
@@ -184,14 +184,14 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
                       </td>
                       {conColumnaQueda && (
                         <>
-                          <td data-titulo="Queda" className="num">{queda ? enDivisa(queda.neto, tarifa.divisa) : ""}</td>
+                          <td data-titulo="Precio neto" className="num">{queda ? enDivisa(queda.neto, tarifa.divisa) : ""}</td>
                           <td data-titulo="Margen" className="num">{queda?.margen != null && <span className={queda.margen < 0 ? "neg" : undefined}>{queda.margen.toLocaleString("es-ES")} %</span>}</td>
                         </>
                       )}
-                      <td data-titulo="Vale" className="col-vale">
-                        {vigentes.some((v) => v.clave === p.clave) ? <span className="pill ok">Hoy</span> : p.desde > hoy ? <span className="pill info">Próximo</span> : "Ya no"}
+                      <td data-titulo="Vigencia" className="col-vale">
+                        {vigentes.some((v) => v.clave === p.clave) ? <span className="pill ok">Hoy</span> : p.desde > hoy ? <span className="pill info">Próximo</span> : "Vencido"}
                       </td>
-                      <td data-titulo="Puesto" className="celda-precio">{PROCESOS[p.proceso]}</td>
+                      <td data-titulo="Registrado" className="celda-precio">{PROCESOS[p.proceso]}</td>
                       {!soloLectura && (
                         <td className="acciones-fila">
                           <button type="button" className="btn small ghost" aria-label={`Quitar el precio ${n}`} onClick={() => setForm((f) => ({ ...f, precios: f.precios.filter((x) => x.clave !== p.clave) }))}>Quitar</button>
@@ -222,7 +222,7 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
           </button>
         )}
       </div>
-      <p className="nota-campo" style={{ marginTop: 10 }}>Sin «Desde», el precio vale desde siempre. Con «Hasta» es una oferta: al terminar vuelve el anterior.</p>
+      <p className="nota-campo" style={{ marginTop: 10 }}>Sin «Desde», el precio rige siempre. Con «Hasta» es una oferta y al finalizar se aplica el anterior.</p>
     </Modal>
   );
 }

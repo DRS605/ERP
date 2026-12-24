@@ -18,7 +18,7 @@ Una línea se parte si una parte es de otro lote o va a otro sitio. No se puede 
 devolución es de un cliente, de un pagador y de una moneda.
 
 - **Ya está aquí**: entra en el almacén en el momento.
-- **Está por llegar**: queda anunciada, con el transportista, la matrícula y los bultos. Se puede cambiar entera hasta que se **recibe**. Hasta entonces no mueve existencias ni se abona.
+- **Pendiente de recibir**: queda anunciada, con el transportista, la matrícula y los bultos. Se puede cambiar entera hasta que se **recibe**. Hasta entonces no mueve existencias ni se abona.
 
 ## Qué se hace con lo que vuelve
 

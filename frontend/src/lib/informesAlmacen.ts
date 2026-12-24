@@ -7,8 +7,8 @@ export interface Movido { cantidad: number; importe: number }
 
 export type ClaseMovimiento = "Compra" | "Fabricado" | "OtraEntrada" | "Venta" | "Componente" | "Consumo" | "Baja" | "Regularizacion" | "TraspasoEntrada" | "TraspasoSalida";
 const CLASES: Record<ClaseMovimiento, string> = {
-  Compra: "Compra", Fabricado: "Fabricado", OtraEntrada: "Otra entrada", Venta: "Venta", Componente: "Gastado al fabricar", Consumo: "Consumo interno", Baja: "Baja", Regularizacion: "Regularización",
-  TraspasoEntrada: "Llega de otro almacén", TraspasoSalida: "Va a otro almacén",
+  Compra: "Compra", Fabricado: "Fabricado", OtraEntrada: "Otra entrada", Venta: "Venta", Componente: "Consumido en fabricación", Consumo: "Consumo interno", Baja: "Baja", Regularizacion: "Regularización",
+  TraspasoEntrada: "Traspaso desde otro almacén", TraspasoSalida: "Traspaso a otro almacén",
 };
 /** Lo que entra con una clase de salida, o al revés, es que se devuelve o se deshace. */
 export function nombreClase(l: Pick<LineaKardex, "clase" | "cantidad">): string {
@@ -138,7 +138,7 @@ export interface RenglonRotacion {
 export const DIAS_MINIMOS = 15;
 export interface RotacionAlmacen { desde: string; hasta: string; metodo: string; filtros: string[]; filas: RenglonRotacion[]; valor: number; valorMedio: number; costeSalidas: number; rotacion: number | null; sinSalidas: number }
 /** Días sin salir por los que se puede filtrar. */
-export const PARADOS: [string, string][] = [["30", "Más de un mes parados"], ["90", "Más de tres meses parados"], ["180", "Más de seis meses parados"], ["365", "Más de un año parados"]];
+export const PARADOS: [string, string][] = [["30", "Más de un mes sin movimiento"], ["90", "Más de tres meses sin movimiento"], ["180", "Más de seis meses sin movimiento"], ["365", "Más de un año sin movimiento"]];
 
 /** Lo que va de año, que es como empiezan los informes de un periodo. */
 export const esteAnio = () => ({ desde: `${anioActual()}-01-01`, hasta: hoyIso() });

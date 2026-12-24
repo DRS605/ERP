@@ -144,7 +144,7 @@ internal static class RepartoRectificacion
         const decimal Centimos = -0.02m;
         var moneda = rectificativa.Moneda;
         Error De(string cual, decimal quita, string conIva, decimal queda) =>
-            Error.Validacion("rectificativa.quita_de_mas", $"{cual} quitan {moneda.Formatear(quita)}{conIva} y solo quedan {moneda.Formatear(queda)} facturados, sin impuestos.");
+            Error.Validacion("rectificativa.quita_de_mas", $"{cual} descuentan {moneda.Formatear(quita)}{conIva} y solo quedan {moneda.Formatear(queda)} facturados, sin impuestos.");
 
         foreach (var iva in rectificativa.Lineas.Where(l => !l.EsImpuestoPlastico).GroupBy(l => l.CodigoIva))
         {

@@ -301,7 +301,7 @@ function UltimasFacturas({ actividad, lado }: { actividad: ActividadTercero | nu
                 ) : d.estado === "Rectificada" ? (
                   <span className="pill">Rectificada</span>
                 ) : d.estado === "PendienteAprobacion" ? (
-                  <span className="pill warn">Por aprobar</span>
+                  <span className="pill warn">Pendiente de aprobar</span>
                 ) : d.pendiente > 0 ? (
                   eur(d.pendiente)
                 ) : (
@@ -361,8 +361,8 @@ export function VistaRapidaCliente({ cliente: c, riesgo, bloqueos, maestros, mar
       <Seccion titulo="Condiciones">
         <Datos
           filas={[
-            ["Se factura a", c.facturarAId ? <Enlace a={`/clientes/${c.facturarAId}`}>{c.facturarANombre}</Enlace> : null],
-            ["Forma de pago", nombreDe(formasPago, c.formaPagoDefectoId) ?? "La de la empresa"],
+            ["Facturar a", c.facturarAId ? <Enlace a={`/clientes/${c.facturarAId}`}>{c.facturarANombre}</Enlace> : null],
+            ["Forma de pago", nombreDe(formasPago, c.formaPagoDefectoId) ?? "Según empresa"],
             ["Divisa", c.divisa],
             ["Comercial", nombreDe(comerciales, c.comercialId) ?? "Sin comercial"],
             ["Tarifa", nombreDe(tarifas, c.tarifaId)],
@@ -403,7 +403,7 @@ export function VistaRapidaProveedor({ proveedor: p, bloqueos, maestros, marcas 
       <Seccion titulo="Condiciones de compra">
         <Datos
           filas={[
-            ["Forma de pago", nombreDe(formasPago, p.formaPagoDefectoId) ?? "La de la empresa"],
+            ["Forma de pago", nombreDe(formasPago, p.formaPagoDefectoId) ?? "Según empresa"],
             ["Pronto pago", porcentaje(p.descuentoProntoPago)],
             ["Portes", nombrePortes(PORTES_COMPRA, p.portes)],
             ["Incoterm", nombreIncoterm(p.incoterm)],
@@ -417,7 +417,7 @@ export function VistaRapidaProveedor({ proveedor: p, bloqueos, maestros, marcas 
         <Datos
           filas={[
             ["Régimen de IVA", nombreRegimenProveedor(p.regimenIva)],
-            ["IVA por defecto", p.codigoIvaDefecto ?? (!p.regimenIva || p.regimenIva === "General" ? "El general de la empresa" : "El de su régimen")],
+            ["IVA por defecto", p.codigoIvaDefecto ?? (!p.regimenIva || p.regimenIva === "General" ? "General de la empresa" : "Según régimen")],
             ["Retención", p.porcentajeIrpfDefecto ? `${String(p.porcentajeIrpfDefecto).replace(".", ",")} % · ${p.claveRetencion ?? "G01"}` : "Sin retención"],
             ["Criterio de caja", p.criterioCaja ? "Sí" : null],
           ]}

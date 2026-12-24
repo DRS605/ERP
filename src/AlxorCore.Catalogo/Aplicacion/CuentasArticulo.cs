@@ -196,7 +196,7 @@ public sealed class CuentasDeArticulo
             && await _plan.NoAdmitidasAsync(empresaId, estrenadas, ct).ConfigureAwait(false) is [var primera, ..])
         {
             return Resultado.Fallo(Error.Validacion("cuenta_articulo.cuenta_inexistente",
-                $"La cuenta «{primera}» no existe en el plan contable ni cuelga de ninguna de sus cuentas: elige una de la lista o una subcuenta suya."));
+                $"La cuenta «{primera}» no existe en el plan contable ni cuelga de ninguna de sus cuentas: selecciona una de la lista o una subcuenta suya."));
         }
 
         foreach (var actual in actuales)

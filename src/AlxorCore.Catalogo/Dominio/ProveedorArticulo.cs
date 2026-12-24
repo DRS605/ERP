@@ -205,7 +205,7 @@ public sealed class ProveedorArticulo : RaizAgregadoGrupo<Guid>
         if (pedido is null || precio is null)
         {
             var unidad = (pedido is null ? condiciones.UnidadPedido : condiciones.UnidadPrecio)?.Trim();
-            return Fallo("proveedores.unidad_desconocida", $"El artículo no se maneja en «{unidad}»: añádela a sus unidades o elige otra.");
+            return Fallo("proveedores.unidad_desconocida", $"El artículo no se maneja en «{unidad}»: añádela a sus unidades o selecciona otra.");
         }
 
         if (condiciones.CantidadMinima < 0m || condiciones.Multiplo < 0m || condiciones.PlazoEntregaDias < 0)
@@ -385,7 +385,7 @@ public sealed class ProveedorArticulo : RaizAgregadoGrupo<Guid>
         if (hasta is not null && delDia.Exists(p => p.Hasta is null))
         {
             // La oferta ocuparía el sitio de la tarifa, que ya no volvería al acabar.
-            return Resultado.Fallo<DateOnly?>(Error.Validacion("proveedores.oferta_sobre_tarifa", $"Su tarifa empieza el mismo día, el {inicio:dd/MM/yyyy}: pon la oferta desde otro."));
+            return Resultado.Fallo<DateOnly?>(Error.Validacion("proveedores.oferta_sobre_tarifa", $"Su tarifa empieza el mismo día, el {inicio:dd/MM/yyyy}: indica otra fecha de inicio para la oferta."));
         }
 
         _precios.RemoveAll(p => p.Desde == inicio && !nuevos.Exists(n => n.CantidadDesde == p.CantidadDesde));
@@ -537,7 +537,7 @@ public sealed class ProveedorArticulo : RaizAgregadoGrupo<Guid>
         var descuento = Redondeo.Dos(p.Descuento);
         var descuento2 = Redondeo.Dos(p.Descuento2);
         var pvp = p.PvpRecomendado is { } v ? Redondeo.Precio(v) : (decimal?)null;
-        return p.Desde == default ? No("proveedores.precio_sin_fecha", "Falta desde qué día vale un precio del proveedor.")
+        return p.Desde == default ? No("proveedores.precio_sin_fecha", "Falta la fecha de inicio de un precio del proveedor.")
             : precio <= 0m ? No("proveedores.precio_no_valido", "El precio del proveedor tiene que ser mayor que cero.")
             : descuento is < 0m or >= 100m || descuento2 is < 0m or >= 100m ? No("proveedores.descuento_no_valido", "Los descuentos del proveedor van de 0 a menos de 100.")
             : p.CantidadDesde < 0m || pvp < 0m ? No("proveedores.valores_negativos", "La cantidad y el PVP recomendado no pueden ser negativos.")

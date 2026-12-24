@@ -68,7 +68,7 @@ export function useControlRiesgo() {
           <button className="btn secondary small" onClick={() => setBloqueo(null)}>{puedeForzar ? "Cancelar" : "Cerrar"}</button>
           {puedeForzar && (
             <button className="btn small" disabled={forzando} onClick={() => void bloqueo.forzar()}>
-              {forzando ? "Procesando…" : "Vender igualmente"}
+              {forzando ? "Procesando…" : "Continuar con la venta"}
             </button>
           )}
         </div>

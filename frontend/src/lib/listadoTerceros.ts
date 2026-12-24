@@ -29,7 +29,7 @@ export const COMUNICACIONES_LISTADO: { valor: ComunicacionesListado; nombre: str
   { valor: "Acepta", nombre: "Aceptan" },
   { valor: "SinIndicar", nombre: "Sin indicar" },
   { valor: "Rechaza", nombre: "No aceptan" },
-  { valor: "NoRechaza", nombre: "Todos menos los que no aceptan" },
+  { valor: "NoRechaza", nombre: "Todos, excepto los que no aceptan" },
 ];
 
 export const CLASES: { valor: ClaseListado; nombre: string }[] = [

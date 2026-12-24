@@ -46,7 +46,7 @@ public sealed class PreparacionDevoluciones
         ArgumentNullException.ThrowIfNull(filtro);
         if ((filtro.AlbaranId ?? filtro.FacturaId ?? filtro.ClienteId) is null)
         {
-            return Resultado.Fallo<LoDevolvible>(Error.Validacion("devolucion.sin_origen", "Di de qué cliente o de qué documento es lo que se devuelve."));
+            return Resultado.Fallo<LoDevolvible>(Error.Validacion("devolucion.sin_origen", "Indica el cliente o el documento de la devolución."));
         }
 
         var texto = string.IsNullOrWhiteSpace(filtro.Texto) ? null : filtro.Texto.Trim();
@@ -183,29 +183,29 @@ public sealed class PreparacionDevoluciones
 
         if (lineas.Count == 0)
         {
-            return No(Error.Validacion("devolucion.sin_lineas", "Di qué se devuelve."));
+            return No(Error.Validacion("devolucion.sin_lineas", "Indica las líneas a devolver."));
         }
 
         var primera = lineas[0];
         if (lineas.Exists(l => l.ClienteId != primera.ClienteId || (l.ClienteId is null && l.Linea.FacturaId != primera.Linea.FacturaId)))
         {
-            return No(Error.Validacion("devolucion.varios_clientes", "Lo que se devuelve es de clientes distintos: haz una devolución de cada uno."));
+            return No(Error.Validacion("devolucion.varios_clientes", "Las líneas son de clientes distintos: crea una devolución para cada uno."));
         }
 
         if (lineas.Exists(l => l.PagadorId != primera.PagadorId))
         {
-            return No(Error.Validacion("devolucion.varios_pagadores", "Lo que se devuelve no se factura al mismo cliente: haz una devolución para cada uno."));
+            return No(Error.Validacion("devolucion.varios_pagadores", "Las líneas se facturan a clientes distintos: crea una devolución para cada uno."));
         }
 
         if (lineas.Exists(l => l.Moneda.Divisa != primera.Moneda.Divisa))
         {
-            return No(Error.Validacion("devolucion.varias_monedas", "Lo que se devuelve está en monedas distintas: haz una devolución para cada una."));
+            return No(Error.Validacion("devolucion.varias_monedas", "Las líneas están en monedas distintas: crea una devolución para cada una."));
         }
 
         var articulos = await _productos.ObtenerVariosAsync(lineas.Select(l => l.Linea.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         if (lineas.Find(l => l.Linea.ProductoId is { } id && articulos.GetValueOrDefault(id)?.Tipo == TipoProducto.Servicio) is { Linea: { } servicio })
         {
-            return No(Error.Validacion("devolucion.servicio", $"«{servicio.Descripcion}» es un servicio: no se devuelve. Si no hay que cobrarlo, rectifica la factura."));
+            return No(Error.Validacion("devolucion.servicio", $"«{servicio.Descripcion}» es un servicio: no admite devolución. Si procede, rectifica la factura."));
         }
 
         if (NoCabe(documentos, lineas.ConvertAll(l => (l.Linea.LineaAlbaranId, l.Linea.LineaFacturaId, l.Linea.Descripcion, l.Linea.Cantidad))) is { } deMas)
@@ -242,12 +242,12 @@ public sealed class PreparacionDevoluciones
             var (primera, cantidad) = (suyas.First(), suyas.Sum(l => l.Cantidad));
             var (maximo, donde) = primera.LineaAlbaranId is { } deAlbaran
                 ? documentos.LineaDeAlbaran(deAlbaran) is var (a, l) ? (documentos.Maximo(a, l), $"con el albarán {a.NumeroCompleto}") : (0m, "con ese albarán")
-                : documentos.Facturas.Lineas.FirstOrDefault(f => f.Origen.Id == primera.LineaFacturaId) is { } f ? (documentos.Maximo(f), $"con la {f.Factura.Factura.NumeroCompleto}") : (0m, "con esa factura, que ya no vale");
+                : documentos.Facturas.Lineas.FirstOrDefault(f => f.Origen.Id == primera.LineaFacturaId) is { } f ? (documentos.Maximo(f), $"con la {f.Factura.Factura.NumeroCompleto}") : (0m, "con esa factura, que no está vigente");
             if (cantidad > maximo)
             {
                 return Error.Conflicto("devolucion.excede", maximo > 0m
-                    ? $"De «{primera.Descripcion}» solo puede devolver {maximo.EnEspanol()} de lo que se le entregó {donde}."
-                    : $"De «{primera.Descripcion}» ya no puede devolver nada de lo que se le entregó {donde}.");
+                    ? $"«{primera.Descripcion}»: la cantidad máxima a devolver es {maximo.EnEspanol()} de la entregada {donde}."
+                    : $"«{primera.Descripcion}»: sin cantidad pendiente de devolver de la entregada {donde}.");
             }
         }
 
@@ -261,6 +261,6 @@ public sealed class PreparacionDevoluciones
 
     internal Error? FechaNoValida(DateOnly fecha, DateOnly ultimaEntrega) =>
         fecha > _reloj.Hoy ? Error.Validacion("devolucion.fecha_futura", "La fecha de la devolución no puede ser futura.")
-        : fecha < ultimaEntrega ? Error.Validacion("devolucion.fecha", $"No puede devolverlo antes del día en que se le entregó, el {ultimaEntrega:dd/MM/yyyy}.")
+        : fecha < ultimaEntrega ? Error.Validacion("devolucion.fecha", $"La devolución no puede ser anterior a la entrega, del {ultimaEntrega:dd/MM/yyyy}.")
         : null;
 }

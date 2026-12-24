@@ -115,7 +115,7 @@ describe("Pestaña Bloqueos de la ficha", () => {
   it("pone un aviso solo en facturas, se aplica al momento y refresca la lista", async () => {
     const ficha = await abrirCliente();
     fireEvent.click(pestana("Bloqueos"));
-    fireEvent.click(await within(ficha).findByText("+ Bloquear o poner aviso"));
+    fireEvent.click(await within(ficha).findByText("+ Bloqueo o aviso"));
 
     fireEvent.click(within(ficha).getByRole("button", { name: "Aviso" }));
     const afecta = within(ficha).getByLabelText("Afecta a") as HTMLSelectElement;
@@ -125,7 +125,7 @@ describe("Pestaña Bloqueos de la ficha", () => {
     fireEvent.change(within(ficha).getByLabelText("Motivo"), { target: { value: "  Pide factura con pedido  " } });
     fireEvent.change(within(ficha).getByLabelText("Hasta"), { target: { value: "2027-03-31" } });
     const llamadasLista = get.mock.calls.filter((c) => c[0] === "/clientes").length;
-    fireEvent.click(within(ficha).getByRole("button", { name: "Poner aviso" }));
+    fireEvent.click(within(ficha).getByRole("button", { name: "Añadir aviso" }));
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/sujetos/s1/bloqueos", {
@@ -134,16 +134,16 @@ describe("Pestaña Bloqueos de la ficha", () => {
     );
     await waitFor(() => expect(get.mock.calls.filter((c) => c[0] === "/clientes").length).toBeGreaterThan(llamadasLista));
     expect(get.mock.calls.filter((c) => c[0] === "/sujetos/s1/bloqueos").length).toBeGreaterThanOrEqual(2);
-    expect(within(ficha).queryByRole("button", { name: "Poner aviso" })).not.toBeInTheDocument();
+    expect(within(ficha).queryByRole("button", { name: "Añadir aviso" })).not.toBeInTheDocument();
   });
 
   it("no envía un bloqueo sin motivo ni con fechas al revés, y muestra el error de la API", async () => {
     const ficha = await abrirCliente();
     fireEvent.click(pestana("Bloqueos"));
-    fireEvent.click(await within(ficha).findByText("+ Bloquear o poner aviso"));
+    fireEvent.click(await within(ficha).findByText("+ Bloqueo o aviso"));
 
     fireEvent.click(within(ficha).getByRole("button", { name: "Bloquear" }));
-    expect(await within(ficha).findByText("Indica el motivo: es lo que verá quien intente operar.")).toBeInTheDocument();
+    expect(await within(ficha).findByText("Indica el motivo. Se muestra al usuario que intente operar.")).toBeInTheDocument();
 
     fireEvent.change(within(ficha).getByLabelText("Motivo"), { target: { value: "Devoluciones" } });
     fireEvent.change(within(ficha).getByLabelText("Desde"), { target: { value: "2027-02-01" } });
@@ -174,7 +174,7 @@ describe("Pestaña Bloqueos de la ficha", () => {
     await waitFor(() => expect(within(fila).getByRole("button", { name: "Levantar" })).toBeInTheDocument());
     fireEvent.click(within(fila).getByRole("button", { name: "Levantar" }));
     const confirmar = await screen.findByRole("alertdialog", { name: "Levantar el bloqueo de ventas" });
-    expect(confirmar).toHaveTextContent("Se podrá volver a operar con el cliente en ventas.");
+    expect(confirmar).toHaveTextContent("Se vuelve a permitir operar con el cliente en ventas.");
     fireEvent.click(within(confirmar).getByRole("button", { name: "Levantar" }));
     await waitFor(() => expect(del).toHaveBeenCalledWith("/sujetos/bloqueos/b1"));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -185,7 +185,7 @@ describe("Pestaña Bloqueos de la ficha", () => {
     const ficha = await abrirCliente();
     fireEvent.click(pestana("Bloqueos"));
     expect(await within(ficha).findByText("Impagos de 2025")).toBeInTheDocument();
-    expect(within(ficha).queryByText("+ Bloquear o poner aviso")).not.toBeInTheDocument();
+    expect(within(ficha).queryByText("+ Bloqueo o aviso")).not.toBeInTheDocument();
     expect(within(ficha).queryByRole("button", { name: "Cambiar" })).not.toBeInTheDocument();
     expect(within(ficha).queryByRole("button", { name: "Levantar" })).not.toBeInTheDocument();
   });
@@ -205,7 +205,7 @@ describe("Pestaña Bloqueos de la ficha", () => {
     const ficha = await screen.findByRole("region", { name: "Mercados Levante SA" });
     fireEvent.click(pestana("Bloqueos"));
     expect(await within(ficha).findByText("Sin bloqueos ni avisos: se puede operar con el proveedor con normalidad.")).toBeInTheDocument();
-    fireEvent.click(within(ficha).getByText("+ Bloquear o poner aviso"));
+    fireEvent.click(within(ficha).getByText("+ Bloqueo o aviso"));
     const afecta = within(ficha).getByLabelText("Afecta a") as HTMLSelectElement;
     expect(afecta.value).toBe("Compras");
     expect(Array.from(afecta.options).map((o) => o.value)).toEqual(["Compras", "PedidosCompra", "RecepcionesCompra", "FacturasCompra", "Pagos", "Todo"]);

@@ -33,8 +33,8 @@ export function AvanceBloque<P, R>({ proceso, textos, onParar, onOtraVez, childr
           <span>{proceso.hechos.length} de {proceso.total}</span>
         </div>
       )}
-      {proceso.corte && <p className="aviso error" role="alert">Se ha cortado: {proceso.corte} {textos.corte}</p>}
-      {proceso.termina && !proceso.corte && sinHacer > 0 && <p className="aviso" role="note">Has parado antes de terminar: {textos.faltan(sinHacer)}.</p>}
+      {proceso.corte && <p className="aviso error" role="alert">Proceso interrumpido: {proceso.corte} {textos.corte}</p>}
+      {proceso.termina && !proceso.corte && sinHacer > 0 && <p className="aviso" role="note">Proceso detenido: {textos.faltan(sinHacer)}.</p>}
       {children}
     </div>
   );

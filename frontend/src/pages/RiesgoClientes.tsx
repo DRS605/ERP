@@ -218,7 +218,7 @@ export function RiesgoClientes() {
         </div>
       </section>
 
-      {camposMal && <p className="aviso error" role="alert">El riesgo y los días tienen que ser números positivos.</p>}
+      {camposMal && <p className="aviso error" role="alert">El riesgo y los días deben ser números positivos.</p>}
       {error && <p className="aviso error" role="alert">{error}</p>}
       {informe === null && !error && <p className="vacio-ficha">Cargando…</p>}
       {informe && <CuerpoInforme informe={informe} onAbrir={abrir} />}
@@ -230,7 +230,7 @@ function CuerpoInforme({ informe, onAbrir }: { informe: InformeRiesgoClientes; o
   const t = informe.totales;
   const c = columnasDe(informe);
   const agrupado = informe.agrupacion !== "Ninguna";
-  const notaNoSuma = [!informe.incluyeServidoSinFacturar && c.servido ? "lo servido sin facturar" : null, !informe.incluyePedidosSinServir && c.pedido ? "lo pedido sin servir" : null]
+  const notaNoSuma = [!informe.incluyeServidoSinFacturar && c.servido ? "albaranes sin facturar" : null, !informe.incluyePedidosSinServir && c.pedido ? "pedidos sin servir" : null]
     .filter(Boolean)
     .join(" y ");
   return (
@@ -245,7 +245,7 @@ function CuerpoInforme({ informe, onAbrir }: { informe: InformeRiesgoClientes; o
 
       <section className="tarjeta-lista tarjeta-seccion">
         {t.clientes === 0 ? (
-          <p className="vacio-ficha">Ningún cliente cumple los filtros.</p>
+          <p className="vacio-ficha">Sin resultados.</p>
         ) : (
           <div className="tabla-desplazable">
             <table className="tabla-ficha tabla-clic tabla-riesgo" aria-label="Riesgo de clientes">
@@ -256,8 +256,8 @@ function CuerpoInforme({ informe, onAbrir }: { informe: InformeRiesgoClientes; o
                   <th className="num">Límite</th>
                   <th className="num">Vencido</th>
                   <th className="num">Por vencer</th>
-                  {c.servido && <th className="num" title="Albaranes servidos y aún sin facturar">Sin facturar{!informe.incluyeServidoSinFacturar && " *"}</th>}
-                  {c.pedido && <th className="num" title="Pedidos confirmados aún sin servir">Sin servir{!informe.incluyePedidosSinServir && " *"}</th>}
+                  {c.servido && <th className="num" title="Albaranes sin facturar">Sin facturar{!informe.incluyeServidoSinFacturar && " *"}</th>}
+                  {c.pedido && <th className="num" title="Pedidos sin servir">Sin servir{!informe.incluyePedidosSinServir && " *"}</th>}
                   <th className="num">Riesgo</th>
                   <th className="num">Disponible</th>
                   <th className="num">Consumo</th>
@@ -273,7 +273,7 @@ function CuerpoInforme({ informe, onAbrir }: { informe: InformeRiesgoClientes; o
             </table>
           </div>
         )}
-        {notaNoSuma && <p className="nota-campo">* Se muestra {notaNoSuma}, pero no suma al riesgo según los parámetros de la empresa.</p>}
+        {notaNoSuma && <p className="nota-campo">* Se muestra {notaNoSuma}, sin computar en el riesgo según los parámetros de la empresa.</p>}
       </section>
     </>
   );

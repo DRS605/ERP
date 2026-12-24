@@ -241,7 +241,7 @@ export function Gastos() {
     try {
       const g = quitar ? await api.del<Gasto>(`/gastos/${detalle.id}/firma`) : await api.post<Gasto>(`/gastos/${detalle.id}/firma`, { fecha: fechaFirma });
       if (g) setDetalle(g);
-      toast(quitar ? "Firma quitada." : detalle.documentoExpedido === "Autofactura" ? "Conformidad anotada." : "Firma anotada.", "ok");
+      toast(quitar ? "Firma eliminada." : detalle.documentoExpedido === "Autofactura" ? "Conformidad registrada." : "Firma registrada.", "ok");
       cargar();
     } catch (e) {
       toast(e instanceof Error ? e.message : "No se pudo anotar la firma.", "err");
@@ -326,7 +326,7 @@ export function Gastos() {
       {gastos && (
         <div className="tarjeta-lista">
           <DataTable nombres={["gasto", "gastos"]} columnas={columnas} filas={visibles ?? []} claveFila={(g) => g.id} onFila={abrirDetalle}
-            vacio={filtroDoc ? "Ningún gasto con ese documento." : "Aún no hay gastos."} />
+            vacio={filtroDoc ? "Sin gastos con ese documento." : "No hay gastos."} />
         </div>
       )}
 
@@ -359,7 +359,7 @@ export function Gastos() {
                 ) : (
                   <>
                     <input type="date" aria-label="Fecha de la firma" value={fechaFirma} min={detalle.fecha} onChange={(e) => setFechaFirma(e.target.value)} style={{ width: "auto" }} />
-                    <button className="btn small" onClick={() => firmar(false)}>{detalle.documentoExpedido === "Autofactura" ? "Anotar conformidad" : "Anotar firma"}</button>
+                    <button className="btn small" onClick={() => firmar(false)}>{detalle.documentoExpedido === "Autofactura" ? "Registrar conformidad" : "Registrar firma"}</button>
                   </>
                 ))}
               </div>
@@ -369,7 +369,7 @@ export function Gastos() {
           <div className="gasto-pie">
             <div className="gasto-plazos">
               <div className="muted" style={{ fontSize: 12 }}>Pago</div>
-              <strong>{detalle.formaPagoId ? nombreForma(detalle.formaPagoId) : (detalle.fechaVencimiento ?? detalle.fecha) > detalle.fecha ? "Aplazado según el proveedor" : "Al contado"}</strong>
+              <strong>{detalle.formaPagoId ? nombreForma(detalle.formaPagoId) : (detalle.fechaVencimiento ?? detalle.fecha) > detalle.fecha ? "Según el vencimiento del proveedor" : "Al contado"}</strong>
               <table className="tabla-plazos">
                 <tbody>
                   {(detalle.vencimientos?.length ? detalle.vencimientos : [{ numero: 1, fecha: detalle.fechaVencimiento ?? detalle.fecha, importe: detalle.total }]).map((v, _i, todos) => (
@@ -417,7 +417,7 @@ export function Gastos() {
             <>
               <label htmlFor="eg_lugar">Lugar de la entrega</label>
               <input id="eg_lugar" maxLength={120} value={edicion.lugarOperacion} onChange={(e) => setEdicion({ ...edicion, lugarOperacion: e.target.value })} />
-              <p className="nota-campo">El número y la fecha los fija la serie de la empresa: para cambiarlos, anula el gasto y regístralo de nuevo.</p>
+              <p className="nota-campo">El número y la fecha los asigna la serie de la empresa. Para modificarlos, anula el gasto y regístralo de nuevo.</p>
             </>
           )}
           <label htmlFor="eg_forma">Forma de pago</label>
@@ -425,7 +425,7 @@ export function Gastos() {
             <option value="">Sin forma de pago (vence según el proveedor o al contado)</option>
             {formasElegibles(edicion.formaPagoId).map((f) => (<option key={f.id} value={f.id}>{f.nombre}</option>))}
           </select>
-          <p className="nota-campo">Al cambiar la fecha o la forma de pago se recalculan los plazos.</p>
+          <p className="nota-campo">Los plazos se recalculan al cambiar la fecha o la forma de pago.</p>
           <label htmlFor="eg_nif">NIF del proveedor</label>
           <input id="eg_nif" maxLength={20} value={edicion.proveedorNif} onChange={(e) => setEdicion({ ...edicion, proveedorNif: e.target.value })} disabled={!!nifDe(porId.get(detalle.proveedorId ?? ""))} />
           {detalle.porcentajeIrpf > 0 && (
@@ -478,8 +478,8 @@ export function Gastos() {
               <input id="g_lugar" maxLength={120} value={form.lugarOperacion} onChange={(e) => setForm({ ...form, lugarOperacion: e.target.value })} />
               <p className="nota-campo">
                 {documentoAlta === "ReciboCompensacion"
-                  ? "Está en el REAGP y no factura: la empresa le expide el recibo de compensación con su serie al registrar, para que lo firme. Sin lugar, el de su población."
-                  : "Hay acuerdo de autofacturación: la empresa expide su factura con la serie de autofacturas al registrar. Sin lugar, el de su población."}
+                  ? "Régimen REAGP: la empresa expide el recibo de compensación con su serie al registrar. Sin lugar, se usa su población."
+                  : "Acuerdo de autofacturación: la empresa expide la factura con la serie de autofacturas al registrar. Sin lugar, se usa su población."}
               </p>
             </>
           )}
@@ -516,7 +516,7 @@ export function Gastos() {
             <div>
               <label htmlFor="g_forma">Forma de pago</label>
               <select id="g_forma" value={form.formaPagoId} onChange={(e) => setForm({ ...form, formaPagoId: e.target.value })}>
-                <option value="">{form.proveedorId ? `La del proveedor (${comoVence()})` : "Al contado"}</option>
+                <option value="">{form.proveedorId ? `Según proveedor (${comoVence()})` : "Al contado"}</option>
                 {formasElegibles(form.formaPagoId).map((f) => (<option key={f.id} value={f.id}>{f.nombre}</option>))}
               </select>
             </div>

@@ -71,15 +71,15 @@ export function ApuntePlastico({ apunte, onGuardado, onCerrar }: { apunte: Apunt
       justificante: f.justificante.trim(), tercero: tercero && f.tercero.trim() ? f.tercero.trim() : null, nif: tercero && f.nif.trim() ? f.nif.trim() : null, documentoId: datos.documentoId ?? null,
       motivo: actividad === "Devolucion" ? f.motivo : null,
     };
-    if (!cuerpo.fecha) throw new Error("Pon la fecha del apunte.");
+    if (!cuerpo.fecha) throw new Error("Indica la fecha del apunte.");
     await (id ? api.put(`/impuesto-plastico/apuntes/${id}`, cuerpo) : api.post("/impuesto-plastico/apuntes", cuerpo));
-    onGuardado(id ? "Apunte corregido." : "Apuntado en el libro.");
+    onGuardado(id ? "Apunte corregido." : "Registrado en el libro.");
   }
 
   return (
-    <Modal titulo={`${id ? "Corregir apunte" : decision ? "Qué pasó con lo devuelto" : "Nuevo apunte"} · ${actividadDe(actividad).modelo}`} ancho={760} onCerrar={onCerrar} onGuardar={guardar} textoGuardar={id ? "Guardar" : "Apuntar"}>
+    <Modal titulo={`${id ? "Corregir apunte" : decision ? "Destino de lo devuelto" : "Nuevo apunte"} · ${actividadDe(actividad).modelo}`} ancho={760} onCerrar={onCerrar} onGuardar={guardar} textoGuardar={id ? "Guardar" : "Registrar"}>
       <div className="rejilla">
-        <Campo etiqueta={actividad === "Devolucion" ? "Por qué se pide" : "Qué es"} id="ap_concepto" ancho={4}>
+        <Campo etiqueta={actividad === "Devolucion" ? "Motivo" : "Tipo"} id="ap_concepto" ancho={4}>
           {actividad === "Devolucion" ? (
             <select id="ap_concepto" value={f.motivo} onChange={(e) => set({ motivo: e.target.value })}>
               {MOTIVOS_DEVOLUCION.filter((m) => !m.sinEnvase || clave !== "Envase").map((m) => <option key={m.valor} value={m.valor}>{m.valor}) {m.nombre}</option>)}
@@ -112,7 +112,7 @@ export function ApuntePlastico({ apunte, onGuardado, onCerrar }: { apunte: Apunt
           </select>
         </Campo>
         {regimenes.length > 1 && (
-          <Campo etiqueta="Cómo tributa" id="ap_regimen" ancho={3}>
+          <Campo etiqueta="Tratamiento fiscal" id="ap_regimen" ancho={3}>
             <select id="ap_regimen" value={regimen} onChange={(e) => setRegimen(e.target.value as RegimenPlastico)}>
               {regimenes.map((r) => <option key={r} value={r}>{nombreRegimen(r)}</option>)}
             </select>
@@ -129,9 +129,9 @@ export function ApuntePlastico({ apunte, onGuardado, onCerrar }: { apunte: Apunt
         )}
         <p className="nota-campo nota-fila" role="note">
           {decision ? DECISIONES.find((d) => d.concepto === concepto)?.efecto
-            : deduce ? <>{actividad === "Devolucion" ? "Se piden" : "Se deducen"} {eur(cuotaPlastico(noReciclado))}.</>
+            : deduce ? <>{actividad === "Devolucion" ? "A solicitar" : "A deducir"}: {eur(cuotaPlastico(noReciclado))}.</>
               : tributa ? <>Suma {eur(cuotaPlastico(noReciclado))} de cuota.</>
-                : "No cambia la cuota."}
+                : "Sin efecto en la cuota."}
         </p>
       </div>
     </Modal>

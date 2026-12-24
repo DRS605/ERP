@@ -183,8 +183,8 @@ describe("Informes: hub de reporting", () => {
     montar();
     fireEvent.click(screen.getByRole("button", { name: "Modelo 303 · IVA trimestral" }));
     fireEvent.click(screen.getByText("Generar"));
-    expect(await screen.findByText(/^1 factura con fecha de otro trimestre cuenta en este, que es cuando se entregó: 210,00\s€ de IVA\.$/)).toBeInTheDocument();
-    expect(screen.getByText(/^2 facturas con fecha de este trimestre no cuentan en él: sus entregas son de otro \(42,00\s€ de IVA\)\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^1 factura con fecha de otro trimestre incluida por fecha de entrega: 210,00\s€ de IVA\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^2 facturas con fecha de este trimestre excluidas por fecha de entrega \(42,00\s€ de IVA\)\.$/)).toBeInTheDocument();
   });
 
   it("Modelo 347 muestra los terceros con clave, provincia y trimestres, y avisa de lo excluido", async () => {
@@ -207,9 +207,9 @@ describe("Informes: hub de reporting", () => {
     expect(await screen.findByText("Gran Cliente SL")).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/informes\/declaracion-anual\?anio=\d{4}$/));
     expect(screen.getByText("46")).toBeInTheDocument();
-    expect(screen.getByText(/2 documentos con retención de IRPF quedan fuera/)).toBeInTheDocument();
-    expect(screen.getByText(/1 documento con un tercero de fuera de España queda fuera/)).toBeInTheDocument();
-    expect(screen.getByText(/3 documentos de terceros marcados «Excluir del modelo 347» en su ficha quedan fuera/)).toBeInTheDocument();
+    expect(screen.getByText(/2 documentos con retención de IRPF excluidos/)).toBeInTheDocument();
+    expect(screen.getByText(/1 documento con un tercero de fuera de España excluido/)).toBeInTheDocument();
+    expect(screen.getByText(/3 documentos de terceros marcados «Excluir del modelo 347»/)).toBeInTheDocument();
     expect(screen.getByText(/1 tercero sin provincia \(Taller sin ficha\)/)).toBeInTheDocument();
   });
 
@@ -231,7 +231,7 @@ describe("Informes: hub de reporting", () => {
     const corrige = screen.getByText("Ventes SARL").closest("tr")!;
     expect(corrige).toHaveTextContent("4T de 2025");
     expect(corrige.textContent!.replace(/\u00a0/g, " ")).toMatch(/800,00 €.*1\.?000,00 €/);
-    expect(screen.getByText(/1 operador tiene base negativa en el trimestre \(Abono GmbH DE111111111\) por abonos que no dicen qué factura corrigen/)).toBeInTheDocument();
+    expect(screen.getByText(/1 operador tiene base negativa en el trimestre \(Abono GmbH DE111111111\) por abonos sin factura rectificada/)).toBeInTheDocument();
   });
 
   it("el fichero AEAT pide justificante, sustitutiva y contacto y los manda en la petición", async () => {

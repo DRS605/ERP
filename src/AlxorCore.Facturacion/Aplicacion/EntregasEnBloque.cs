@@ -143,7 +143,7 @@ public sealed class PrepararEntregas
             else
             {
                 var aCero = suyo.Lineas.All(l => l.Quiere == 0m);
-                fuera.Add(new PedidoFuera(p.Id, p.NumeroCompleto, p.Fecha, p.FechaEntrega, p.ClienteNombre, aCero ? "Has puesto a cero todo lo que lleva." : PorQueNo(suyo, comando.Entregar), aCero));
+                fuera.Add(new PedidoFuera(p.Id, p.NumeroCompleto, p.Fecha, p.FechaEntrega, p.ClienteNombre, aCero ? "Todas las cantidades están a cero." : PorQueNo(suyo, comando.Entregar), aCero));
             }
         }
 
@@ -180,7 +180,7 @@ public sealed class PrepararEntregas
         var elegidos = new List<PedidoVenta>();
         foreach (var p in tocan)
         {
-            var motivo = dejados.Contains(p.Id) ? "Lo has dejado fuera."
+            var motivo = dejados.Contains(p.Id) ? "Excluido manualmente."
                 : clientes.GetValueOrDefault(p.ClienteId)?.SujetoId is { } sujeto && bloqueados.TryGetValue(sujeto, out var suyo) && suyo.Veto is { } veto ? veto
                 : p.AlmacenId is { } almacen ? cerrados.GetValueOrDefault(almacen)
                 : null;
@@ -203,7 +203,7 @@ public sealed class PrepararEntregas
         var faltan = reparto.Lineas.Where(l => l.Falta > 0m).ToList();
         var texto = que == QueSeEntrega.SoloCompletos
             ? "Faltan " + string.Join(", ", faltan.Take(Nombrados).Select(l => $"{l.Falta.EnEspanol()} de «{l.Linea.Descripcion}»"))
-            : "No queda nada de " + string.Join(", ", faltan.Take(Nombrados).Select(l => $"«{l.Linea.Descripcion}»"));
+            : "Sin stock de " + string.Join(", ", faltan.Take(Nombrados).Select(l => $"«{l.Linea.Descripcion}»"));
         return faltan.Count > Nombrados ? $"{texto} y {faltan.Count - Nombrados} más." : texto + ".";
     }
 

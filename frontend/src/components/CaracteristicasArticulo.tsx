@@ -28,9 +28,9 @@ export function CaracteristicasArticulo({ estado, articuloId, soloLectura }: Pro
     <>
       {estado.error && <p className="ayuda-error" role="alert">{estado.error}</p>}
       {deVariante.length > 0 && (
-        <p className="nota-campo">Esta variante se distingue por {deVariante.map((f) => `${f.caracteristica.nombre}: ${f.guardada?.texto ?? ""}`).join(", ")}.</p>
+        <p className="nota-campo">Variante: {deVariante.map((f) => `${f.caracteristica.nombre}: ${f.guardada?.texto ?? ""}`).join(", ")}.</p>
       )}
-      {editables.length === 0 && <p className="vacio-ficha">Ni su familia lleva características ni tiene ninguna propia.</p>}
+      {editables.length === 0 && <p className="vacio-ficha">Sin características.</p>}
       <div className="rejilla">
         {editables.map((f) => {
           const c = f.caracteristica;
@@ -39,7 +39,7 @@ export function CaracteristicasArticulo({ estado, articuloId, soloLectura }: Pro
           return (
             <Campo key={c.id} etiqueta={conUnidad(c)} id={`ar_car_${c.id}`} obligatorio={f.obligatoria}>
               <CampoValor id={`ar_car_${c.id}`} caracteristica={c} valor={estado.valor(f)} onCambio={(v) => estado.cambiar(c.id, v)} />
-              {!c.activa && <p className="nota-campo nota-heredada">De baja: no se ofrece en otros artículos</p>}
+              {!c.activa && <p className="nota-campo nota-heredada">De baja: no disponible en otros artículos</p>}
               {articuloId && pasos.length > 0 && (
                 <p className="nota-campo nota-heredada">
                   {f.guardada?.desde && `Desde ${fecha(f.guardada.desde)} · `}
@@ -53,7 +53,7 @@ export function CaracteristicasArticulo({ estado, articuloId, soloLectura }: Pro
         {articuloId && !soloLectura && estado.hayCambios && (
           <>
             <h3 className="seccion-ficha">Cambio de valores</h3>
-            <Campo etiqueta="Valen desde" id="ar_car_desde">
+            <Campo etiqueta="Vigentes desde" id="ar_car_desde">
               <input id="ar_car_desde" type="date" value={estado.desde} onChange={(e) => estado.setDesde(e.target.value)} />
             </Campo>
             <p className="nota-campo nota-lado">Los anteriores quedan en el histórico.</p>
@@ -63,7 +63,7 @@ export function CaracteristicasArticulo({ estado, articuloId, soloLectura }: Pro
           <>
             <h3 className="seccion-ficha">Otras</h3>
             <Campo etiqueta="Añadir característica" id="ar_car_nueva" ancho={3}>
-              <SelectorMaestro id="ar_car_nueva" valor="" opciones={disponibles.map((c) => ({ id: c.id, nombre: conUnidad(c) }))} onCambio={(v) => v && estado.anadir(v)} vacioTexto="Elige una" />
+              <SelectorMaestro id="ar_car_nueva" valor="" opciones={disponibles.map((c) => ({ id: c.id, nombre: conUnidad(c) }))} onCambio={(v) => v && estado.anadir(v)} vacioTexto="Selecciona una" />
             </Campo>
           </>
         )}
@@ -95,7 +95,7 @@ function HistoricoCaracteristica({ fila, articuloId, soloLectura, onCerrar, onGu
   const cambiar = (clave: number, cambio: { desde?: string; valor?: string }) => setPasos((l) => l.map((p) => (p.clave === clave ? { ...p, ...cambio } : p)));
 
   async function guardar() {
-    if (pasos.some((p) => !p.desde)) throw new Error("Indica desde qué día vale cada valor.");
+    if (pasos.some((p) => !p.desde)) throw new Error("Indica la fecha de inicio de cada valor.");
     onGuardado(await api.put<CaracteristicaArticulo[]>(`/productos/${articuloId}/caracteristicas/${c.id}`, { valores: pasos.map((p) => ({ desde: p.desde, valor: p.valor.trim() || null })) }));
   }
 

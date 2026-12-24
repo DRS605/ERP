@@ -171,16 +171,16 @@ function numero(texto: string, campo: string, entero = false): number {
   const n = numeroDeTexto(texto);
   if (n === null || Number.isNaN(n)) throw new Error(`${campo}: «${texto}» no es un número.`);
   if (n < 0) throw new Error(`${campo} no puede ser negativo.`);
-  if (entero && !Number.isInteger(n)) throw new Error(`${campo} tiene que ser un número entero.`);
+  if (entero && !Number.isInteger(n)) throw new Error(`${campo} debe ser un número entero.`);
   return n;
 }
 
 /** Lo que se envía a la API de un proveedor. Los precios sin importe se descartan. Lanza el error que lo impide. */
 export function cuerpoProveedor(form: Unidades, f: FilaProveedor) {
   const sinUsar = [f.unidadPedido, f.unidadPrecio].find((u) => u && !unidadesDe(form).some((x) => mismaUnidad(x, u)));
-  if (sinUsar) throw new Error(`El artículo ya no usa la unidad «${sinUsar}»: elige otra en las condiciones del proveedor.`);
+  if (sinUsar) throw new Error(`El artículo no tiene la unidad «${sinUsar}»: selecciona otra en las condiciones del proveedor.`);
   const precios = f.precios.filter((p) => p.precio.trim()).map((p) => {
-    if (!p.desde) throw new Error("Indica desde qué día vale cada precio.");
+    if (!p.desde) throw new Error("Indica la fecha de inicio de cada precio.");
     if (p.hasta && p.hasta < p.desde) throw new Error("Un precio no puede terminar antes de empezar.");
     return {
       desde: p.desde, hasta: p.hasta || null, cantidadDesde: numero(p.cantidadDesde, "La cantidad de un tramo"), precio: numero(p.precio, "El precio"), descuento: numero(p.descuento, "El descuento"),
@@ -249,7 +249,7 @@ export function useProveedoresArticulo({ id, copiaDe }: Opciones) {
       if (!deQuien || id) {
         if (!cambiadas) return null;
       } else if (filas === null && !error) {
-        return "Aún se están leyendo los proveedores del artículo que copias: guarda de nuevo en un momento.";
+        return "Los proveedores del artículo de origen se están cargando. Guarda de nuevo en unos segundos.";
       }
       try {
         (filas ?? []).forEach((f) => cuerpoProveedor(form, f));

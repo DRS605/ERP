@@ -30,7 +30,7 @@ public static class ImpresoPreciosCompra
         }
 
         columnas.AddRange([new("Su referencia", false, 1.3f), new("Precio", true, 1.6f), new("Dto.", true, 0.6f), new("Neto", true, 0.9f), new("Por", false, 1f), new("€ por unidad", true, 1.2f),
-            new("Variación", true, 0.8f), new("Vale desde", true, 1.1f), new("Hasta", true, 1.1f), new("Última compra", true, 1.2f)]);
+            new("Variación", true, 0.8f), new("Vigente desde", true, 1.1f), new("Hasta", true, 1.1f), new("Última compra", true, 1.2f)]);
 
         var filas = new List<IReadOnlyList<string>>();
         var estilos = new List<string>();

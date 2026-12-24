@@ -138,7 +138,7 @@ public sealed class IvaDeImpagadosEndpointsTests : IClassFixture<FabricaApiPrueb
 
         // El documento dice por qué y qué cambia de lo que se debe.
         var texto = await TextoPdfAsync(c, Id(rect));
-        texto.Should().Contain("80.Cuatro").And.Contain("Burofax sin contestar").And.Contain("Lo que debe baja solo en el impuesto: 10,50").And.Contain(numero);
+        texto.Should().Contain("80.Cuatro").And.Contain("Burofax sin contestar").And.Contain("El importe pendiente se reduce solo en el impuesto: 10,50").And.Contain(numero);
         var xml = XDocument.Parse(await c.GetStringAsync($"/facturas/{Id(rect)}/facturae.xml"));
         xml.Descendants("ReasonCode").Single().Value.Should().Be("80");
         (await c.GetStringAsync($"/facturas/{Id(rect)}/verifactu.xml")).Should().Contain("<TipoFactura>R3</TipoFactura>").And.Contain("<TipoRectificativa>I</TipoRectificativa>");

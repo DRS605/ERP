@@ -120,7 +120,7 @@ public sealed class CondicionesTerceroEmpresa : RaizAgregadoEmpresa<Guid>
         dias = dias.Distinct().Order().ToList();
         if (dias.Count > MaximoDiasPago)
         {
-            return Resultado.Fallo(Error.Validacion("condiciones.demasiados_dias_pago", $"Se pueden fijar como mucho {MaximoDiasPago} días de pago al mes."));
+            return Resultado.Fallo(Error.Validacion("condiciones.demasiados_dias_pago", $"Se pueden fijar {MaximoDiasPago} días de pago al mes como máximo."));
         }
 
         var gasto = string.IsNullOrWhiteSpace(cuentaGasto) ? null : cuentaGasto.Trim();

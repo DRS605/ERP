@@ -30,7 +30,7 @@ public sealed class EjecutorAislado : IEjecutorAislado
 #pragma warning restore CA1031
         {
             _log.LogError(ex, "Fallo inesperado en {Caso} de la empresa {EmpresaId}.", typeof(TCaso).Name, empresaId);
-            return Resultado.Fallo<T>(new Error("proceso.error", "Algo ha fallado. Antes de repetirlo, comprueba si el documento ha llegado a hacerse."));
+            return Resultado.Fallo<T>(new Error("proceso.error", "Error interno. Antes de repetir la operación, comprueba si el documento se ha creado."));
         }
     }
 }

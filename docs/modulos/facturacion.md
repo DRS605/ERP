@@ -23,7 +23,7 @@ cobro** de la interfaz cruza el vencimiento con el saldo de Tesorería para marc
 - Totales: `base_imponible = Σ bases`, `cuota_iva = Σ cuotas`,
   `retención = redondeo(base_imponible × IRPF%)`,
   `total = base_imponible + cuota_iva + recargo_equivalencia − retención + suplidos`.
-- Los **suplidos** (lo pagado por cuenta del cliente) van fuera de la base y de los impuestos: ver [cargos y abonos](cargos-abonos.md#suplidos-v4c3).
+- Los **suplidos** (lo pagado por cuenta del cliente) van fuera de la base y de los impuestos: ver [conceptos adicionales](conceptos-adicionales.md#suplidos-v4c3).
 - Redondeo a 2 decimales, mitad hacia arriba (`AlxorCore.Nucleo.Comun.Redondeo`).
 - **Decimales de los precios.** 4 en el artículo, su histórico, sus proveedores y las tarifas (`numeric(14,4)`, `Redondeo.Precio`), y 6 en las líneas de los
   documentos (`numeric(18,6)`, `Redondeo.PrecioLinea`). Se redondea al crear el dato, así que lo calculado y lo guardado coinciden. Los importes (base, cuota, total)
@@ -70,7 +70,7 @@ La rectificativa lleva el de la original o, si la original no lo llevaba, el de 
 |---|---|
 | Artículo de tipo `Bien`, o línea libre | sí |
 | Artículo de tipo `Servicio` | no |
-| Artículo marcado «No lleva recargo de equivalencia» en su ficha | no |
+| Artículo marcado «Sin recargo de equivalencia» en su ficha | no |
 | Línea libre con `Servicio = true` (p. ej. la mano de obra al facturar un proyecto) | no |
 | Línea con IVA 0 (exenta, ISP, no sujeta) | no |
 | Cargo de documento (portes…) | sí, si su IVA no es 0 |
@@ -87,7 +87,7 @@ Lo repercute quien **fabrica** el envase, en su primera venta en España (`Plast
 - **En la factura** se añade sola una línea por cada tipo de IVA: los kilos no reciclados (tres decimales) × 0,45 €. Lleva el IVA y el
   recargo de la mercancía, porque el impuesto forma parte de su base. No le afectan los descuentos, no da comisión ni margen y no se puede
   escribir a mano: al copiar o rectificar una factura se quita y se vuelve a calcular.
-- **Dentro del precio**: con el ajuste `ventas.impuesto_plastico_aparte` apagado no hay línea, y la factura dice cuánto incluye el precio. El
+- **Incluido en el precio**: con el ajuste `ventas.impuesto_plastico_aparte` apagado no hay línea, y la factura dice cuánto incluye el precio. El
   ticket va siempre así.
 - **Presupuesto y pedido** avisan de lo que se añadirá en la factura (`mencionPlastico`); su total es sin él. El albarán también lo dice.
 - **Lo que no tributa** sale en la factura con sus kilos y el artículo de la ley (art. 82.9). Por los envases comprados solo se dice algo si el
@@ -230,16 +230,16 @@ caben **líneas de varios documentos y líneas nuevas**:
 - Se emite solo con su botón: como no se puede borrar, no vale Ctrl + S.
 
 Se puede abrir con algo puesto: `?cliente=`, `?albaran=` (uno o varios, separados por comas), `?pedido=`, `?presupuesto=` o `?copia=`. **Copiar** una factura toma los precios de hoy de
-los artículos y vuelve a poner sus cargos y abonos con su acreedor, su cuenta y su comisión (los que iban dentro del precio o solo en el coste, por lo que sumaban); si la copiada está **anulada**, recupera sus líneas de los mismos documentos, que vuelven a estar por facturar. Desde **Facturar** en un albarán,
-«Añadir algo más a la factura» trae aquí lo elegido.
+los artículos y vuelve a poner sus conceptos adicionales con su acreedor, su cuenta y su comisión (los que iban dentro del precio o solo en el coste, por lo que sumaban); si la copiada está **anulada**, recupera sus líneas de los mismos documentos, que vuelven a estar por facturar. Desde **Facturar** en un albarán,
+«Añadir línea a la factura» trae aquí lo elegido.
 
 Lo que recibe un cliente y paga otro se factura al que paga, y en cada línea consta quién lo recibió. En la factura nueva, el diálogo de recuperar deja ver solo lo de una tienda.
 Ver «Se entrega a uno y se factura a otro» en `ventas.md`.
 
 ### Rectificar en pantalla
 
-**Rectificar**, en la ficha de la factura o con una o varias marcadas en la lista, abre `/facturas/{id}/rectificar`. En **Qué se corrige** están las líneas como quedan hoy, para cambiar
-lo que esté mal, y debajo lo que valen, lo que valdrán y la diferencia. **Así sale** enseña la rectificativa tal como se va a emitir, con lo que le toca a cada factura. La original
+**Rectificar**, en la ficha de la factura o con una o varias marcadas en la lista, abre `/facturas/{id}/rectificar`. En **Corrección** están las líneas como quedan hoy, para cambiar
+lo que esté mal, y debajo lo que valen, lo que valdrán y la diferencia. **Vista previa** enseña la rectificativa tal como se va a emitir, con lo que le toca a cada factura. La original
 y la rectificativa se enlazan la una a la otra en la ficha y en la lista.
 
 ### Lo que se puede cambiar de una factura emitida
@@ -273,7 +273,7 @@ cualquiera que esté **emitida**, una factura, un ticket u otra rectificativa, d
 
 La pantalla propone la primera para lo que se acuerda después de vender (devoluciones, descuentos, precios) y la segunda para los errores. Se puede elegir la otra.
 
-**Por qué se rectifica** (`CausaRectificacion`) decide con qué clave se declara y en qué trimestre va la diferencia (`ReglasRectificacion`):
+**Motivo de la rectificación** (`CausaRectificacion`) decide con qué clave se declara y en qué trimestre va la diferencia (`ReglasRectificacion`):
 
 | Causa | Clave | En qué declaración va |
 |---|---|---|
@@ -458,7 +458,7 @@ Se fijan con `Factura.EstablecerExpedicion` y viajan en `EmitirFacturaComando` (
 del cliente (T3a, ver `terceros.md`); `Incoterm: ""` deja la factura sin Incoterm aunque la ficha lo
 tenga. La lista de Incoterms es `Nucleo.Comun.Incoterms`. El PDF imprime *Entrega*, *Transportista* y *Portes* en la cabecera; el
 factura nueva los pide en **Entrega** y la ficha los muestra. El **importe** de los portes, si se
-cobra, se sigue añadiendo como un **cargo** de documento (ver `cargos-abonos.md`), que puede ir aparte o dentro del precio.
+cobra, se sigue añadiendo como un **cargo** de documento (ver `conceptos-adicionales.md`), que puede ir aparte o dentro del precio.
 
 ## Régimen de IVA del cliente
 

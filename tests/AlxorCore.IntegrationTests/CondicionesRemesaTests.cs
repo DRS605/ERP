@@ -98,14 +98,14 @@ public sealed class CondicionesRemesaTests : IClassFixture<FabricaApiPruebas>
 
         var porCaixa = (await VencimientosAsync(e.Cli, e.BancoCaixa))!.Single(v => v.DocumentoId == e.FacturaId);
         porCaixa.Domiciliable.Should().BeFalse();
-        porCaixa.Motivo.Should().Contain("se le cobra por Sabadell");
+        porCaixa.Motivo.Should().Contain("se cobra por Sabadell");
         porCaixa.BancoPropio.Should().Be("Sabadell");
         (await VencimientosAsync(e.Cli, e.BancoSabadell))!.Single(v => v.DocumentoId == e.FacturaId).Domiciliable.Should().BeTrue();
 
         // Por la Caixa (elegida o la de los datos de cobro) no entra.
         var r = await e.Cli.PostAsJsonAsync("/tesoreria/remesa", new { FacturaIds = new[] { e.FacturaId }, CuentaBancariaId = e.BancoCaixa });
         r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await r.Content.ReadFromJsonAsync<ProblemaDto>())!.Title.Should().Contain("se le cobra por Sabadell");
+        (await r.Content.ReadFromJsonAsync<ProblemaDto>())!.Title.Should().Contain("se cobra por Sabadell");
         (await e.Cli.PostAsJsonAsync("/tesoreria/remesa", new { FacturaIds = new[] { e.FacturaId } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         // Por el Sabadell sí, y el fichero lleva su IBAN como cuenta de abono.

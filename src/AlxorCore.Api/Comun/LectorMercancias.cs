@@ -78,7 +78,7 @@ public static partial class LectorMercancias
             }
         }
 
-        return codigos.Count == 0 ? throw new InvalidDataException("No trae ningún código de 8 o 10 cifras.") : new FicheroMercancias(codigos, descripcion >= 0, unidad >= 0);
+        return codigos.Count == 0 ? throw new InvalidDataException("El fichero no contiene ningún código de 8 o 10 cifras.") : new FicheroMercancias(codigos, descripcion >= 0, unidad >= 0);
     }
 
     private static (int Codigo, int Descripcion, int Unidad, int Primera) Columnas(List<(int Numero, IReadOnlyList<string> Celdas)> filas)

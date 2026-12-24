@@ -28,7 +28,7 @@ export function PonerCambio({ divisas, cambio, dia: propuesto, onCerrar, onGuard
   const [mandaTasa, setMandaTasa] = useState(false);
 
   async function guardar() {
-    if (!(Number(porEuro) > 0)) throw new Error("Escribe el tipo de cambio.");
+    if (!(Number(porEuro) > 0)) throw new Error("Indica el tipo de cambio.");
     const guardado = await api.post<TipoCambio>("/tipos-cambio", { divisa, fecha: dia, ...(mandaTasa ? { tasaEur: Number(tasa) } : { porEuro: Number(porEuro) }) });
     onGuardado(guardado);
   }

@@ -78,7 +78,7 @@ export function DialogoEtiquetas({ clase, consulta, fecha, onCerrar }: Props) {
   }
 
   async function imprimir() {
-    if (!vista || vista.etiquetas.length === 0) throw new Error("Ningún tercero del listado tiene dirección para la etiqueta.");
+    if (!vista || vista.etiquetas.length === 0) throw new Error("Sin direcciones para etiquetas.");
     await descargarListado(`/informes/terceros/etiquetas/pdf${ruta}`, nombreArchivoCorrespondencia("etiquetas", clase, fecha));
     onCerrar();
   }
@@ -144,7 +144,7 @@ export function DialogoEtiquetas({ clase, consulta, fecha, onCerrar }: Props) {
                 {muestra.lineas.map((l, i) => (i === 0 ? <strong key={i}>{l}</strong> : <span key={i}>{l}</span>))}
               </div>
             ) : (
-              <p className="vacio-ficha">{vista ? "Ninguno tiene dirección." : "Preparando…"}</p>
+              <p className="vacio-ficha">{vista ? "Sin direcciones." : "Preparando…"}</p>
             )}
           </div>
         </div>
@@ -159,7 +159,7 @@ export function DialogoEtiquetas({ clase, consulta, fecha, onCerrar }: Props) {
         )}
         {sinDireccion.length > 0 && (
           <p className="aviso" role="note">
-            Sin dirección, no salen: {sinDireccion.slice(0, 5).join(", ")}
+            Excluidos por falta de dirección: {sinDireccion.slice(0, 5).join(", ")}
             {sinDireccion.length > 5 ? ` y ${sinDireccion.length - 5} más` : ""}.
           </p>
         )}

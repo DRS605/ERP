@@ -126,7 +126,7 @@ public sealed class PagosCondicionesTests : IClassFixture<FabricaApiPruebas>
         var porCaixa = (await PagablesAsync(e.Cli, $"?cuenta={e.BancoCaixa}")).Single(p => p.GastoId == e.GastoId);
         porCaixa.Pagable.Should().BeFalse();
         porCaixa.Bloqueado.Should().BeFalse();
-        porCaixa.Motivo.Should().Contain("se le paga desde Sabadell");
+        porCaixa.Motivo.Should().Contain("se paga desde Sabadell");
         porCaixa.BancoPago.Should().Be("Sabadell");
         porCaixa.BancoPagoId.Should().Be(e.BancoSabadell);
         // Sin banco elegido el cargo es el IBAN de cobro (el de la Caixa): tampoco.
@@ -139,7 +139,7 @@ public sealed class PagosCondicionesTests : IClassFixture<FabricaApiPruebas>
             r.StatusCode.Should().Be(HttpStatusCode.BadRequest, ruta);
             var problema = (await r.Content.ReadFromJsonAsync<ProblemaDto>())!;
             problema.Codigo.Should().Be("pagos.sin_pagos");
-            problema.Title.Should().Contain("se le paga desde Sabadell");
+            problema.Title.Should().Contain("se paga desde Sabadell");
         }
 
         var t = await OkAsync<TransferenciasDto>(await e.Cli.PostAsJsonAsync("/tesoreria/transferencias", new { GastoIds = new[] { e.GastoId }, CuentaBancariaId = e.BancoSabadell }));

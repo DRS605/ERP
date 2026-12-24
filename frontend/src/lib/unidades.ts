@@ -98,7 +98,7 @@ export function cuerpoUnidad(f: FormularioUnidad) {
   if (edi && !/^[A-Z0-9]{2,3}$/.test(edi)) throw new Error("El código EDI tiene 2 o 3 letras o cifras.");
   const conReferencia = referenciaMagnitud(f.magnitud) !== "";
   const equivalencia = conReferencia && f.equivalencia.trim() ? numeroDeTexto(f.equivalencia) : null;
-  if (conReferencia && f.equivalencia.trim() && (equivalencia === null || equivalencia <= 0)) throw new Error("La equivalencia tiene que ser un número mayor que cero.");
+  if (conReferencia && f.equivalencia.trim() && (equivalencia === null || equivalencia <= 0)) throw new Error("La equivalencia debe ser un número mayor que cero.");
   return {
     codigo,
     nombre: f.nombre.trim(),

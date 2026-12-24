@@ -39,7 +39,7 @@ beforeEach(() => {
   get.mockImplementation((ruta: string) => {
     if (ruta.startsWith("/productos/por-codigo")) {
       const l = lecturas[new URLSearchParams(ruta.split("?")[1]).get("codigo") ?? ""];
-      return l ? Promise.resolve(l) : Promise.reject(new Error("Ningún artículo tiene el código 999."));
+      return l ? Promise.resolve(l) : Promise.reject(new Error("Sin artículos con el código 999."));
     }
     return Promise.resolve(datos[ruta] ?? []);
   });
@@ -72,7 +72,7 @@ describe("Lectura en los documentos", () => {
     expect(get).toHaveBeenCalledWith("/productos/por-codigo?codigo=18412345678902&uso=Venta&clienteId=c1");
     expect(screen.getByDisplayValue("6")).toBeInTheDocument();
     leer("999");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Ningún artículo tiene el código 999.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sin artículos con el código 999.");
   });
 
   it("un pedido de compra va en cajas y a precio de caja; cambiar la unidad cambia el precio", async () => {

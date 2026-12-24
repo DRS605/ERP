@@ -29,8 +29,8 @@ describe("Interfaz clásica: facturación periódica", () => {
   it("dice cómo va cada una y abre la ficha nueva", async () => {
     ui.win.ir("recurrentes");
     await ui.esperar();
-    expect(pantalla()).toContain("Cuota r1Toca revisar sus preciosQuedaron 2 sin facturar");
-    expect(pantalla()).toContain("Cada dos meses");
+    expect(pantalla()).toContain("Cuota r1Precios pendientes de revisión2 periodos sin facturar");
+    expect(pantalla()).toContain("Bimestral");
     expect(pantalla()).toMatch(/50,00 (US\$|\$|USD)/);
     const botones = [...ui.doc.querySelectorAll("button")].map((b) => b.textContent);
     expect(botones.filter((b) => b === "Pausar" || b === "Reanudar")).toEqual(["Pausar", "Reanudar"]); // La terminada no lleva.

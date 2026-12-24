@@ -21,7 +21,7 @@ interface Props {
 }
 
 /**
- * Los artículos de una familia (con los de sus subfamilias si se quiere) y su margen frente al objetivo. A los elegidos, o a
+ * Los artículos de una familia (con los de sus subfamilias si se quiere) y su margen frente al objetivo. A los seleccionados, o a
  * todos, se les ponen los valores de la familia o se les pasa a otra.
  */
 export function ArticulosFamilia({ familia, familias, proveedores, puedeEditar, onAbrirArticulo, onCambio }: Props) {
@@ -79,21 +79,21 @@ export function ArticulosFamilia({ familia, familias, proveedores, puedeEditar, 
         )}
         {puedeEditar && pagina.total > 0 && (
           <>
-            <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("aplicar"); }}>Poner los valores de la familia</button>
-            <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("pasar"); }}>Pasar a otra familia</button>
+            <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("aplicar"); }}>Aplicar valores de la familia</button>
+            <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("pasar"); }}>Cambiar de familia</button>
             <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("precios"); }}>Cambiar precios</button>
-            <span className="nota-campo" style={{ margin: 0 }}>{elegidos.size > 0 ? `${elegidos.size} elegidos` : "A todos, si no eliges ninguno"}</span>
+            <span className="nota-campo" style={{ margin: 0 }}>{elegidos.size > 0 ? `${elegidos.size} seleccionados` : "Todos si no se selecciona ninguno"}</span>
           </>
         )}
       </div>
       {aviso && <p className="aviso" role="status">{aviso}</p>}
-      {pagina.total === 0 ? <p className="vacio-ficha">No tiene artículos{tieneHijas && !conHijas ? " propios" : ""}.</p> : (
+      {pagina.total === 0 ? <p className="vacio-ficha">Sin artículos{tieneHijas && !conHijas ? " propios" : ""}.</p> : (
         <table className="tabla-ficha" aria-label="Artículos de la familia">
           <thead>
             <tr>
               {puedeEditar && (
                 <th style={{ width: 1 }}>
-                  <input type="checkbox" aria-label="Elegir todos" checked={todos} style={{ width: "auto", minHeight: 0 }}
+                  <input type="checkbox" aria-label="Seleccionar todos" checked={todos} style={{ width: "auto", minHeight: 0 }}
                     onChange={() => setElegidos(todos ? new Set() : new Set(articulos.map((a) => a.id)))} />
                 </th>
               )}
@@ -108,7 +108,7 @@ export function ArticulosFamilia({ familia, familias, proveedores, puedeEditar, 
               return (
                 <tr key={a.id} className={elegidos.has(a.id) ? "fila-activa" : undefined}>
                   {puedeEditar && (
-                    <td data-titulo="Elegir"><input type="checkbox" aria-label={`Elegir ${a.nombre}`} checked={elegidos.has(a.id)} style={{ width: "auto", minHeight: 0 }} onChange={() => alternar(a.id)} /></td>
+                    <td data-titulo="Seleccionar"><input type="checkbox" aria-label={`Seleccionar ${a.nombre}`} checked={elegidos.has(a.id)} style={{ width: "auto", minHeight: 0 }} onChange={() => alternar(a.id)} /></td>
                   )}
                   <td className="mono" data-titulo="Código">{a.referencia}</td>
                   <td data-titulo="Artículo">
@@ -128,7 +128,7 @@ export function ArticulosFamilia({ familia, familias, proveedores, puedeEditar, 
       )}
       {pagina.total > articulos.length && (
         <p className="nota-campo" style={{ marginTop: 10 }}>
-          Se ven {articulos.length} de {pagina.total}. <button type="button" className="btn small secondary" onClick={() => void verMas()}>Ver más</button>
+          {articulos.length} de {pagina.total}. <button type="button" className="btn small secondary" onClick={() => void verMas()}>Ver más</button>
         </p>
       )}
       {dialogo === "aplicar" && (
@@ -150,7 +150,7 @@ interface PropsProceso {
   familia: Familia;
   familias: Familia[];
   incluirSubfamilias: boolean;
-  /** Los elegidos; null = todos. */
+  /** Los seleccionados; null = todos. */
   productoIds: string[] | null;
   onCerrar: () => void;
 }
@@ -191,10 +191,10 @@ function AplicarFamilia({ familia, familias, proveedores, incluirSubfamilias, pr
 
   const puedeQuedar = [...valores].some((v) => v === "IvaCompra" || v === "Proveedor" || v === "Intrastat" || v === "PaisOrigen");
   return (
-    <Modal titulo={`Poner los valores de «${familia.nombre}»`} ancho={820} onCerrar={onCerrar} onGuardar={previa && previa.cambian > 0 ? aplicar : undefined}
+    <Modal titulo={`Aplicar los valores de «${familia.nombre}»`} ancho={820} onCerrar={onCerrar} onGuardar={previa && previa.cambian > 0 ? aplicar : undefined}
       textoGuardar={previa?.cambian === 1 ? "Cambiar 1 artículo" : `Cambiar ${previa?.cambian ?? 0} artículos`}>
-      {disponibles.length === 0 ? <p className="vacio-ficha">La familia no fija ningún valor. Indícalos en «Artículos nuevos» o «Fiscal» y guarda.</p> : (
-        <div className="opciones-aplicar" role="group" aria-label="Valores que se ponen">
+      {disponibles.length === 0 ? <p className="vacio-ficha">La familia no define valores. Indícalos en «Artículos nuevos» o «Fiscal» y guarda.</p> : (
+        <div className="opciones-aplicar" role="group" aria-label="Valores a aplicar">
           {disponibles.map((v) => (
             <label key={v.valor} className="casilla">
               <input type="checkbox" checked={valores.has(v.valor)} onChange={() => alternar(v.valor)} />
@@ -206,15 +206,15 @@ function AplicarFamilia({ familia, familias, proveedores, incluirSubfamilias, pr
       {puedeQuedar && (
         <label className="casilla">
           <input type="checkbox" checked={sobrescribir} onChange={(e) => setSobrescribir(e.target.checked)} />
-          Cambiar también los que ya tienen otro IVA de compra, proveedor, código de mercancía o país
+          Sustituir también los valores propios de IVA de compra, proveedor, código de mercancía o país
         </label>
       )}
       {error && <p className="ayuda-error" role="alert">{error}</p>}
       {previa && (
         <>
-          <h3 className="seccion-ficha">{previa.cambian === 0 ? "No cambia ningún artículo" : previa.cambian === 1 ? "Cambia 1 artículo" : `Cambian ${previa.cambian} artículos`} de {previa.mirados}</h3>
+          <h3 className="seccion-ficha">{previa.cambian === 0 ? "No cambia ningún artículo" : previa.cambian === 1 ? "1 artículo modificado" : `${previa.cambian} artículos modificados`} de {previa.mirados}</h3>
           {previa.articulos.length > 0 && (
-            <table className="tabla-ficha" aria-label="Artículos que cambian">
+            <table className="tabla-ficha" aria-label="Artículos modificados">
               <thead><tr><th>Código</th><th>Artículo</th><th>Cambia</th></tr></thead>
               <tbody>
                 {previa.articulos.map((a) => (
@@ -231,10 +231,10 @@ function AplicarFamilia({ familia, familias, proveedores, incluirSubfamilias, pr
               </tbody>
             </table>
           )}
-          {previa.cambian > previa.articulos.length && <p className="nota-campo">Se ven los {previa.articulos.length} primeros.</p>}
+          {previa.cambian > previa.articulos.length && <p className="nota-campo">Mostrados los {previa.articulos.length} primeros.</p>}
           {previa.omiten > 0 && (
             <>
-              <h3 className="seccion-ficha">{previa.omiten === 1 ? "1 no cambia del todo" : `${previa.omiten} no cambian del todo`}</h3>
+              <h3 className="seccion-ficha">{previa.omiten === 1 ? "1 con cambios parciales" : `${previa.omiten} con cambios parciales`}</h3>
               <ul className="lista-omitidos">
                 {previa.omitidos.map((o) => <li key={o.id}><span className="mono">{o.codigo}</span> {o.nombre}. {o.motivo}</li>)}
               </ul>
@@ -251,17 +251,17 @@ function PasarArticulos({ familia, familias, incluirSubfamilias, productoIds, cu
   const opciones: Opcion[] = familias.filter((f) => f.activo && (incluirSubfamilias || f.id !== familia.id)).map((f) => ({ id: f.id, nombre: f.rutaCompleta }));
   async function pasar() {
     const otra = familias.find((f) => f.id === destino);
-    if (!otra) throw new Error("Elige la familia a la que pasan.");
+    if (!otra) throw new Error("Selecciona la familia de destino.");
     const r = await api.post<{ articulos: number }>(`/familias/${otra.id}/articulos`, productoIds ? { productoIds } : { deFamiliaId: familia.id, incluirSubfamilias });
     onPasados(`${r.articulos === 1 ? "1 artículo pasado" : `${r.articulos} artículos pasados`} a «${otra.nombre}».`);
   }
   return (
-    <Modal titulo={cuantos === 1 ? "Pasar 1 artículo a otra familia" : `Pasar ${cuantos} artículos a otra familia`} textoGuardar="Pasar" onGuardar={pasar} onCerrar={onCerrar}>
+    <Modal titulo={cuantos === 1 ? "Cambiar de familia 1 artículo" : `Cambiar de familia ${cuantos} artículos`} textoGuardar="Pasar" onGuardar={pasar} onCerrar={onCerrar}>
       <div className="campo">
-        <label htmlFor="fa_destino">Familia a la que pasan</label>
-        <SelectorMaestro id="fa_destino" valor={destino} opciones={opciones} onCambio={setDestino} vacioTexto="Elige familia" />
+        <label htmlFor="fa_destino">Familia de destino</label>
+        <SelectorMaestro id="fa_destino" valor={destino} opciones={opciones} onCambio={setDestino} vacioTexto="Selecciona familia" />
       </div>
-      <p className="nota-campo" style={{ marginTop: 10 }}>Conservan su IVA, su proveedor y sus demás datos. Las variantes van con su artículo.</p>
+      <p className="nota-campo" style={{ marginTop: 10 }}>Conservan su IVA, su proveedor y el resto de datos. Las variantes siguen a su artículo.</p>
     </Modal>
   );
 }

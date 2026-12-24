@@ -47,8 +47,8 @@ export function TicketsAMedias({ onSeguir, onCambio, onCerrar }: { onSeguir: (ti
   }
 
   return (
-    <Modal conEscape titulo="Tickets a medias" ancho={680} onCerrar={onCerrar}>
-      {tickets === null ? <p className="muted">Cargando…</p> : tickets.length === 0 ? <p className="vacio-ficha">No hay ninguno.</p> : (
+    <Modal conEscape titulo="Tickets aparcados" ancho={680} onCerrar={onCerrar}>
+      {tickets === null ? <p className="muted">Cargando…</p> : tickets.length === 0 ? <p className="vacio-ficha">No hay tickets.</p> : (
         <ul className="lista-tickets">
           {tickets.map((t) => (
             <li key={t.id}>
@@ -110,7 +110,7 @@ export function UltimasVentas({ metodos, cajaId, almacenId, imprimir, onDevuelto
   return (
     <Modal conEscape titulo="Últimas ventas" ancho={860} onCerrar={onCerrar}>
       <input type="search" className="buscar-venta" placeholder="Buscar" aria-label="Número del ticket o cliente" autoComplete="off" autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} />
-      {ventas === null ? <p className="muted">Cargando…</p> : ventas.length === 0 ? <p className="vacio-ficha">{buscado ? `Ninguna venta coincide con «${buscado}».` : "Todavía no se ha vendido nada en el mostrador."}</p> : (
+      {ventas === null ? <p className="muted">Cargando…</p> : ventas.length === 0 ? <p className="vacio-ficha">{buscado ? `Sin resultados para «${buscado}».` : "Sin tickets."}</p> : (
         <ul className="lista-tickets ultimas-ventas">
           {ventas.map((v) => (
             <li key={v.id}>
@@ -123,7 +123,7 @@ export function UltimasVentas({ metodos, cajaId, almacenId, imprimir, onDevuelto
               </div>
               <span className="num">{eur(v.total)}</span>
               <span className="acciones">
-                {!v.esFactura && !v.anulada && !v.corregida && !v.factura && <button type="button" className="btn small secondary" onClick={() => setAbierta({ que: "factura", venta: v })}>Hacer factura</button>}
+                {!v.esFactura && !v.anulada && !v.corregida && !v.factura && <button type="button" className="btn small secondary" onClick={() => setAbierta({ que: "factura", venta: v })}>Cambiar por factura</button>}
                 {!v.anulada && !v.corregida && <button type="button" className="btn small secondary" onClick={() => setAbierta({ que: "devolver", venta: v })}>Devolver</button>}
                 <button type="button" className="btn small secondary" onClick={() => sacar(v.id)}>Imprimir</button>
                 <button type="button" className="btn small secondary" onClick={() => setAbierta({ que: "enviar", venta: v })}>Enviar</button>

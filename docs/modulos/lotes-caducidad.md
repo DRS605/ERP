@@ -13,7 +13,7 @@ artículo va por **lote** o por **número de serie**; al quitarle la trazabilida
 |---|---|
 | **Vida útil** (`VidaUtilDias`) | Al entrar un lote sin caducidad, se le pone la fecha de fabricación (o la de entrada) más estos días. |
 | **Días mínimos al servir** (`DiasMinimosVida`) | A un lote le tienen que quedar estos días para servírselo a un cliente. Tiene que ser menor que la vida útil. |
-| **Sale primero** (`SalidaLotes`) | El que antes caduca (**FEFO**) o el que antes entró (**FIFO**). |
+| **Salida** (`SalidaLotes`) | El que antes caduca (**FEFO**) o el que antes entró (**FIFO**). |
 
 ## La ficha del lote
 
@@ -54,12 +54,12 @@ Existencias (con las reservas a su nombre), Movimientos (con lo que quedaba tras
 
 `GenerarTrazabilidadLote` (Informes) junta lo que sabe el almacén con las compras y las ventas:
 
-- **De dónde viene**: proveedor con su teléfono y correo, su lote, cada entrada con nuestro albarán y el suyo.
-- **Hecho con** y **usado para hacer**: a través de todas las fabricaciones y clasificaciones, con el lote de cada paso (hasta 12 niveles y
+- **Procedencia**: proveedor con su teléfono y correo, su lote, cada entrada con nuestro albarán y el suyo.
+- **Generado con** y **usado para hacer**: a través de todas las fabricaciones y clasificaciones, con el lote de cada paso (hasta 12 niveles y
   1.000 pasos; si no caben, lo dice). Lo que une una fabricación es `operacion_id`, que llevan todos sus movimientos.
 - **A quién ha llegado**: los clientes, con su contacto, lo que se llevó cada uno (descontado lo que devolvió) y en qué documentos, del
   propio lote y de todo lo que lo lleva dentro.
-- **Lo que queda**, del lote y de lo hecho con él, que se puede **bloquear de una vez** como retirada.
+- **Existencias**, del lote y de lo hecho con él, que se puede **bloquear de una vez** como retirada.
 - **Balance**: lo que entró = vendido + fabricación + consumos y ajustes + lo que queda. Si no cuadra dice cuánto está **sin justificar**
   (existencias antiguas cargadas sin movimiento).
 

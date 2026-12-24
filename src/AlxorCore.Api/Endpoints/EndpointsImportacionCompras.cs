@@ -129,7 +129,7 @@ public static class EndpointsImportacionCompras
                 lineas.Add(new LineaFactura(f.Numero, ean, prod.Nombre, cantidad, coste, codigoIva, prod, factor, ventaBase, lote, caducidad));
                 if (!peticion.SoloArticulos && lote is null && prod is { ControlarStock: true, Seguimiento: not SeguimientoArticulo.Ninguno })
                 {
-                    mensajes.Add($"Fila {f.Numero}: «{prod.Nombre}» va por {(prod.Seguimiento == SeguimientoArticulo.Serie ? "número de serie" : "lotes")} y la fila no trae ninguno: se registrará el gasto, pero no entrará en el almacén.");
+                    mensajes.Add($"Fila {f.Numero}: «{prod.Nombre}» va por {(prod.Seguimiento == SeguimientoArticulo.Serie ? "número de serie" : "lotes")} y la fila no indica ninguno: se registrará el gasto, sin entrada en almacén.");
                 }
             }
             else

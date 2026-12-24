@@ -151,8 +151,8 @@ public sealed class LiquidacionPlastico : RaizAgregadoEmpresa<Guid>
         var iban = CuentaIban.Revisar(datos.Iban);
         var (justificante, nrc) = (Limpio(datos.Justificante), Limpio(datos.Nrc));
         Error? error =
-            cip is null ? Error.Validacion("plastico.sin_cip", $"Falta el CIP de la empresa como {(actividad == ActividadPlastico.Fabricante ? "fabricante" : "adquirente")}: ponlo en Datos del impuesto.")
-            : periodo.Hasta >= reloj.Hoy ? Error.Conflicto("plastico.periodo_abierto", $"El periodo {periodo} acaba el {periodo.Hasta:dd/MM/yyyy}: hasta entonces puede cambiar.")
+            cip is null ? Error.Validacion("plastico.sin_cip", $"Falta el CIP de la empresa como {(actividad == ActividadPlastico.Fabricante ? "fabricante" : "adquirente")}: indícalo en Datos del impuesto.")
+            : periodo.Hasta >= reloj.Hoy ? Error.Conflicto("plastico.periodo_abierto", $"El periodo {periodo} finaliza el {periodo.Hasta:dd/MM/yyyy} y aún puede cambiar.")
             : datos.Fecha <= periodo.Hasta || datos.Fecha > reloj.Hoy ? Error.Validacion("plastico.fecha_presentacion", $"La fecha de presentación ha de estar entre el {periodo.Hasta.AddDays(1):dd/MM/yyyy} y hoy.")
             : !DestinosPosibles(actividad, periodo, casillas.Resultado).Contains(datos.Destino) ? Error.Validacion("plastico.destino", MotivoDestino(actividad, periodo, casillas.Resultado))
             : justificante?.Length > LongitudMaximaJustificante || nrc?.Length > LongitudMaximaJustificante ? Error.Validacion("plastico.justificante", $"El número de justificante y el NRC no pueden pasar de {LongitudMaximaJustificante} caracteres.")
@@ -198,8 +198,8 @@ public sealed class LiquidacionPlastico : RaizAgregadoEmpresa<Guid>
     public Resultado Pagar(DateOnly fecha, Asiento? asiento, DateOnly hoy)
     {
         Error? error = Estado == EstadoLiquidacionPlastico.Anulada ? Error.Conflicto("plastico.anulada", "Esa declaración está anulada.")
-            : !SePaga ? Error.Conflicto("plastico.sin_pago", "Esa declaración no tiene nada que pagar ni que cobrar.")
-            : FechaPago is not null ? Error.Conflicto("plastico.ya_pagada", $"Ya está apuntado: {(Destino == DestinoPlastico.Ingresar ? "se pagó" : "se cobró")} el {FechaPago:dd/MM/yyyy}.")
+            : !SePaga ? Error.Conflicto("plastico.sin_pago", "La declaración no tiene importe a pagar ni a cobrar.")
+            : FechaPago is not null ? Error.Conflicto("plastico.ya_pagada", $"Ya está registrado: {(Destino == DestinoPlastico.Ingresar ? "se pagó" : "se cobró")} el {FechaPago:dd/MM/yyyy}.")
             : fecha <= Hasta || fecha > hoy ? Error.Validacion("plastico.fecha_pago", $"La fecha ha de estar entre el {Hasta.AddDays(1):dd/MM/yyyy} y hoy.")
             : null;
         if (error is not null)
@@ -214,11 +214,11 @@ public sealed class LiquidacionPlastico : RaizAgregadoEmpresa<Guid>
     public void Anular() => Estado = EstadoLiquidacionPlastico.Anulada;
 
     private static string MotivoDestino(ActividadPlastico actividad, PeriodoPlastico periodo, decimal resultado) =>
-        resultado > 0m ? "Sale a ingresar: no se puede compensar ni devolver."
-        : actividad == ActividadPlastico.Devolucion ? "No hay nada que pedir en ese trimestre."
-        : resultado == 0m ? "Sale a cero: no hay nada que ingresar ni a favor."
-        : periodo.EsElUltimoDelAnio ? "Sale a favor: elige si lo compensas o pides que te lo devuelvan."
-        : "Sale a favor y solo se puede compensar: la devolución se pide en la última declaración del año (art. 80.4 de la Ley 7/2022).";
+        resultado > 0m ? "Resultado a ingresar: no admite compensación ni devolución."
+        : actividad == ActividadPlastico.Devolucion ? "Sin importe a solicitar en ese trimestre."
+        : resultado == 0m ? "Resultado cero: sin importe a ingresar ni a favor."
+        : periodo.EsElUltimoDelAnio ? "Resultado a favor: selecciona compensación o devolución."
+        : "Resultado a favor, solo compensable: la devolución se solicita en la última declaración del año (art. 80.4 de la Ley 7/2022).";
 
     private static string? Limpio(string? texto) => texto?.Trim() is { Length: > 0 } t ? t : null;
 }

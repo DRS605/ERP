@@ -91,14 +91,14 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
   const delCliente = (clienteId: string) => api.get<ParaPeriodica>(`/facturas-recurrentes/nueva?clienteId=${clienteId}`);
   async function empezar(c: Cliente) {
     setError("");
-    if (c.esPotencial) return setError(`${c.nombre} es un cliente potencial: solo se le hacen presupuestos.`);
+    if (c.esPotencial) return setError(`${c.nombre} es un cliente potencial: solo admite presupuestos.`);
     try {
       const suyo = await delCliente(c.id);
       setPara(suyo);
       setCliente(c);
       poner({ irpf: String(suyo.porcentajeIrpf ?? 0) });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se ha podido empezar.");
+      setError(e instanceof Error ? e.message : "No se ha podido iniciar.");
     }
   }
   useEffect(() => {
@@ -141,7 +141,7 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
   const { prevista } = previa;
 
   async function guardar(): Promise<FacturaPeriodica> {
-    if (!cliente) throw new ErrorFicha("Elige a quién se factura.", "factura");
+    if (!cliente) throw new ErrorFicha("Selecciona el cliente de facturación.", "factura");
     const falta = faltaEnPeriodica(form);
     if (falta) throw new ErrorFicha(falta.mensaje, falta.pestana);
     if (!guardada) {
@@ -180,7 +180,7 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
   const titulo = guardada?.nombre || (id ? "Factura periódica" : "Nueva factura periódica");
   if (id && !guardada) {
     const espera = error ? <p className="aviso error" role="alert">{error}</p> : <p className="vacio-ficha">Cargando…</p>;
-    return <Ficha titulo={titulo} pestanas={[{ id: "factura", titulo: "Qué se factura", contenido: espera }]} onGuardar={() => undefined} onCerrar={onCerrar} soloLectura />;
+    return <Ficha titulo={titulo} pestanas={[{ id: "factura", titulo: "Albaranes a facturar", contenido: espera }]} onGuardar={() => undefined} onCerrar={onCerrar} soloLectura />;
   }
 
   const r = guardada;
@@ -204,17 +204,17 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
         acciones={puede && r && (
           <>
             {sinSalir && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("borrar")}>Borrar</button>}
-            {enMarcha && <button type="button" className="btn small terciario" onClick={siSePuede(hacer("estado", { activa: false }, "Pausada: no se factura nada hasta que se reanude."))}>Pausar</button>}
-            {r.estado === "Pausada" && <button type="button" className="btn small terciario" onClick={siSePuede(hacer("estado", { activa: true }, "Vuelve a facturarse."))}>Reanudar</button>}
-            {enMarcha && <button type="button" className="btn small terciario" onClick={siSePuede(antes("saltar"))}>Saltar la próxima</button>}
+            {enMarcha && <button type="button" className="btn small terciario" onClick={siSePuede(hacer("estado", { activa: false }, "Pausada: sin emisión hasta que se reanude."))}>Pausar</button>}
+            {r.estado === "Pausada" && <button type="button" className="btn small terciario" onClick={siSePuede(hacer("estado", { activa: true }, "Facturación reanudada."))}>Reanudar</button>}
+            {enMarcha && <button type="button" className="btn small terciario" onClick={siSePuede(antes("saltar"))}>Omitir la próxima</button>}
             {r.estado !== "Terminada" && r.lineas.some((l) => !l.segunTarifa) && <button type="button" className="btn small terciario" onClick={siSePuede(antes("revisar"))}>Revisar los precios</button>}
             {ir && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas-recurrentes/nuevo?copia=${r.id}`)}>Duplicar</button>}
-            {enMarcha && !r.toca && <button type="button" className="btn small secondary" onClick={siSePuede(antes("emitir"))}>Emitir la próxima ya</button>}
+            {enMarcha && !r.toca && <button type="button" className="btn small secondary" onClick={siSePuede(antes("emitir"))}>Emitir la próxima</button>}
           </>
         )}
         pestanas={[
           {
-            id: "factura", titulo: "Qué se factura",
+            id: "factura", titulo: "Albaranes a facturar",
             contenido: leer(
               <>
                 {error && <p className="aviso error" role="alert">{error}</p>}
@@ -230,9 +230,9 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
                 {cliente && (
                   <>
                     <CamposRepeticion form={form} poner={poner} nueva={sinSalir} />
-                    <h3 className="seccion-ficha">Lo que se factura cada vez</h3>
+                    <h3 className="seccion-ficha">Líneas</h3>
                     {!!prevista?.atrasadas && (
-                      <p className="aviso" role="note">{prevista.atrasadas === 1 ? "Ya habría tocado otra antes, que queda sin facturar" : `Ya habrían tocado otras ${prevista.atrasadas} antes, que quedan sin facturar`}. Después se {prevista.atrasadas === 1 ? "puede" : "pueden"} facturar o descartar.</p>
+                      <p className="aviso" role="note">{prevista.atrasadas === 1 ? "Periodo anterior sin facturar" : `${prevista.atrasadas} periodos anteriores sin facturar`}. Después se {prevista.atrasadas === 1 ? "puede" : "pueden"} facturar o descartar.</p>
                     )}
                     <LineasVenta documento="periodica" lineas={form.lineas} onCambio={setLineas} clienteId={clienteId} fecha={diaDePrecios} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={conRecargo}
                       cargos={cargos} periodica={{ marcas: puede ? marcas : [], textos }}
@@ -259,22 +259,22 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
       {r && dialogo === "emitir" && <Emitir periodica={r} cuota={r.toca} prevista={prevista} onAceptar={() => emitir()} onCancelar={() => setDialogo(null)} />}
       {r && typeof dialogo === "object" && dialogo && "facturar" in dialogo && (
         <Confirmacion titulo={`Facturar la del ${fecha(dialogo.facturar.fecha)}`} textoAceptar="Emitir la factura" onAceptar={() => emitir(dialogo.facturar.numero)} onCancelar={() => setDialogo(null)}>
-          Sale una factura con fecha de hoy{dialogo.facturar.desde ? ` por el periodo ${periodoDeCuota(dialogo.facturar)}` : ""}. Una vez emitida solo se puede anular o rectificar.
+          Se emitirá una factura con fecha de hoy{dialogo.facturar.desde ? ` por el periodo ${periodoDeCuota(dialogo.facturar)}` : ""}. Una vez emitida, solo se puede anular o rectificar.
         </Confirmacion>
       )}
       {r && typeof dialogo === "object" && dialogo && "descartar" in dialogo && (
-        <Confirmacion titulo={dialogo.descartar.length === 1 ? `No facturar la del ${fecha(dialogo.descartar[0].fecha)}` : `No facturar esas ${dialogo.descartar.length}`} textoAceptar="Descartar" peligro onCancelar={() => setDialogo(null)}
+        <Confirmacion titulo={dialogo.descartar.length === 1 ? `Omitir la del ${fecha(dialogo.descartar[0].fecha)}` : `Omitir esas ${dialogo.descartar.length}`} textoAceptar="Descartar" peligro onCancelar={() => setDialogo(null)}
           onAceptar={hacer("descartar", { numeros: dialogo.descartar.map((c) => c.numero) }, dialogo.descartar.length === 1 ? "Descartada." : "Descartadas.")}>
-          Lo de {dialogo.descartar.length === 1 ? "ese periodo" : "esos periodos"} no se le cobra al cliente desde aquí. Queda apuntado en el historial.
+          {dialogo.descartar.length === 1 ? "El periodo no se facturará" : "Los periodos no se facturarán"}. Se registra en el historial.
         </Confirmacion>
       )}
       {r && dialogo === "saltar" && (
-        <Confirmacion titulo={`Saltar la del ${fecha(r.toca?.fecha ?? r.proximaEmision)}`} textoAceptar="Saltarla" onAceptar={hacer("saltar", undefined, "Saltada.")} onCancelar={() => setDialogo(null)}>
-          No se factura esa vez y se pasa a la siguiente.{r.maximoFacturas ? ` Siguen siendo ${r.maximoFacturas} facturas: acaba una vez más tarde.` : ""}
+        <Confirmacion titulo={`Omitir la del ${fecha(r.toca?.fecha ?? r.proximaEmision)}`} textoAceptar="Saltarla" onAceptar={hacer("saltar", undefined, "Saltada.")} onCancelar={() => setDialogo(null)}>
+          Se omite este periodo y se pasa al siguiente.{r.maximoFacturas ? ` Se mantienen ${r.maximoFacturas} facturas: finaliza un periodo más tarde.` : ""}
         </Confirmacion>
       )}
       {r && dialogo === "borrar" && (
-        <Confirmacion titulo={`Borrar «${r.nombre}»`} textoAceptar="Borrar" peligro onAceptar={borrar} onCancelar={() => setDialogo(null)}>Todavía no ha salido ninguna factura de ella. Se borra del todo.</Confirmacion>
+        <Confirmacion titulo={`Borrar «${r.nombre}»`} textoAceptar="Borrar" peligro onAceptar={borrar} onCancelar={() => setDialogo(null)}>Sin facturas emitidas: se elimina definitivamente.</Confirmacion>
       )}
       {r && dialogo === "revisar" && (
         <RevisarPeriodicas periodicas={[r]} onCerrar={() => setDialogo(null)} onHecho={(mensaje) => {
@@ -292,15 +292,15 @@ function LoQuePasa({ periodica: r, puede, onRevisar }: { periodica: FacturaPerio
   const varias = r.sinFacturar.length;
   return (
     <>
-      {r.ultimoFallo && <p className="aviso error" role="alert">{r.toca ? `La del ${fecha(r.toca.fecha)} no se ha podido emitir` : "La última vez no se pudo emitir"}: {r.ultimoFallo} {r.emisionAutomatica && r.toca && "Se vuelve a intentar cada hora."}</p>}
-      {!r.ultimoFallo && r.toca && <p className="aviso" role="note">Toca emitir la del {fecha(r.toca.fecha)}.{r.emisionAutomatica && " Sale sola en la próxima hora."}</p>}
+      {r.ultimoFallo && <p className="aviso error" role="alert">{r.toca ? `Factura del ${fecha(r.toca.fecha)} no emitida` : "Última emisión fallida"}: {r.ultimoFallo} {r.emisionAutomatica && r.toca && "Reintento automático cada hora."}</p>}
+      {!r.ultimoFallo && r.toca && <p className="aviso" role="note">Pendiente de emitir la factura del {fecha(r.toca.fecha)}.{r.emisionAutomatica && " Se emitirá automáticamente en la próxima hora."}</p>}
       {r.tocaRevisar && (
         <p className="aviso" role="note">
-          <span>El {fecha(r.proximaRevision)} toca revisar sus precios. Mientras no se diga cuánto cambian, se factura con los de ahora.</span>
+          <span>El {fecha(r.proximaRevision)} revisión de precios pendiente. Hasta indicar la variación, se factura con los actuales.</span>
           {puede && <button type="button" className="btn small secondary" onClick={onRevisar}>Revisarlos</button>}
         </p>
       )}
-      {varias > 0 && <p className="aviso" role="note">{varias === 1 ? `Quedó sin facturar la del ${fecha(r.sinFacturar[0].fecha)}` : `Quedaron ${varias} sin facturar`}: en «Facturas e historial» se {varias === 1 ? "factura o se descarta" : "facturan o se descartan"}.</p>}
+      {varias > 0 && <p className="aviso" role="note">{varias === 1 ? `Sin facturar la del ${fecha(r.sinFacturar[0].fecha)}` : `${varias} sin facturar`}: en «Facturas e historial» se {varias === 1 ? "factura o se descarta" : "facturan o se descartan"}.</p>}
     </>
   );
 }
@@ -311,14 +311,14 @@ function CamposRepeticion({ form, poner, nueva }: { form: FormularioPeriodica; p
   return (
     <div className="rejilla">
       <Campo etiqueta="Nombre" id="fp_nombre" ancho={4} obligatorio><input id="fp_nombre" maxLength={120} value={form.nombre} onChange={(e) => poner({ nombre: e.target.value })} /></Campo>
-      <Campo etiqueta="Cada cuánto" id="fp_cada">
+      <Campo etiqueta="Periodicidad" id="fp_cada">
         <select id="fp_cada" value={form.periodicidad} onChange={(e) => poner({ periodicidad: e.target.value as Periodicidad, diaDelMes: "" })}>{PERIODICIDADES.map((p) => <option key={p.valor} value={p.valor}>{p.nombre}</option>)}</select>
       </Campo>
       <Campo etiqueta={nueva ? "Primera factura" : "Próxima factura"} id="fp_proxima" obligatorio><input id="fp_proxima" type="date" value={form.proxima} onChange={(e) => poner({ proxima: e.target.value, diaDelMes: "" })} /></Campo>
       {dias.length > 0 && (
-        <Campo etiqueta="Qué día del mes" id="fp_dia"><select id="fp_dia" value={form.diaDelMes} onChange={(e) => poner({ diaDelMes: e.target.value })}>{dias.map((d) => <option key={d.valor} value={d.valor}>{d.nombre}</option>)}</select></Campo>
+        <Campo etiqueta="Día del mes" id="fp_dia"><select id="fp_dia" value={form.diaDelMes} onChange={(e) => poner({ diaDelMes: e.target.value })}>{dias.map((d) => <option key={d.valor} value={d.valor}>{d.nombre}</option>)}</select></Campo>
       )}
-      <Campo etiqueta="Periodo que se factura" id="fp_periodo">
+      <Campo etiqueta="Periodo facturado" id="fp_periodo">
         <select id="fp_periodo" value={form.periodo} onChange={(e) => poner({ periodo: e.target.value as PeriodoFacturado })}>{periodosDe(form.periodicidad).map((p) => <option key={p.valor} value={p.valor}>{p.nombre}</option>)}</select>
       </Campo>
     </div>
@@ -339,14 +339,14 @@ function ComoSale({ previa: { prevista: p, error, alDia }, form, poner, para, er
       <div className="rejilla ajustes-factura">
         <Campo etiqueta="Descuento por pronto pago, %" id="fp_pronto">
           <input id="fp_pronto" type="number" step="any" min={0} max={100} className="num" value={form.prontoPago} onChange={(e) => poner({ prontoPago: e.target.value })} />
-          {!form.prontoPago.trim() && para && <span className="dato-menor">{para.descuentoProntoPago ? `El del cliente: ${tantoPorCiento(para.descuentoProntoPago)}` : "El del cliente: no tiene"}</span>}
+          {!form.prontoPago.trim() && para && <span className="dato-menor">{para.descuentoProntoPago ? `Según cliente: ${tantoPorCiento(para.descuentoProntoPago)}` : "Según cliente: sin indicar"}</span>}
         </Campo>
         <Campo etiqueta="Retención de IRPF, %" id="fp_irpf"><input id="fp_irpf" type="number" step="any" min={0} max={100} className="num" value={form.irpf} onChange={(e) => poner({ irpf: e.target.value })} /></Campo>
       </div>
       {error && error !== errorCargos && <p className="aviso error" role="alert">{error}</p>}
       {f?.impedimento && <p className="aviso error" role="alert">{f.impedimento}</p>}
       {f?.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
-      {p?.cuota && <p className="nota-totales">{nombreCuota(p.cuota)}, quedaría así:</p>}
+      {p?.cuota && <p className="nota-totales">{nombreCuota(p.cuota)}. Resultado:</p>}
       {!(p && !f) && <TotalesPrevistos previa={f} alDia={alDia} error={error} />}
     </>
   );
@@ -358,35 +358,35 @@ function Calendario({ form, poner, previa: p, dinero }: { form: FormularioPeriod
   return (
     <>
       <div className="rejilla">
-        <Campo etiqueta="Cuándo termina" id="fp_termina">
+        <Campo etiqueta="Finalización" id="fp_termina">
           <select id="fp_termina" value={form.termina} onChange={(e) => poner({ termina: e.target.value as FormularioPeriodica["termina"] })}>
-            <option value="nunca">Hasta que se pare</option><option value="fecha">En una fecha</option><option value="veces">Tras unas cuantas facturas</option>
+            <option value="nunca">Sin fin</option><option value="fecha">En fecha concreta</option><option value="veces">Tras un número de facturas</option>
           </select>
         </Campo>
         {form.termina === "fecha" && <Campo etiqueta="Último día" id="fp_fin" obligatorio><input id="fp_fin" type="date" min={form.proxima} value={form.fechaFin} onChange={(e) => poner({ fechaFin: e.target.value })} /></Campo>}
-        {form.termina === "veces" && <Campo etiqueta="Cuántas facturas son en total" id="fp_veces" obligatorio><input id="fp_veces" type="number" min={1} step={1} className="num" value={form.veces} onChange={(e) => poner({ veces: e.target.value })} /></Campo>}
+        {form.termina === "veces" && <Campo etiqueta="Número total de facturas" id="fp_veces" obligatorio><input id="fp_veces" type="number" min={1} step={1} className="num" value={form.veces} onChange={(e) => poner({ veces: e.target.value })} /></Campo>}
       </div>
       <h3 className="seccion-ficha">Revisión de precios</h3>
       <div className="rejilla">
-        <Campo etiqueta="Cada año" id="fp_revision">
+        <Campo etiqueta="Anual" id="fp_revision">
           <select id="fp_revision" value={form.revision} onChange={(e) => poner({ revision: e.target.value as RevisionPrecios })}>
-            <option value="Ninguna">No cambian</option><option value="Porcentaje">Cambian siempre lo mismo</option><option value="Avisar">Avisar para decir cuánto cambian</option>
+            <option value="Ninguna">No cambian</option><option value="Porcentaje">Variación fija</option><option value="Avisar">Avisar para indicar la variación</option>
           </select>
         </Campo>
-        {form.revision === "Porcentaje" && <Campo etiqueta="Cuánto suben, %" id="fp_sube" obligatorio><input id="fp_sube" type="number" step="any" className="num" value={form.revisionPorcentaje} onChange={(e) => poner({ revisionPorcentaje: e.target.value })} /></Campo>}
-        {form.revision !== "Ninguna" && <Campo etiqueta="La primera, desde el" id="fp_desde" obligatorio><input id="fp_desde" type="date" value={form.proximaRevision} onChange={(e) => poner({ proximaRevision: e.target.value })} /></Campo>}
+        {form.revision === "Porcentaje" && <Campo etiqueta="Variación, %" id="fp_sube" obligatorio><input id="fp_sube" type="number" step="any" className="num" value={form.revisionPorcentaje} onChange={(e) => poner({ revisionPorcentaje: e.target.value })} /></Campo>}
+        {form.revision !== "Ninguna" && <Campo etiqueta="Primera revisión" id="fp_desde" obligatorio><input id="fp_desde" type="date" value={form.proximaRevision} onChange={(e) => poner({ proximaRevision: e.target.value })} /></Campo>}
       </div>
-      {form.revision !== "Ninguna" && form.lineas.some((l) => l.segunTarifa) && <p className="nota-totales">Lo que lleva el precio del día no se revisa: cambia cuando cambia su tarifa.</p>}
+      {form.revision !== "Ninguna" && form.lineas.some((l) => l.segunTarifa) && <p className="nota-totales">Las líneas a precio del día no se revisan: siguen su tarifa.</p>}
       <h3 className="seccion-ficha">Las siguientes</h3>
-      {!p ? <p className="vacio-ficha">Se ven al poner lo que se factura.</p> : p.calendario.length === 0 ? <p className="vacio-ficha">No queda ninguna por salir.</p> : (
+      {!p ? <p className="vacio-ficha">Disponible al añadir líneas.</p> : p.calendario.length === 0 ? <p className="vacio-ficha">Sin facturas pendientes de emitir.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha tabla-calendario" aria-label="Las siguientes facturas">
-            <thead><tr><th className="num">N.º</th><th>Sale el</th>{conPeriodo && <th>Periodo</th>}<th className="num">Sin impuestos</th><th /></tr></thead>
+            <thead><tr><th className="num">N.º</th><th>Salida el</th>{conPeriodo && <th>Periodo</th>}<th className="num">Sin impuestos</th><th /></tr></thead>
             <tbody>
               {p.calendario.map((c) => (
                 <tr key={c.numero}>
                   <td data-titulo="N.º" className="num">{c.numero}</td>
-                  <td data-titulo="Sale el">{fecha(c.fecha)}</td>
+                  <td data-titulo="Salida el">{fecha(c.fecha)}</td>
                   {conPeriodo && <td data-titulo="Periodo">{periodoDeCuota(c)}</td>}
                   <td data-titulo="Sin impuestos" className="num">{dinero(c.importe)}</td>
                   <td>{c.cambianPrecios && <span className="pill info">Precios nuevos</span>}</td>
@@ -422,13 +422,13 @@ function EmisionYCobro({ form, poner, maestros, clienteId, para, actividades, pe
     <>
       <div className="rejilla">
         <div className="campo ancho-6 casilla-campo">
-          <label className="casilla"><input type="checkbox" checked={form.emisionAutomatica} onChange={(e) => poner({ emisionAutomatica: e.target.checked })} />Se emite sola el día que toca</label>
-          <label className="casilla"><input type="checkbox" checked={form.enviarPorCorreo} onChange={(e) => poner({ enviarPorCorreo: e.target.checked })} />Se manda al cliente por correo al emitirla</label>
+          <label className="casilla"><input type="checkbox" checked={form.emisionAutomatica} onChange={(e) => poner({ emisionAutomatica: e.target.checked })} />Emisión automática</label>
+          <label className="casilla"><input type="checkbox" checked={form.enviarPorCorreo} onChange={(e) => poner({ enviarPorCorreo: e.target.checked })} />Enviar por correo al emitir</label>
         </div>
-        <Campo etiqueta="A quién se avisa" id="fp_responsable">
+        <Campo etiqueta="Avisar a" id="fp_responsable">
           <select id="fp_responsable" value={form.responsableId ?? "yo"} onChange={(e) => poner({ responsableId: e.target.value === "yo" ? null : e.target.value })}>
-            {!r && <option value="yo">A quien la da de alta</option>}
-            <option value="">A nadie</option>
+            {!r && <option value="yo">Usuario de alta</option>}
+            <option value="">Sin aviso</option>
             {seFue && <option value={r.responsableId!}>{r.responsableNombre}</option>}
             {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
           </select>
@@ -449,7 +449,7 @@ function EmisionYCobro({ form, poner, maestros, clienteId, para, actividades, pe
     </>
   );
 }
-const elDelCliente = (nombre: string | null | undefined) => (nombre ? `El del cliente · ${nombre}` : "El del cliente");
+const elDelCliente = (nombre: string | null | undefined) => (nombre ? `Según cliente · ${nombre}` : "Según cliente");
 
 function Envio({ form, poner, maestros, para, sujetoId }: { form: FormularioPeriodica; poner: Poner; maestros: MaestrosVenta; para: ParaPeriodica | null; sujetoId?: string | null }) {
   const direcciones = useDireccionesEnvio(sujetoId);
@@ -463,7 +463,7 @@ function Envio({ form, poner, maestros, para, sujetoId }: { form: FormularioPeri
       </Campo>
       <Campo etiqueta="Portes" id="dv_portes">
         <select id="dv_portes" value={form.portes} onChange={(e) => poner({ portes: e.target.value as CondicionPortes | "" })}>
-          <option value="">Los del cliente{propuesta && propuesta.portes !== "NoAplica" ? ` · ${PORTES.find((x) => x.valor === propuesta.portes)?.nombre}` : ""}</option>
+          <option value="">Según cliente{propuesta && propuesta.portes !== "NoAplica" ? ` · ${PORTES.find((x) => x.valor === propuesta.portes)?.nombre}` : ""}</option>
           {PORTES.map((x) => <option key={x.valor} value={x.valor}>{x.nombre}</option>)}
         </select>
       </Campo>
@@ -481,16 +481,16 @@ function Envio({ form, poner, maestros, para, sujetoId }: { form: FormularioPeri
 function Notas({ form, poner, prevista, delCliente }: { form: FormularioPeriodica; poner: Poner; prevista: PeriodicaPrevista | null; delCliente?: string | null }) {
   return (
     <div className="rejilla">
-      <Campo etiqueta="Su número de pedido, contrato o referencia" id="fp_suya" ancho={4}>
+      <Campo etiqueta="Pedido, contrato o referencia del cliente" id="fp_suya" ancho={4}>
         <input id="fp_suya" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} />
         {llevaMarcas(form.referencia) && prevista?.referencia && <span className="dato-menor">En la próxima: «{prevista.referencia}»</span>}
       </Campo>
       <div className="campo ancho-6 casilla-campo">
-        <label className="casilla"><input type="checkbox" checked={form.observacionesDelCliente} onChange={(e) => poner({ observacionesDelCliente: e.target.checked })} />Salen las observaciones de la ficha del cliente</label>
+        <label className="casilla"><input type="checkbox" checked={form.observacionesDelCliente} onChange={(e) => poner({ observacionesDelCliente: e.target.checked })} />Se aplican las observaciones de la ficha del cliente</label>
         {form.observacionesDelCliente && <span className="dato-menor">{delCliente ? `Ahora: «${delCliente}»` : "Ahora no tiene ninguna."}</span>}
       </div>
       {!form.observacionesDelCliente && (
-        <Campo etiqueta="Observaciones que salen en la factura" id="dv_obs" ancho={6}>
+        <Campo etiqueta="Observaciones de la factura" id="dv_obs" ancho={6}>
           <textarea id="dv_obs" rows={4} value={form.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} />
           {llevaMarcas(form.observaciones) && prevista?.observaciones && <span className="dato-menor">En la próxima: «{prevista.observaciones}»</span>}
         </Campo>
@@ -508,9 +508,9 @@ function Emitir({ periodica: r, cuota, prevista, onAceptar, onCancelar }: { peri
   const total = prevista?.factura?.total ?? r.total;
   return (
     <Confirmacion titulo={cual ? `Emitir la del ${fecha(cual.fecha)}` : `Emitir «${r.nombre}»`} textoAceptar="Emitir la factura" onAceptar={onAceptar} onCancelar={onCancelar}>
-      Sale una factura a {r.clienteNombre} con fecha de hoy, por {dinero(total)}{cual?.desde ? `, del periodo ${periodoDeCuota(cual)}` : ""}.{!cuota && " Aún no tocaba: la siguiente será la de después."}
-      {quedan > 0 && (quedan === 1 ? " La anterior queda sin facturar, y después se factura o se descarta." : ` Las ${quedan} anteriores quedan sin facturar, y después se facturan o se descartan.`)}
-      {r.enviarPorCorreo && " Se le manda por correo."} Una vez emitida solo se puede anular o rectificar.
+      Se emitirá una factura a {r.clienteNombre} con fecha de hoy, por {dinero(total)}{cual?.desde ? `, del periodo ${periodoDeCuota(cual)}` : ""}.{!cuota && " Emisión anticipada: la próxima será la del periodo siguiente."}
+      {quedan > 0 && (quedan === 1 ? " La anterior queda sin facturar, pendiente de facturar o descartar." : ` Las ${quedan} anteriores quedan sin facturar, pendientes de facturar o descartar.`)}
+      {r.enviarPorCorreo && " Envío por correo."} Una vez emitida, solo se puede anular o rectificar.
     </Confirmacion>
   );
 }
@@ -529,14 +529,14 @@ function Historial({ periodica: r, puede, onFacturar, onDescartar }: { periodica
     <>
       {r.sinFacturar.length > 0 && (
         <>
-          <h3 className="seccion-ficha">Quedaron sin facturar</h3>
-          <table className="tabla-ficha tabla-compensaciones" aria-label="Quedaron sin facturar">
-            <thead><tr><th className="num">N.º</th><th>Tocaba el</th>{conPeriodo && <th>Periodo</th>}{puede && <th />}</tr></thead>
+          <h3 className="seccion-ficha">Sin facturar</h3>
+          <table className="tabla-ficha tabla-compensaciones" aria-label="Sin facturar">
+            <thead><tr><th className="num">N.º</th><th>Fecha prevista:</th>{conPeriodo && <th>Periodo</th>}{puede && <th />}</tr></thead>
             <tbody>
               {r.sinFacturar.map((c) => (
                 <tr key={c.numero}>
                   <td data-titulo="N.º" className="num">{c.numero}</td>
-                  <td data-titulo="Tocaba el">{fecha(c.fecha)}</td>
+                  <td data-titulo="Fecha prevista:">{fecha(c.fecha)}</td>
                   {conPeriodo && <td data-titulo="Periodo">{periodoDeCuota(c)}</td>}
                   {puede && (
                     <td className="acciones-fila">
@@ -553,11 +553,11 @@ function Historial({ periodica: r, puede, onFacturar, onDescartar }: { periodica
       )}
       <h3 className="seccion-ficha">Facturas{r.facturasGeneradas > 0 && ` (${cuantasVan({ ultimaCuota: r.facturasGeneradas, maximoFacturas: r.maximoFacturas })})`}</h3>
       {error && <p className="aviso error" role="alert">{error}</p>}
-      {facturas?.length === 0 && <p className="vacio-ficha">Todavía no ha salido ninguna.</p>}
+      {facturas?.length === 0 && <p className="vacio-ficha">Sin facturas emitidas.</p>}
       {!!facturas?.length && (
         <div className="tabla-desplazable">
-          <table className="tabla-ficha" aria-label="Facturas que han salido">
-            <thead><tr><th>Número</th><th>Fecha</th><th>Situación</th><th className="num">Total</th><th className="num">Por cobrar</th></tr></thead>
+          <table className="tabla-ficha" aria-label="Facturas emitidas">
+            <thead><tr><th>Número</th><th>Fecha</th><th>Situación</th><th className="num">Total</th><th className="num">Pendiente de cobro</th></tr></thead>
             <tbody>
               {facturas.map((f) => {
                 const s = situacionFactura(f);
@@ -567,7 +567,7 @@ function Historial({ periodica: r, puede, onFacturar, onDescartar }: { periodica
                     <td data-titulo="Fecha">{fecha(f.fechaEmision)}</td>
                     <td data-titulo="Situación"><span className={`pill ${s.clase}`}>{s.nombre}</span></td>
                     <td data-titulo="Total" className="num">{f.totalDivisa ? dineroEn(f.divisa).dinero(f.totalDivisa) : eur(f.total)}</td>
-                    <td data-titulo="Por cobrar" className="num">{f.pendiente ? eur(f.pendiente) : ""}</td>
+                    <td data-titulo="Pendiente de cobro" className="num">{f.pendiente ? eur(f.pendiente) : ""}</td>
                   </tr>
                 );
               })}
@@ -575,8 +575,8 @@ function Historial({ periodica: r, puede, onFacturar, onDescartar }: { periodica
           </table>
         </div>
       )}
-      <h3 className="seccion-ficha">Lo que ha pasado</h3>
-      <ol className="seguimiento" aria-label="Lo que ha pasado">
+      <h3 className="seccion-ficha">Historial</h3>
+      <ol className="seguimiento" aria-label="Historial">
         {r.sucesos.map((s, i) => (
           <li key={`${s.en}${i}`} className={s.quien ? undefined : "automatico"}>
             <span className="cuando">{fechaHora(s.en)}</span>

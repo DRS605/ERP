@@ -59,7 +59,7 @@ describe("Lo pagado por cuenta del cliente", () => {
     montar();
     const totales = (await screen.findByText("Suplido: Tasas (DUA 1)")).closest(".totales-documento")!;
     expect(totales.textContent!.replace(/\u00a0/g, " ")).toMatch(/Base imponible125,00 .*Suplido: Tasas \(DUA 1\)6,25 .*Total157,50 /);
-    expect(screen.getByText(/El cliente no lo ve/)).toHaveTextContent("El cliente no lo ve: Tasas, para Gestoría Mar, cuenta 5550001.");
+    expect(screen.getByText(/Datos internos/)).toHaveTextContent("Datos internos: Tasas, para Gestoría Mar, cuenta 5550001.");
   });
 });
 
@@ -69,7 +69,7 @@ describe("Cuándo y dónde se cobra una factura", () => {
     poner("Importe del vencimiento 1", "50");
     expect(screen.getByRole("alert")).toHaveTextContent("Faltan 10,00 € por repartir.");
     guardar();
-    expect(await screen.findByText(/Los vencimientos tienen que sumar 121,00/)).toBeInTheDocument();
+    expect(await screen.findByText(/Los vencimientos deben sumar 121,00/)).toBeInTheDocument();
     expect(put).not.toHaveBeenCalled();
 
     // Uno nuevo se lleva lo que falta.
@@ -77,7 +77,7 @@ describe("Cuándo y dónde se cobra una factura", () => {
     expect(screen.queryByText(/por repartir/)).toBeNull();
     poner("Fecha del vencimiento 3", "2027-03-01");
     await screen.findByRole("option", { name: /Campaña/ });
-    poner("Se ingresa en", "b2");
+    poner("Cuenta de ingreso", "b2");
     guardar();
     await waitFor(() => expect(put).toHaveBeenCalledWith("/facturas/f1/gestion", {
       referencia: null, notasInternas: null, formaPagoId: "fp1", cuentaCobro: { cuentaId: "b2" },
@@ -92,7 +92,7 @@ describe("Cuándo y dónde se cobra una factura", () => {
     poner("Forma de pago", "fp2");
     await waitFor(() => expect(screen.getByLabelText("Fecha del vencimiento 1")).toHaveValue("2027-03-01"));
     expect(screen.queryByLabelText("Fecha del vencimiento 2")).toBeNull();
-    expect(screen.getByLabelText("Se ingresa en")).toHaveValue("");
+    expect(screen.getByLabelText("Cuenta de ingreso")).toHaveValue("");
   });
 
   it("lo que va en una remesa no se toca, y lleva a ella", async () => {
@@ -126,7 +126,7 @@ describe("Lo que se puede hacer con una factura", () => {
     montar();
     await screen.findByRole("heading", { name: "Factura FA2026/000001" });
     expect(screen.queryByRole("textbox", { name: /Descripción/ })).toBeNull();
-    poner("Su número de pedido o referencia", " PO-9 ");
+    poner("Pedido o referencia del cliente", " PO-9 ");
     fireEvent.click(screen.getByRole("tab", { name: "Notas" }));
     expect(screen.getByText("Entregar por la mañana")).toBeInTheDocument();
     poner("Notas internas", "Paga siempre tarde");
@@ -200,7 +200,7 @@ describe("La lista de facturas", () => {
     const fila = (await screen.findByText("FA2026/000001")).closest("tr")!;
     expect(fila).toHaveTextContent(/Vencida.*30\/11\/2026.*121,00.*100,00/);
     expect(screen.getByText("R2026/000001").closest("tr")).toHaveTextContent(/Rectificativa.*P1, P2 y 2 más/);
-    expect(screen.getByRole("note")).toHaveTextContent("Hay más facturas de las que caben.");
+    expect(screen.getByRole("note")).toHaveTextContent("Demasiados resultados.");
   });
 
   it("lo que no cabe en palabras: filtros, vencimientos y formularios", () => {
@@ -228,7 +228,7 @@ describe("Lo que se devuelve de una factura", () => {
   it.each([["la anulada", { estado: "Anulada" }], ["la rectificativa", { tipo: "Rectificativa" }], ["la que solo lleva conceptos", { lineas: [{ ...FACTURA.lineas[0], productoId: null }] }]] as [string, Partial<Factura>][])("%s no", async (_, mas) => {
     servir(conArticulo(mas));
     montar();
-    await screen.findByText("Lo que se factura");
+    await screen.findByText("Líneas a facturar");
     expect(screen.queryByRole("button", { name: "Devolver" })).toBeNull();
   });
 

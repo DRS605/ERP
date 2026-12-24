@@ -53,7 +53,7 @@ export function DiferenciasCambio() {
             </p>
           )}
           <div className="tarjeta-lista">
-            <DataTable tabla={tabla} nombres={["cobro", "cobros"]} exportarComo="diferencias-de-cambio" claveFila={(d) => d.id} vacio="Ningún cobro de este periodo ha tenido diferencia de cambio." />
+            <DataTable tabla={tabla} nombres={["cobro", "cobros"]} exportarComo="diferencias-de-cambio" claveFila={(d) => d.id} vacio="Sin diferencias de cambio en el periodo." />
           </div>
         </>
       )}

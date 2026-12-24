@@ -427,7 +427,7 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         var texto = motivo?.Trim();
         if (string.IsNullOrEmpty(texto))
         {
-            return Fallo("motivo_vacio", "Indica por qué se anula la carta de porte.");
+            return Fallo("motivo_vacio", "Indica el motivo de la anulación de la carta de porte.");
         }
 
         if (texto.Length > LongitudMaximaMotivo)
@@ -482,7 +482,7 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         var lineas = porEnvio.ConvertAll(x => x.Linea);
         if (lineas.Count > MaximoLineas)
         {
-            return Fallo("demasiadas_lineas", $"Una carta de porte lleva como mucho {MaximoLineas} mercancías.");
+            return Fallo("demasiadas_lineas", $"Una carta de porte admite {MaximoLineas} mercancías como máximo.");
         }
 
         if (lineas.Any(l => l.Bultos < 0 || l.PesoKg < 0))
@@ -556,7 +556,7 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
 
         if (!Enum.IsDefined(datos.ExencionDeca))
         {
-            return Fallo("exencion_invalida", "El motivo por el que no necesita DeCA no es válido.");
+            return Fallo("exencion_invalida", "El motivo de exención del DeCA no es válido.");
         }
 
         if (!Enum.IsDefined(datos.Modalidad) || !Enum.IsDefined(datos.Portes))

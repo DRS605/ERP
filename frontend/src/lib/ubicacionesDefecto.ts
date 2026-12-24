@@ -40,9 +40,9 @@ export function revisarUbicaciones(filas: FilaUbicacion[], almacenes: Almacen[])
   const nombre = (id: string) => almacenes.find((a) => a.id === id)?.nombre ?? "el almacén";
   const vistas = new Set<string>();
   for (const f of filas) {
-    if (!f.ubicacionId) return `Elige la ubicación de ${nombre(f.almacenId)}, o quita la línea.`;
+    if (!f.ubicacionId) return `Selecciona la ubicación de ${nombre(f.almacenId)}, o quita la línea.`;
     const clave = `${f.almacenId}|${f.proveedorId}`;
-    if (vistas.has(clave)) return `Hay dos ubicaciones para ${nombre(f.almacenId)}${f.proveedorId ? " y el mismo proveedor" : ""}: deja solo una.`;
+    if (vistas.has(clave)) return `Ubicación duplicada para ${nombre(f.almacenId)}${f.proveedorId ? " y el mismo proveedor" : ""}. Elimina una.`;
     vistas.add(clave);
   }
   return null;

@@ -22,7 +22,7 @@ interface Props {
 export function CampoValidez({ form, poner }: Pick<Props, "form" | "poner">) {
   const dias = diasEntre(form.fecha, form.validez);
   return (
-    <Campo etiqueta="Vale hasta" id="pr_validez" error={dias !== null && dias < 0 ? "Es anterior a su fecha." : null}>
+    <Campo etiqueta="Válido hasta" id="pr_validez" error={dias !== null && dias < 0 ? "Anterior a la fecha del presupuesto." : null}>
       <input id="pr_validez" type="date" min={form.fecha} value={form.validez} onChange={(e) => poner({ validez: e.target.value })} />
       {dias !== null && dias >= 0 && <span className="dato-menor">{dias === 0 ? "Solo ese día" : dias === 1 ? "1 día" : `${dias} días`}</span>}
     </Campo>
@@ -36,7 +36,7 @@ export function CamposPresupuesto({ formaPagoCliente, personas, suAlmacen, divis
     <div className="rejilla">
       <Campo etiqueta="Fecha" id="pr_fecha"><input id="pr_fecha" type="date" value={form.fecha} onChange={(e) => poner(conFecha(form, e.target.value))} /></Campo>
       <CampoValidez form={form} poner={poner} />
-      <Campo etiqueta="Su referencia" id="pr_suya"><input id="pr_suya" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
+      <Campo etiqueta="Referencia del cliente" id="pr_suya"><input id="pr_suya" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
       <Campo etiqueta="A la atención de" id="pr_quien">
         <input id="pr_quien" maxLength={120} list="pr_personas" value={form.atencionDe} onChange={(e) => poner({ atencionDe: e.target.value })} />
         <datalist id="pr_personas">{personas.map((p) => <option key={p} value={p} />)}</datalist>

@@ -218,7 +218,7 @@ public sealed class ExistenciasContablesEndpointsTests : IClassFixture<FabricaAp
         hoy.Avisos.Should().Equal(
             "Los artículos de la cuenta 300 tienen distintas cuentas de variación (610, 61000001): se usa la 610, la de más importe.",
             "1 artículo con stock negativo: no se valora (Agotado).",
-            "1 artículo sin coste: vale 0 (Muestra).");
+            "1 artículo sin coste: valor 0 (Muestra).");
     }
 
     [Fact]
@@ -229,7 +229,7 @@ public sealed class ExistenciasContablesEndpointsTests : IClassFixture<FabricaAp
         (await ErrorAsync(await RegularizarAsync(c, Dia(6, 30)))).Should().Be("existencias.modo_simple");
 
         (await c.PutAsJsonAsync("/contabilidad/modo", new { Modo = "Completo" })).IsSuccessStatusCode.Should().BeTrue();
-        (await PreverAsync(c, Dia(6, 30))).Impedimento.Should().Contain("No hay existencias que regularizar");
+        (await PreverAsync(c, Dia(6, 30))).Impedimento.Should().Contain("Sin existencias que regularizar");
         (await ErrorAsync(await RegularizarAsync(c, Dia(6, 30)), HttpStatusCode.BadRequest)).Should().Be("existencias.sin_existencias");
 
         await MoverAsync(c, "entrada", await ArticuloAsync(c, "Pan"), almacen, 3m, Dia(5, 1), 1m);

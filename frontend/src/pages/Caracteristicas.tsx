@@ -100,7 +100,7 @@ export function Caracteristicas() {
                 exportarComo="caracteristicas"
                 claveFila={(c) => c.id}
                 onFila={(c) => abrir(c)}
-                vacio={busqueda ? "Ninguna coincide con la búsqueda." : "Aún no hay características."}
+                vacio={busqueda ? "Sin resultados." : "No hay características."}
               />
             </div>
           )}

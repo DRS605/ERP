@@ -58,13 +58,13 @@ public static class CatalogoAjustes
         new DefinicionAjuste(UnidadMedidaGeneral, "General", TipoAjuste.Texto, "UD", "Unidad de medida general por defecto."),
         new DefinicionAjuste(VentasPreciosIvaIncluido, "Ventas", TipoAjuste.Booleano, "false", "Los precios de las líneas de venta se tratan con IVA incluido."),
         new DefinicionAjuste(VentasIvaDefecto, "Ventas", TipoAjuste.Texto, "IVA21", "Código de IVA por defecto en las líneas de venta sin IVA ni artículo (p. ej. IVA21, IVA10, IVA4)."),
-        new DefinicionAjuste(VentasDiasValidezPresupuesto, "Ventas", TipoAjuste.Entero, "30", "Días que vale un presupuesto nuevo si no se dice otra cosa."),
-        new DefinicionAjuste(VentasDiasReclamacion, "Ventas", TipoAjuste.Entero, "15", "Días para contestar a la reclamación de un cliente. Con 0 no se le pone plazo."),
-        new DefinicionAjuste(VentasImpuestoPlasticoAparte, "Ventas", TipoAjuste.Booleano, "true", "El impuesto de los envases de plástico que fabrica la empresa se añade en una línea aparte de la factura. Si no, se entiende incluido en el precio y la factura solo dice cuánto es."),
-        new DefinicionAjuste(IvaGranEmpresa, "Impuestos", TipoAjuste.Booleano, "false", "La empresa vendió más de 6.010.121,04 € el año anterior: para recuperar el IVA de una factura que no se cobra hay que esperar un año en vez de seis meses. Si lo que se facturó con el ERP ya pasa de esa cifra se tiene en cuenta aunque no se marque."),
+        new DefinicionAjuste(VentasDiasValidezPresupuesto, "Ventas", TipoAjuste.Entero, "30", "Validez por defecto de los presupuestos, en días."),
+        new DefinicionAjuste(VentasDiasReclamacion, "Ventas", TipoAjuste.Entero, "15", "Plazo de respuesta de las reclamaciones, en días. Con 0, sin plazo."),
+        new DefinicionAjuste(VentasImpuestoPlasticoAparte, "Ventas", TipoAjuste.Booleano, "true", "El impuesto de los envases de plástico que fabrica la empresa se añade en una línea aparte de la factura. Si no, se incluye en el precio y la factura solo indica su importe."),
+        new DefinicionAjuste(IvaGranEmpresa, "Impuestos", TipoAjuste.Booleano, "false", "Ventas del año anterior superiores a 6.010.121,04 €: el plazo para recuperar el IVA de una factura impagada es de un año en lugar de seis meses. Si la facturación del ERP supera esa cifra, se aplica sin marcarlo."),
         new DefinicionAjuste(ComprasPrecioProveedorAlRecibir, "Compras", TipoAjuste.Booleano, "true", "Al recibir mercancía, un precio distinto al del proveedor en el pedido pasa a ser su precio en la ficha del artículo (se puede cambiar en cada recepción)."),
-        new DefinicionAjuste(ComprasCosteFichaAlRecibir, "Compras", TipoAjuste.Booleano, "false", "Al recibir mercancía del proveedor habitual, lo que ha costado pasa a ser el precio de compra de la ficha del artículo."),
-        new DefinicionAjuste(TransporteDireccionDeca, "Transporte", TipoAjuste.DireccionWeb, "", "Dirección de internet de este ERP (https://…) desde la que un agente o el conductor descarga el DeCA al leer su código QR. Los ya emitidos se quedan con la que tenían."),
+        new DefinicionAjuste(ComprasCosteFichaAlRecibir, "Compras", TipoAjuste.Booleano, "false", "Al recibir mercancía del proveedor habitual, su coste actualiza el precio de compra de la ficha del artículo."),
+        new DefinicionAjuste(TransporteDireccionDeca, "Transporte", TipoAjuste.DireccionWeb, "", "Dirección pública de este ERP (https://…) desde la que se descarga el DeCA al leer su código QR. Los ya emitidos conservan la anterior."),
         new DefinicionAjuste(CorreoRemitenteNombre, "Correo", TipoAjuste.Texto, "", "Nombre mostrado como remitente en los correos (si se deja vacío, el del servidor)."),
         new DefinicionAjuste(CorreoResponderA, "Correo", TipoAjuste.Texto, "", "Dirección de «responder a» en los correos enviados."),
         new DefinicionAjuste(CorreoFirma, "Correo", TipoAjuste.Texto, "", "Firma que se añade al pie del cuerpo de los correos."),
@@ -114,7 +114,7 @@ public static class CatalogoAjustes
     {
         ArgumentNullException.ThrowIfNull(definicion);
         return definicion.Tipo == TipoAjuste.DireccionWeb
-            ? "La dirección ha de ser de internet y empezar por https://, como https://erp.miempresa.es (no vale localhost ni una dirección de la red local)."
+            ? "La dirección debe ser pública y empezar por https://, como https://erp.miempresa.es (no se admite localhost ni una dirección de la red local)."
             : $"El valor no es válido para un ajuste de tipo {definicion.Tipo}.";
     }
 

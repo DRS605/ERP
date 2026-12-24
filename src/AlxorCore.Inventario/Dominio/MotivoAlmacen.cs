@@ -130,7 +130,7 @@ public sealed class MotivoAlmacen : RaizAgregadoGrupo<Guid>
                 ? Error.Validacion("motivo_almacen.nombre_no_valido", $"El nombre es obligatorio y no puede pasar de {LongitudMaximaNombre} caracteres.")
             : !Enum.IsDefined(d.Clase) ? Error.Validacion("motivo_almacen.clase_no_valida", "La clase de motivo no es válida.")
             : !(d.ParaEntradas || d.ParaSalidas || d.ParaRegularizaciones || d.ParaConsumos || d.ParaTraspasos)
-                ? Error.Validacion("motivo_almacen.sin_uso", "Marca en qué documentos se usa: entradas, salidas, consumos, traspasos o regularizaciones.")
+                ? Error.Validacion("motivo_almacen.sin_uso", "Marca los documentos en los que se usa: entradas, salidas, consumos, traspasos o regularizaciones.")
             : null;
     }
 
@@ -138,7 +138,7 @@ public sealed class MotivoAlmacen : RaizAgregadoGrupo<Guid>
     public static readonly IReadOnlyList<DatosMotivoAlmacen> Habituales =
     [
         new("INICIAL", "Existencias iniciales", ClaseMotivoAlmacen.Inicial, true, false, false, false),
-        new("DEVUELTO", "Material que vuelve sin usar", ClaseMotivoAlmacen.General, true, false, false, false),
+        new("DEVUELTO", "Devolución de material sin usar", ClaseMotivoAlmacen.General, true, false, false, false),
         new("MERMA", "Merma", ClaseMotivoAlmacen.Merma, false, true, true, false),
         new("CADUCADO", "Producto caducado", ClaseMotivoAlmacen.Caducidad, false, true, false, false),
         new("ROTURA", "Rotura o deterioro", ClaseMotivoAlmacen.Rotura, false, true, true, false),

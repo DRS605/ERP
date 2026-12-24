@@ -41,7 +41,7 @@ export function AdjuntosReclamacion({ reclamacion: r, puede, onCambio }: Props) 
     <div className={`adjuntos${encima ? " encima" : ""}`} onDragOver={puede ? (e) => { e.preventDefault(); setEncima(true); } : undefined} onDragLeave={() => setEncima(false)} onDrop={puede ? soltar : undefined}>
       {puede && (
         <p>
-          <input ref={entrada} type="file" multiple accept={TIPOS_ADJUNTO} hidden aria-label="Elegir fotos o documentos" onChange={(e) => void subir([...(e.target.files ?? [])])} />
+          <input ref={entrada} type="file" multiple accept={TIPOS_ADJUNTO} hidden aria-label="Seleccionar fotos o documentos" onChange={(e) => void subir([...(e.target.files ?? [])])} />
           <button type="button" className="btn small secondary" disabled={!!subiendo} onClick={() => entrada.current?.click()}>{subiendo || "Añadir fotos o PDF"}</button>
         </p>
       )}
@@ -52,9 +52,9 @@ export function AdjuntosReclamacion({ reclamacion: r, puede, onCambio }: Props) 
         </ul>
       )}
       {quitando && (
-        <Confirmacion titulo={`Quitar «${quitando.nombre}»`} textoAceptar="Quitar" peligro onCancelar={() => setQuitando(null)}
+        <Confirmacion titulo={`Eliminar «${quitando.nombre}»`} textoAceptar="Quitar" peligro onCancelar={() => setQuitando(null)}
           onAceptar={async () => { onCambio(await api.del<ReclamacionVenta>(`/reclamaciones-venta/${r.id}/adjuntos/${quitando.id}`)); setQuitando(null); }}>
-          Se borra de la reclamación y no se puede recuperar.
+          El archivo se elimina definitivamente.
         </Confirmacion>
       )}
     </div>

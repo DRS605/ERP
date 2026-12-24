@@ -104,7 +104,7 @@ public static class CuentaIban
         }
 
         return r.Valor is null
-            ? Resultado.Fallo<string>(Error.Validacion("cuenta.iban_vacio", "Escribe el IBAN de la cuenta."))
+            ? Resultado.Fallo<string>(Error.Validacion("cuenta.iban_vacio", "Indica el IBAN de la cuenta."))
             : Resultado.Ok(r.Valor);
     }
 
@@ -192,7 +192,7 @@ public static class CuentaIban
         return codigo.Length == e.Longitud && codigo.All(c => e.Letras ? c is >= 'A' and <= 'Z' : c is >= '0' and <= '9')
             ? Resultado.Ok<string?>(codigo)
             : Resultado.Fallo<string?>(Error.Validacion("entidad_bancaria.codigo_invalido",
-                $"El código «{codigo}» no vale: en {NombrePais(pais)} el de la entidad son {forma}, {donde}."));
+                $"El código «{codigo}» no es válido: en {NombrePais(pais)} el de la entidad son {forma}, {donde}."));
     }
 
     /// <summary>
@@ -221,7 +221,7 @@ public static class CuentaIban
 
         if (iban.Any(c => !(c is >= 'A' and <= 'Z' or >= '0' and <= '9')))
         {
-            return "solo puede llevar letras y números.";
+            return "solo admite letras y números.";
         }
 
         if (iban.Length < 5 || !char.IsLetter(iban[0]) || !char.IsLetter(iban[1]) || !char.IsDigit(iban[2]) || !char.IsDigit(iban[3]))
@@ -242,12 +242,12 @@ public static class CuentaIban
 
         if (Mod97(iban) != 1)
         {
-            return "los dígitos de control no cuadran. Revisa que esté bien copiado.";
+            return "los dígitos de control no son correctos. Revísalo.";
         }
 
         if (pais == "ES" && !CccCorrecto(iban))
         {
-            return "los dígitos de control de la cuenta (posiciones 13 y 14) no cuadran. Revisa que esté bien copiado.";
+            return "los dígitos de control de la cuenta (posiciones 13 y 14) no son correctos. Revísalos.";
         }
 
         return null;
@@ -341,7 +341,7 @@ public static class CodigoBic
         return EsValido(bic)
             ? Resultado.Ok<string?>(bic)
             : Resultado.Fallo<string?>(Error.Validacion("cuenta.bic_invalido",
-                $"El BIC «{bic}» no es válido: tiene 8 u 11 caracteres (banco, país, plaza y, si acaso, oficina), como CAIXESBBXXX."));
+                $"El BIC «{bic}» no es válido: tiene 8 u 11 caracteres (banco, país, plaza y, en su caso, oficina), como CAIXESBBXXX."));
     }
 }
 

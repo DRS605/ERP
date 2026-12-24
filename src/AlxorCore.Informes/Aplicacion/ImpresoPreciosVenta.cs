@@ -111,7 +111,7 @@ public static class ImpresoPreciosVenta
     {
         ArgumentNullException.ThrowIfNull(datos);
         var sb = new StringBuilder(Fila(["Código", "Código de barras", "Descripción", "Familia", datos.ConIva ? "Precio con IVA" : "Precio sin IVA", "Dto.", "Divisa", "Unidad", "Precio por", "Cantidad desde",
-            "Neto", "IVA %", "Vale hasta", "Variantes", "Anterior", "Variación %", "Su referencia", "Su nombre"])).Append('\n');
+            "Neto", "IVA %", "Vigente hasta", "Variantes", "Anterior", "Variación %", "Su referencia", "Su nombre"])).Append('\n');
         foreach (var p in datos.Grupos.SelectMany(g => g.Precios))
         {
             foreach (var t in p.Tramos.Count == 0 ? [null] : p.Tramos.Cast<TramoPrecioVentaDto?>())
@@ -142,7 +142,7 @@ public static class ImpresoPreciosVenta
 
         if (datos.ValeHasta is not null)
         {
-            partes.Add($"Vale hasta el {Fecha(datos.ValeHasta)}");
+            partes.Add($"Vigente hasta el {Fecha(datos.ValeHasta)}");
         }
 
         return string.Join(" · ", partes.Concat(datos.Filtros));

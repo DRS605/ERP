@@ -29,7 +29,7 @@ export function ImportarTarifaProveedor({ proveedores, proveedorId = "", onCerra
 
   const opciones = { proveedorId: proveedor, desde: desde || null, hasta: hasta || null, divisa: divisa || null, anadirNuevos, costeFicha: costeFicha && !hasta };
   const { lectura, leyendo, error, cambian, elegir, ponerColumna, aplicar } = useFicheroPrecios((f) => api.post<LecturaTarifa>("/precios-compra/importar", { ...opciones, ...f }), opciones,
-    proveedor ? "" : "Elige el proveedor.");
+    proveedor ? "" : "Selecciona el proveedor.");
 
   async function guardar() {
     const r = await aplicar();
@@ -43,7 +43,7 @@ export function ImportarTarifaProveedor({ proveedores, proveedorId = "", onCerra
         <div className="ancha">
           <label htmlFor="it_proveedor">Proveedor</label>
           <select id="it_proveedor" value={proveedor} onChange={(e) => setProveedor(e.target.value)}>
-            <option value="">Elegir</option>
+            <option value="">Seleccionar</option>
             {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           </select>
         </div>
@@ -53,13 +53,13 @@ export function ImportarTarifaProveedor({ proveedores, proveedorId = "", onCerra
           <input id="it_desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="it_hasta" title="Con fecha de fin es una oferta: al acabar vuelve la tarifa">Hasta</label>
+          <label htmlFor="it_hasta" title="Con fecha de fin es una oferta: al finalizar se aplica de nuevo la tarifa">Hasta</label>
           <input id="it_hasta" type="date" value={hasta} min={desde} onChange={(e) => setHasta(e.target.value)} />
         </div>
         <div className="ancha">
           <label htmlFor="it_divisa">Divisa de los precios</label>
           <select id="it_divisa" value={divisa} onChange={(e) => setDivisa(e.target.value)}>
-            <option value="">La de cada artículo con el proveedor</option>
+            <option value="">Según artículo y proveedor</option>
             {divisas.map((d) => <option key={d.codigo} value={d.codigo}>{d.codigo} · {d.nombre}</option>)}
           </select>
         </div>
@@ -72,7 +72,7 @@ export function ImportarTarifaProveedor({ proveedores, proveedorId = "", onCerra
         {!hasta && (
           <label className="casilla">
             <input type="checkbox" checked={costeFicha} onChange={(e) => setCosteFicha(e.target.checked)} />
-            Cambiar el precio de compra de la ficha si es el proveedor habitual
+            Actualizar el precio de compra de la ficha si es el proveedor habitual
           </label>
         )}
       </div>
@@ -81,7 +81,7 @@ export function ImportarTarifaProveedor({ proveedores, proveedorId = "", onCerra
       {lectura && (
         <div aria-busy={leyendo}>
           <ColumnasTarifa lectura={lectura} onPoner={ponerColumna} />
-          {lectura.tarifa && <FilasTarifa tarifa={lectura.tarifa} pedido={desde} conReferencia noVienen="Se le compran al proveedor y no están en su tarifa. Conservan el precio que tenían." />}
+          {lectura.tarifa && <FilasTarifa tarifa={lectura.tarifa} pedido={desde} conReferencia noVienen="Artículos comprados al proveedor que no figuran en su tarifa. Conservan el precio anterior." />}
         </div>
       )}
     </Modal>

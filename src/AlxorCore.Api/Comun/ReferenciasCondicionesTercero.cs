@@ -49,6 +49,6 @@ internal sealed class ReferenciasCondicionesTercero : IReferenciasCondicionesTer
 
         return PlanContable.Admite(await _plan.CodigosExistentesAsync(empresaId, ct).ConfigureAwait(false), codigo)
             ? null
-            : $"La cuenta de gasto «{codigo}» no existe en el plan contable ni cuelga de ninguna de sus cuentas: elige una de la lista o una subcuenta suya.";
+            : $"La cuenta de gasto «{codigo}» no existe en el plan contable ni cuelga de ninguna de sus cuentas: selecciona una de la lista o una subcuenta suya.";
     }
 }

@@ -45,7 +45,7 @@ public sealed class GestionApuntesPlastico
         if (apunte.DocumentoId is not null && (await _plastico.ApuntesAsync(empresaId, apunte.Actividad, _reloj.Hoy, ct).ConfigureAwait(false))
             .Any(a => a.DocumentoId == apunte.DocumentoId && a.ProductoId == apunte.ProductoId))
         {
-            return Resultado.Fallo<ApuntePlasticoDto>(Error.Conflicto("plastico.ya_apuntado", $"Lo de {apunte.Articulo} en {apunte.Justificante} ya está apuntado."));
+            return Resultado.Fallo<ApuntePlasticoDto>(Error.Conflicto("plastico.ya_apuntado", $"{apunte.Articulo} ya está registrado con el documento {apunte.Justificante}."));
         }
 
         _plastico.Agregar(apunte);

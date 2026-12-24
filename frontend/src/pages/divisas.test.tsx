@@ -55,15 +55,15 @@ describe("Divisas y sus tipos de cambio", () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "+ Nuevo tipo de cambio" }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(await screen.findByText("Escribe el tipo de cambio.")).toBeInTheDocument();
+    expect(await screen.findByText("Indica el tipo de cambio.")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
   });
 
   it("trae los del Banco Central Europeo", async () => {
     post.mockResolvedValue({ fecha: "2026-12-22", divisas: 30, nuevos: 1860, aPropios: 1 });
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Traer del Banco Central Europeo" }));
-    expect(await screen.findByText("Traídos 1860 tipos de cambio. El último es del 22/12/2026. Hay uno puesto a mano que no se ha tocado.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Importar del Banco Central Europeo" }));
+    expect(await screen.findByText("Importados 1860 tipos de cambio. El último es del 22/12/2026. 1 precio manual no modificado.")).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith("/tipos-cambio/bce");
   });
 
@@ -84,6 +84,6 @@ describe("Divisas y sus tipos de cambio", () => {
   });
 
   it("si ya se estaba al día, lo dice", () => {
-    expect(mensajeTraidos({ fecha: "2026-12-22", divisas: 30, nuevos: 0, aPropios: 0 })).toBe("Ya estabas al día: el último es del 22/12/2026.");
+    expect(mensajeTraidos({ fecha: "2026-12-22", divisas: 30, nuevos: 0, aPropios: 0 })).toBe("Sin novedades: el último tipo es del 22/12/2026.");
   });
 });

@@ -241,7 +241,7 @@ public sealed class GestionLotes
         var elegidos = (ids ?? []).Distinct().ToList();
         if (elegidos.Count is 0 or > MaximoAccion)
         {
-            return Resultado.Fallo<int>(Error.Validacion("lote.sin_elegir", elegidos.Count == 0 ? "Elige algún lote." : $"Como mucho, {MaximoAccion} lotes de una vez."));
+            return Resultado.Fallo<int>(Error.Validacion("lote.sin_elegir", elegidos.Count == 0 ? "Selecciona algún lote." : $"{MaximoAccion} lotes como máximo por operación."));
         }
 
         var lotes = await _lotes.PorIdsAsync(empresaId, elegidos, ct).ConfigureAwait(false);

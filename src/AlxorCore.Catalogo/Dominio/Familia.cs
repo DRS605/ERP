@@ -202,7 +202,7 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
         var notas = string.IsNullOrWhiteSpace(observaciones) ? null : observaciones.Trim();
         if (notas is { Length: > LongitudMaximaObservaciones })
         {
-            return Resultado.Fallo(Error.Validacion("familia.observaciones_largas", $"Las notas tienen como mucho {LongitudMaximaObservaciones} caracteres."));
+            return Resultado.Fallo(Error.Validacion("familia.observaciones_largas", $"Las notas admiten {LongitudMaximaObservaciones} caracteres como máximo."));
         }
 
         Nombre = nombre!;

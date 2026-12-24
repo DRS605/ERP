@@ -120,7 +120,7 @@ export function revisarCondiciones(f: FormCondiciones, rol: RolCondiciones): str
   }
   const gasto = f.cuentaGasto.trim();
   if (rol === "proveedor" && gasto !== "" && !/^[62]\d{2,11}$/.test(gasto)) {
-    return "La cuenta de gasto son de 3 a 12 dígitos de los grupos 6 (gastos) o 2 (inmovilizado).";
+    return "La cuenta de gasto debe tener de 3 a 12 dígitos y ser de los grupos 6 (gastos) o 2 (inmovilizado).";
   }
   return null;
 }
@@ -288,7 +288,7 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
             valor={form.formaPagoId}
             opciones={formasPago}
             onCambio={(v) => estado.set("formaPagoId", v)}
-            vacioTexto={formaFicha ? `La de la ficha (${formaFicha})` : "La de la ficha"}
+            vacioTexto={formaFicha ? `Según ficha (${formaFicha})` : "Según ficha"}
           />
         </Campo>
         <Campo etiqueta="Días hasta el vencimiento" id={`${p}_dias`}>
@@ -313,7 +313,7 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
         </div>
         {diasPago.length > 0 && (
           <p className="nota-campo nota-fila">
-            Cada vencimiento pasa al siguiente día {diasPago.join(", ")} del mes; lo que se {esCliente ? "cobra" : "paga"} al contado no se mueve.
+            Cada vencimiento pasa al siguiente día {diasPago.join(", ")} del mes, salvo {esCliente ? "los cobros" : "los pagos"} al contado.
           </p>
         )}
       </fieldset>
@@ -324,7 +324,7 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
           <fieldset className="rejilla" disabled={!puede}>
             <Campo etiqueta="Tarifa" id={`${p}_tarifa`} ancho={3}>
               <SelectorMaestro id={`${p}_tarifa`} valor={form.tarifaId} opciones={tarifas} onCambio={(v) => estado.set("tarifaId", v)}
-                vacioTexto={tarifaFicha ? `La de la ficha (${tarifaFicha})` : "La de la ficha"} />
+                vacioTexto={tarifaFicha ? `Según ficha (${tarifaFicha})` : "Según ficha"} />
             </Campo>
           </fieldset>
         </>
@@ -345,7 +345,7 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
 
         <Campo etiqueta="Banco propio" id={`${p}_banco`} ancho={3}>
           <select id={`${p}_banco`} value={form.bancoPropioId} onChange={(e) => estado.set("bancoPropioId", e.target.value)}>
-            <option value="">{esCliente ? "El que se elija al remesar" : "El que se elija al pagar"}</option>
+            <option value="">{esCliente ? "Seleccionar en cada remesa" : "Seleccionar en cada pago"}</option>
             {bancos.filter((b) => b.activa || b.id === form.bancoPropioId).map((b) => (
               <option key={b.id} value={b.id}>{b.alias} · {b.iban}{b.activa ? "" : " (inactiva)"}</option>
             ))}
@@ -353,14 +353,14 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
         </Campo>
         {elegidaPerdida && (
           <p className="nota-campo nota-fila">
-            La cuenta que tenía elegida ya no está activa en Bancos: se {esCliente ? "le cobra" : "le paga"} por la predeterminada hasta que elijas otra.
+            La cuenta seleccionada ya no está activa en Bancos: se {esCliente ? "le cobra" : "le paga"} por la predeterminada hasta seleccionar otra.
           </p>
         )}
         {bancoElegido && (
           <p className="nota-campo nota-fila">
             {esCliente
-              ? `Sus recibos solo se remesan por ${bancoElegido.alias}: en una remesa de otra cuenta quedan fuera, con el motivo.`
-              : `Sus pagos salen de ${bancoElegido.alias}.`}
+              ? `Los recibos solo se remesan por ${bancoElegido.alias}. En remesas de otra cuenta quedan excluidos.`
+              : `Los pagos salen de ${bancoElegido.alias}.`}
           </p>
         )}
       </fieldset>
@@ -384,7 +384,7 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
         </>
       )}
 
-      <h3 className="seccion-ficha">Series de sus documentos</h3>
+      <h3 className="seccion-ficha">Series de los documentos</h3>
       <table className="tabla-ficha tabla-series">
         <thead>
           <tr>

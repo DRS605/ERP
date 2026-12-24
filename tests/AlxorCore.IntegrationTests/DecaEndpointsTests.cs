@@ -149,7 +149,7 @@ public sealed class DecaEndpointsTests : IClassFixture<FabricaApiPruebas>
         var url = Texto(emitida.GetProperty("deca"), "url")!;
 
         var ruta = $"/cartas-porte/{Id(carta)}";
-        (await ErrorAsync(await c.PutAsJsonAsync(ruta, new { Matricula = otro }))).Should().Be(("cartaporte.deca_motivo", "El DeCA ya está emitido: indica por qué cambia (vehículo)."));
+        (await ErrorAsync(await c.PutAsJsonAsync(ruta, new { Matricula = otro }))).Should().Be(("cartaporte.deca_motivo", "El DeCA ya está emitido: indica el motivo del cambio (vehículo)."));
         Texto(await JsonAsync(await c.GetAsync(ruta)), "matricula").Should().Be(camion);
 
         await Task.Delay(1100);
@@ -161,7 +161,7 @@ public sealed class DecaEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         using var agente = _fabrica.CreateClient();
         var pdf = await PdfAsync(await agente.GetAsync(new Uri(url).AbsolutePath));
-        pdf.Texto.Should().Contain("Motivo:Averíadelcamión").And.Contain("4521KBD·Camiónrígido(yanoesválido)→9999BBB·Camiónrígido").And.Contain("Modificado:");
+        pdf.Texto.Should().Contain("Motivo:Averíadelcamión").And.Contain("4521KBD·Camiónrígido(noválido)→9999BBB·Camiónrígido").And.Contain("Modificado:");
         string.CompareOrdinal(pdf.Modificado, pdf.Creado).Should().BePositive();
 
         // El que se emitió se conserva como era.
@@ -234,7 +234,7 @@ public sealed class DecaEndpointsTests : IClassFixture<FabricaApiPruebas>
         var agencia = await CrearAsync(c, "/cartas-porte", new { DestinatarioNombre = "X", LugarDestino = "Teruel", Modalidad = "Agencia", TransportistaNombre = "Agencia Exprés", FechaCarga = Ayudas.Hoy, Lineas = lineas });
         Texto(agencia, "estadoDeca").Should().Be("NoNecesita");
         var texto = (await PdfAsync(await c.GetAsync($"/cartas-porte/{Id(agencia)}/pdf"))).Texto;
-        texto.Should().Contain("Contrataconeltransportistaefectivoyhacesudocumentodecontrol").And.NotContain("Cargadorcontractual").And.NotContain("OrdenFOM");
+        texto.Should().Contain("Contrataconeltransportistaefectivoyemitesudocumentodecontrol").And.NotContain("Cargadorcontractual").And.NotContain("OrdenFOM");
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public sealed class DecaEndpointsTests : IClassFixture<FabricaApiPruebas>
         Texto(await JsonAsync(await c.PostAsJsonAsync(ruta, new { })), "enviadoA").Should().Be("trafico@bajoaragon.example");
         correo.Ultimo!.Para.Should().Be("trafico@bajoaragon.example");
         correo.Ultimo.Asunto.Should().StartWith("DeCA ").And.Contain("Sevilla");
-        correo.Ultimo.Cuerpo.Should().Contain(url).And.Contain("4521KBD").And.Contain("antes de salir");
+        correo.Ultimo.Cuerpo.Should().Contain(url).And.Contain("4521KBD").And.Contain("desde el inicio del transporte");
         correo.Ultimo.NombreAdjunto.Should().StartWith("DeCA-").And.EndWith(".pdf");
 
         Texto(await JsonAsync(await c.PostAsJsonAsync(ruta, new { Email = "Conductor@Ejemplo.es; oficina@ejemplo.es" })), "enviadoA").Should().Be("Conductor@ejemplo.es, oficina@ejemplo.es");
@@ -259,7 +259,7 @@ public sealed class DecaEndpointsTests : IClassFixture<FabricaApiPruebas>
         await JsonAsync(await c.PostAsJsonAsync($"/cartas-porte/{Id(carta)}/anular", new { Motivo = "Viaje cancelado" }));
         await JsonAsync(await c.PostAsJsonAsync(ruta, new { }));
         correo.Ultimo.Asunto.Should().Contain("ANULADO");
-        correo.Ultimo.Cuerpo.Should().Contain("Viaje cancelado").And.Contain("no salgas con él");
+        correo.Ultimo.Cuerpo.Should().Contain("Viaje cancelado").And.Contain("no es válido para circular");
     }
 
     [Fact]

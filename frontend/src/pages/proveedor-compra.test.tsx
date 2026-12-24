@@ -146,7 +146,7 @@ describe("Pedido de compra con las condiciones del proveedor", () => {
     fireEvent.click(await screen.findByText("PC2026/000002"));
     expect(await screen.findByText("Pedir con 2 semanas")).toBeInTheDocument();
     expect(screen.getByText("FCA")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Facturar lo recibido"));
+    fireEvent.click(screen.getByText("Facturar recepciones"));
     const iva = await screen.findByLabelText("IVA") as HTMLSelectElement;
     expect(iva.selectedOptions[0].text).toBe("Según proveedor y artículos");
     const tabla = await screen.findByRole("table", { name: "Impuestos de la factura" });

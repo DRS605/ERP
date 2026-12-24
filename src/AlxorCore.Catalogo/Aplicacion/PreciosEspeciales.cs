@@ -153,7 +153,7 @@ public sealed class PreciosEspeciales
 
         if (origen == destino)
         {
-            return Resultado.Fallo<CopiaPreciosEspecialesDto>(Error.Validacion("precios_especiales.mismo_origen", "Elige otro cliente u otro tipo del que copiar los precios."));
+            return Resultado.Fallo<CopiaPreciosEspecialesDto>(Error.Validacion("precios_especiales.mismo_origen", "Selecciona otro cliente u otro tipo de origen."));
         }
 
         int copiados = 0, yaTenia = 0;
@@ -175,7 +175,7 @@ public sealed class PreciosEspeciales
             if (hoja.Valor.Divisa != suya.Divisa || hoja.Valor.PreciosConIva != suya.PreciosConIva)
             {
                 return Resultado.Fallo<CopiaPreciosEspecialesDto>(Error.Validacion("precios_especiales.otra_divisa",
-                    $"No se pueden copiar: sus precios están en {Describir(suya)} y los de «{existe.Valor.Nombre}» no se pueden mezclar con los que ya hay en {Describir(hoja.Valor)}."));
+                    $"No se pueden copiar: sus precios están en {Describir(suya)} y los de «{existe.Valor.Nombre}» no son compatibles con los actuales, en {Describir(hoja.Valor)}."));
             }
 
             var actuales = (await _tarifas.LineasAsync(hoja.Valor.Id, ct).ConfigureAwait(false)).Select(l => (l.ProductoId, l.FamiliaId)).ToHashSet();

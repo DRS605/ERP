@@ -83,7 +83,7 @@ describe("Mercancías peligrosas", () => {
     expect(await screen.findByText("Esmalte 0,75 l")).toBeInTheDocument();
     expect(screen.getByText("litros por unidad")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Buscar artículos"), { target: { value: "laca" } });
-    expect(await screen.findByText("Ninguno coincide con la búsqueda.")).toBeInTheDocument();
+    expect(await screen.findByText("Sin resultados.")).toBeInTheDocument();
   });
 
   it("da de alta una con lo que hace falta y dice lo que no está", async () => {
@@ -92,7 +92,7 @@ describe("Mercancías peligrosas", () => {
     pulsar("+ Nueva mercancía");
     poner("mp_onu", "UN 3082");
     pulsar("Guardar");
-    expect(await screen.findByText("Elige la clase de peligro.")).toBeInTheDocument();
+    expect(await screen.findByText("Selecciona la clase de peligro.")).toBeInTheDocument();
     poner("mp_clase", "9");
     poner("mp_designacion", "SUSTANCIA LÍQUIDA PELIGROSA PARA EL MEDIO AMBIENTE, N.E.P.");
     poner("mp_grupo", "III");
@@ -108,7 +108,7 @@ describe("Mercancías peligrosas", () => {
     montar(<MercanciasPeligrosas />);
     fireEvent.click(await screen.findByText("UN 1263"));
     expect(await screen.findByText("UN 1263 PINTURA, 3, II, (D/E)")).toBeInTheDocument();
-    expect(screen.getByText("Si va sola, hasta 333 litros por vehículo no hacen falta el certificado ADR del conductor ni los paneles naranja.")).toBeInTheDocument();
+    expect(screen.getByText("Hasta 333 litros por vehículo, sin otra mercancía peligrosa, exento de certificado ADR del conductor y de paneles naranja.")).toBeInTheDocument();
     pulsar("Eliminar");
     expect(await screen.findByText("No se puede eliminar UN 1263 · II")).toBeInTheDocument();
     expect(del).not.toHaveBeenCalled();
@@ -120,8 +120,8 @@ describe("Mercancías peligrosas", () => {
     const de = (categoriaTransporte: number | null, puntosPorUnidad: number | null) => textoExencion({ categoriaTransporte, puntosPorUnidad, medida: "Kilos" });
     expect(de(null, null)).toBe("");
     expect(de(0, null)).toMatch(/^Con cualquier cantidad/);
-    expect(de(1, 50)).toMatch(/hasta 20 kilos/);
-    expect(de(4, 0)).toMatch(/^No cuenta/);
+    expect(de(1, 50)).toMatch(/^Hasta 20 kilos/);
+    expect(de(4, 0)).toMatch(/^No computa/);
   });
 
   it("importa la lista enseñando antes qué cambia", async () => {
@@ -130,11 +130,11 @@ describe("Mercancías peligrosas", () => {
     pulsar("Importar");
     const dialogo = await screen.findByRole("dialog");
     fireEvent.change(campo("ip_fichero"), { target: { files: [new File(["x"], "TablaA.xlsx")] } });
-    const cambios = await within(dialogo).findByRole("table", { name: "Mercancías que cambian" });
+    const cambios = await within(dialogo).findByRole("table", { name: "Mercancías modificadas" });
     expect(cambios).toHaveTextContent("Cambia túneles");
     expect(within(dialogo).getByRole("table", { name: "Mercancías en uso que se dan de baja" })).toHaveTextContent("UN 2903 · III");
     expect(within(dialogo).getByText(/no es un número ONU/)).toBeInTheDocument();
-    fireEvent.click(within(dialogo).getByLabelText(/Es la lista completa/));
+    fireEvent.click(within(dialogo).getByLabelText(/Lista ADR completa/));
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/mercancias-peligrosas/importar", expect.objectContaining({ listaCompleta: true, anadirNuevas: true, previsualizar: true })));
     fireEvent.click(await within(dialogo).findByRole("button", { name: "Importar 3 mercancías" }));
     expect(await screen.findByText("Mercancías peligrosas al día: 1 nueva, 1 cambiada, 1 de baja.")).toBeInTheDocument();
@@ -178,14 +178,14 @@ describe("Mercancía peligrosa del artículo", () => {
     expect(formas()).toEqual(["ADR completo", "Cantidad limitada (LQ)"]);
     expect(campo("ar_adr_tecnico")).toBeNull();
     poner("ar_adr_regimen", "CantidadLimitada");
-    expect(screen.getByText("Como mucho, 5 L en cada envase interior.")).toBeInTheDocument();
+    expect(screen.getByText("Máximo 5 L por envase interior.")).toBeInTheDocument();
     expect(screen.queryByText("UN 1263 PINTURA, 3, II, (D/E)")).toBeNull();
   });
 
   it("dice los litros que se calculan solos y al quitarla no deja nada suyo", async () => {
     comprobado = { cantidadCalculada: 1 };
     montar(<Prueba datos={{ mercanciaPeligrosaId: "m2", adrNombreTecnico: "cobre", adrRegimen: "Exento", unidad: "l" }} />);
-    expect(await screen.findByText("Sale de su unidad: 1 litros.")).toBeInTheDocument();
+    expect(await screen.findByText("Se calcula con su unidad: 1 litros.")).toBeInTheDocument();
     pulsar("Quitar");
     expect(ultimo).toMatchObject({ mercanciaPeligrosaId: "", adrNombreTecnico: "", adrRegimen: "Completo", adrCantidad: "", adrContaminante: false });
     expect(screen.getByLabelText("Número ONU o designación")).toBeInTheDocument();

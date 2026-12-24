@@ -30,7 +30,7 @@ describe("Remesas: medio de cobro y de pago", () => {
         : []),
     );
     montar();
-    const pill = await screen.findByText("Se cobra por transferencia");
+    const pill = await screen.findByText("Cobro por transferencia");
     expect(pill).toHaveAttribute("title", expect.stringContaining("Transferencia 30"));
     expect(screen.getByLabelText("Seleccionar FA2026/000002 plazo 1")).toBeDisabled();
     expect(screen.getByLabelText("Seleccionar FA2026/000001 plazo 1")).not.toBeDisabled();
@@ -61,8 +61,8 @@ describe("Remesas: medio de cobro y de pago", () => {
     expect(screen.getByLabelText("Seleccionar Cajas")).toBeDisabled();
     expect(screen.getByText("Por confirming")).toHaveClass("err");
     expect(screen.getByLabelText("Seleccionar Film")).not.toBeDisabled();
-    expect(screen.getByText("Se paga por recibo domiciliado")).toHaveAttribute("title", expect.stringContaining("lo carga el proveedor"));
-    expect(screen.getByText("Se paga por pagaré")).toBeInTheDocument();
+    expect(screen.getByText("Pago por recibo domiciliado")).toHaveAttribute("title", expect.stringContaining("lo carga el proveedor"));
+    expect(screen.getByText("Pago por pagaré")).toBeInTheDocument();
     expect(screen.getByLabelText("Seleccionar Alquiler")).toBeDisabled();
     expect(screen.getByLabelText("Seleccionar Palés")).toBeDisabled();
 

@@ -127,7 +127,7 @@ public sealed class MandatoSepa : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(reloj);
         if (empresaId == Guid.Empty)
         {
-            return Resultado.Fallo<MandatoSepa>(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero: el mandato es de la empresa que cobra."));
+            return Resultado.Fallo<MandatoSepa>(Error.Validacion("empresa.no_seleccionada", "Selecciona antes una empresa: el mandato pertenece a la empresa acreedora."));
         }
 
         if (sujetoId == Guid.Empty)
@@ -234,7 +234,7 @@ public sealed class MandatoSepa : RaizAgregadoEmpresa<Guid>
         var referencia = NormalizarReferencia(texto);
         if (referencia is null)
         {
-            return Resultado.Fallo<string>(Error.Validacion("mandato.referencia_requerida", "Escribe la referencia del mandato."));
+            return Resultado.Fallo<string>(Error.Validacion("mandato.referencia_requerida", "Indica la referencia del mandato."));
         }
 
         if (referencia.Length > LongitudMaximaReferencia)
@@ -246,12 +246,12 @@ public sealed class MandatoSepa : RaizAgregadoEmpresa<Guid>
         if (raro != default)
         {
             return Resultado.Fallo<string>(Error.Validacion("mandato.referencia_caracter",
-                $"La referencia «{referencia}» lleva «{raro}»: solo admite letras sin acentos ni eñes, números y / - ? : ( ) . , ' +"));
+                $"La referencia «{referencia}» contiene «{raro}»: solo admite letras sin acentos ni eñes, números y / - ? : ( ) . , ' +"));
         }
 
         if (referencia.StartsWith('/') || referencia.EndsWith('/') || referencia.Contains("//", StringComparison.Ordinal))
         {
-            return Resultado.Fallo<string>(Error.Validacion("mandato.referencia_barras", $"La referencia «{referencia}» no puede empezar ni acabar por «/» ni llevar «//»."));
+            return Resultado.Fallo<string>(Error.Validacion("mandato.referencia_barras", $"La referencia «{referencia}» no puede empezar ni acabar por «/» ni contener «//»."));
         }
 
         return Resultado.Ok(referencia);

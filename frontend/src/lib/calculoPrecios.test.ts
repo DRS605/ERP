@@ -14,8 +14,8 @@ describe("cálculo de precios en bloque", () => {
   it("espera a que haya algo que calcular, y dice qué está mal", () => {
     expect(cuerpo({})).toEqual({ motivo: "" });
     expect(cuerpo({ valor: "0" })).toEqual({ motivo: "" });
-    expect(cuerpo({ valor: "a" })).toEqual({ motivo: "Escribe un número." });
-    expect(cuerpo({ partida: "OtraTarifa", valor: "5" })).toEqual({ motivo: "Elige la tarifa de la que se parte." });
+    expect(cuerpo({ valor: "a" })).toEqual({ motivo: "Indica un número." });
+    expect(cuerpo({ partida: "OtraTarifa", valor: "5" })).toEqual({ motivo: "Selecciona la tarifa de origen." });
     expect(cuerpo({ partida: "Coste", modo: "Margen" })).toEqual({ motivo: "" });
     expect(cuerpo({ desde: "", valor: "5" })).toEqual({ motivo: "" });
   });

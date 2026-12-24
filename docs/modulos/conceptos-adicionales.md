@@ -1,18 +1,18 @@
-# Cargos y abonos de venta (V1c)
+# Conceptos adicionales de venta (V1c)
 
 Portes, seguro, envases, ecotasa, comisión, descuento de campaña… Se ponen en el **presupuesto**, el **pedido**, el **albarán** o la **factura**, y pasan de
 uno a otro. Viven en **Facturación** (`Dominio/CargosVenta.cs`: `DatosCargo`, `LineaCargoVenta`, `CalculoCargos`).
 
-## Qué se dice de cada uno
+## Datos de cada concepto
 
 | Dato | Valores |
 |---|---|
-| Suma o resta | Cargo o abono (`EsAbono`). El valor nunca es negativo. |
-| Cómo se calcula (`Calculo`) | Un importe para todo el documento, un tanto por ciento, o un tanto por **kilo**, por **unidad**, por **bulto** o por **palé**. |
-| **A dónde va** (`Destino`) | En una línea **aparte**, con su IVA · **dentro del precio** de la mercancía · **solo como coste**: el cliente no lo ve ni lo paga · **suplido**: lo pagado por cuenta del cliente. |
-| Reparto (`Reparto`) | Un importe que entra en el precio o en el coste se reparte por **importe**, por **kilos**, por **unidades** o por **bultos**. |
-| Base (`Base`) | Un tanto por ciento va sobre el precio **con descuento**, **sin descuento** o **con los cargos anteriores** encima. |
-| Orden | Se aplican de arriba abajo. Solo importa en los tantos por ciento sobre los cargos anteriores. |
+| **Tipo** | Incremento o descuento (`EsAbono`). El valor nunca es negativo. |
+| **Cálculo** (`Calculo`) | Un importe para todo el documento, un tanto por ciento, o un tanto por **kilo**, por **unidad**, por **bulto** o por **palé**. |
+| **Repercusión** (`Destino`) | En **línea aparte**, con su IVA · **incluido en el precio** de la mercancía · **solo coste interno**: el cliente no lo ve ni lo paga · **suplido**: lo pagado por cuenta del cliente. |
+| **Reparto** (`Reparto`) | Un importe que entra en el precio o en el coste se reparte por **importe**, por **kilos**, por **unidades** o por **bultos**. |
+| **Base** (`Base`) | Un tanto por ciento va sobre el precio **con descuento**, **sin descuento** o **acumulado**, con los conceptos anteriores. |
+| **Orden** | Se aplican de arriba abajo. Solo afecta a los porcentajes sobre el acumulado. |
 | **Acreedor** | El proveedor al que se lo paga la empresa: el transportista, la aseguradora, un agente… El cliente no lo ve. |
 | **Cuenta contable** | La de su línea en el asiento, si va aparte o es un suplido. |
 | **Justificante** | Solo en un suplido: la factura o el recibo a nombre del cliente. |
@@ -58,11 +58,11 @@ imponible (art. 78.Tres.3.º de la Ley del IVA). Para que lo sea, la factura o e
   salda. Se admite cualquiera de los grupos 4 y 5 (`GET /contabilidad/cuentas-suplido`).
 - **Rectificar.** Se corrige escribiendo el importe que queda, junto con algo de la venta. Si solo está mal el suplido, o falta uno, hay que hacer la factura entera otra vez
   (`rectificativa.solo_suplidos`, `rectificativa.suplido_nuevo`): por diferencias saldría una factura sin base. Al copiar una factura, vuelven.
-- El informe **Cargos por acreedor** los cuenta también.
+- El informe **Conceptos por acreedor** los cuenta también.
 
-### Cargos por acreedor
+### Conceptos por acreedor
 
-**Ventas › Análisis › Cargos por acreedor** (`/cargos-acreedor`): lo que se le debe a cada uno entre dos fechas, para casarlo con sus facturas. Sale de los documentos:
+**Ventas › Análisis › Conceptos por acreedor** (`/cargos-acreedor`): lo que se le debe a cada uno entre dos fechas, para casarlo con sus facturas. Sale de los documentos:
 
 - Las **facturas** de esos días: la línea del que va aparte, y lo que suman a cada línea los que van en el precio (con el descuento de la línea) o en el coste.
 - Los **albaranes** de esos días que aún no se han facturado, con su parte de los cargos del pedido o del presupuesto. Los de importe fijo, con el primero que quede por
@@ -73,12 +73,12 @@ En euros y sin IVA. Se imprime y se exporta. Cruzarlo con la factura del acreedo
 
 ## Los que se guardan para elegirlos (V4c2)
 
-En «Se aplica» se puede decir **«Solo cuando se elija en un documento»** (`AMano`): no se pone solo a ningún cliente. En los cargos de cualquier documento sale en «+ Añadir
+En «Aplicación» se puede decir **«Solo a petición»** (`AMano`): no se pone solo a ningún cliente. En los cargos de cualquier documento sale en «+ Añadir
 uno guardado», ya con su importe, su IVA, su acreedor y su cuenta, y allí se puede cambiar. Si el documento va en otra moneda, su importe se pasa a ella.
 
 ## Los que se aplican siempre
 
-**Ventas › Cargos y abonos** (`/cargos-abonos`; en la interfaz clásica, Configuración › Cargos y abonos): los que la empresa pone siempre **a todos** los clientes,
+**Ventas › Conceptos adicionales** (`/cargos-abonos`; en la interfaz clásica, Configuración › Conceptos adicionales): los que la empresa pone siempre **a todos** los clientes,
 **a los de un tipo** o **a uno**. A cada cliente le llegan los tres. Se pueden desactivar. Los que van aparte llevan su concepto en otros idiomas
 (`idiomas-documentos.md`). Ver también `parametros.md`.
 

@@ -39,9 +39,9 @@ export function AnadirARecuento({ recuento, desde, onAnadido, onCerrar }: Props)
   }, [recuento.almacenId, desde.ubicacion]);
 
   async function anadir() {
-    if (!articulo) throw new Error("Elige un artículo.");
-    if (lotes && !form.lote.trim()) throw new Error(serie ? "Escribe el número de serie." : "Escribe el lote.");
-    if (!(Number(form.cantidad) > 0)) throw new Error("Di cuánto hay.");
+    if (!articulo) throw new Error("Selecciona un artículo.");
+    if (lotes && !form.lote.trim()) throw new Error(serie ? "Indica el número de serie." : "Indica el lote.");
+    if (!(Number(form.cantidad) > 0)) throw new Error("Indica la cantidad.");
     onAnadido(await api.post<Recuento>(`/inventario/recuentos/${recuento.id}/lineas`, {
       productoId: articulo.id, cantidad: Number(form.cantidad), ubicacionId: form.ubicacionId || null, lote: (lotes && form.lote.trim()) || null, caducidad: (lotes && !serie && form.caducidad) || null,
       observaciones: form.observaciones.trim() || null,
@@ -49,7 +49,7 @@ export function AnadirARecuento({ recuento, desde, onAnadido, onCerrar }: Props)
   }
 
   return (
-    <Modal titulo="Añadir algo que ha aparecido" ancho={640} textoGuardar="Añadir" onGuardar={anadir} onCerrar={onCerrar}>
+    <Modal titulo="Añadir sobrante" ancho={640} textoGuardar="Añadir" onGuardar={anadir} onCerrar={onCerrar}>
       <div className="rejilla">
         <Campo etiqueta="Artículo" id="ar_articulo" ancho={6}>
           {articulo

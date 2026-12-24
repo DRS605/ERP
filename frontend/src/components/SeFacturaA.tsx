@@ -23,7 +23,7 @@ export function useFacturadosA(clienteId: string | undefined): FacturadoAOtro[] 
 export function SeFacturaA({ clienteId, otro, onCambio }: { clienteId?: string; otro: ClientePagador | null; onCambio: (otro: ClientePagador | null) => void }) {
   const [buscando, setBuscando] = useState(false);
   return (
-    <Campo etiqueta="Se factura a" id="c_facturar" ancho={6}>
+    <Campo etiqueta="Facturar a" id="c_facturar" ancho={6}>
       {buscando ? (
         <div className="campo-con-boton">
           <BuscadorCliente id="c_facturar" autoFocus onElegir={(c) => { setBuscando(false); onCambio(c.id === clienteId ? null : { id: c.id, nombre: c.nombre }); }} />
@@ -34,11 +34,11 @@ export function SeFacturaA({ clienteId, otro, onCambio }: { clienteId?: string; 
           <span>{otro ? <Enlace a={`/clientes/${otro.id}`}>{otro.nombre}</Enlace> : "Al mismo cliente"}</span>
           <span className="botones-lineas">
             {otro && <button type="button" className="btn small terciario" onClick={() => onCambio(null)}>Al mismo cliente</button>}
-            <button type="button" id="c_facturar" className="btn small terciario" aria-label={otro ? "Cambiar a quién se factura" : "Elegir a quién se factura"} onClick={() => setBuscando(true)}>{otro ? "Cambiar" : "Elegir otro"}</button>
+            <button type="button" id="c_facturar" className="btn small terciario" aria-label={otro ? "Cambiar cliente de facturación" : "Seleccionar cliente de facturación"} onClick={() => setBuscando(true)}>{otro ? "Cambiar" : "Seleccionar otro"}</button>
           </span>
         </div>
       )}
-      {otro && <p className="nota-campo">Los precios, la entrega y el albarán son de este cliente. La factura, el IVA, la forma de pago y el riesgo son de {otro.nombre}.</p>}
+      {otro && <p className="nota-campo">Los precios, la entrega y el albarán son de este cliente. La factura, el IVA, la forma de pago y el riesgo corresponden a {otro.nombre}.</p>}
     </Campo>
   );
 }
@@ -46,8 +46,8 @@ export function SeFacturaA({ clienteId, otro, onCambio }: { clienteId?: string; 
 /** En la ficha del que paga, de quién es lo que se le factura además de lo suyo. */
 export function FacturadosAEl({ clientes }: { clientes: FacturadoAOtro[] }) {
   return clientes.length === 0 ? null : (
-    <section aria-label="Se le factura lo de otros clientes">
-      <h3 className="seccion-ficha">También se le factura lo que se entrega a</h3>
+    <section aria-label="Clientes facturados a este cliente">
+      <h3 className="seccion-ficha">Clientes facturados a este cliente</h3>
       <ul className="lista-enlaces">
         {clientes.map((c) => <li key={c.id}><Enlace a={`/clientes/${c.id}`}>{c.nombre}</Enlace> <span className="dato-menor">{[c.codigo, c.poblacion, !c.activo && "De baja"].filter(Boolean).join(" · ")}</span></li>)}
       </ul>

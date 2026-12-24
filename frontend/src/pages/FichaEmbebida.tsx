@@ -119,7 +119,7 @@ export function FichaEmbebida() {
     let vigente = true;
     api.get<Articulo>(`/productos/${idCopia}`)
       .then((a) => vigente && setCopia(a))
-      .catch((e: Error) => vigente && setError(e.message || "No se pudo leer el artículo que se quiere duplicar."));
+      .catch((e: Error) => vigente && setError(e.message || "No se pudo leer el artículo a duplicar."));
     return () => {
       vigente = false;
     };

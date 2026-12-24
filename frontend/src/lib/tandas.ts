@@ -35,7 +35,7 @@ export function useTandas<P, R>(deCadaVez: number) {
       const tanda = pedidos.slice(i, i + deCadaVez);
       await enviar(tanda)
         .then((r) => { r.forEach((x, n) => hechos.push({ propuesta: tanda[n], r: x })); })
-        .catch((e: unknown) => { corte = e instanceof Error ? e.message : "Se ha cortado la conexión."; });
+        .catch((e: unknown) => { corte = e instanceof Error ? e.message : "Conexión interrumpida."; });
       setProceso({ total, hechos: [...hechos], termina: false, corte });
     }
     setProceso({ total, hechos: [...hechos], termina: true, corte });

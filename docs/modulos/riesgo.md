@@ -117,7 +117,7 @@ En la factura la comprobación se hace antes de numerar, así que un bloqueo no 
 - **Empresa**, sección **Riesgo de clientes**: política al superar el límite (con lo que hace cada una) y
   las dos casillas de qué suma al riesgo.
 - **Pedidos y facturas**: si la venta se bloquea, un diálogo explica el cálculo y, a quien tiene
-  `riesgo.forzar`, le ofrece «Vender igualmente»; los avisos quedan a la vista hasta pulsar «Entendido».
+  `riesgo.forzar`, le ofrece «Continuar con la venta»; los avisos quedan a la vista hasta pulsar «Entendido».
 
 ## Informe de riesgo de clientes (T7e2b)
 

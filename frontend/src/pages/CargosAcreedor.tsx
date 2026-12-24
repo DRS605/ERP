@@ -13,7 +13,7 @@ import { useToast } from "../lib/toast";
 type Situacion = "Todo" | "Facturado" | "SinFacturar";
 const SITUACIONES: { valor: Situacion; nombre: string }[] = [{ valor: "Todo", nombre: "Todo" }, { valor: "Facturado", nombre: "Facturado" }, { valor: "SinFacturar", nombre: "Entregado sin facturar" }];
 /** Cómo se le ha cobrado al cliente. */
-const AL_CLIENTE: Record<DestinoCargo, string> = { Aparte: "Aparte", EnElPrecio: "En el precio", SoloCoste: "No se le cobra", Suplido: "Suplido" };
+const AL_CLIENTE: Record<DestinoCargo, string> = { Aparte: "Aparte", EnElPrecio: "En el precio", SoloCoste: "Sin repercutir", Suplido: "Suplido" };
 
 interface Cargo {
   acreedorId: string;
@@ -62,7 +62,7 @@ export function CargosAcreedor() {
   return (
     <div>
       <div className="cabecera-lista">
-        <h1>Cargos por acreedor</h1>
+        <h1>Conceptos por acreedor</h1>
         <div className="acciones-lista">
           {sesion.tienePermiso("datos.exportar") && <button type="button" className="btn small terciario" disabled={!acreedores.length} onClick={() => void descargar("csv")}>Hoja de cálculo</button>}
           <button type="button" className="btn small secondary" disabled={!acreedores.length} onClick={() => void descargar("pdf")}>Imprimir</button>
@@ -72,29 +72,29 @@ export function CargosAcreedor() {
         <label className="entre-fechas">Desde <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
         <label className="entre-fechas">Hasta <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
         <label className="entre-fechas" htmlFor="ca_acreedor">Acreedor <SelectorMaestro id="ca_acreedor" valor={acreedor} opciones={opciones} vacioTexto="Todos" onCambio={setAcreedor} /></label>
-        <div className="segmentado" role="group" aria-label="Qué documentos">
+        <div className="segmentado" role="group" aria-label="Documentos">
           {SITUACIONES.map((s) => <button key={s.valor} type="button" className={situacion === s.valor ? "activo" : ""} aria-pressed={situacion === s.valor} onClick={() => setSituacion(s.valor)}>{s.nombre}</button>)}
         </div>
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {!informe && !error && <p className="muted">Cargando…</p>}
-      {acreedores.length > 0 && <p className="nota-informe">Importes sin IVA. Lo que quita una rectificativa sale restando.</p>}
+      {acreedores.length > 0 && <p className="nota-informe">Importes sin IVA. Las rectificativas restan.</p>}
       {informe && (
         <section className="tarjeta-lista tarjeta-seccion">
-          {acreedores.length === 0 ? <p className="vacio-ficha">Ningún documento de esos días tiene cargos que se le paguen a un acreedor.</p> : (
+          {acreedores.length === 0 ? <p className="vacio-ficha">Sin conceptos con acreedor en esas fechas.</p> : (
             <div className="tabla-desplazable">
-              <table className="tabla-ficha tabla-riesgo" aria-label="Cargos por acreedor">
-                <thead><tr><th>Fecha</th><th>Documento</th><th>Cliente</th><th>Concepto</th><th>Al cliente</th><th className="num">Importe</th></tr></thead>
+              <table className="tabla-ficha tabla-riesgo" aria-label="Conceptos por acreedor">
+                <thead><tr><th>Fecha</th><th>Documento</th><th>Cliente</th><th>Concepto</th><th>Repercusión</th><th className="num">Importe</th></tr></thead>
                 {acreedores.map((a) => (
                   <tbody key={a.acreedorId} aria-label={a.acreedor}>
-                    <tr className="fila-grupo"><th colSpan={6} scope="rowgroup"><Enlace a={`/proveedores/${a.acreedorId}`}>{a.acreedor}</Enlace> <span className="cuenta-grupo">{a.cargos.length === 1 ? "1 cargo" : `${a.cargos.length} cargos`}</span></th></tr>
+                    <tr className="fila-grupo"><th colSpan={6} scope="rowgroup"><Enlace a={`/proveedores/${a.acreedorId}`}>{a.acreedor}</Enlace> <span className="cuenta-grupo">{a.cargos.length === 1 ? "1 concepto" : `${a.cargos.length} conceptos`}</span></th></tr>
                     {a.cargos.map((c, i) => (
                       <tr key={`${c.documentoId}|${i}`}>
                         <td data-titulo="Fecha">{fecha(c.fecha)}</td>
                         <td data-titulo="Documento"><Enlace a={c.esAlbaran ? `/albaranes/${c.documentoId}` : `/facturas/${c.documentoId}`} className="mono">{c.esAlbaran ? `Albarán ${c.documento}` : c.documento}</Enlace>{c.esAlbaran && <span className="detalle-cliente">Sin facturar</span>}</td>
                         <td data-titulo="Cliente">{c.clienteId ? <Enlace a={`/clientes/${c.clienteId}`}>{c.cliente}</Enlace> : c.cliente}</td>
                         <td data-titulo="Concepto">{c.concepto}</td>
-                        <td data-titulo="Al cliente">{AL_CLIENTE[c.destino]}</td>
+                        <td data-titulo="Repercusión">{AL_CLIENTE[c.destino]}</td>
                         <td data-titulo="Importe" className="num">{eur(c.importe)}</td>
                       </tr>
                     ))}

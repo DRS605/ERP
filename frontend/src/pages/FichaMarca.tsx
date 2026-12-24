@@ -58,7 +58,7 @@ export function FichaMarca({ marca, onCerrar, onGuardado, onCambio, pestana }: P
               opciones={fabricantes.map((f) => ({ id: f.id, nombre: f.nombre, activo: f.activo }))} />
           </Campo>
           {cambiaNombre && <p className="nota-campo nota-fila" role="note">Al guardar, cambia también en {n === 1 ? "su artículo" : `sus ${n} artículos`}.</p>}
-          <Campo etiqueta="Otras formas de escribirla, separadas por comas" id="mc_sinonimos" ancho={6}>
+          <Campo etiqueta="Sinónimos, separados por comas" id="mc_sinonimos" ancho={6}>
             <input id="mc_sinonimos" maxLength={300} value={form.sinonimos} onChange={(e) => set("sinonimos", e.target.value)} />
           </Campo>
           <Campo etiqueta="Web" id="mc_web" ancho={3}>

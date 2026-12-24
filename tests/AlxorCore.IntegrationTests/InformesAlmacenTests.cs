@@ -103,7 +103,7 @@ public sealed class InformesAlmacenTests : IClassFixture<FabricaApiPruebas>
 
         (await c.GetAsync($"/inventario/kardex/{caja}?desde={Dia(5, 1)}&hasta={Dia(4, 1)}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var csv = await c.GetStringAsync($"/inventario/kardex/{caja}/lista.csv");
-        csv.Should().Contain("Baja;Rotura").And.Contain("Queda;;;;;;;;130;;;390");
+        csv.Should().Contain("Baja;Rotura").And.Contain("Final;;;;;;;;130;;;390");
         using var pdf = PdfDocument.Open(await c.GetByteArrayAsync($"/inventario/kardex/{caja}/lista.pdf"));
         pdf.GetPage(1).Text.Should().Contain("Kardex").And.Contain("420,00").And.Contain("390,00");
     }
@@ -222,7 +222,7 @@ public sealed class InformesAlmacenTests : IClassFixture<FabricaApiPruebas>
         var parados = (await c.GetFromJsonAsync<RotacionDto>($"/inventario/informes/rotacion?desde={Dia(1, 1)}&hasta={Dia(1, 20)}&paradosDias=15"))!;
         parados.Filas.Select(f => f.ProductoId).Should().Equal(parado);
 
-        (await c.GetStringAsync($"/inventario/informes/rotacion/lista.csv?desde={Dia(1, 1)}&hasta={Dia(1, 20)}")).Should().Contain("Días parado").And.Contain(";9,13;30;");
+        (await c.GetStringAsync($"/inventario/informes/rotacion/lista.csv?desde={Dia(1, 1)}&hasta={Dia(1, 20)}")).Should().Contain("Días sin movimiento").And.Contain(";9,13;30;");
         using var pdf = PdfDocument.Open(await c.GetByteArrayAsync($"/inventario/informes/rotacion/lista.pdf?desde={Dia(1, 1)}&hasta={Dia(1, 20)}"));
         pdf.GetPage(1).Text.Should().Contain("Rotación de existencias").And.Contain("9,13");
     }

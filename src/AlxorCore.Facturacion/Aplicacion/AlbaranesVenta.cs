@@ -679,13 +679,13 @@ public sealed class GestionAlbaranesVenta
         var cambiaMercancia = otroAlmacen is not null || !Igual(llevaba, llevara);
         if (cambiaMercancia && await _cartas.DeEntregasAsync(empresaId, [albaranId], [], ct).ConfigureAwait(false) is [var carta, ..])
         {
-            return No(Error.Conflicto("albaranventa.con_carta", $"El albarán va en la carta de porte {carta.NumeroCompleto}, que dice qué mercancía lleva: {carta.ComoSeQuita}."));
+            return No(Error.Conflicto("albaranventa.con_carta", $"El albarán está en la carta de porte {carta.NumeroCompleto}, que detalla la mercancía: {carta.ComoSeQuita}."));
         }
 
         // Con el periodo cerrado, lo que se entregó y cuándo ya no cambia. El precio y lo demás, sí: aún hay que facturarlo.
         var fecha = d.Fecha ?? fechaAntes;
         if ((cambiaMercancia || fecha != fechaAntes)
-            && (await CerradoAsync(albaran, "solo se le pueden cambiar los precios y los datos que no mueven mercancía", ct).ConfigureAwait(false)
+            && (await CerradoAsync(albaran, "solo se pueden modificar los precios y los datos que no afectan a la mercancía", ct).ConfigureAwait(false)
                 ?? await _control.NoAdmiteAsync(empresaId, TipoDocumento.AlbaranVenta, fecha, "albaranventa", ct).ConfigureAwait(false)) is { } periodo)
         {
             return No(periodo);
@@ -863,7 +863,7 @@ public sealed class GestionAlbaranesVenta
 
         if (await _reclamaciones.QueReponeAsync(empresaId, albaranId, ct).ConfigureAwait(false) is { } reclamacion)
         {
-            return Resultado.Fallo<AlbaranVentaDto>(Error.Conflicto("albaranventa.de_reclamacion", $"El albarán repone lo que se le reconoció en la reclamación {reclamacion}: no se factura."));
+            return Resultado.Fallo<AlbaranVentaDto>(Error.Conflicto("albaranventa.de_reclamacion", $"Albarán de reposición de la reclamación {reclamacion}: no se factura."));
         }
 
         if (albaran.Reabrir() is { EsFallo: true } no)
@@ -893,7 +893,7 @@ public sealed class GestionAlbaranesVenta
         }
 
         if (albaran.Estado is not EstadoAlbaranVenta.Anulado
-            && await CerradoAsync(albaran, "si la mercancía ha vuelto, haz una devolución; si no se va a cobrar, ciérralo sin factura", ct).ConfigureAwait(false) is { } periodo)
+            && await CerradoAsync(albaran, "si la mercancía ha vuelto, crea una devolución; si no se va a cobrar, ciérralo sin factura", ct).ConfigureAwait(false) is { } periodo)
         {
             return Resultado.Fallo<AlbaranVentaDto>(periodo);
         }

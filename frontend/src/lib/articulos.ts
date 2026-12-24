@@ -20,12 +20,12 @@ export type SeguimientoArticulo = "Ninguno" | "Lote" | "Serie";
 export type OrdenSalidaLote = "Caducidad" | "Antiguedad";
 
 export const CLASES_ARTICULO: { valor: ClaseArticulo; nombre: string; ayuda: string }[] = [
-  { valor: "Mercaderia", nombre: "Mercadería", ayuda: "Se compra y se vende sin transformar." },
-  { valor: "ProductoTerminado", nombre: "Producto terminado", ayuda: "Lo fabrica o confecciona la empresa para venderlo." },
-  { valor: "Semielaborado", nombre: "Semielaborado", ayuda: "Producto a medio fabricar, que entra en otro." },
-  { valor: "MateriaPrima", nombre: "Materia prima", ayuda: "Se consume en la producción o en el campo (abonos, semillas…)." },
-  { valor: "Envase", nombre: "Envase o embalaje", ayuda: "Cajas, palés, envases retornables…" },
-  { valor: "Servicio", nombre: "Servicio", ayuda: "Prestación de servicios: no tiene stock ni lleva recargo de equivalencia." },
+  { valor: "Mercaderia", nombre: "Mercadería", ayuda: "Compra y venta sin transformación." },
+  { valor: "ProductoTerminado", nombre: "Producto terminado", ayuda: "Fabricado o confeccionado por la empresa para su venta." },
+  { valor: "Semielaborado", nombre: "Semielaborado", ayuda: "Producto semielaborado, componente de otro." },
+  { valor: "MateriaPrima", nombre: "Materia prima", ayuda: "Consumo en producción o en campo (fertilizantes, semillas…)." },
+  { valor: "Envase", nombre: "Envase o embalaje", ayuda: "Cajas, palés y envases retornables." },
+  { valor: "Servicio", nombre: "Servicio", ayuda: "Servicio: sin stock ni recargo de equivalencia." },
   { valor: "Otros", nombre: "Otros", ayuda: "Cualquier otro bien." },
 ];
 
@@ -36,8 +36,8 @@ export const SEGUIMIENTOS: { valor: SeguimientoArticulo; nombre: string }[] = [
 ];
 
 export const SALIDAS_LOTE: { valor: OrdenSalidaLote; nombre: string }[] = [
-  { valor: "Caducidad", nombre: "El que antes caduca (FEFO)" },
-  { valor: "Antiguedad", nombre: "El que antes entró (FIFO)" },
+  { valor: "Caducidad", nombre: "FEFO: primero en caducar" },
+  { valor: "Antiguedad", nombre: "FIFO: primero en entrar" },
 ];
 
 export const nombreClase = (c: ClaseArticulo) => CLASES_ARTICULO.find((x) => x.valor === c)?.nombre ?? c;
@@ -365,7 +365,7 @@ export function numero(texto: string, campo: string, pestana: string, opciones: 
   if (!texto.trim()) return null;
   const n = numeroDeTexto(texto);
   if (n === null || (opciones.entero && !Number.isInteger(n)) || (!opciones.negativo && n < 0)) {
-    throw new ErrorArticulo(`${campo}: escribe un número${opciones.entero ? " entero" : ""} válido.`, pestana);
+    throw new ErrorArticulo(`${campo}: indica un número${opciones.entero ? " entero" : ""} válido.`, pestana);
   }
   return n;
 }
@@ -463,13 +463,13 @@ function cuerpoUnidades(f: FormularioArticulo) {
   const vistas = new Set<string>();
   return f.unidades.filter((u) => u.unidad.trim() || u.cantidad.trim()).map((u) => {
     const unidad = u.unidad.trim();
-    if (!unidad) throw new ErrorArticulo("Elige la unidad en cada fila de envases y otras unidades.", "unidades");
-    if (mismaUnidad(unidad, f.unidad)) throw new ErrorArticulo(`«${unidad}» es la unidad base: no puede estar además entre las otras unidades.`, "unidades");
+    if (!unidad) throw new ErrorArticulo("Selecciona la unidad en cada fila de envases y otras unidades.", "unidades");
+    if (mismaUnidad(unidad, f.unidad)) throw new ErrorArticulo(`«${unidad}» es la unidad base y no puede figurar entre las otras unidades.`, "unidades");
     if (vistas.has(unidad.toLowerCase())) throw new ErrorArticulo(`La unidad «${unidad}» está repetida.`, "unidades");
     vistas.add(unidad.toLowerCase());
-    const cantidad = numero(u.cantidad, `Cuánto contiene «${unidad}»`, "unidades") ?? 0;
-    if (cantidad <= 0) throw new ErrorArticulo(`Indica cuánto contiene «${unidad}»: tiene que ser mayor que cero.`, "unidades");
-    if (factores.get(u.clave) === null) throw new ErrorArticulo(`Revisa en qué se cuenta «${unidad}»: no se puede calcular cuántas unidades base son.`, "unidades");
+    const cantidad = numero(u.cantidad, `Contenido de «${unidad}»`, "unidades") ?? 0;
+    if (cantidad <= 0) throw new ErrorArticulo(`Indica el contenido de «${unidad}», mayor que cero.`, "unidades");
+    if (factores.get(u.clave) === null) throw new ErrorArticulo(`Revisa la unidad de «${unidad}»: no se puede calcular su equivalencia en unidades base.`, "unidades");
     return { unidad, cantidad, enUnidad: u.en && !mismaUnidad(u.en, f.unidad) ? u.en : null, tara: numero(u.tara, `Tara de «${unidad}»`, "unidades"), volumen: numero(u.volumen, `Volumen de «${unidad}»`, "unidades") };
   });
 }

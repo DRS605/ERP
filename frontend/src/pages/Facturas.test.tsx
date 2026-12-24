@@ -75,7 +75,7 @@ describe("Facturas (detalle con el contenido legal)", () => {
       ? Promise.resolve({ ...RECTIFICATIVA, tipo: "Ordinaria", numeroCompleto: "FA2026/000001", fechaEmision: "2026-04-03", fechaOperacion: "2026-03-31", fechaDevengo: "2026-03-31" }) : respuesta(ruta)));
     montar();
     fireEvent.click(await screen.findByText("FA2026/000001"));
-    expect(await screen.findByText("Va en el 1T de 2026")).toBeInTheDocument();
+    expect(await screen.findByText("En el 1T de 2026")).toBeInTheDocument();
   });
 
   it("muestra el domicilio, la factura rectificada, el motivo, el descuento y el recargo", async () => {
@@ -89,7 +89,7 @@ describe("Facturas (detalle con el contenido legal)", () => {
     expect(screen.getByText("Operación").nextSibling).toHaveTextContent("28/11/2026");
     expect(screen.queryByText(/Va en el/)).toBeNull();
     expect(screen.getByRole("columnheader", { name: "Dto. %" })).toBeInTheDocument();
-    expect(within(screen.getByRole("table", { name: "Lo que se factura" })).getAllByRole("cell").map((c) => c.textContent)).toContain("10");
+    expect(within(screen.getByRole("table", { name: "Líneas a facturar" })).getAllByRole("cell").map((c) => c.textContent)).toContain("10");
     expect(screen.getByText("Recargo de equivalencia")).toBeInTheDocument();
   });
 });
@@ -114,7 +114,7 @@ describe("Facturas: la lista ordena, filtra y suma lo que se ve (UI-1c)", () => 
     expect(screen.getByText("1.391,50 €")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
-    fireEvent.change(screen.getByLabelText("Filtrar Estado"), { target: { value: "Por cobrar" } });
+    fireEvent.change(screen.getByLabelText("Filtrar Estado"), { target: { value: "Pendiente de cobro" } });
     expect(screen.getByText("2 de 4 facturas")).toBeInTheDocument();
     // En el total y en lo pendiente.
     expect(screen.getAllByText("181,00 €")).toHaveLength(2);

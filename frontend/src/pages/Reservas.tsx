@@ -76,7 +76,7 @@ export function Reservas() {
     setRepartiendo(true);
     try {
       const n = (await api.post<{ pedidos: number }>("/inventario/reservas/pedidos"))?.pedidos ?? 0;
-      toast(n === 0 ? "No hay nada disponible para los pedidos que esperan." : n === 1 ? "Se ha reservado mercancía a 1 pedido." : `Se ha reservado mercancía a ${n} pedidos.`, "ok");
+      toast(n === 0 ? "Sin existencias disponibles para los pedidos pendientes." : n === 1 ? "Mercancía reservada para 1 pedido." : `Mercancía reservada para ${n} pedidos.`, "ok");
       cargar();
     } catch (e) {
       toast(e instanceof Error ? e.message : "No se ha podido reservar.", "err");
@@ -89,18 +89,18 @@ export function Reservas() {
     const marcar = (claves: string[], marcado: boolean) => setElegidas((antes) => marcarFilas(antes, claves, marcado));
     return [
       ...(puede ? [{
-        clave: "marca", titulo: "", cabecera: (v: Reserva[]) => <MarcaFilas claves={v.filter(pendiente).map((r) => r.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Elegir todas las reservas" />,
-        render: (r: Reserva) => pendiente(r) && <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[r.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir la de ${r.articulo ?? ""} para ${paraQue(r)}`} /></span>,
+        clave: "marca", titulo: "", cabecera: (v: Reserva[]) => <MarcaFilas claves={v.filter(pendiente).map((r) => r.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Seleccionar todas las reservas" />,
+        render: (r: Reserva) => pendiente(r) && <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[r.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Usar la de ${r.articulo ?? ""} para ${paraQue(r)}`} /></span>,
       }] : []),
       { clave: "fecha", titulo: "Reservada", valor: (r) => r.creadoEn, render: (r) => <>{fecha(r.creadoEn)}{r.usuario && <span className="dato-menor">{r.usuario}</span>}</> },
       { clave: "articulo", titulo: "Artículo", minimo: 130, valor: (r) => r.articulo ?? "", render: (r) => <><strong>{r.articulo}</strong>{r.codigo && <span className="dato-menor mono">{r.codigo}</span>}</> },
-      { clave: "donde", titulo: "De dónde", minimo: 120, valor: dondeEsta, render: (r) => <>{dondeEsta(r)}{r.lote && <span className="dato-menor">Lote <EnlaceLote codigo={r.lote} loteId={r.loteId} /></span>}</> },
+      { clave: "donde", titulo: "Origen", minimo: 120, valor: dondeEsta, render: (r) => <>{dondeEsta(r)}{r.lote && <span className="dato-menor">Lote <EnlaceLote codigo={r.lote} loteId={r.loteId} /></span>}</> },
       { clave: "para", titulo: "Para", minimo: 130, valor: (r) => `${paraQue(r)} ${r.cliente ?? ""}`, render: (r) => <><span className={esDePedido(r) ? "mono entero" : undefined}>{paraQue(r)}</span>{r.cliente && <span className="dato-menor">{r.cliente}</span>}{r.observaciones && <span className="dato-menor">{r.observaciones}</span>}</> },
       {
         clave: "cantidad", titulo: "Cantidad", numerica: true, valor: (r) => (pendiente(r) ? r.cantidad : r.servido),
         render: (r) => (r.estado === "Servida"
           ? cantidadCon(r.servido, r.unidad)
-          : <><strong className="entero">{cantidadCon(r.cantidad, r.unidad)}</strong>{r.servido > 0 && <span className="dato-menor">Han salido {cantidadCon(r.servido, r.unidad)}</span>}</>),
+          : <><strong className="entero">{cantidadCon(r.cantidad, r.unidad)}</strong>{r.servido > 0 && <span className="dato-menor">Servido {cantidadCon(r.servido, r.unidad)}</span>}</>),
       },
       { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (r) => estadoReserva(r).nombre, render: (r) => <EstadoDeReserva reserva={r} /> },
       ...(puede ? [{ clave: "acciones", titulo: "", render: (r: Reserva) => <BotonesReserva reserva={r} onAccion={(accion, reserva) => setDialogo({ accion, reservas: [reserva] })} /> }] : []),
@@ -116,7 +116,7 @@ export function Reservas() {
         <div className="acciones-lista">
           <button type="button" className="btn small terciario" onClick={() => void descargar("pdf")}>PDF</button>
           {sesion.tienePermiso("datos.exportar") && <button type="button" className="btn small terciario" onClick={() => void descargar("csv")}>Hoja de cálculo</button>}
-          {puede && <button type="button" className="btn small secondary" disabled={repartiendo} title="Lo disponible se aparta para los pedidos de clientes que esperan mercancía, los más antiguos primero." onClick={() => void repartir()}>Reservar a los pedidos que esperan</button>}
+          {puede && <button type="button" className="btn small secondary" disabled={repartiendo} title="Reserva las existencias disponibles para los pedidos pendientes, por antigüedad." onClick={() => void repartir()}>Reservar a pedidos pendientes</button>}
           {puede && <button type="button" className="btn small" disabled={almacenes.length === 0} onClick={() => setNueva(true)}>+ Nueva reserva</button>}
         </div>
       </div>
@@ -125,10 +125,10 @@ export function Reservas() {
         <select aria-label="Estado" value={filtros.estado} onChange={(e) => poner({ estado: e.target.value as FiltroEstado })}>
           {ESTADOS_FILTRO.map((x) => <option key={x.valor} value={x.valor}>{x.nombre}</option>)}
         </select>
-        <select aria-label="Para qué son" value={filtros.dePedido} onChange={(e) => poner({ dePedido: e.target.value as Filtros["dePedido"] })}>
-          <option value="">De pedidos y a mano</option>
-          <option value="true">De pedidos de clientes</option>
-          <option value="false">Hechas a mano</option>
+        <select aria-label="Destino" value={filtros.dePedido} onChange={(e) => poner({ dePedido: e.target.value as Filtros["dePedido"] })}>
+          <option value="">Pedidos y manuales</option>
+          <option value="true">Pedidos de clientes</option>
+          <option value="false">Manuales</option>
         </select>
         {almacenes.length > 1 && (
           <select aria-label="Almacén" value={filtros.almacenId} onChange={(e) => poner({ almacenId: e.target.value })}>
@@ -139,9 +139,9 @@ export function Reservas() {
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
-      {lista?.hayMas && <p className="aviso" role="note">Hay más reservas de las que caben. Busca por el artículo, el lote o para qué son.</p>}
+      {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Afina la búsqueda.</p>}
       {marcadas.length > 0 && (
-        <div className="barra-elegidos" role="toolbar" aria-label="Con las reservas elegidas">
+        <div className="barra-elegidos" role="toolbar" aria-label="Con las reservas seleccionadas">
           <strong>{marcadas.length === 1 ? "1 elegida" : `${marcadas.length} elegidas`}</strong>
           <button type="button" className="btn small" onClick={() => setDialogo({ accion: "liberar", reservas: marcadas })}>Liberar</button>
           <button type="button" className="btn small terciario" onClick={() => setElegidas(new Set())}>Quitar la selección</button>
@@ -150,7 +150,7 @@ export function Reservas() {
       {lista && (
         <div className="tarjeta-lista">
           <DataTable tabla={tabla} nombres={["reserva", "reservas"]} exportarComo="reservas" claveFila={(r) => r.id} onFila={puede ? (r) => pendiente(r) && setDialogo({ accion: "cambiar", reservas: [r] }) : undefined}
-            vacio={conFiltro ? "Ninguna coincide con la búsqueda." : filtros.estado === "Pendiente" ? "No hay nada en reserva." : "Ninguna en este estado."} />
+            vacio={conFiltro ? "Sin resultados." : filtros.estado === "Pendiente" ? "No hay reservas." : "Sin resultados."} />
         </div>
       )}
       {nueva && <ReservarExistencias almacenes={almacenes} onHecho={hecho} onCerrar={() => setNueva(false)} />}

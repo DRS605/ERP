@@ -71,11 +71,11 @@ export function Lotes() {
     const marcar = (claves: string[], marcado: boolean) => setElegidos((antes) => marcarFilas(antes, claves, marcado));
     return [
       {
-        clave: "marca", titulo: "", cabecera: (v) => <MarcaFilas claves={v.map((l) => l.id)} elegidos={elegidos} onMarcar={marcar} etiqueta="Elegir todos los lotes" />,
+        clave: "marca", titulo: "", cabecera: (v) => <MarcaFilas claves={v.map((l) => l.id)} elegidos={elegidos} onMarcar={marcar} etiqueta="Seleccionar todos los lotes" />,
         // Marcar uno no abre su ficha.
-        render: (l) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[l.id]} elegidos={elegidos} onMarcar={marcar} etiqueta={`Elegir ${l.codigo}`} /></span>,
+        render: (l) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[l.id]} elegidos={elegidos} onMarcar={marcar} etiqueta={`Seleccionar ${l.codigo}`} /></span>,
       },
-      { clave: "lote", titulo: "Lote", valor: (l) => l.codigo, render: (l) => <><strong className="mono entero">{l.codigo}</strong>{l.loteProveedor && l.loteProveedor !== l.codigo && <span className="dato-menor"><span className="entero">Su lote <span className="mono">{l.loteProveedor}</span></span></span>}</> },
+      { clave: "lote", titulo: "Lote", valor: (l) => l.codigo, render: (l) => <><strong className="mono entero">{l.codigo}</strong>{l.loteProveedor && l.loteProveedor !== l.codigo && <span className="dato-menor"><span className="entero">Lote <span className="mono">{l.loteProveedor}</span></span></span>}</> },
       { clave: "articulo", titulo: "Artículo", valor: (l) => l.articulo, render: (l) => <>{l.articulo}{l.referencia && <span className="dato-menor mono">{l.referencia}</span>}</> },
       { clave: "origen", titulo: "Procedencia", render: (l) => l.origen },
       { clave: "entrada", titulo: "Entró", valor: (l) => l.fechaAlta, render: (l) => fecha(l.fechaAlta) },
@@ -84,7 +84,7 @@ export function Lotes() {
         clave: "situacion", titulo: "Situación", filtro: "opciones", valor: (l) => SITUACIONES[l.situacion].nombre,
         render: (l) => <><span className={`pill ${SITUACIONES[l.situacion].clase}`}>{SITUACIONES[l.situacion].nombre}</span>{l.bloqueo && <span className="dato-menor">{l.bloqueo.motivo}</span>}</>,
       },
-      { clave: "stock", titulo: "Hay", numerica: true, valor: (l) => l.stock, render: (l) => <span className="entero">{cantidadCon(l.stock, l.unidad)}</span> },
+      { clave: "stock", titulo: "Existencias", numerica: true, valor: (l) => l.stock, render: (l) => <span className="entero">{cantidadCon(l.stock, l.unidad)}</span> },
       ...(lotes.some((l) => l.reservado > 0) ? [{ clave: "reservado", titulo: "En reservas", numerica: true, valor: (l: Lote) => l.reservado, render: (l: Lote) => l.reservado > 0 && <span className="entero">{cantidadCon(l.reservado, l.unidad)}</span> }] : []),
       { clave: "valor", titulo: "Valor", numerica: true, valor: (l) => l.valor, render: (l) => eur(l.valor), suma: (t) => eur(t) },
     ];
@@ -120,9 +120,9 @@ export function Lotes() {
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {lista === null && !error && <p className="muted">Cargando…</p>}
-          {lista?.hayMas && <p className="aviso" role="note">Hay más lotes de los que caben. Busca por el lote, el artículo o la procedencia para verlos.</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Afina la búsqueda.</p>}
           {marcados.length > 0 && (
-            <div className="barra-elegidos" role="toolbar" aria-label="Con los lotes elegidos">
+            <div className="barra-elegidos" role="toolbar" aria-label="Con los lotes seleccionados">
               <strong>{marcados.length === 1 ? "1 elegido" : `${marcados.length} elegidos`}</strong>
               {puede && marcados.some((l) => !l.bloqueo) && <button type="button" className="btn small" onClick={() => setDialogo("bloquear")}>Bloquear</button>}
               {puede && marcados.some((l) => l.bloqueo) && <button type="button" className="btn small secondary" onClick={() => setDialogo("desbloquear")}>Desbloquear</button>}
@@ -133,7 +133,7 @@ export function Lotes() {
           {lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["lote", "lotes"]} exportarComo="lotes" claveFila={(l) => l.id} onFila={(l) => abrir(l)}
-                vacio={hayFiltro ? "Ninguno coincide con la búsqueda." : "No hay ningún lote con existencias."} />
+                vacio={hayFiltro ? "Sin resultados." : "No hay lotes con existencias."} />
             </div>
           )}
           {dialogo === "bloquear" && <BloquearLotes lotes={marcados.filter((l) => !l.bloqueo)} onCerrar={() => setDialogo(null)} onHecho={hecho} />}

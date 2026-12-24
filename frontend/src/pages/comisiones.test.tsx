@@ -90,7 +90,7 @@ describe("Comisiones: lógica", () => {
       registrarFacturaAgente: true, numeroFacturaAgente: "AS-8", fechaFacturaAgente: "2026-07-01",
     });
     expect(cuerpoLiquidar("a1", Q2, { ...f, registrarFactura: false })).toMatchObject({ registrarFacturaAgente: false, numeroFacturaAgente: null, fechaFacturaAgente: null });
-    expect(() => cuerpoLiquidar("a1", { desde: "2026-06-30", hasta: "2026-04-01" }, f)).toThrow(/al revés/);
+    expect(() => cuerpoLiquidar("a1", { desde: "2026-06-30", hasta: "2026-04-01" }, f)).toThrow(/anterior a «desde»/);
     expect(() => cuerpoLiquidar("a1", Q2, { ...f, fecha: "2026-03-31" })).toThrow(/anterior al periodo/);
   });
 
@@ -111,11 +111,11 @@ describe("Pestaña Liquidaciones del comercial", () => {
     expect(within(tabla).getByText("Cobrado")).toBeTruthy();
     expect(within(tabla).getByText("50 %")).toBeTruthy();
     expect(within(tabla).getByText("Talleres Ebro SA")).toBeTruthy();
-    expect(screen.getByText(/Gana la comisión al cobrar/)).toBeTruthy();
+    expect(screen.getByText(/Devengo al cobro/)).toBeTruthy();
 
-    const casilla = screen.getByRole("checkbox", { name: /Registrar su factura de comisiones/ }) as HTMLInputElement;
+    const casilla = screen.getByRole("checkbox", { name: /Registrar factura de comisiones/ }) as HTMLInputElement;
     await waitFor(() => expect(casilla.checked).toBe(true));
-    fireEvent.change(screen.getByLabelText("Número de su factura"), { target: { value: "AS-8" } });
+    fireEvent.change(screen.getByLabelText("Número de la factura"), { target: { value: "AS-8" } });
     fireEvent.click(screen.getByRole("button", { name: /^Liquidar 75,00/ }));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith("/comisiones/liquidaciones", expect.objectContaining({
@@ -144,13 +144,13 @@ describe("Pestaña Liquidaciones del comercial", () => {
     const dialogo = await screen.findByRole("alertdialog");
     expect(within(dialogo).getByText(/la factura del agente se anula en gastos/)).toBeTruthy();
     fireEvent.click(within(dialogo).getByRole("button", { name: "Anular" }));
-    expect(await within(dialogo).findByText("Indica por qué se anula la liquidación.")).toBeTruthy();
+    expect(await within(dialogo).findByText("Indica el motivo de la anulación.")).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
 
     fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "Periodo equivocado" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Anular" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/comisiones/liquidaciones/l1/anular", { motivo: "Periodo equivocado" }));
-    expect(await screen.findByText(/Liquidación anulada: sus facturas vuelven a estar pendientes/)).toBeTruthy();
+    expect(await screen.findByText(/Liquidación anulada: las facturas vuelven a quedar pendientes/)).toBeTruthy();
   });
 
   it("descarga el impreso de la liquidación", async () => {

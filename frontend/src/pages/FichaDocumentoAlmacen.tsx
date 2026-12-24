@@ -178,11 +178,11 @@ function Editor({ partida, onCerrar, onGuardado, onEliminado }: { partida: Parti
   const porNombre = (id: string) => almacenes.find((a) => a.id === id)?.nombre;
 
   async function guardar(registrar: boolean) {
-    if (traspaso && !destinoId) throw new Error("Elige a qué almacén va.");
-    if (!motivoId) throw new Error("Elige el motivo.");
+    if (traspaso && !destinoId) throw new Error("Selecciona el almacén de destino.");
+    if (!motivoId) throw new Error("Selecciona el motivo.");
     const bultos = cab.bultos.trim() ? Number(cab.bultos) : null;
-    if (seEnvia && bultos !== null && (!Number.isInteger(bultos) || bultos < 1)) throw new Error("Los bultos son un número entero.");
-    if (registrar && motivo?.pideExplicacion && !cab.observaciones.trim()) throw new Error(`«${motivo.nombre}» pide una explicación: escríbela en las observaciones.`);
+    if (seEnvia && bultos !== null && (!Number.isInteger(bultos) || bultos < 1)) throw new Error("Los bultos deben ser un número entero.");
+    if (registrar && motivo?.pideExplicacion && !cab.observaciones.trim()) throw new Error(`«${motivo.nombre}» exige una explicación en las observaciones.`);
     const cuerpo = {
       tipo: cab.tipo, almacenId, motivoId, fecha: cab.fecha || null, referencia: cab.referencia.trim() || null, persona: cab.persona.trim() || null, observaciones: cab.observaciones.trim() || null,
       proveedorId: (entrada && cab.proveedorId) || null, centroCosteId: (consumo && cab.centroCosteId) || null, proyectoId: (consumo && cab.proyectoId) || null,
@@ -193,7 +193,7 @@ function Editor({ partida, onCerrar, onGuardado, onEliminado }: { partida: Parti
     };
     if (registrar && cuerpo.lineas.length === 0) throw new Error("Añade al menos un artículo.");
     const d = documento ? await api.put<DocumentoAlmacen>(`/inventario/documentos/${documento.id}`, cuerpo) : await api.post<DocumentoAlmacen>("/inventario/documentos", cuerpo);
-    onGuardado(d, !registrar ? "Borrador guardado." : d.estado === "Enviado" ? `Traspaso enviado: ${d.numero}. Recíbelo cuando llegue.` : `${tipo.hecho}: ${d.numero}.`);
+    onGuardado(d, !registrar ? "Borrador guardado." : d.estado === "Enviado" ? `Traspaso enviado: ${d.numero}. Registra la recepción a su llegada.` : `${tipo.hecho}: ${d.numero}.`);
   }
   async function eliminar() {
     await api.del(`/inventario/documentos/${documento?.id}`);
@@ -203,21 +203,21 @@ function Editor({ partida, onCerrar, onGuardado, onEliminado }: { partida: Parti
   const contenido = (
     <>
       {!documento && !traspaso && (
-        <div className="segmentado tipos-documento" role="group" aria-label="Qué se hace">
+        <div className="segmentado tipos-documento" role="group" aria-label="Tipo de documento">
           {TIPOS_SUELTOS.map((t) => (
             <button key={t.valor} type="button" className={cab.tipo === t.valor ? "activo" : ""} aria-pressed={cab.tipo === t.valor} onClick={() => elegirTipo(t.valor)}>{t.nombre}</button>
           ))}
         </div>
       )}
       <div className="rejilla">
-        <Campo etiqueta={traspaso ? "Sale de" : "Almacén"} id="da_almacen">
+        <Campo etiqueta={traspaso ? "Origen" : "Almacén"} id="da_almacen">
           <select id="da_almacen" value={almacenId} onChange={(e) => elegirAlmacen(e.target.value)}>
             {!elegibles.some((a) => a.id === almacenId) && almacenId && <option value={almacenId}>{almacenes.find((a) => a.id === almacenId)?.nombre ?? documento?.almacen ?? "Almacén"}</option>}
             {elegibles.map((a) => <option key={a.id} value={a.id}>{textoAlmacen(a)}</option>)}
           </select>
         </Campo>
         {traspaso && (
-          <Campo etiqueta="Va a" id="da_destino">
+          <Campo etiqueta="Destino:" id="da_destino">
             <select id="da_destino" value={destinoId} onChange={(e) => elegirDestino(e.target.value)}>
               <option value="">Sin elegir</option>
               {destinoId && !hacia.some((a) => a.id === destinoId) && <option value={destinoId}>{porNombre(destinoId) ?? documento?.almacenDestino ?? "Almacén"}</option>}
@@ -226,9 +226,9 @@ function Editor({ partida, onCerrar, onGuardado, onEliminado }: { partida: Parti
           </Campo>
         )}
         {traspaso && !mismoAlmacen && (
-          <Campo etiqueta="Cuándo llega" id="da_llega">
+          <Campo etiqueta="Llegada prevista" id="da_llega">
             <select id="da_llega" value={cab.recepcionAparte ? "aparte" : "ya"} onChange={(e) => poner({ recepcionAparte: e.target.value === "aparte" })}>
-              <option value="aparte">Se envía y se recibe al llegar</option>
+              <option value="aparte">Con recepción en destino</option>
               <option value="ya">En el momento</option>
             </select>
           </Campo>
@@ -249,7 +249,7 @@ function Editor({ partida, onCerrar, onGuardado, onEliminado }: { partida: Parti
           <>
             <Campo etiqueta="Centro de coste" id="da_centro">
               <select id="da_centro" value={cab.centroCosteId} onChange={escribir("centroCosteId")}>
-                <option value="">El de cada artículo</option>
+                <option value="">Según artículo</option>
                 {destinos.centros.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 {cab.centroCosteId && !destinos.centros.some((c) => c.id === cab.centroCosteId) && <option value={cab.centroCosteId}>{documento?.centroCoste ?? "Centro no disponible"}</option>}
               </select>
@@ -277,7 +277,7 @@ function Editor({ partida, onCerrar, onGuardado, onEliminado }: { partida: Parti
           </>
         )}
         <Campo etiqueta={tipo.persona} id="da_persona"><input id="da_persona" maxLength={120} value={cab.persona} onChange={escribir("persona")} /></Campo>
-        <Campo etiqueta={traspaso ? "Referencia" : "Su número o referencia"} id="da_ref"><input id="da_ref" maxLength={60} value={cab.referencia} onChange={escribir("referencia")} /></Campo>
+        <Campo etiqueta={traspaso ? "Referencia" : "Documento del tercero"} id="da_ref"><input id="da_ref" maxLength={60} value={cab.referencia} onChange={escribir("referencia")} /></Campo>
         <Campo etiqueta="Observaciones" id="da_obs" ancho={6} obligatorio={motivo?.pideExplicacion}><textarea id="da_obs" rows={2} maxLength={1000} value={cab.observaciones} onChange={escribir("observaciones")} /></Campo>
       </div>
       <h3 className="seccion-ficha">Artículos</h3>
@@ -288,13 +288,13 @@ function Editor({ partida, onCerrar, onGuardado, onEliminado }: { partida: Parti
   return (
     <>
       <Ficha titulo={documento ? `${tipo.nombre} en borrador` : tituloNuevo(cab.tipo)}
-        subtitulo={documento && <><span>{lugar(documento)}</span><span>· {documento.creadoPorNombre ?? "Alguien"} {masculino(documento.tipo) ? "lo" : "la"} empezó el {fechaHora(documento.creadoEn)}</span><span className="pill warn">Borrador</span></>}
+        subtitulo={documento && <><span>{lugar(documento)}</span><span>· Creado{masculino(documento.tipo) ? "" : "a"} por {documento.creadoPorNombre ?? "usuario desconocido"} el {fechaHora(documento.creadoEn)}</span><span className="pill warn">Borrador</span></>}
         pestanas={[{ id: "documento", titulo: "Documento", contenido }]} onCerrar={onCerrar}
         textoGuardar="Guardar borrador" onGuardar={() => guardar(false)} principal={{ texto: seEnvia ? "Enviar" : "Registrar", onHacer: () => guardar(true) }}
         acciones={documento && <button type="button" className="btn small terciario peligro" onClick={() => setEliminando(true)}>Eliminar</button>} />
       {eliminando && (
         <Confirmacion titulo="Eliminar el borrador" textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setEliminando(false)}>
-          No ha movido nada ni tiene número: se borra del todo.
+          Borrador sin número ni movimientos: se elimina definitivamente.
         </Confirmacion>
       )}
     </>
@@ -319,12 +319,12 @@ function Vista({ documento: d, puede, onCerrar, onCambio }: { documento: Documen
 
   async function anular(motivo: string) {
     const queda = await api.post<DocumentoAlmacen>(`/inventario/documentos/${d.id}/anular`, { motivo });
-    toast(`${nombreTipoDocumento(d.tipo)} ${d.numero} anulad${masculino(d.tipo) ? "o" : "a"}: todo ha vuelto a como estaba.`, "ok");
+    toast(`${nombreTipoDocumento(d.tipo)} ${d.numero} anulad${masculino(d.tipo) ? "o" : "a"}: existencias restablecidas.`, "ok");
     setAnulando(false);
     onCambio(queda);
   }
   function recibido(queda: DocumentoAlmacen) {
-    toast(queda.estado === "Enviado" ? `Recepción de ${d.numero} apuntada. Sigue habiendo mercancía en camino.` : `Traspaso ${d.numero} recibido.`, "ok");
+    toast(queda.estado === "Enviado" ? `Recepción de ${d.numero} registrada. Queda mercancía pendiente de recibir.` : `Traspaso ${d.numero} recibido.`, "ok");
     setRecibiendo(false);
     onCambio(queda);
   }
@@ -332,14 +332,14 @@ function Vista({ documento: d, puede, onCerrar, onCambio }: { documento: Documen
 
   const almacen = (id: string, nombre: string) => enlace(nombre, `/almacenes/${id}`);
   const datos: [string, ReactNode][] = traspaso ? [
-    ["Fecha", fecha(d.fecha)], ["Sale de", almacen(d.almacenId, d.almacen)], ["Va a", d.almacenDestinoId && almacen(d.almacenDestinoId, d.almacenDestino ?? "Almacén")], ["Motivo", d.motivo],
+    ["Fecha", fecha(d.fecha)], ["Origen", almacen(d.almacenId, d.almacen)], ["Destino:", d.almacenDestinoId && almacen(d.almacenDestinoId, d.almacenDestino ?? "Almacén")], ["Motivo", d.motivo],
     ["Transportista", d.transportistaId && enlace(d.transportista ?? "Transportista", `/transportistas/${d.transportistaId}`)], ["Matrícula", d.matricula], ["Bultos", d.bultos], ["Peso", d.peso && `${cantidad(d.peso)} kg`],
-    [tipo.persona, d.persona], ["Referencia", d.referencia], ["Valor de lo que no llegó", d.importe !== 0 && eur(Math.abs(d.importe))],
+    [tipo.persona, d.persona], ["Referencia", d.referencia], ["Valor no recibido", d.importe !== 0 && eur(Math.abs(d.importe))],
   ] : [
     ["Fecha", fecha(d.fecha)], ["Almacén", enlace(d.almacen, `/almacenes/${d.almacenId}`)], ["Motivo", d.motivo],
     ["Proveedor", d.proveedorId && enlace(d.proveedor ?? "Proveedor", `/proveedores/${d.proveedorId}`)], [tipo.persona, d.persona],
-    d.recuentoId ? ["Recuento", enlace(d.referencia ?? "Recuento", `/recuentos/${d.recuentoId}`)] : ["Su número o referencia", d.referencia],
-    ["Centro de coste", d.centroCoste], ["Proyecto", d.proyecto], [d.importe < 0 ? "Valor que sale" : contado ? "Diferencia de valor" : "Valor que entra", eur(contado ? d.importe : Math.abs(d.importe))],
+    d.recuentoId ? ["Recuento", enlace(d.referencia ?? "Recuento", `/recuentos/${d.recuentoId}`)] : ["Documento del tercero", d.referencia],
+    ["Centro de coste", d.centroCoste], ["Proyecto", d.proyecto], [d.importe < 0 ? "Valor de salida" : contado ? "Diferencia de valor" : "Valor de entrada", eur(contado ? d.importe : Math.abs(d.importe))],
   ];
   const lineas = traspaso ? <LineasTraspaso documento={d} enlace={enlace} /> : (
     <div className="tabla-desplazable">
@@ -347,7 +347,7 @@ function Vista({ documento: d, puede, onCerrar, onCambio }: { documento: Documen
         <thead>
           <tr>
             <th>Artículo</th><th>Lote</th><th>Ubicación</th>
-            {contado ? <><th className="num">Había</th><th className="num">Hay de verdad</th><th className="num">Diferencia</th></> : <th className="num">{tipo.cantidad}</th>}
+            {contado ? <><th className="num">Existencias teóricas</th><th className="num">Existencias reales</th><th className="num">Diferencia</th></> : <th className="num">{tipo.cantidad}</th>}
             <th className="num">Coste</th><th className="num">Valor</th>
             {conCentro && <th>Centro de coste</th>}
           </tr>
@@ -360,8 +360,8 @@ function Vista({ documento: d, puede, onCerrar, onCambio }: { documento: Documen
               <td data-titulo="Ubicación" className="mono">{l.ubicacion}</td>
               {contado ? (
                 <>
-                  <td data-titulo="Había" className="num">{l.habia !== null && cantidadCon(l.habia, l.unidad)}</td>
-                  <td data-titulo="Hay de verdad" className="num">{cantidadCon(l.cantidad, l.unidad)}</td>
+                  <td data-titulo="Existencias teóricas" className="num">{l.habia !== null && cantidadCon(l.habia, l.unidad)}</td>
+                  <td data-titulo="Existencias reales" className="num">{cantidadCon(l.cantidad, l.unidad)}</td>
                   <td data-titulo="Diferencia" className={l.variacion < 0 ? "num neg" : "num"}>{l.habia === null ? "" : l.variacion === 0 ? "Cuadra" : cantidadCon(l.variacion, l.unidad)}</td>
                 </>
               ) : <td data-titulo={tipo.cantidad} className="num">{cantidadCon(l.cantidad, l.unidad)}</td>}
@@ -387,7 +387,7 @@ function Vista({ documento: d, puede, onCerrar, onCambio }: { documento: Documen
         acciones={
           <>
             {puede && (d.estado === "Registrado" || d.estado === "Enviado") && <button type="button" className="btn small terciario peligro" onClick={() => setAnulando(true)}>Anular</button>}
-            {puede && <button type="button" className="btn small terciario" onClick={() => ir?.(rutaDocumentoNuevo({ tipo: d.tipo, copia: d.id }))}>Hacer otro igual</button>}
+            {puede && <button type="button" className="btn small terciario" onClick={() => ir?.(rutaDocumentoNuevo({ tipo: d.tipo, copia: d.id }))}>Duplicar</button>}
             <button type="button" className="btn small secondary" onClick={() => void imprimir()}>Imprimir</button>
           </>
         }
@@ -396,24 +396,24 @@ function Vista({ documento: d, puede, onCerrar, onCambio }: { documento: Documen
             id: "documento", titulo: "Documento",
             contenido: (
               <>
-                {d.estado === "Anulado" && <p className="aviso error" role="note">Anulado el {fechaHora(d.anuladoEn)}{d.anuladoPorNombre && ` por ${d.anuladoPorNombre}`}: {d.motivoAnulacion}. Lo que movió ha vuelto a su sitio.</p>}
+                {d.estado === "Anulado" && <p className="aviso error" role="note">Anulado el {fechaHora(d.anuladoEn)}{d.anuladoPorNombre && ` por ${d.anuladoPorNombre}`}: {d.motivoAnulacion}. Existencias restablecidas.</p>}
                 <dl className="datos-lote sin-raya">{datos.filter(([, v]) => v).map(([t, v]) => <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>
                 {d.observaciones && <p className="observaciones-documento">{d.observaciones}</p>}
                 <h3 className="seccion-ficha">Artículos</h3>
                 {lineas}
-                {d.lineas.some((l) => l.costeEstimado) && d.tipo === "Entrada" && <p className="nota-campo">Lo que entró sin decir su coste está al que tenía el artículo.</p>}
+                {d.lineas.some((l) => l.costeEstimado) && d.tipo === "Entrada" && <p className="nota-campo">Las entradas sin coste se valoran al coste vigente del artículo.</p>}
               </>
             ),
           },
-          ...(d.recepciones?.length ? [{ id: "recepciones", titulo: "Lo recibido", contenido: <RecepcionesTraspaso documento={d} /> }] : []),
+          ...(d.recepciones?.length ? [{ id: "recepciones", titulo: "Recepción", contenido: <RecepcionesTraspaso documento={d} /> }] : []),
           {
-            id: "historia", titulo: "Quién lo ha hecho",
+            id: "historia", titulo: "Usuario",
             contenido: (
-              <table className="tabla-ficha" aria-label="Quién lo ha hecho">
-                <thead><tr><th>Qué</th><th>Cuándo</th><th>Quién</th></tr></thead>
+              <table className="tabla-ficha" aria-label="Usuario">
+                <thead><tr><th>Acción</th><th>Fecha</th><th>Usuario</th></tr></thead>
                 <tbody>
                   {historia.filter(([, cuando]) => cuando).map(([que, cuando, quien]) => (
-                    <tr key={que}><td data-titulo="Qué">{que}{que === "Anulado" && d.motivoAnulacion && <span className="dato-menor">{d.motivoAnulacion}</span>}</td><td data-titulo="Cuándo">{fechaHora(cuando)}</td><td data-titulo="Quién">{quien}</td></tr>
+                    <tr key={que}><td data-titulo="Acción">{que}{que === "Anulado" && d.motivoAnulacion && <span className="dato-menor">{d.motivoAnulacion}</span>}</td><td data-titulo="Fecha">{fechaHora(cuando)}</td><td data-titulo="Usuario">{quien}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -422,7 +422,7 @@ function Vista({ documento: d, puede, onCerrar, onCambio }: { documento: Documen
         ]} />
       {anulando && (
         <DialogoMotivo titulo={`Anular ${d.numero}`} textoAceptar="Anular" onAceptar={anular} onCancelar={() => setAnulando(false)}>
-          Todo lo que movió vuelve a su sitio y a su lote{traspaso && ", también lo que se dio de baja al recibirlo"}{d.tipo === "Consumo" ? ", y si estaba contabilizado se hace el asiento contrario" : ""}. El documento conserva su número.
+          Las existencias vuelven a su ubicación y lote{traspaso && ", incluida la baja registrada al recibirlo"}{d.tipo === "Consumo" ? ". Si está contabilizado, se genera el asiento contrario" : ""}. El documento conserva su número.
         </DialogoMotivo>
       )}
       {recibiendo && <RecibirTraspaso documento={d} onRecibido={recibido} onCerrar={() => setRecibiendo(false)} />}

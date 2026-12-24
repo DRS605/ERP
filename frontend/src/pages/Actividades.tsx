@@ -65,7 +65,7 @@ export function Actividades() {
 
       {actividades && (
         <div className="tarjeta-lista">
-          <DataTable nombres={["actividad", "actividades"]} columnas={columnas} filas={actividades} claveFila={(a) => a.id} onFila={abrirEdicion} vacio="Aún no hay actividades. Crea la primera." />
+          <DataTable nombres={["actividad", "actividades"]} columnas={columnas} filas={actividades} claveFila={(a) => a.id} onFila={abrirEdicion} vacio="No hay actividades." />
         </div>
       )}
 

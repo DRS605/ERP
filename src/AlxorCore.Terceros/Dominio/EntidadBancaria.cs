@@ -146,7 +146,7 @@ public sealed class EntidadBancaria : RaizAgregadoGrupo<Guid>
         ArgumentNullException.ThrowIfNull(reloj);
         if (DeLaListaEstandar is not { } e)
         {
-            return Resultado.Fallo(Error.Validacion("entidad_bancaria.no_estandar", $"«{Nombre}» no es de la lista estándar: no hay nada que restablecer."));
+            return Resultado.Fallo(Error.Validacion("entidad_bancaria.no_estandar", $"«{Nombre}» no es de la lista estándar: no tiene valores que restablecer."));
         }
 
         Nombre = e.Nombre;
@@ -161,7 +161,7 @@ public sealed class EntidadBancaria : RaizAgregadoGrupo<Guid>
         var pais = string.IsNullOrWhiteSpace(texto) ? "ES" : texto.Trim().ToUpperInvariant();
         return pais.Length == 2 && pais.All(c => c is >= 'A' and <= 'Z')
             ? Resultado.Ok(pais)
-            : Resultado.Fallo<string>(Error.Validacion("entidad_bancaria.pais_invalido", $"El país «{texto}» no vale: es el código ISO de dos letras (ES, PT, FR…)."));
+            : Resultado.Fallo<string>(Error.Validacion("entidad_bancaria.pais_invalido", $"El país «{texto}» no es válido: indica el código ISO de dos letras (ES, PT, FR…)."));
     }
 
     private Resultado Aplicar(DatosFichaEntidadBancaria datos, bool alta)
@@ -181,7 +181,7 @@ public sealed class EntidadBancaria : RaizAgregadoGrupo<Guid>
         if (!alta && Estandar && (pais.Valor != Pais || codigo.Valor != Codigo))
         {
             return Resultado.Fallo(Error.Validacion("entidad_bancaria.codigo_estandar",
-                $"«{Nombre}» es de la lista estándar: su país y su código ({Pais} {Codigo}) no cambian. Para otro código da de alta otra entidad."));
+                $"«{Nombre}» es de la lista estándar: su país y su código ({Pais} {Codigo}) no se modifican. Para otro código, crea otra entidad."));
         }
 
         var nombre = datos.Nombre?.Trim();

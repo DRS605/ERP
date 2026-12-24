@@ -161,7 +161,7 @@ describe("Listado: publicidad, etiquetas y mailing", () => {
     const dialogo = await screen.findByRole("dialog", { name: "Etiquetas de correspondencia" });
     const muestra = await within(dialogo).findByLabelText("Muestra de la primera etiqueta");
     expect(muestra.textContent).toBe("Alfa Hostelería SLA/A Elena NavarroCalle de Colón 2446004 Valencia");
-    expect(within(dialogo).getByText(/Sin dirección, no salen: 2 · Beta Distribución SL/)).toBeTruthy();
+    expect(within(dialogo).getByText(/Excluidos por falta de dirección: 2 · Beta Distribución SL/)).toBeTruthy();
     expect(within(dialogo).getByText("1 etiqueta").parentElement?.textContent).toBe("1 etiqueta en 1 hoja");
     await waitFor(() => expect(within(dialogo).getAllByRole("button", { name: /Empezar en la posición/ })).toHaveLength(24));
 
@@ -192,15 +192,15 @@ describe("Listado: publicidad, etiquetas y mailing", () => {
 
     const dialogo = await screen.findByRole("dialog", { name: "Mailing" });
     await within(dialogo).findByText("1 destinatario");
-    const fuera = within(dialogo).getByRole("list", { name: "Fuera del mailing" });
-    expect(within(fuera).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["1 no acepta publicidad", "2 no lo han indicado", "1 no tiene email"]);
+    const fuera = within(dialogo).getByRole("list", { name: "Excluidos del mailing" });
+    expect(within(fuera).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["1 no acepta publicidad", "2 sin indicar", "1 sin email"]);
     expect(within(dialogo).getByRole("table", { name: "Destinatarios" }).textContent).toContain("hola@alfa.es");
 
-    fireEvent.click(within(dialogo).getByRole("checkbox", { name: /Incluir clientes que no lo han indicado/ }));
+    fireEvent.click(within(dialogo).getByRole("checkbox", { name: /Incluir clientes sin indicar/ }));
     await within(dialogo).findByText("2 destinatarios");
     expect(ultima("/informes/terceros/mailing")).toBe("/informes/terceros/mailing?incluirSinIndicar=true");
     expect(within(dialogo).getByText("Sin indicar")).toBeTruthy();
-    const fueraAhora = within(dialogo).getByRole("list", { name: "Fuera del mailing" });
+    const fueraAhora = within(dialogo).getByRole("list", { name: "Excluidos del mailing" });
     expect(within(fueraAhora).getAllByRole("listitem")[1].textContent).toBe("1 potencial sin indicar");
 
     fireEvent.click(within(dialogo).getByRole("button", { name: "Copiar emails" }));

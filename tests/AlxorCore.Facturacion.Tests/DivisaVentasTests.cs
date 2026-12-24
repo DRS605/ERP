@@ -168,14 +168,14 @@ public class DivisaVentasTests
         _avisos.Avisos.Should().BeEmpty();
 
         (await Resolver(vienen: [Dolar(1.05m, true), Dolar(1.06m, true)])).Valor.Should().Be(Dolar());
-        _avisos.Recoger().Should().ContainSingle().Which.Should().StartWith("No todo lo que se junta tiene el mismo cambio acordado");
+        _avisos.Recoger().Should().ContainSingle().Which.Should().StartWith("Los documentos tienen distintos tipos de cambio acordados");
     }
 
     [Fact]
     public async Task No_se_juntan_dos_monedas_ni_se_cambia_la_de_lo_que_sale()
     {
         (await Resolver(vienen: [Dolar(), MonedaDocumento.Euro])).Error.Should().Match<AlxorCore.Nucleo.Resultados.Error>(e =>
-            e.Codigo == "pedido_venta.varias_divisas" && e.Mensaje == "Lo que se junta no está en la misma moneda: P-1 va en USD y P-2, en EUR. Haz un pedido con cada una.");
+            e.Codigo == "pedido_venta.varias_divisas" && e.Mensaje == "Los documentos están en monedas distintas: P-1 en USD y P-2 en EUR. Crea un pedido con cada una.");
         (await Resolver("EUR", vienen: [Dolar()])).Error.Codigo.Should().Be("pedido_venta.otra_divisa");
         (await Resolver("usd ", vienen: [Dolar()])).Valor.Divisa.Should().Be("USD");
     }
@@ -197,7 +197,7 @@ public class DivisaVentasTests
     public async Task Hace_falta_un_cambio_y_uno_que_tenga_sentido()
     {
         (await Resolver("GBP")).Error.Should().Match<AlxorCore.Nucleo.Resultados.Error>(e =>
-            e.Codigo == "divisa.sin_tasa" && e.Mensaje == "No hay ningún cambio de GBP para el 10/03/2026. Ponlo en Divisas o escribe el que hayas acordado con el cliente.");
+            e.Codigo == "divisa.sin_tasa" && e.Mensaje == "Sin tipo de cambio de GBP para el 10/03/2026. Regístralo en Divisas o indica el acordado con el cliente.");
         (await Resolver("GBP", 0.86m)).Valor.PorEuro.Should().Be(0.86m, "el acordado vale aunque no haya ninguno");
         (await Resolver("GBP", -1m)).Error.Codigo.Should().Be("divisa.cambio_invalido");
         (await Resolver("XXZ")).Error.Codigo.Should().Be("divisa.desconocida");
@@ -208,10 +208,10 @@ public class DivisaVentasTests
         (await Resolver("USD", fecha: Dia.AddDays(7))).EsCorrecto.Should().BeTrue();
         _avisos.Avisos.Should().BeEmpty();
         (await Resolver("USD", fecha: Dia.AddDays(8))).EsCorrecto.Should().BeTrue();
-        _avisos.Recoger().Should().Equal("El último cambio de USD es del 10/03/2026: pon el del 18/03/2026 en Divisas.");
+        _avisos.Recoger().Should().Equal("El último cambio de USD es del 10/03/2026: registra el del 18/03/2026 en Divisas.");
 
         // Puesto al revés.
         (await Resolver("USD", 0.91m)).EsCorrecto.Should().BeTrue();
-        _avisos.Recoger().Should().ContainSingle().Which.Should().Contain("se aleja del que hay en Divisas (1 € = 1,10 USD)");
+        _avisos.Recoger().Should().ContainSingle().Which.Should().Contain("difiere del registrado en Divisas (1 € = 1,10 USD)");
     }
 }

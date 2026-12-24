@@ -62,7 +62,7 @@ function Devolucion({ devolucion: d, onCerrar, onCambio }: { devolucion: Devoluc
   const cambiada = edita && JSON.stringify(cuerpoDevolucion(form, porRecibir)) !== JSON.stringify(cuerpoDevolucion(formularioDeDevolucion(d), porRecibir));
 
   async function guardar(): Promise<DevolucionVenta> {
-    const falta = porRecibir ? faltaEnDevolucion(form, motivos, devolvibles) : motivos.find((m) => m.id === form.motivoId)?.pideExplicacion && !form.explicacion.trim() ? "Explica qué ha pasado: el motivo lo pide." : null;
+    const falta = porRecibir ? faltaEnDevolucion(form, motivos, devolvibles) : motivos.find((m) => m.id === form.motivoId)?.pideExplicacion && !form.explicacion.trim() ? "El motivo exige una explicación." : null;
     if (falta) throw new ErrorFicha(falta, "devolucion");
     const guardada = await api.put<DevolucionVenta>(`/devoluciones-venta/${d.id}`, cuerpoDevolucion(form, porRecibir));
     onCambio(guardada);
@@ -76,12 +76,12 @@ function Devolucion({ devolucion: d, onCerrar, onCambio }: { devolucion: Devoluc
     setDialogo(null);
     toast(mensaje, "ok");
   };
-  const reabrir = () => hacer("reabrir", "Vuelve a estar por abonar.")().catch((e: Error) => toast(e.message, "err"));
+  const reabrir = () => hacer("reabrir", "Pendiente de abonar de nuevo.")().catch((e: Error) => toast(e.message, "err"));
   const abonada = (r: DevolucionAbonada) => {
     onCambio(r.devolucion);
     setDialogo(null);
     const hechas = r.abonos.map((a) => a.numero).join(", ");
-    if (r.error) toast(`${hechas ? `Emitida ${hechas}, pero falta parte: ` : ""}${r.error}`, "err");
+    if (r.error) toast(`${hechas ? `Emitida ${hechas} con incidencias: ` : ""}${r.error}`, "err");
     else toast(r.abonos.length === 1 ? `Emitida la rectificativa ${hechas}.` : `Emitidas las rectificativas ${hechas}.`, "ok");
   };
   const imprimir = (mas = "") => descargarListado(`/devoluciones-venta/${d.id}/pdf${mas}`, `Devolucion-${d.numeroCompleto.replace(/\//g, "-")}.pdf`).catch((e: Error) => toast(e.message, "err"));
@@ -90,15 +90,15 @@ function Devolucion({ devolucion: d, onCerrar, onCambio }: { devolucion: Devoluc
   const estado = ESTADOS_DEVOLUCION[d.estado];
   const datos: [string, ReactNode][] = [
     ["Cliente", d.clienteId ? <Enlace a={`/clientes/${d.clienteId}`}>{d.clienteNombre}</Enlace> : d.clienteNombre],
-    ["Se factura a", d.facturarAId && <Enlace a={`/clientes/${d.facturarAId}`}>{d.facturarANombre}</Enlace>],
+    ["Facturar a", d.facturarAId && <Enlace a={`/clientes/${d.facturarAId}`}>{d.facturarANombre}</Enlace>],
     ["Fecha", fecha(d.fecha)],
-    ["Llegó el", d.fechaRecepcion && fecha(d.fechaRecepcion)],
+    ["Recibido el", d.fechaRecepcion && fecha(d.fechaRecepcion)],
     ["Entró en", !porRecibir && d.almacenNombre && <Enlace a={`/almacenes/${d.almacenId}`}>{d.almacenNombre}</Enlace>],
     [d.albaranes.length === 1 ? "Albarán" : "Albaranes", d.albaranes.length > 0 && <DocumentosEnlazados documentos={d.albaranes} base="/albaranes" />],
     [d.facturas.length === 1 ? "Factura" : "Facturas", d.facturas.length > 0 && <DocumentosEnlazados documentos={d.facturas} base="/facturas" />],
     ["Reclamación", d.reclamacion && <DocumentosEnlazados documentos={[d.reclamacion]} base="/reclamaciones" />],
     ["Divisa", textoMoneda(d)],
-    ...(edita ? [] : [["Por qué", d.motivoNombre], ["Qué pasó", d.explicacion], ["Su referencia", d.referencia]] as [string, ReactNode][]),
+    ...(edita ? [] : [["Motivo", d.motivoNombre], ["Descripción", d.explicacion], ["Referencia del cliente", d.referencia]] as [string, ReactNode][]),
   ];
 
   return (
@@ -121,17 +121,17 @@ function Devolucion({ devolucion: d, onCerrar, onCambio }: { devolucion: Devoluc
             id: "devolucion", titulo: "Devolución",
             contenido: (
               <>
-                {d.estado === "Anulada" && <p className="aviso error" role="note">Anulada el {fechaHora(d.cerradaEn)}: {d.motivoCierre}. {d.fechaRecepcion ? "Lo que había entrado volvió a salir del almacén." : "No llegó a recibirse."}</p>}
+                {d.estado === "Anulada" && <p className="aviso error" role="note">Anulada el {fechaHora(d.cerradaEn)}: {d.motivoCierre}. {d.fechaRecepcion ? "Entrada en almacén anulada." : "No recibida."}</p>}
                 {d.estado === "SinAbono" && <p className="aviso" role="note">Cerrada sin abono el {fechaHora(d.cerradaEn)}: {d.motivoCierre}.</p>}
-                {d.estado === "Descontada" && <p className="aviso" role="note">Aún no se le había facturado: lo que ha vuelto se ha quitado de lo que queda por facturar, y no hay nada que abonar.</p>}
+                {d.estado === "Descontada" && <p className="aviso" role="note">Albarán sin facturar: la cantidad devuelta se ha descontado de lo pendiente de facturar. No procede abono.</p>}
                 <DatosDocumento datos={datos} />
                 {edita && <CamposDevolucion form={form} poner={poner} motivos={motivos} almacenes={maestros.almacenes} de={d} />}
-                <h3 className="seccion-ficha">{porRecibir ? "Lo que va a volver" : "Lo que ha vuelto"}</h3>
+                <h3 className="seccion-ficha">{porRecibir ? "Mercancía pendiente de recibir" : "Mercancía recibida"}</h3>
                 {porRecibir && edita ? <PorLlegar onLeido={setDevolvibles} devolucion={d} form={form} poner={poner} motivos={motivos} /> : <Leidas devolucion={d} />}
                 {d.abonos.length > 0 && (
                   <>
-                    <h3 className="seccion-ficha">Con qué se ha abonado</h3>
-                    <table className="tabla-ficha tabla-abonos" aria-label="Con qué se ha abonado">
+                    <h3 className="seccion-ficha">Abono</h3>
+                    <table className="tabla-ficha tabla-abonos" aria-label="Abono">
                       <thead><tr><th>Factura</th><th>Fecha</th><th className="num">Total</th></tr></thead>
                       <tbody>
                         {d.abonos.map((a) => (
@@ -139,7 +139,7 @@ function Devolucion({ devolucion: d, onCerrar, onCambio }: { devolucion: Devoluc
                         ))}
                       </tbody>
                     </table>
-                    {d.basePorAbonar > 0 && <p className="nota-corregida">Faltan por abonar {dinero(d.basePorAbonar)} sin impuestos.</p>}
+                    {d.basePorAbonar > 0 && <p className="nota-corregida">Pendiente de abonar {dinero(d.basePorAbonar)} sin impuestos.</p>}
                   </>
                 )}
               </>
@@ -162,16 +162,16 @@ function Devolucion({ devolucion: d, onCerrar, onCambio }: { devolucion: Devoluc
             ) : <p className="vacio-ficha">Sin notas.</p>,
           },
         ]} />
-      {dialogo === "recibir" && <Recibir devolucion={d} onCerrar={() => setDialogo(null)} onHecho={(r) => { onCambio(r); setDialogo(null); toast(r.estado === "PorAbonar" ? "Recibida. Falta abonársela." : "Recibida.", "ok"); }} />}
+      {dialogo === "recibir" && <Recibir devolucion={d} onCerrar={() => setDialogo(null)} onHecho={(r) => { onCambio(r); setDialogo(null); toast(r.estado === "PorAbonar" ? "Recibida. Pendiente de abonar." : "Recibida.", "ok"); }} />}
       {dialogo === "abonar" && <AbonarDevolucion devolucion={d} onCerrar={() => setDialogo(null)} onHecho={abonada} />}
       {dialogo === "cerrar" && (
         <DialogoMotivo titulo={`Cerrar ${d.numeroCompleto} sin abono`} textoAceptar="Cerrar sin abono" onAceptar={hacer("cerrar", "Devolución cerrada sin abono.")} onCancelar={() => setDialogo(null)}>
-          {d.abonos.length > 0 ? "Lo que falta por abonar" : "Lo que ha devuelto"} no se le abona: se le repone, se rompió por su culpa o así lo habéis acordado. Lo que entró en el almacén se queda. Se puede volver a abrir.
+          {d.abonos.length > 0 ? "El importe pendiente" : "La devolución"} no se abonará. La mercancía recibida permanece en el almacén. La devolución se puede reabrir.
         </DialogoMotivo>
       )}
       {dialogo === "anular" && (
         <DialogoMotivo titulo={`Anular ${d.numeroCompleto}`} textoAceptar="Anular" onAceptar={hacer("anular", "Devolución anulada.")} onCancelar={() => setDialogo(null)}>
-          {porRecibir ? "Al final no se devuelve nada." : "Lo que entró vuelve a salir del almacén, y lo que se descontó vuelve a estar por facturar."} La devolución conserva su número.
+          {porRecibir ? "Devolución no realizada." : "Se anula la entrada en almacén y la cantidad descontada vuelve a quedar pendiente de facturar."} La devolución conserva su número.
         </DialogoMotivo>
       )}
       {dialogo === "enviar" && <EnviarDocumento que={`la devolución ${d.numeroCompleto}`} ruta={`/devoluciones-venta/${d.id}`} idioma={d.idioma} onCerrar={() => setDialogo(null)} />}
@@ -194,9 +194,9 @@ function PorLlegar({ devolucion: d, form, poner, motivos, onLeido }: { onLeido: 
       {error && <p className="aviso error" role="alert">{error}</p>}
       {todo ? (
         <div className="acciones-lista filtros-lista">
-          <input className="buscador" type="search" aria-label="Buscar en lo que se ha llevado" placeholder="Buscar" value={texto} onChange={(e) => setTexto(e.target.value)} />
+          <input className="buscador" type="search" aria-label="Buscar en los artículos entregados" placeholder="Buscar" value={texto} onChange={(e) => setTexto(e.target.value)} />
         </div>
-      ) : d.clienteId && <p><button type="button" className="btn small secondary" onClick={() => setTodo(true)}>Ver todo lo que se ha llevado</button></p>}
+      ) : d.clienteId && <p><button type="button" className="btn small secondary" onClick={() => setTodo(true)}>Ver todos los artículos entregados</button></p>}
       <LineasDevolucion devolvibles={leido?.lineas ?? []} partes={form.partes} onCambio={(partes) => poner({ partes })} motivos={motivos} motivoId={form.motivoId} />
     </>
   );
@@ -208,14 +208,14 @@ function Leidas({ devolucion: d }: { devolucion: DevolucionVenta }) {
   const conDescuento = d.lineas.some((l) => l.porcentajeDescuento);
   const comoQueda = (l: DevolucionVenta["lineas"][number]) => [
     l.cantidadDescontada > 0 && `${cantidad(l.cantidadDescontada)} sin facturar`, l.cantidadAbonada > 0 && `${cantidad(l.cantidadAbonada)} ${l.cantidadAbonada === 1 ? "abonada" : "abonadas"}`,
-    l.porAbonar > 0 && (d.estado === "PorAbonar" ? `${cantidad(l.porAbonar)} por abonar` : d.estado === "SinAbono" && `${cantidad(l.porAbonar)} sin abono`),
+    l.porAbonar > 0 && (d.estado === "PorAbonar" ? `${cantidad(l.porAbonar)} pendiente de abonar` : d.estado === "SinAbono" && `${cantidad(l.porAbonar)} sin abono`),
   ].filter(Boolean).join(" · ");
   const conComoQueda = d.lineas.some((l) => comoQueda(l));
   return (
     <>
       <div className="tabla-desplazable">
-        <table className="tabla-ficha tabla-lineas" aria-label="Lo que ha vuelto">
-          <thead><tr><th>Artículo</th><th>Salió con</th><th className="num">Cantidad</th><th className="num">Precio</th>{conDescuento && <th className="num">Dto. %</th>}<th className="num">Base</th>{conComoQueda && <th>Cómo queda</th>}</tr></thead>
+        <table className="tabla-ficha tabla-lineas" aria-label="Mercancía recibida">
+          <thead><tr><th>Artículo</th><th>Entregado con</th><th className="num">Cantidad</th><th className="num">Precio</th>{conDescuento && <th className="num">Dto. %</th>}<th className="num">Base</th>{conComoQueda && <th>Resultado</th>}</tr></thead>
           <tbody>
             {d.lineas.map((l) => (
               <tr key={l.id}>
@@ -225,20 +225,20 @@ function Leidas({ devolucion: d }: { devolucion: DevolucionVenta }) {
                     <span className="dato-menor">{nombreDestino(l.destino)}{l.lote && <>, lote <span className="mono">{l.lote}</span></>}{l.motivoNombre && `. ${l.motivoNombre}`}</span>
                   </div>
                 </td>
-                <td data-titulo="Salió con">{l.albaranId ? <Enlace a={`/albaranes/${l.albaranId}`} className="mono entero">{l.albaranNumero}</Enlace> : <Enlace a={`/facturas/${l.facturaId}`} className="mono entero">{l.facturaNumero}</Enlace>}</td>
+                <td data-titulo="Entregado con">{l.albaranId ? <Enlace a={`/albaranes/${l.albaranId}`} className="mono entero">{l.albaranNumero}</Enlace> : <Enlace a={`/facturas/${l.facturaId}`} className="mono entero">{l.facturaNumero}</Enlace>}</td>
                 <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
                 <td data-titulo="Precio" className="num">{l.precioUnitario === null ? "" : unitario(l.precioUnitario, 6)}</td>
                 {conDescuento && <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>}
                 <td data-titulo="Base" className="num">{l.precioUnitario === null ? "" : dinero(l.base)}</td>
-                {conComoQueda && <td data-titulo="Cómo queda">{comoQueda(l)}</td>}
+                {conComoQueda && <td data-titulo="Resultado">{comoQueda(l)}</td>}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <div className="totales-documento">
-        <TotalDocumento etiqueta="Valía, sin impuestos" valor={dinero(d.base)} fuerte={d.basePorAbonar === 0 || d.basePorAbonar === d.base} />
-        {d.basePorAbonar > 0 && d.basePorAbonar !== d.base && <TotalDocumento etiqueta="Por abonar" valor={dinero(d.basePorAbonar)} fuerte />}
+        <TotalDocumento etiqueta="Valor, sin impuestos" valor={dinero(d.base)} fuerte={d.basePorAbonar === 0 || d.basePorAbonar === d.base} />
+        {d.basePorAbonar > 0 && d.basePorAbonar !== d.base && <TotalDocumento etiqueta="Pendiente de abonar" valor={dinero(d.basePorAbonar)} fuerte />}
       </div>
     </>
   );
@@ -249,8 +249,8 @@ function Recibir({ devolucion: d, onHecho, onCerrar }: { devolucion: DevolucionV
   const [dia, setDia] = useState(hoyIso());
   return (
     <Modal titulo={`Recibir ${d.numeroCompleto}`} textoGuardar="Recibir" onCerrar={onCerrar} onGuardar={async () => onHecho(await api.post<DevolucionVenta>(`/devoluciones-venta/${d.id}/recibir`, { fecha: dia || null }))}>
-      <p>{d.lineas.every((l) => l.destino === "NoVuelve") ? "Nada de lo que lleva entra en el almacén." : `Entra en ${d.almacenNombre ?? "el almacén del que salió"}.`} Lo que no se hubiera facturado se quita de lo que queda por facturar; lo demás queda por abonar.</p>
-      <div className="rejilla"><Campo etiqueta="Llegó el" id="dr_fecha" ancho={2}><input id="dr_fecha" type="date" min={d.fecha} max={hoyIso()} value={dia} onChange={(e) => setDia(e.target.value)} /></Campo></div>
+      <p>{d.lineas.every((l) => l.destino === "NoVuelve") ? "Sin entrada en almacén." : `Entrada en ${d.almacenNombre ?? "el almacén de origen"}.`} Las cantidades sin facturar se descuentan de lo pendiente de facturar. El resto queda pendiente de abono.</p>
+      <div className="rejilla"><Campo etiqueta="Recibido el" id="dr_fecha" ancho={2}><input id="dr_fecha" type="date" min={d.fecha} max={hoyIso()} value={dia} onChange={(e) => setDia(e.target.value)} /></Campo></div>
     </Modal>
   );
 }

@@ -38,12 +38,12 @@ export const hayBajas = (f: FormularioRecepcion) => f.lineas.some((l) => l.falta
 /** Cuerpo de POST /inventario/documentos/{id}/recibir. Lanza lo que no valga. */
 export function cuerpoRecepcion(f: FormularioRecepcion, motivos: MotivoAlmacen[]) {
   for (const l of f.lineas) {
-    if (faltaDe(l) === null) throw new Error(`${l.articulo}: vienen ${cantidadCon(l.enCamino, l.unidad)}. Si ha llegado más, recíbelo entero y registra el resto con una regularización.`);
+    if (faltaDe(l) === null) throw new Error(`${l.articulo}: se esperan ${cantidadCon(l.enCamino, l.unidad)}. Si se ha recibido más, registra el exceso con una regularización.`);
   }
-  if (f.lineas.every((l) => (faltaDe(l) ?? 0) === l.enCamino && l.falta === "SigueEnCamino")) throw new Error("Di qué ha llegado, o qué pasa con lo que falta.");
+  if (f.lineas.every((l) => (faltaDe(l) ?? 0) === l.enCamino && l.falta === "SigueEnCamino")) throw new Error("Indica la cantidad recibida o el destino de lo pendiente.");
   const bajas = hayBajas(f);
-  if (bajas && !f.motivoId) throw new Error("Di por qué se da de baja lo que no ha llegado.");
-  if (bajas && motivos.find((m) => m.id === f.motivoId)?.pideExplicacion && !f.observaciones.trim()) throw new Error("Ese motivo pide una explicación: escríbela en las observaciones.");
+  if (bajas && !f.motivoId) throw new Error("Indica el motivo de la baja de lo no recibido.");
+  if (bajas && motivos.find((m) => m.id === f.motivoId)?.pideExplicacion && !f.observaciones.trim()) throw new Error("El motivo exige una explicación en las observaciones.");
   return {
     fecha: f.fecha || null, persona: f.persona.trim() || null, observaciones: f.observaciones.trim() || null, motivoId: bajas ? f.motivoId : null,
     lineas: f.lineas.map((l) => ({ lineaId: l.lineaId, cantidad: numero(l.llega) ?? 0, ubicacionId: l.ubicacionId || null, falta: l.falta })),

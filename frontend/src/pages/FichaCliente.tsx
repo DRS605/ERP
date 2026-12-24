@@ -483,7 +483,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
       titulo: "Direcciones",
       contenido: (
         <PestanaDirecciones contacto={contacto} prefijo="c" idFicha={editando?.id} zonas={maestros.zonas}
-          sinDirecciones="Sin direcciones de envío: la mercancía va al domicilio de la ficha." />
+          sinDirecciones="Sin direcciones de envío: se usa el domicilio de la ficha." />
       ),
     },
     {
@@ -505,12 +505,12 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
             <SelectorMaestro id="c_transp" valor={form.transportistaHabitualId} opciones={maestros.transportistas} onCambio={(v) => set("transportistaHabitualId", v)} />
           </Campo>
           <Campo etiqueta="Forma de pago" id="c_fpago" ancho={3} obligatorio={obligatorios.has("forma_pago")}>
-            <SelectorMaestro id="c_fpago" valor={form.formaPagoDefectoId} opciones={maestros.formasPago} onCambio={(v) => set("formaPagoDefectoId", v)} vacioTexto="La de la empresa" />
+            <SelectorMaestro id="c_fpago" valor={form.formaPagoDefectoId} opciones={maestros.formasPago} onCambio={(v) => set("formaPagoDefectoId", v)} vacioTexto="Según empresa" />
           </Campo>
           <Campo etiqueta="Divisa" id="c_divisa" ancho={3}>
             <SelectorDivisa id="c_divisa" valor={form.divisa} divisas={maestros.divisas} onCambio={(v) => set("divisa", v)} />
           </Campo>
-          <Campo etiqueta="Idioma de sus documentos" id="c_idioma" ancho={3}>
+          <Campo etiqueta="Idioma de los documentos" id="c_idioma" ancho={3}>
             <select id="c_idioma" value={form.idioma} onChange={(e) => set("idioma", e.target.value)}>
               {IDIOMAS.map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre}</option>)}
             </select>
@@ -533,17 +533,17 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
               ))}
             </select>
           </Campo>
-          <Campo etiqueta="Sus pedidos, en albaranes" id="c_albaranes" ancho={2}>
+          <Campo etiqueta="Agrupación de pedidos en albaranes" id="c_albaranes" ancho={2}>
             <select id="c_albaranes" value={form.agrupacionAlbaran} onChange={(e) => set("agrupacionAlbaran", e.target.value as AgrupacionAlbaran)}>
               {AGRUPACIONES_ALBARAN.map((a) => (<option key={a.valor} value={a.valor}>{a.nombre}</option>))}
             </select>
           </Campo>
-          <Campo etiqueta="Se le factura" id="c_cada" ancho={2}>
+          <Campo etiqueta="Periodicidad de facturación" id="c_cada" ancho={2}>
             <select id="c_cada" value={form.periodicidadFactura} onChange={(e) => set("periodicidadFactura", e.target.value as PeriodicidadFactura)}>
               {PERIODICIDADES_FACTURA.map((p) => (<option key={p.valor} value={p.valor}>{p.nombre}</option>))}
             </select>
           </Campo>
-          <Campo etiqueta="Sus albaranes, en facturas" id="c_agrupa" ancho={2}>
+          <Campo etiqueta="Agrupación de albaranes en facturas" id="c_agrupa" ancho={2}>
             <select id="c_agrupa" value={form.agrupacionFactura} onChange={(e) => set("agrupacionFactura", e.target.value as AgrupacionFactura)}>
               {AGRUPACIONES_FACTURA.map((a) => (<option key={a.valor} value={a.valor}>{a.nombre}</option>))}
             </select>
@@ -553,7 +553,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
           <div className="campo ancho-6">
             <label className="casilla" htmlFor="c_alb_valorado">
               <input id="c_alb_valorado" type="checkbox" checked={form.albaranValorado} onChange={(e) => set("albaranValorado", e.target.checked)} />
-              Quiere sus albaranes con precios
+              Albaranes con precios
             </label>
           </div>
         </div>
@@ -616,7 +616,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
               <div className="campo ancho-3 campo-casilla">
                 <label className="casilla" htmlFor="c_particular">
                   <input id="c_particular" type="checkbox" checked={form.esParticular} onChange={(e) => set("esParticular", e.target.checked)} />
-                  Es un particular
+                  Particular
                 </label>
               </div>
             )}
@@ -642,21 +642,21 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
             <h3 className="seccion-ficha">Concurso de acreedores</h3>
             <CamposConcurso valor={form.concurso} onCambio={(concurso) => set("concurso", concurso)} />
             <h3 className="seccion-ficha">Impuesto de los envases de plástico</h3>
-            <Campo etiqueta="Exención de lo que nos compra" id="c_plastico" ancho={4}>
+            <Campo etiqueta="Exención en sus compras" id="c_plastico" ancho={4}>
               <select id="c_plastico" value={form.exencionPlastico} onChange={(e) => set("exencionPlastico", e.target.value as RegimenPlastico | "")}>
-                <option value="">Ninguna: se le repercute</option>
+                <option value="">Ninguna: impuesto repercutido</option>
                 {EXENCIONES_CLIENTE.map((x) => <option key={x.valor} value={x.valor}>{x.nombre}</option>)}
               </select>
             </Campo>
             {form.exencionPlastico && (
-              <Campo etiqueta="Fecha de su declaración previa" id="c_plastico_decl" obligatorio>
+              <Campo etiqueta="Fecha de la declaración previa" id="c_plastico_decl" obligatorio>
                 <input id="c_plastico_decl" type="date" value={form.declaracionPlastico} onChange={(e) => set("declaracionPlastico", e.target.value)} />
               </Campo>
             )}
             <div className="campo ancho-6">
               <label className="casilla" htmlFor="c_plastico_info">
                 <input id="c_plastico_info" type="checkbox" checked={form.informarPlastico} onChange={(e) => set("informarPlastico", e.target.checked)} />
-                Pide que la factura diga el impuesto ya pagado por los envases que no fabricamos
+                Indicar en factura el impuesto pagado por los envases no fabricados por la empresa
               </label>
             </div>
           </div>
@@ -683,8 +683,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
             uso="cobros"
             sinCuentas={
               obligatorios.has("iban")
-                ? "Sin cuentas: en esta empresa el cliente debe tener la cuenta en la que pagará."
-                : "Sin cuentas: sus recibos no se pueden domiciliar. Añade la cuenta en la que pagará."
+                ? "Sin cuentas: el cliente debe tener la cuenta de pago en esta empresa."
+                : "Sin cuentas: los recibos no se pueden domiciliar."
             }
           />
           <SeccionMandatos mandatos={mandatos} prefijo="c" cuentas={bancos.filas} alta={!editando} />
@@ -720,7 +720,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
           <Campo etiqueta="Observaciones internas" id="c_obs" ancho={6}>
             <textarea id="c_obs" rows={4} maxLength={2000} value={form.observaciones} onChange={(e) => set("observaciones", e.target.value)} />
           </Campo>
-          <Campo etiqueta="Observaciones para sus pedidos y facturas" id="c_obsdoc" ancho={6}>
+          <Campo etiqueta="Observaciones de pedidos y facturas" id="c_obsdoc" ancho={6}>
             <textarea id="c_obsdoc" rows={3} maxLength={1000} value={form.observacionesDocumentos} onChange={(e) => set("observacionesDocumentos", e.target.value)} />
           </Campo>
           {editando && <SeccionRegistro tercero={editando} prefijo="c" />}

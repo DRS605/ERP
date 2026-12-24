@@ -115,7 +115,7 @@ public sealed class EdicionPeriodicas
         var cliente = cambiada.Valor;
         if (r.Estado == EstadoPeriodica.Activa && await _calculo.PonerImportesAsync(r, cliente, ct).ConfigureAwait(false) is { } noSale)
         {
-            _avisos.Avisar($"Tal como está no se podría emitir: {noSale.Mensaje}");
+            _avisos.Avisar($"Con estos datos no se puede emitir: {noSale.Mensaje}");
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -382,7 +382,7 @@ public sealed class EdicionPeriodicas
         }
 
         return (await _usuarios.ActivosAsync(empresaId, ct).ConfigureAwait(false)).FirstOrDefault(u => u.Id == pedido) is { } suyo ? Resultado.Ok<Autor?>(suyo)
-            : Resultado.Fallo<Autor?>(Error.Validacion("recurrente.responsable", "Quien la lleva ha de ser un usuario de la empresa."));
+            : Resultado.Fallo<Autor?>(Error.Validacion("recurrente.responsable", "El responsable debe ser un usuario de la empresa."));
     }
 
     private async Task<Resultado<CabeceraPeriodica>> CabeceraAsync(Guid empresaId, CabeceraPeriodica pedida, CabeceraPeriodica? actual, CancellationToken ct)

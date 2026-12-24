@@ -30,7 +30,7 @@ public static class EndpointsReclamacionesVenta
     {
         internal FiltroReclamacionesVenta Filtro() => new(Desde, Hasta, ClienteId, Estado, MotivoId, ResponsableId, AlbaranId, FacturaId, Pendientes ?? false, Vencidas ?? false, Texto);
 
-        internal string? Subtitulo() => Juntar(Dias(Desde, Hasta), Estado is { } e ? ImpresosReclamaciones.Estado(e) : null, Pendientes is true ? "Con algo pendiente" : null, Vencidas is true ? "Fuera de plazo" : null);
+        internal string? Subtitulo() => Juntar(Dias(Desde, Hasta), Estado is { } e ? ImpresosReclamaciones.Estado(e) : null, Pendientes is true ? "Con importes o cantidades pendientes" : null, Vencidas is true ? "Fuera de plazo" : null);
     }
 
     /// <summary>Qué reclamaciones se suman y por qué se juntan.</summary>

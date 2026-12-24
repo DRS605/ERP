@@ -101,7 +101,7 @@ export function Comisiones() {
           )}
         </div>
         {resumen === null && !error && <p className="vacio-ficha">Cargando…</p>}
-        {resumen && resumen.comerciales.length === 0 && <p className="vacio-ficha">Ningún comercial tiene comisiones pendientes en este periodo.</p>}
+        {resumen && resumen.comerciales.length === 0 && <p className="vacio-ficha">Sin comisiones pendientes en este periodo.</p>}
         {resumen && resumen.comerciales.length > 0 && (
           <table className="tabla-ficha" aria-label="Pendiente por comercial">
             <thead>
@@ -109,7 +109,7 @@ export function Comisiones() {
                 <th>Código</th>
                 <th>Comercial</th>
                 <th>Clase</th>
-                <th>Gana la comisión</th>
+                <th>Devengo de la comisión</th>
                 <th className="num">Comisión general</th>
                 <th className="num">Facturas</th>
                 <th className="num">Base de venta</th>
@@ -150,7 +150,7 @@ export function Comisiones() {
             </button>
           )}
         </div>
-        {lista && visibles.length === 0 && <p className="vacio-ficha">Aún no hay liquidaciones de comisiones.</p>}
+        {lista && visibles.length === 0 && <p className="vacio-ficha">No hay liquidaciones de comisiones.</p>}
         {visibles.length > 0 && (
           <TablaLiquidaciones lista={visibles} abierta={abierta} onAbrir={(id) => setAbierta((a) => (a === id ? null : id))} conComercial etiqueta="Liquidaciones de comisiones" />
         )}

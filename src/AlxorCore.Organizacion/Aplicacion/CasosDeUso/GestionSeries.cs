@@ -250,7 +250,7 @@ public sealed class GestionSeries
 
         if (SuyosDe(serie, await ResumenAsync(empresaId, ct).ConfigureAwait(false)).Any())
         {
-            return Resultado.Fallo(Error.Conflicto("serie.con_documentos", $"Hay {DocumentosDeSerie.De(serie.TipoDocumento).EnPlural} con la serie {ComoSeDice(serie)}: no se puede borrar. Dala de baja y no se usará más."));
+            return Resultado.Fallo(Error.Conflicto("serie.con_documentos", $"Existen {DocumentosDeSerie.De(serie.TipoDocumento).EnPlural} con la serie {ComoSeDice(serie)}: no se puede eliminar. Dala de baja."));
         }
 
         var asignaciones = await _asignaciones.ListarAsync(empresaId, ct).ConfigureAwait(false);
@@ -276,7 +276,7 @@ public sealed class GestionSeries
         ArgumentNullException.ThrowIfNull(comando);
         if (!Enum.IsDefined(comando.TipoDocumento))
         {
-            return No(Error.Validacion("serie.tipo_no_valido", "Di de qué documentos es la serie."));
+            return No(Error.Validacion("serie.tipo_no_valido", "Indica el tipo de documento de la serie."));
         }
 
         await BloquearAsync(empresaId, ct).ConfigureAwait(false);
@@ -363,7 +363,7 @@ public sealed class GestionSeries
 
         if (serie.Id == otra.Id || otra.TipoDocumento != serie.TipoDocumento || !otra.Activa)
         {
-            return Resultado.Fallo<int>(Error.Validacion("serie.destino_no_valido", $"Elige otra serie de {DocumentosDeSerie.De(serie.TipoDocumento).EnPlural} que esté activa."));
+            return Resultado.Fallo<int>(Error.Validacion("serie.destino_no_valido", $"Selecciona otra serie de {DocumentosDeSerie.De(serie.TipoDocumento).EnPlural} que esté activa."));
         }
 
         var asignaciones = (await _asignaciones.ListarAsync(empresaId, ct).ConfigureAwait(false)).ToList();
@@ -425,12 +425,12 @@ public sealed class GestionSeries
     {
         if (SuyosDe(serie, numeros).Any())
         {
-            return Error.Conflicto("serie.con_documentos", $"La serie {ComoSeDice(serie)} ya ha numerado documentos: su prefijo no se cambia. Para otro prefijo, haz una serie nueva.");
+            return Error.Conflicto("serie.con_documentos", $"La serie {ComoSeDice(serie)} ya ha numerado documentos: su prefijo no se cambia. Para otro prefijo, crea una serie nueva.");
         }
 
         if (aTipo != serie.TipoDocumento && (general || asignaciones.Any(a => EsDe(a, serie))))
         {
-            return Error.Conflicto("serie.en_uso", $"Con la serie {ComoSeDice(serie)} se numeran {DocumentosDeSerie.De(serie.TipoDocumento).EnPlural}: para otros documentos, haz una serie nueva.");
+            return Error.Conflicto("serie.en_uso", $"Con la serie {ComoSeDice(serie)} se numeran {DocumentosDeSerie.De(serie.TipoDocumento).EnPlural}: para otros documentos, crea una serie nueva.");
         }
 
         return Puesta(serie, await UsosAsync(empresaId, serie, ct).ConfigureAwait(false));
@@ -440,7 +440,7 @@ public sealed class GestionSeries
     {
         if (general)
         {
-            return Error.Conflicto("serie.es_la_general", $"La serie {ComoSeDice(serie)} es la general de la empresa para {DocumentosDeSerie.De(serie.TipoDocumento).EnPlural}: pon antes otra.");
+            return Error.Conflicto("serie.es_la_general", $"La serie {ComoSeDice(serie)} es la general de la empresa para {DocumentosDeSerie.De(serie.TipoDocumento).EnPlural}: asigna antes otra.");
         }
 
         var suyas = asignaciones.Count(a => EsDe(a, serie) && a.Ambito != AmbitoSerie.Empresa);

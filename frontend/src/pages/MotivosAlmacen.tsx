@@ -27,8 +27,8 @@ export function MotivosAlmacen() {
     { clave: "codigo", titulo: "Código", render: (m) => <span className="mono">{m.codigo}</span> },
     { clave: "nombre", titulo: "Motivo", valor: (m) => m.nombre, render: (m) => <><strong>{m.nombre}</strong>{!m.activo && <span className="pill err marca-baja">De baja</span>}</> },
     { clave: "clase", titulo: "Clase", filtro: "opciones", render: (m) => nombreClaseMotivo(m.clase) },
-    { clave: "usos", titulo: "Se usa en", render: usos },
-    { clave: "explicacion", titulo: "Pide explicación", filtro: "opciones", render: (m) => (m.pideExplicacion ? "Sí" : "No") },
+    { clave: "usos", titulo: "Uso", render: usos },
+    { clave: "explicacion", titulo: "Exige explicación", filtro: "opciones", render: (m) => (m.pideExplicacion ? "Sí" : "No") },
   ];
 
   function hecho(mensaje: string) {
@@ -80,7 +80,7 @@ function EditarMotivo({ motivo, onCerrar, onHecho }: { motivo: MotivoAlmacen | n
   if (eliminando) {
     return (
       <Confirmacion titulo={`Eliminar «${motivo?.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setEliminando(false)}>
-        Solo se puede si no está en ningún documento. Si lo está, dalo de baja y dejará de ofrecerse.
+        Solo es posible sin documentos. En otro caso, dalo de baja.
       </Confirmacion>
     );
   }
@@ -95,11 +95,11 @@ function EditarMotivo({ motivo, onCerrar, onHecho }: { motivo: MotivoAlmacen | n
           </select>
         </Campo>
         <fieldset className="campo ancho-6 grupo-casillas">
-          <legend>Se usa en</legend>
+          <legend>Uso</legend>
           {TIPOS_DOCUMENTO.map((t) => casilla(t.uso, t.plural))}
         </fieldset>
-        <div className="campo ancho-6 campo-casilla">{casilla("pideExplicacion", "El documento tiene que explicarlo en sus observaciones")}</div>
-        {motivo && <div className="campo ancho-6 campo-casilla">{casilla("activo", "Se ofrece en los documentos nuevos")}</div>}
+        <div className="campo ancho-6 campo-casilla">{casilla("pideExplicacion", "Exigir explicación en las observaciones del documento")}</div>
+        {motivo && <div className="campo ancho-6 campo-casilla">{casilla("activo", "Disponible en documentos nuevos")}</div>}
       </div>
       {motivo && <button type="button" className="btn small terciario peligro" onClick={() => setEliminando(true)}>Eliminar el motivo</button>}
     </Modal>

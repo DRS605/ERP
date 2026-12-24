@@ -58,11 +58,11 @@ public sealed class MiddlewareErrores
             switch (e)
             {
                 case BadHttpRequestException peticion:
-                    return (peticion.StatusCode, "peticion.no_valida", "Los datos enviados no se entienden: falta alguno o está mal escrito.");
+                    return (peticion.StatusCode, "peticion.no_valida", "Los datos enviados no son válidos: falta alguno o su formato es incorrecto.");
                 case PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } repetido:
                     return (StatusCodes.Status409Conflict, "registro.repetido", Repetido(repetido.ConstraintName ?? ""));
                 case PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation }:
-                    return (StatusCodes.Status409Conflict, "registro.relacionado", "Otra persona acaba de borrar o de usar algo de lo que depende. Vuelve a abrirlo e inténtalo de nuevo.");
+                    return (StatusCodes.Status409Conflict, "registro.relacionado", "Otro usuario ha modificado o eliminado un registro relacionado. Ábrelo de nuevo e inténtalo otra vez.");
                 case PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure }:
                 case DbUpdateConcurrencyException:
                     return (StatusCodes.Status409Conflict, "registro.a_la_vez", "Otra persona lo estaba cambiando a la vez. Vuelve a abrirlo e inténtalo de nuevo.");
@@ -74,13 +74,13 @@ public sealed class MiddlewareErrores
             }
         }
 
-        return (StatusCodes.Status500InternalServerError, "servidor.error", $"Algo ha fallado y no se ha podido terminar. Si se repite, da esta referencia a quien lleva el programa: {referencia}.");
+        return (StatusCodes.Status500InternalServerError, "servidor.error", $"No se ha podido completar la operación por un error interno. Si se repite, facilita esta referencia al administrador: {referencia}.");
     }
 
     // El nombre del índice dice qué se ha repetido.
     private static string Repetido(string indice) =>
         indice.Contains("numero", StringComparison.Ordinal) || indice.Contains("serie", StringComparison.Ordinal) ? "Otra persona acaba de usar ese número. Vuelve a guardar."
-        : indice.Contains("codigo", StringComparison.Ordinal) ? "Otra persona acaba de usar ese código. Pon otro."
-        : indice.Contains("nombre", StringComparison.Ordinal) ? "Otra persona acaba de guardar uno con ese nombre. Pon otro."
+        : indice.Contains("codigo", StringComparison.Ordinal) ? "Otro usuario acaba de usar ese código. Indica otro."
+        : indice.Contains("nombre", StringComparison.Ordinal) ? "Otro usuario acaba de guardar un registro con ese nombre. Indica otro."
         : "Otra persona acaba de guardar lo mismo. Vuelve a abrirlo antes de repetirlo.";
 }

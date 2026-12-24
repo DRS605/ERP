@@ -147,7 +147,7 @@ export function PrevisionTesoreria() {
 
       <h2 style={{ fontSize: 16, margin: "24px 0 10px" }}>Previsiones manuales</h2>
       {previsiones.length === 0 ? (
-        <p className="muted">No hay ingresos ni gastos previstos añadidos a mano.</p>
+        <p className="muted">Sin previsiones manuales.</p>
       ) : (
         <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>

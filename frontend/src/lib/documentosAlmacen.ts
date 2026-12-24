@@ -39,11 +39,11 @@ interface DatosTipo {
   uso: "paraEntradas" | "paraSalidas" | "paraRegularizaciones" | "paraConsumos" | "paraTraspasos";
 }
 export const TIPOS_DOCUMENTO: DatosTipo[] = [
-  { valor: "Entrada", nombre: "Entrada", plural: "Entradas", hecho: "Entrada registrada", persona: "Lo entrega", cantidad: "Entran", uso: "paraEntradas" },
-  { valor: "Salida", nombre: "Salida", plural: "Salidas", hecho: "Salida registrada", persona: "Se lo lleva", cantidad: "Salen", uso: "paraSalidas" },
-  { valor: "Consumo", nombre: "Consumo interno", plural: "Consumos internos", hecho: "Consumo registrado", persona: "Se lo lleva", cantidad: "Se gastan", uso: "paraConsumos" },
-  { valor: "Regularizacion", nombre: "Regularización", plural: "Regularizaciones", hecho: "Regularización registrada", persona: "Lo cuenta", cantidad: "Hay de verdad", uso: "paraRegularizaciones" },
-  { valor: "Traspaso", nombre: "Traspaso", plural: "Traspasos", hecho: "Traspaso hecho", persona: "Se lo lleva", cantidad: "Se envían", uso: "paraTraspasos" },
+  { valor: "Entrada", nombre: "Entrada", plural: "Entradas", hecho: "Entrada registrada", persona: "Entregado por", cantidad: "Entrada", uso: "paraEntradas" },
+  { valor: "Salida", nombre: "Salida", plural: "Salidas", hecho: "Salida registrada", persona: "Recogido por", cantidad: "Salida", uso: "paraSalidas" },
+  { valor: "Consumo", nombre: "Consumo interno", plural: "Consumos internos", hecho: "Consumo registrado", persona: "Recogido por", cantidad: "Consumido", uso: "paraConsumos" },
+  { valor: "Regularizacion", nombre: "Regularización", plural: "Regularizaciones", hecho: "Regularización registrada", persona: "Contado por", cantidad: "Existencias reales", uso: "paraRegularizaciones" },
+  { valor: "Traspaso", nombre: "Traspaso", plural: "Traspasos", hecho: "Traspaso registrado", persona: "Recogido por", cantidad: "Enviado", uso: "paraTraspasos" },
 ];
 /** Los que se hacen en «Entradas y salidas»; los traspasos tienen su propia lista. */
 export const TIPOS_SUELTOS = TIPOS_DOCUMENTO.filter((t) => t.valor !== "Traspaso");
@@ -60,7 +60,7 @@ export const CLASES_MOTIVO: { valor: ClaseMotivo; nombre: string }[] = [
   { valor: "Robo", nombre: "Robo o extravío" },
   { valor: "Muestra", nombre: "Muestras y donativos" },
   { valor: "UsoPropio", nombre: "Uso propio" },
-  { valor: "Inventario", nombre: "Diferencia al contar" },
+  { valor: "Inventario", nombre: "Diferencia de recuento" },
 ];
 export const nombreClaseMotivo = (c: string | null | undefined) => CLASES_MOTIVO.find((x) => x.valor === c)?.nombre ?? "";
 
@@ -349,13 +349,13 @@ export function cuerpoLineas(tipo: TipoDocumento, lineas: LineaEscrita[]): Cuerp
   lineas.forEach((l, i) => {
     const escrita = l.cantidad.trim() || l.lote.trim() || l.observaciones.trim();
     if (!l.articulo) {
-      if (escrita) throw new Error(`Línea ${i + 1}: elige el artículo.`);
+      if (escrita) throw new Error(`Línea ${i + 1}: selecciona el artículo.`);
       return;
     }
     const de = `Línea ${i + 1}, ${l.articulo.nombre}`;
     const cantidad = numero(l.cantidad);
     if (cantidad === null || cantidad < 0 || (cantidad === 0 && tipo !== "Regularizacion")) {
-      throw new Error(tipo === "Regularizacion" ? `${de}: di cuánto hay, aunque sea cero.` : `${de}: la cantidad tiene que ser mayor que cero.`);
+      throw new Error(tipo === "Regularizacion" ? `${de}: indica la cantidad, aunque sea cero.` : `${de}: la cantidad debe ser mayor que cero.`);
     }
     const observaciones = l.observaciones.trim() || null;
     if (tipo === "Entrada") {
@@ -370,13 +370,13 @@ export function cuerpoLineas(tipo: TipoDocumento, lineas: LineaEscrita[]): Cuerp
         return;
       }
       const series = seriesDe(l.lote);
-      if (series.length !== cantidad) throw new Error(`${de}: entran ${cantidad} y hay ${series.length} ${series.length === 1 ? "número" : "números"} de serie. Cada unidad lleva el suyo.`);
+      if (series.length !== cantidad) throw new Error(`${de}: entran ${cantidad} y hay ${series.length} ${series.length === 1 ? "número" : "números"} de serie. Se requiere uno por unidad.`);
       cuerpo.push(...series.map((lote) => ({ ...comun, cantidad: 1, lote })));
       return;
     }
     const lote = loteDelOrigen(l.origen);
     const destino = tipo === "Traspaso" && { ubicacionDestinoId: l.destinoId || null };
-    if (l.origen === DE_DONDE_TOQUE && tipo === "Regularizacion") throw new Error(`${de}: di qué sitio o qué lote has contado.`);
+    if (l.origen === DE_DONDE_TOQUE && tipo === "Regularizacion") throw new Error(`${de}: indica la ubicación o el lote contado.`);
     if (l.origen === DE_DONDE_TOQUE || lote !== null) cuerpo.push({ productoId: l.articulo.id, cantidad, ubicacionId: null, lote, observaciones, exacta: false, ...destino });
     else if (l.origen === OTRO_SITIO) cuerpo.push({ productoId: l.articulo.id, cantidad, ubicacionId: l.ubicacionId || null, lote: l.lote.trim() || null, caducidad: l.caducidad || null, observaciones, exacta: true });
     else cuerpo.push({ productoId: l.articulo.id, cantidad, ...partes(l.origen), observaciones, exacta: true, ...destino });

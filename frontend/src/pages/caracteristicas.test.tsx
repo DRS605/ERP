@@ -168,10 +168,10 @@ describe("Características de un artículo", () => {
   it("guarda solo los valores cambiados, desde el día que se diga", async () => {
     const onGuardado = await abrir();
     expect(await screen.findByLabelText(/^Calibre \(mm\)/)).toHaveValue("72,5");
-    expect(screen.queryByLabelText("Valen desde")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Vigentes desde")).not.toBeInTheDocument();
     escribir("Color", "Rojo");
-    expect(screen.getByLabelText("Valen desde")).toHaveValue(hoyIso());
-    escribir("Valen desde", "2026-03-01");
+    expect(screen.getByLabelText("Vigentes desde")).toHaveValue(hoyIso());
+    escribir("Vigentes desde", "2026-03-01");
     boton("Guardar");
     await waitFor(() => expect(onGuardado).toHaveBeenCalled());
     expect(put).toHaveBeenCalledWith(`${RUTA}/caracteristicas`, { desde: "2026-03-01", valores: [{ caracteristicaId: "color", valor: "Rojo" }] });
@@ -191,7 +191,7 @@ describe("Características de un artículo", () => {
 
   it("un artículo nuevo pide las de la familia que se elige y admite otras", async () => {
     await abrir(null);
-    expect(await screen.findByText(/Ni su familia lleva características/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sin características/)).toBeInTheDocument();
     pestana("Datos");
     escribir(/^Nombre(?! en)/, "Mandarina");
     escribir("Familia", "f2");
@@ -214,7 +214,7 @@ describe("Características de un artículo", () => {
     fireEvent.click(dialogo.getByRole("button", { name: "Quitar el valor 2" }));
     fireEvent.click(dialogo.getByRole("button", { name: "+ Añadir valor" }));
     fireEvent.click(dialogo.getByRole("button", { name: "Guardar" }));
-    expect(await dialogo.findByText("Indica desde qué día vale cada valor.")).toBeInTheDocument();
+    expect(await dialogo.findByText("Indica la fecha de inicio de cada valor.")).toBeInTheDocument();
     fireEvent.change(dialogo.getByLabelText("Desde 1"), { target: { value: "2026-05-01" } });
     fireEvent.change(dialogo.getByLabelText("Valor 1"), { target: { value: "80" } });
     fireEvent.click(dialogo.getByRole("button", { name: "Guardar" }));

@@ -74,7 +74,7 @@ describe("lista", () => {
   it("filtra por el proveedor de la dirección y por situación", async () => {
     await abrir("/precios-compra?proveedor=p1");
     expect(get.mock.calls.some(([r]) => String(r).includes("proveedor=p1"))).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /Han subido 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Subidas 1/ }));
     await waitFor(() => expect(get.mock.calls.some(([r]) => String(r).includes("situacion=Suben"))).toBe(true));
   });
 });
@@ -89,12 +89,12 @@ describe("cambio en bloque", () => {
     post.mockResolvedValue(resultado);
     await abrir();
     expect(screen.getByRole("button", { name: /Modificar precios/ })).toHaveProperty("disabled", true);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Elegir Tornillo de Ferretería SL" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar Tornillo de Ferretería SL" }));
     fireEvent.click(screen.getByRole("button", { name: /Modificar precios/ }));
     const d = screen.getByRole("dialog", { name: "Modificar 1 precio" });
     fireEvent.change(within(d).getByLabelText("Subida (%)"), { target: { value: "5" } });
     fireEvent.change(within(d).getByLabelText("Redondear a"), { target: { value: "0.05" } });
-    expect(texto(await within(d).findByRole("table", { name: "Cómo quedan los precios" }))).toContain("23,10 €");
+    expect(texto(await within(d).findByRole("table", { name: "Precios resultantes" }))).toContain("23,10 €");
     expect(within(d).getByText("Está de oferta hasta el 09/01/2027.")).toBeTruthy();
     const [, cuerpo] = post.mock.calls.slice(-1)[0];
     expect(cuerpo).toMatchObject({ condiciones: [{ productoId: "a1", proveedorId: "p1" }], modo: "Porcentaje", valor: 5, redondeo: 0.05, hasta: null, costeFicha: true, previsualizar: true });
@@ -127,7 +127,7 @@ describe("tarifa del proveedor", () => {
     expect(texto(tabla)).toContain("+10 %");
     fireEvent.click(within(d).getByRole("button", { name: /Sin artículo 1/ }));
     expect(within(tabla).queryByText("Tornillo")).toBeNull();
-    fireEvent.click(within(d).getByRole("button", { name: /No vienen 1/ }));
+    fireEvent.click(within(d).getByRole("button", { name: /No incluidos 1/ }));
     expect(within(d).getByText("Tuerca")).toBeTruthy();
     fireEvent.click(within(d).getByRole("button", { name: "Aplicar a 1 artículo" }));
     expect((await screen.findByRole("status")).textContent).toBe("Tarifa aplicada a 1 artículo.");

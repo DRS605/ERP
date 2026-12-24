@@ -99,7 +99,7 @@ export function useCaracteristicasArticulo({ id, copiaDe, deFamilia }: Opciones)
       if (maestro === null || guardadas === null) return null;
       const falta = editables.find((f) => f.obligatoria && !valor(f).trim());
       if (falta) return `Falta «${falta.caracteristica.nombre}»: es obligatoria en su familia.`;
-      return cambiadas.length > 0 && !desde ? "Indica desde qué día valen los cambios de las características." : null;
+      return cambiadas.length > 0 && !desde ? "Indica la fecha de inicio de los cambios de las características." : null;
     },
     /** Guarda los valores cambiados en el artículo; si no hay ninguno, no hace nada. */
     async guardar(articuloId: string) {

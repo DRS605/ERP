@@ -141,7 +141,7 @@ public sealed class CabecerasDeVenta
         {
             null => Resultado.Fallo<(Guid?, string?)>(Error.Validacion($"{documento.Codigo}.comercial", "No existe ese comercial.")),
             { Activo: false } deBaja => Resultado.Fallo<(Guid?, string?)>(Error.Validacion($"{documento.Codigo}.comercial_de_baja",
-                $"El comercial «{deBaja.Nombre}» está de baja: elige otro o deja {documento.ElNombre} sin comercial.")),
+                $"El comercial «{deBaja.Nombre}» está de baja: selecciona otro o deja {documento.ElNombre} sin comercial.")),
             var otro => Resultado.Ok<(Guid?, string?)>((otro.Id, otro.Nombre)),
         };
     }
@@ -158,7 +158,7 @@ public sealed class CabecerasDeVenta
         {
             null => Resultado.Fallo<(Guid?, string?)>(Error.Validacion($"{documento.Codigo}.transportista", "No existe ese transportista.")),
             { Activo: false } deBaja => Resultado.Fallo<(Guid?, string?)>(Error.Validacion($"{documento.Codigo}.transportista_de_baja",
-                $"El transportista «{deBaja.Nombre}» está de baja: elige otro o deja {documento.ElNombre} sin transportista.")),
+                $"El transportista «{deBaja.Nombre}» está de baja: selecciona otro o deja {documento.ElNombre} sin transportista.")),
             var otro => Resultado.Ok<(Guid?, string?)>((otro.Id, otro.Nombre)),
         };
     }
@@ -175,7 +175,7 @@ public sealed class CabecerasDeVenta
         return id == actual ? Resultado.Ok<(Guid?, string?)>((actual, nombre)) : await _formasPago.ObtenerAsync(id, ct).ConfigureAwait(false) switch
         {
             null => Resultado.Fallo<(Guid?, string?)>(Error.Validacion("forma_pago.no_encontrada", "No existe esa forma de pago.")),
-            { Activo: false } deBaja => Resultado.Fallo<(Guid?, string?)>(Error.Validacion("forma_pago.de_baja", $"La forma de pago «{deBaja.Nombre}» está de baja: elige otra o deja la del cliente.")),
+            { Activo: false } deBaja => Resultado.Fallo<(Guid?, string?)>(Error.Validacion("forma_pago.de_baja", $"La forma de pago «{deBaja.Nombre}» está de baja: selecciona otra o deja la del cliente.")),
             var forma when !MediosPago.ValeParaCobros(forma.Uso) => Resultado.Fallo<(Guid?, string?)>(NoCobra(forma)),
             var forma => Resultado.Ok<(Guid?, string?)>((forma.Id, forma.Nombre)),
         };
@@ -195,7 +195,7 @@ public sealed class CabecerasDeVenta
         foreach (var otro in documentos.Where(d => (d.FormaPagoId ?? habitual?.Id) != (primero.FormaPagoId ?? habitual?.Id)))
         {
             var suyo = $"{char.ToLowerInvariant(otro.Cual[0])}{otro.Cual[1..]}";
-            return Resultado.Fallo<Guid?>(Error.Validacion(codigoError, $"{primero.Cual} se cobra {Como(primero.Nombre)} y {suyo}, {Como(otro.Nombre)}: elige cómo se cobra la factura."));
+            return Resultado.Fallo<Guid?>(Error.Validacion(codigoError, $"{primero.Cual} se cobra {Como(primero.Nombre)} y {suyo}, {Como(otro.Nombre)}: selecciona la forma de cobro de la factura."));
         }
 
         return Resultado.Ok<Guid?>(null);
@@ -204,5 +204,5 @@ public sealed class CabecerasDeVenta
     }
 
     private static Error NoCobra(FormaPagoDto forma) =>
-        Error.Validacion("forma_pago.uso_incompatible", $"La forma de pago «{forma.Nombre}» es solo para pagos a proveedores; elige una de cobro.");
+        Error.Validacion("forma_pago.uso_incompatible", $"La forma de pago «{forma.Nombre}» es solo para pagos a proveedores; selecciona una de cobro.");
 }

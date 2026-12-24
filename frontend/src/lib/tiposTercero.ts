@@ -77,7 +77,7 @@ export function cuerpoTipo(f: FormularioTipo) {
   const nombre = f.nombre.trim();
   if (!nombre) throw new Error("El tipo necesita un nombre.");
   const codigo = f.codigo.trim();
-  if (/\s/.test(codigo)) throw new Error("El código del tipo no lleva espacios.");
+  if (/\s/.test(codigo)) throw new Error("El código del tipo no admite espacios.");
   return {
     codigo: codigo || null,
     nombre,
@@ -92,8 +92,8 @@ export function ambitoBloqueado(tipo: TipoTercero, nuevo: AmbitoTipo, uso: UsoTi
   const otros = uso?.otros ?? [];
   const usanClientes = (uso ? uso.clientes.length : tipo.clientes) > 0 || otros.some((o) => o.origen !== "regla_compra");
   const usanProveedores = (uso ? uso.proveedores.length : tipo.proveedores) > 0 || otros.some((o) => o.origen === "regla_compra");
-  if (nuevo === "Proveedor" && usanClientes) return "Lo llevan clientes, reglas de ventas o cargos por defecto: no puede dejar de ser de clientes.";
-  if (nuevo === "Cliente" && usanProveedores) return "Lo llevan proveedores o reglas de compras: no puede dejar de ser de proveedores.";
+  if (nuevo === "Proveedor" && usanClientes) return "Asignado a clientes, reglas de ventas o conceptos adicionales: no se puede quitar el uso en clientes.";
+  if (nuevo === "Cliente" && usanProveedores) return "Asignado a proveedores o reglas de compras: no se puede quitar el uso en proveedores.";
   return null;
 }
 
@@ -119,5 +119,5 @@ export const verboTerceros = (clientes: number, proveedores: number, singular: s
 /** «Lo lleva 1 proveedor», «Lo llevan 2 clientes y 1 proveedor»; vacío si nadie lo lleva. */
 export function quienLoLleva(clientes: number, proveedores: number) {
   const terceros = describirTerceros(clientes, proveedores);
-  return terceros ? `${verboTerceros(clientes, proveedores, "Lo lleva", "Lo llevan")} ${terceros}` : "";
+  return terceros ? `${verboTerceros(clientes, proveedores, "Asignado a", "Asignado a")} ${terceros}` : "";
 }

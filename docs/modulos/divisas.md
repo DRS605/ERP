@@ -30,7 +30,7 @@ Un cambio mal puesto se corrige o se quita: los documentos guardan el suyo y no 
 
 ### Del Banco Central Europeo
 
-«Traer del Banco Central Europeo» lee los tipos de referencia de los **últimos noventa días** (un XML
+«Importar del Banco Central Europeo» lee los tipos de referencia de los **últimos noventa días** (un XML
 público, sin clave; no se le manda ningún dato de la empresa) y guarda los que falten. Los puestos a
 mano (`Origen = Manual`) no se tocan. Se pulsa cuando hace falta: no se conecta solo. El Banco Central
 Europeo no publica todas las del catálogo (dírham marroquí, dinar argelino, peso argentino…): esas se

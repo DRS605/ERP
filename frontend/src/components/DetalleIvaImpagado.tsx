@@ -37,7 +37,7 @@ export function DetalleIvaImpagado({ dato: d, onCambio }: { dato: IvaImpagado; o
       {s.tramos.length > 1 && (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="El IVA de cada vencimiento">
-            <thead><tr><th>Vencía</th><th className="num">{`${importeEn(d.divisa)} sin cobrar`}</th><th>Se puede desde</th><th>Hasta</th><th>Situación</th></tr></thead>
+            <thead><tr><th>Vencía</th><th className="num">{`${importeEn(d.divisa)} sin cobrar`}</th><th>Recuperable desde</th><th>Hasta</th><th>Situación</th></tr></thead>
             <tbody>
               {s.tramos.map((t, i) => (
                 <tr key={i}>
@@ -64,11 +64,11 @@ export function DetalleIvaImpagado({ dato: d, onCambio }: { dato: IvaImpagado; o
           </table>
         </div>
       )}
-      {d.garantizado > 0 && <p>Avalado o asegurado: <strong>{dinero(d.garantizado)}</strong>. De eso no se recupera el IVA.</p>}
+      {d.garantizado > 0 && <p>Avalado o asegurado: <strong>{dinero(d.garantizado)}</strong>. Sin recuperación del IVA de ese importe.</p>}
       {puede && (
         <div className="acciones-saldo">
           {s.estado === "SePuede" && <button type="button" className="btn small" onClick={() => setAbierto("recuperar")}>Recuperar el IVA…</button>}
-          {remedio && !s.porConcurso && <button type="button" className="btn small secondary" onClick={() => setAbierto("reclamar")}>{d.esAdministracion ? "Anotar el certificado…" : "Anotar una reclamación…"}</button>}
+          {remedio && !s.porConcurso && <button type="button" className="btn small secondary" onClick={() => setAbierto("reclamar")}>{d.esAdministracion ? "Registrar certificado…" : "Registrar reclamación…"}</button>}
           {(remedio || d.garantizado > 0) && <button type="button" className="btn small secondary" onClick={() => setAbierto("garantia")}>Parte avalada o asegurada…</button>}
         </div>
       )}
@@ -77,7 +77,7 @@ export function DetalleIvaImpagado({ dato: d, onCambio }: { dato: IvaImpagado; o
       {abierto === "garantia" && <ParteGarantizada dato={d} onHecho={hecho} onCerrar={() => setAbierto(null)} />}
       {quitando && (
         <Confirmacion titulo="Quitar la reclamación" textoAceptar="Quitar" peligro onCancelar={() => setQuitando(null)}
-          onAceptar={async () => { await api.del(`/iva-impagados/${d.facturaId}/reclamaciones/${quitando.id}`); toast("Reclamación quitada.", "ok"); hecho(); }}>
+          onAceptar={async () => { await api.del(`/iva-impagados/${d.facturaId}/reclamaciones/${quitando.id}`); toast("Reclamación eliminada.", "ok"); hecho(); }}>
           {nombreMedio(quitando.medio)}, del {fecha(quitando.fecha)}{quitando.referencia && `, con la referencia ${quitando.referencia}`}.
         </Confirmacion>
       )}
@@ -90,14 +90,14 @@ function ParteGarantizada({ dato: d, onHecho, onCerrar }: { dato: IvaImpagado; o
   const [importe, setImporte] = useState(d.garantizado ? String(d.garantizado).replace(".", ",") : "");
   async function guardar() {
     const n = importe.trim() === "" ? 0 : leerImporte(importe);
-    if (Number.isNaN(n)) throw new Error("Escribe un importe.");
+    if (Number.isNaN(n)) throw new Error("Indica un importe.");
     await api.put(`/iva-impagados/${d.facturaId}/garantizado`, { importe: n });
     toast("Guardado.", "ok");
     onHecho();
   }
   return (
-    <Modal titulo={`Lo que está avalado o asegurado de la ${d.numero}`} onGuardar={guardar} onCerrar={onCerrar}>
-      <p>Deben {dineroEn(d.divisa).dinero(d.pendiente)}. De lo que cubre un aval, una hipoteca o un seguro de crédito no se recupera el IVA.</p>
+    <Modal titulo={`Importe avalado o asegurado de la ${d.numero}`} onGuardar={guardar} onCerrar={onCerrar}>
+      <p>Deuda: {dineroEn(d.divisa).dinero(d.pendiente)}. El importe cubierto por aval, hipoteca o seguro de crédito no permite recuperar el IVA.</p>
       <div className="rejilla"><Campo etiqueta={importeEn(d.divisa)} id="pg_importe" ancho={3}><input id="pg_importe" className="num" inputMode="decimal" value={importe} onChange={(e) => setImporte(e.target.value)} /></Campo></div>
     </Modal>
   );
@@ -113,10 +113,10 @@ export function IvaDeLaFactura({ facturaId, version, onCambio }: { facturaId: st
   }, [facturaId]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(leer, [leer, version]);
-  if (!dato || dato.situacion.motivo === "No lleva IVA que recuperar.") return null;
+  if (!dato || dato.situacion.motivo === "Sin IVA recuperable.") return null;
   return (
-    <section aria-label="El IVA de lo que no se ha cobrado">
-      <div className="cabecera-cobros"><h3 className="seccion-ficha">El IVA de lo que no se ha cobrado</h3><Enlace a="/iva-impagados">Todas las impagadas</Enlace></div>
+    <section aria-label="El IVA de las facturas impagadas">
+      <div className="cabecera-cobros"><h3 className="seccion-ficha">El IVA de las facturas impagadas</h3><Enlace a="/iva-impagados">Todas las impagadas</Enlace></div>
       <DetalleIvaImpagado dato={dato} onCambio={onCambio} />
     </section>
   );

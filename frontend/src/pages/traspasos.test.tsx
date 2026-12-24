@@ -88,35 +88,35 @@ describe("Traspasos", () => {
     post.mockResolvedValue(TRASPASO);
     montar("/traspasos/nuevo?productoId=p");
     expect(await screen.findByRole("heading", { name: "Nuevo traspaso" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText("Sale de")).toHaveValue("a1"));
+    await waitFor(() => expect(screen.getByLabelText("Origen")).toHaveValue("a1"));
     // De lo que está en tránsito no se saca, y a un almacén bloqueado no se lleva nada.
     const nombres = (e: string) => within(screen.getByLabelText(e)).getAllByRole("option").map((o) => o.textContent);
-    expect(nombres("Sale de")).toEqual(["Central", "Tienda", "Nave", "Viejo (bloqueado)"]);
-    expect(nombres("Va a")).toEqual(["Sin elegir", "Central, a otra ubicación", "Tienda", "Nave"]);
-    escribir("Se envían, línea 1", "8");
+    expect(nombres("Origen")).toEqual(["Central", "Tienda", "Nave", "Viejo (bloqueado)"]);
+    expect(nombres("Destino:")).toEqual(["Sin elegir", "Central, a otra ubicación", "Tienda", "Nave"]);
+    escribir("Enviado, línea 1", "8");
     fireEvent.click(screen.getByText("Enviar"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Elige a qué almacén va.");
-    escribir("Va a", "a2");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Selecciona el almacén de destino.");
+    escribir("Destino:", "a2");
     escribir("Transportista", "tr1");
     escribir("Matrícula", "1234BBB");
     escribir("Bultos", "4");
-    fireEvent.change(await screen.findByLabelText("Dónde se deja, línea 1"), { target: { value: "t-1" } });
+    fireEvent.change(await screen.findByLabelText("Ubicación de destino, línea 1"), { target: { value: "t-1" } });
     fireEvent.click(screen.getByText("Enviar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/documentos", expect.objectContaining({
       tipo: "Traspaso", almacenId: "a1", almacenDestinoId: "a2", recepcionAparte: true, transportistaId: "tr1", matricula: "1234BBB", bultos: 4, motivoId: "reponer", registrar: true,
       lineas: [{ productoId: "p", cantidad: 8, ubicacionId: null, lote: null, observaciones: null, exacta: false, ubicacionDestinoId: "t-1" }],
     })));
-    expect(await screen.findByText("Traspaso enviado: TRA2026/000001. Recíbelo cuando llegue.")).toBeInTheDocument();
+    expect(await screen.findByText("Traspaso enviado: TRA2026/000001. Registra la recepción a su llegada.")).toBeInTheDocument();
   });
 
   it("dentro del mismo almacén solo cambia de ubicación: ni viaja ni se recibe aparte", async () => {
     post.mockResolvedValue({ ...TRASPASO, estado: "Registrado", recepcionAparte: false });
     montar("/traspasos/nuevo?productoId=p&almacenId=a1&almacenDestinoId=a1");
-    expect(await screen.findByLabelText("Dónde se deja, línea 1")).toHaveValue("");
+    expect(await screen.findByLabelText("Ubicación de destino, línea 1")).toHaveValue("");
     expect(screen.queryByLabelText("Transportista")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Cuándo llega")).not.toBeInTheDocument();
-    escribir("Se envían, línea 1", "2");
-    escribir("Dónde se deja, línea 1", "u2");
+    expect(screen.queryByLabelText("Llegada prevista")).not.toBeInTheDocument();
+    escribir("Enviado, línea 1", "2");
+    escribir("Ubicación de destino, línea 1", "u2");
     fireEvent.click(screen.getByText("Registrar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/documentos", expect.objectContaining({ almacenDestinoId: "a1", recepcionAparte: false, transportistaId: null, bultos: null })));
   });
@@ -126,15 +126,15 @@ describe("Traspasos", () => {
     montar("/traspasos/t1");
     fireEvent.click(await screen.findByRole("button", { name: "Recibir" }));
     const dialogo = within(screen.getByRole("dialog"));
-    expect(dialogo.getByLabelText("Llega, línea 1")).toHaveValue(10);
-    expect(dialogo.queryByLabelText("Lo que falta, línea 1")).not.toBeInTheDocument();
-    fireEvent.change(dialogo.getByLabelText("Llega, línea 1"), { target: { value: "7" } });
-    fireEvent.change(dialogo.getByLabelText("Lo que falta, línea 1"), { target: { value: "SeDaDeBaja" } });
-    fireEvent.change(await dialogo.findByLabelText("Dónde se deja, línea 1"), { target: { value: "t-1" } });
-    fireEvent.change(dialogo.getByLabelText("Lo recibe"), { target: { value: "Luis" } });
+    expect(dialogo.getByLabelText("Recibido, línea 1")).toHaveValue(10);
+    expect(dialogo.queryByLabelText("Pendiente, línea 1")).not.toBeInTheDocument();
+    fireEvent.change(dialogo.getByLabelText("Recibido, línea 1"), { target: { value: "7" } });
+    fireEvent.change(dialogo.getByLabelText("Pendiente, línea 1"), { target: { value: "SeDaDeBaja" } });
+    fireEvent.change(await dialogo.findByLabelText("Ubicación de destino, línea 1"), { target: { value: "t-1" } });
+    fireEvent.change(dialogo.getByLabelText("Recibido por"), { target: { value: "Luis" } });
     fireEvent.click(dialogo.getByRole("button", { name: "Recibir" }));
-    expect(await dialogo.findByRole("alert")).toHaveTextContent("Di por qué se da de baja lo que no ha llegado.");
-    fireEvent.change(dialogo.getByLabelText("Por qué se da de baja"), { target: { value: "rotura" } });
+    expect(await dialogo.findByRole("alert")).toHaveTextContent("Indica el motivo de la baja de lo no recibido.");
+    fireEvent.change(dialogo.getByLabelText("Motivo de la baja"), { target: { value: "rotura" } });
     fireEvent.click(dialogo.getByRole("button", { name: "Recibir" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/documentos/t1/recibir", expect.objectContaining({
       persona: "Luis", motivoId: "rotura",
@@ -144,10 +144,10 @@ describe("Traspasos", () => {
     expect(await screen.findByText("3 cajas de baja")).toBeInTheDocument();
     expect(screen.getByText(/6,00/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Recibir" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Lo recibido" }));
-    expect(screen.getByText(/Lo recibió Luis; lo apuntó Rosa/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Recepción" }));
+    expect(screen.getByText(/Recibido por Luis; registrado por Rosa/)).toBeInTheDocument();
     expect(screen.getByText("T-01")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Quién lo ha hecho" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Usuario" }));
     expect(screen.getByText("Enviado")).toBeInTheDocument();
     expect(screen.getByText("Recibido el 21/12/2026")).toBeInTheDocument();
   });
@@ -157,10 +157,10 @@ describe("Lo que se envía al recibir", () => {
   it("no admite más de lo que venía, ni una recepción sin nada, y pide la explicación que toque", () => {
     const f = recepcionDe(TRASPASO);
     const con = (cambio: Partial<(typeof f.lineas)[number]>) => ({ ...f, lineas: f.lineas.map((l) => ({ ...l, ...cambio })) });
-    expect(() => cuerpoRecepcion(con({ llega: "11" }), MOTIVOS)).toThrow("Zumo: vienen 10 cajas.");
-    expect(() => cuerpoRecepcion(con({ llega: "" }), MOTIVOS)).toThrow("Di qué ha llegado");
+    expect(() => cuerpoRecepcion(con({ llega: "11" }), MOTIVOS)).toThrow("Zumo: se esperan 10 cajas.");
+    expect(() => cuerpoRecepcion(con({ llega: "" }), MOTIVOS)).toThrow("Indica la cantidad recibida");
     expect(cuerpoRecepcion(con({ llega: "", falta: "VuelveAlOrigen" }), MOTIVOS)).toMatchObject({ motivoId: null, lineas: [{ cantidad: 0, falta: "VuelveAlOrigen" }, { cantidad: 0 }] });
-    expect(() => cuerpoRecepcion({ ...con({ llega: "9.5", falta: "SeDaDeBaja" }), motivoId: "robo" }, MOTIVOS)).toThrow("pide una explicación");
+    expect(() => cuerpoRecepcion({ ...con({ llega: "9.5", falta: "SeDaDeBaja" }), motivoId: "robo" }, MOTIVOS)).toThrow("exige una explicación");
   });
 
   it("dice qué se hizo con lo que no llegó", () => {

@@ -41,13 +41,13 @@ public static class SerieUbicaciones
 
         if (tramos.TrueForAll(t => t is [null]))
         {
-            return Fallo("Di al menos los pasillos, las estanterías, las alturas o los huecos que hay.");
+            return Fallo("Indica al menos los pasillos, las estanterías, las alturas o los huecos.");
         }
 
         var cuantas = tramos.Aggregate(1L, (total, t) => total * t.Count);
         if (cuantas > Maximo)
         {
-            return Fallo($"Son {cuantas} ubicaciones y se pueden dar de alta {Maximo} de una vez: hazlo por zonas o por pasillos.");
+            return Fallo($"Son {cuantas} ubicaciones y se pueden crear {Maximo} a la vez: créalas por zonas o por pasillos.");
         }
 
         var zona = Almacen.Texto(patron.Zona);
@@ -66,7 +66,7 @@ public static class SerieUbicaciones
 
         // Sin separador, «1» y «11» de dos tramos dan el mismo código que «11» y «1».
         return ubicaciones.GroupBy(u => u.Codigo, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Skip(1).Any()) is { } repetido
-            ? Fallo($"El código «{repetido.Key}» sale dos veces: pon un separador o quita lo repetido.")
+            ? Fallo($"El código «{repetido.Key}» está duplicado: indica un separador o elimina el repetido.")
             : Resultado.Ok<IReadOnlyList<DatosUbicacion>>(ubicaciones);
     }
 
@@ -86,13 +86,13 @@ public static class SerieUbicaciones
             if (extremos.Length != 2 || Intervalo(extremos[0], extremos[1]) is not { } intervalo)
             {
                 return Resultado.Fallo<IReadOnlyList<string>>(Error.Validacion("ubicacion.serie_invalida",
-                    $"«{parte}» no vale para {que}: pon un intervalo de menor a mayor, de números (1-12) o de letras (A-F), o los valores separados por comas."));
+                    $"«{parte}» no es válido para {que}: indica un intervalo de menor a mayor, de números (1-12) o de letras (A-F), o los valores separados por comas."));
             }
 
             valores.AddRange(intervalo);
             if (valores.Count > Maximo)
             {
-                return Resultado.Fallo<IReadOnlyList<string>>(Error.Validacion("ubicacion.serie_invalida", $"«{parte}» son demasiados: como mucho {Maximo}."));
+                return Resultado.Fallo<IReadOnlyList<string>>(Error.Validacion("ubicacion.serie_invalida", $"«{parte}» supera el máximo de {Maximo} valores."));
             }
         }
 

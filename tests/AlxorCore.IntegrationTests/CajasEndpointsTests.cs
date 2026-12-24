@@ -163,7 +163,7 @@ public sealed class CajasEndpointsTests : IClassFixture<FabricaApiPruebas>
         using (var hoja = PdfDocument.Open(await c.GetByteArrayAsync($"/cajas/cierres/{Id(cierre)}/pdf")))
         {
             var texto = string.Concat(hoja.GetPages().Select(p => p.Text));
-            texto.Should().Contain("Cierre de caja").And.Contain("Falta un euro").And.Contain("Ingreso en el banco").And.Contain("Bar La Plaza SL").And.Contain("Se deja en el cajón");
+            texto.Should().Contain("Cierre de caja").And.Contain("Falta un euro").And.Contain("Ingreso en el banco").And.Contain("Bar La Plaza SL").And.Contain("Efectivo en caja");
         }
 
         using (var rollo = PdfDocument.Open(await c.GetByteArrayAsync($"/cajas/cierres/{Id(cierre)}/pdf?rollo=true")))

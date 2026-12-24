@@ -214,10 +214,10 @@ public sealed class Recuento : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(existencias);
         var error = d.AlmacenId == Guid.Empty ? Error.Validacion("recuento.almacen_vacio", "Indica el almacén a recontar.")
             : d.Fecha > reloj.Hoy ? Error.Validacion("recuento.fecha_futura", "La fecha no puede ser posterior a hoy.")
-            : d.AlmacenEnMarcha && d.Fecha != reloj.Hoy ? Error.Validacion("recuento.en_marcha_pasado", "Con el almacén en marcha se compara con lo que hay hoy: quita la fecha o esa opción.")
+            : d.AlmacenEnMarcha && d.Fecha != reloj.Hoy ? Error.Validacion("recuento.en_marcha_pasado", "Con el almacén en funcionamiento se compara con las existencias actuales: quita la fecha o esa opción.")
             : d.Descripcion?.Trim().Length > LongitudMaximaDescripcion ? Error.Validacion("recuento.descripcion_larga", $"La descripción no puede pasar de {LongitudMaximaDescripcion} caracteres.")
-            : existencias.Count == 0 ? Error.Validacion("recuento.sin_existencias", "No hay existencias que recontar en lo que has elegido.")
-            : existencias.Count > MaximoLineas ? Error.Validacion("recuento.demasiadas_lineas", $"Salen {existencias.Count} líneas y caben {MaximoLineas}: cuenta por familias o por ubicaciones.")
+            : existencias.Count == 0 ? Error.Validacion("recuento.sin_existencias", "Sin existencias que recontar en la selección.")
+            : existencias.Count > MaximoLineas ? Error.Validacion("recuento.demasiadas_lineas", $"El recuento tendría {existencias.Count} líneas y admite {MaximoLineas}: divídelo por familias o por ubicaciones.")
             : null;
         if (error is not null)
         {
@@ -270,9 +270,9 @@ public sealed class Recuento : RaizAgregadoEmpresa<Guid>
         var lote = Limpio(e.Lote);
         var repetida = _lineas.Find(l => l.ProductoId == e.ProductoId && l.UbicacionId == e.UbicacionId && string.Equals(l.Lote, lote, StringComparison.Ordinal));
         var error = PorQueNoSeCuenta() ?? ErrorEn(cantidad, observaciones)
-            ?? (e.ProductoId == Guid.Empty ? Error.Validacion("recuento.sin_articulo", "Elige el artículo.")
-                : repetida is not null ? Error.Conflicto("recuento.linea_repetida", $"Ya está en el recuento, en la línea {repetida.Orden}: anota ahí lo que has contado.")
-                : _lineas.Count >= MaximoLineas ? Error.Validacion("recuento.demasiadas_lineas", $"Un recuento lleva {MaximoLineas} líneas como mucho.")
+            ?? (e.ProductoId == Guid.Empty ? Error.Validacion("recuento.sin_articulo", "Selecciona el artículo.")
+                : repetida is not null ? Error.Conflicto("recuento.linea_repetida", $"Ya está en el recuento, en la línea {repetida.Orden}: indica ahí la cantidad.")
+                : _lineas.Count >= MaximoLineas ? Error.Validacion("recuento.demasiadas_lineas", $"Un recuento admite {MaximoLineas} líneas como máximo.")
                 : null);
         if (error is not null)
         {
@@ -300,7 +300,7 @@ public sealed class Recuento : RaizAgregadoEmpresa<Guid>
 
         if (!linea.Anadida)
         {
-            return Resultado.Fallo(Error.Validacion("recuento.linea_de_la_foto", "Esa línea salió al abrir el recuento: si no la vas a contar, déjala en blanco."));
+            return Resultado.Fallo(Error.Validacion("recuento.linea_de_la_foto", "La línea procede de la apertura del recuento: si no se cuenta, déjala en blanco."));
         }
 
         _lineas.Remove(linea);
@@ -317,7 +317,7 @@ public sealed class Recuento : RaizAgregadoEmpresa<Guid>
 
         if (!_lineas.Exists(l => l.Contada))
         {
-            return Resultado.Fallo(Error.Validacion("recuento.nada_contado", "Todavía no se ha contado nada."));
+            return Resultado.Fallo(Error.Validacion("recuento.nada_contado", "Sin líneas contadas."));
         }
 
         Estado = EstadoRecuento.Contado;
@@ -354,7 +354,7 @@ public sealed class Recuento : RaizAgregadoEmpresa<Guid>
 
         if (SinVerTeorico)
         {
-            return Resultado.Fallo<IReadOnlyList<(LineaRecuento, decimal)>>(Error.Validacion("recuento.sin_revisar", "Es un recuento a ciegas: dalo por contado y mira las diferencias antes de regularizar."));
+            return Resultado.Fallo<IReadOnlyList<(LineaRecuento, decimal)>>(Error.Validacion("recuento.sin_revisar", "Recuento a ciegas: termínalo y revisa las diferencias antes de regularizar."));
         }
 
         return Resultado.Ok<IReadOnlyList<(LineaRecuento, decimal)>>(_lineas.OrderBy(l => l.Orden)
@@ -407,7 +407,7 @@ public sealed class Recuento : RaizAgregadoEmpresa<Guid>
     private Error? PorQueNoSeCuenta() => Estado switch
     {
         EstadoRecuento.Abierto => null,
-        EstadoRecuento.Contado => Error.Validacion("recuento.no_abierto", "El recuento está dado por contado: vuelve a abrirlo para cambiar algo."),
+        EstadoRecuento.Contado => Error.Validacion("recuento.no_abierto", "El recuento está terminado: reábrelo para modificarlo."),
         _ => YaCerrado(),
     };
 

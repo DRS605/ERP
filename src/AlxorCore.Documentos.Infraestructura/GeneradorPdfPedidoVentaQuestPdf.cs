@@ -99,7 +99,7 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
             PlantillaImpreso.EscribirDescripcion(col.Item(), t, linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad - linea.CantidadAnulada);
             if (linea.CantidadAnulada > 0m)
             {
-                col.Item().Text(t.Con("De {0} que se pidieron, ya no se entregan {1}.", t.Cantidad(linea.Cantidad), t.Cantidad(linea.CantidadAnulada))).FontSize(8).FontColor(PlantillaImpreso.Gris);
+                col.Item().Text(t.Con("Cantidad pedida: {0}. Cantidad cancelada: {1}.", t.Cantidad(linea.Cantidad), t.Cantidad(linea.CantidadAnulada))).FontSize(8).FontColor(PlantillaImpreso.Gris);
             }
         });
 }

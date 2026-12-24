@@ -172,7 +172,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const guardadoEn = useUbicacionesDefecto({ recurso: "productos", id, copiaDe: copiaDe?.id, familiaId: form.familiaId, familiaGuardada: editando?.familiaId });
   const deFamilia = familia?.efectivos;
   const ivaVenta = form.codigoIva || deFamilia?.codigoIva || general;
-  const ivaPropuesto = editando ? undefined : deFamilia?.codigoIva ? `El de la familia (${deFamilia.codigoIva})` : `El general de la empresa (${general})`;
+  const ivaPropuesto = editando ? undefined : deFamilia?.codigoIva ? `Según familia (${deFamilia.codigoIva})` : `General de la empresa (${general})`;
   const porcentajeIva = impuestos.find((i) => i.codigo === ivaVenta)?.porcentaje ?? editando?.porcentajeIva ?? 21;
   const venta = numeroDeTexto(form.precioUnitario);
   const coste = numeroDeTexto(form.precioCompra) ?? 0;
@@ -217,7 +217,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       if (e instanceof ErrorArticulo) throw new ErrorFicha(e.message, e.pestana);
       throw e;
     }
-    if (copiaDe && !composicionLeida && !falloComposicion) throw new ErrorFicha("Aún se está leyendo la composición del artículo que copias: guarda de nuevo en un momento.", "composicion");
+    if (copiaDe && !composicionLeida && !falloComposicion) throw new ErrorFicha("La composición del artículo de origen se está cargando. Guarda de nuevo en unos segundos.", "composicion");
     const falta = faltaObligatorio(
       obligatorios,
       { referencia: form.referencia || siguienteCodigo || editando?.referencia, familia: form.familiaId, proveedor: form.proveedorHabitualId, codigo_barras: form.codigosBarras.find((c) => c.codigo.trim())?.codigo ?? "" },
@@ -262,7 +262,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       if (!base || cambianNiveles(base, form)) pasos.push([() => api.put(`/productos/${idGuardado}/niveles-stock`, niveles), "almacen", "su reposición"]);
       if (!esServicio) {
         pasos.push([() => nivelesPorAlmacen.guardar(idGuardado), "almacen", "sus niveles por almacén"]);
-        pasos.push([() => guardadoEn.guardar(idGuardado), "almacen", "dónde se guarda"]);
+        pasos.push([() => guardadoEn.guardar(idGuardado), "almacen", "la ubicación"]);
       }
       pasos.push([() => condiciones.guardar(idGuardado, form), "proveedores", "sus proveedores"]);
       pasos.push([() => guardarComposicion(idGuardado), "composicion", "su composición"]);
@@ -338,7 +338,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
               <p className="aviso nota-fila" role="note">
                 <span>{familia?.nombre} lleva {diferencias.map((d) => `${d.nombre.toLowerCase()}: ${d.texto}`).join("; ")}.</span>
                 <button type="button" className="btn small secondary" onClick={() => setForm((f) => diferencias.reduce((x, d) => ({ ...x, ...d.cambio }), f))}>
-                  Poner lo de la familia
+                  Aplicar los datos de la familia
                 </button>
               </p>
             )}
@@ -349,7 +349,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
               </Campo>
             )}
             {form.actividadNegocioId && (actividades.length > 1 || form.otrasActividades.length > 0) && (
-              <Campo etiqueta="Otras actividades que lo usan" id="ar_otras" ancho={3}>
+              <Campo etiqueta="Otras actividades" id="ar_otras" ancho={3}>
                 <SelectorVarios id="ar_otras" valores={form.otrasActividades} opciones={actividades.filter((a) => a.id !== form.actividadNegocioId)} onCambio={(v) => set("otrasActividades", v)} anadir="Añadir otra" />
               </Campo>
             )}
@@ -362,22 +362,22 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
             <div className="campo ancho-3 campo-casilla">
               <label className="casilla" htmlFor="ar_vende">
                 <input id="ar_vende" type="checkbox" checked={form.seVende} onChange={(e) => set("seVende", e.target.checked)} />
-                Se vende
+                Artículo de venta
               </label>
             </div>
             <div className="campo ancho-3 campo-casilla">
               <label className="casilla" htmlFor="ar_compra">
                 <input id="ar_compra" type="checkbox" checked={form.seCompra} onChange={(e) => set("seCompra", e.target.checked)} />
-                Se compra
+                Artículo de compra
               </label>
             </div>
             {(!form.seVende || !form.seCompra) && (
               <p className="nota-campo nota-fila">
                 {!form.seVende && !form.seCompra
-                  ? "No saldrá en documentos de venta ni de compra."
+                  ? "No disponible en documentos de venta ni de compra."
                   : !form.seVende
-                    ? "No saldrá en presupuestos, pedidos de venta, facturas ni tickets."
-                    : "No saldrá en pedidos de compra."}
+                    ? "No disponible en documentos de venta."
+                    : "No disponible en pedidos de compra."}
               </p>
             )}
             <NombresEnIdiomas id="ar_nombre" que="Nombre" valor={form.nombreEnIdiomas} maxLength={200} onCambio={(v) => set("nombreEnIdiomas", v)} />
@@ -402,7 +402,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           <div className="rejilla">
             <Campo etiqueta="Precio de venta sin IVA" id="ar_venta">
               <input id="ar_venta" className="num" inputMode="decimal" readOnly={precioDeComponentes} value={form.precioUnitario} onChange={(e) => set("precioUnitario", e.target.value)} />
-              {precioDeComponentes && <p className="nota-campo">Sale de los de sus componentes.</p>}
+              {precioDeComponentes && <p className="nota-campo">Se calcula con los de sus componentes.</p>}
             </Campo>
             <Campo etiqueta="IVA" id="ar_iva">
               <SelectorIva id="ar_iva" valor={form.codigoIva} opciones={impuestosDeVenta(impuestos)} vacio={ivaPropuesto} onCambio={(v) => set("codigoIva", v)} />
@@ -413,7 +413,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
             </Campo>
             <Campo etiqueta="Precio de compra" id="ar_coste">
               <input id="ar_coste" className="num" inputMode="decimal" readOnly={costeDeComponentes} value={form.precioCompra} onChange={(e) => set("precioCompra", e.target.value)} />
-              {costeDeComponentes && <p className="nota-campo">Lo que cuestan sus componentes.</p>}
+              {costeDeComponentes && <p className="nota-campo">Suma del coste de sus componentes.</p>}
             </Campo>
             <Campo etiqueta="Margen sobre la venta (%)" id="ar_margen">
               <input id="ar_margen" key={`${form.precioUnitario}|${form.precioCompra}`} className="num" inputMode="decimal" readOnly={precioDeComponentes || coste <= 0}
@@ -421,7 +421,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
             </Campo>
             <Campo etiqueta="Comisión del comercial (%)" id="ar_comision">
               <input id="ar_comision" className="num" inputMode="decimal" value={form.comisionVenta} onChange={(e) => set("comisionVenta", e.target.value)} />
-              {!form.comisionVenta.trim() && <p className="nota-campo">{typeof deFamilia?.comisionVenta === "number" ? `La de ${familia?.nombre}: ${deFamilia.comisionVenta.toLocaleString("es-ES")} %` : "Vacía, la de cada comercial."}</p>}
+              {!form.comisionVenta.trim() && <p className="nota-campo">{typeof deFamilia?.comisionVenta === "number" ? `Según ${familia?.nombre}: ${deFamilia.comisionVenta.toLocaleString("es-ES")} %` : "Sin indicar: según comercial."}</p>}
             </Campo>
           </div>
           <div className="cifras-riesgo" aria-label="Resumen de precios">
@@ -435,7 +435,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                 <span className="cifra-titulo">Margen objetivo de {familia?.nombre}</span>
                 <span className="cifra-valor">{deFamilia.margenObjetivo.toLocaleString("es-ES")} %</span>
                 <span className="cifra-detalle">
-                  {precioObjetivo === null ? "Pon el precio de compra para calcular el de venta" : precioObjetivo === venta ? "Es el precio que tiene" : precioDeComponentes ? `Sería ${eurPrecio(precioObjetivo)}` : (
+                  {precioObjetivo === null ? "Indica el precio de compra para calcular el de venta" : precioObjetivo === venta ? "Coincide con el precio actual" : precioDeComponentes ? `Propuesto: ${eurPrecio(precioObjetivo)}` : (
                     <button type="button" className="btn small secondary" onClick={() => set("precioUnitario", String(precioObjetivo).replace(".", ","))}>
                       Vender a {eurPrecio(precioObjetivo)}
                     </button>
@@ -455,7 +455,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           </div>
           {editando && (
             <>
-              <h3 className="seccion-ficha">Lo que cuesta</h3>
+              <h3 className="seccion-ficha">Costes</h3>
               <CostesArticulo productoId={editando.id} unidad={editando.unidad} venta={venta} coste={coste} costeDeComponentes={costeDeComponentes} objetivo={deFamilia?.margenObjetivo ?? null}
                 onVender={puedeEditar && !precioDeComponentes ? (precio) => set("precioUnitario", String(precio).replace(".", ",")) : undefined} />
               <h3 className="seccion-ficha">En las tarifas de venta</h3>
@@ -474,7 +474,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           ) : (
             <table className="tabla-ficha" aria-label="Histórico de precios">
               <thead>
-                <tr><th>Fecha</th><th className="num">Venta</th><th className="num">Compra</th><th className="num">Margen</th><th>Cómo</th><th>Quién</th></tr>
+                <tr><th>Fecha</th><th className="num">Venta</th><th className="num">Compra</th><th className="num">Margen</th><th>Reposición</th><th>Usuario</th></tr>
               </thead>
               <tbody>
                 {historico.map((h) => (
@@ -483,15 +483,15 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                     <td className="num" data-titulo="Venta">{eurPrecio(h.precioVenta)}</td>
                     <td className="num" data-titulo="Compra">{eurPrecio(h.precioCompra)}</td>
                     <td className="num" data-titulo="Margen">{(() => { const m = margen(h.precioVenta, h.precioCompra); return m === null ? "—" : `${m.toLocaleString("es-ES")} %`; })()}</td>
-                    <td data-titulo="Cómo"><span>{!h.proceso || h.proceso === "Manual" ? "En su ficha" : PROCESOS[h.proceso]}{h.detalle && <span className="dato-menor">{h.detalle}</span>}</span></td>
-                    <td data-titulo="Quién">{h.usuario ?? ""}</td>
+                    <td data-titulo="Reposición"><span>{!h.proceso || h.proceso === "Manual" ? "En su ficha" : PROCESOS[h.proceso]}{h.detalle && <span className="dato-menor">{h.detalle}</span>}</span></td>
+                    <td data-titulo="Usuario">{h.usuario ?? ""}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
           {ir && editando && sesion.tienePermiso("informe.leer") && (
-            <div className="pie-lista"><button type="button" className="btn small secondary" onClick={() => ir(`/cambios-precio?articulo=${editando.id}`)}>Cambios en las tarifas y los clientes</button></div>
+            <div className="pie-lista"><button type="button" className="btn small secondary" onClick={() => ir(`/cambios-precio?articulo=${editando.id}`)}>Cambios en tarifas y clientes</button></div>
           )}
         </>
       ),
@@ -531,7 +531,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                 </Campo>
                 <Campo etiqueta="Volumen (dm³)" id="ar_volumen" ancho={1}>
                   <input id="ar_volumen" className="num" inputMode="decimal" value={form.volumen} onChange={(e) => set("volumen", e.target.value)} />
-                  {!form.volumen.trim() && volumenDeMedidas(form) !== null && <p className="nota-campo" role="note">Por sus medidas: {cantidad(volumenDeMedidas(form) ?? 0)}</p>}
+                  {!form.volumen.trim() && volumenDeMedidas(form) !== null && <p className="nota-campo" role="note">Según medidas: {cantidad(volumenDeMedidas(form) ?? 0)}</p>}
                 </Campo>
                 <h3 className="seccion-ficha">Comercio exterior</h3>
                 <Campo etiqueta="País de origen" id="ar_pais">
@@ -586,13 +586,13 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                       <h3 className="seccion-ficha">{form.seguimiento === "Serie" ? "Números de serie" : "Lotes y caducidad"}</h3>
                       <Campo etiqueta="Vida útil (días)" id="ar_vida">
                         <input id="ar_vida" className="num" inputMode="numeric" value={form.vidaUtilDias} onChange={(e) => set("vidaUtilDias", e.target.value)} />
-                        <p className="nota-campo">Pone la caducidad del lote que entra sin ella.</p>
+                        <p className="nota-campo">Calcula la caducidad de los lotes recibidos sin ella.</p>
                       </Campo>
                       <Campo etiqueta="Días mínimos al servir" id="ar_minvida">
                         <input id="ar_minvida" className="num" inputMode="numeric" value={form.diasMinimosVida} onChange={(e) => set("diasMinimosVida", e.target.value)} />
-                        <p className="nota-campo">Al lote que le queden menos no se le sirve al cliente.</p>
+                        <p className="nota-campo">Los lotes con menos vida útil no se sirven al cliente.</p>
                       </Campo>
-                      <Campo etiqueta="Sale primero" id="ar_salida">
+                      <Campo etiqueta="Salida" id="ar_salida">
                         <select id="ar_salida" value={form.salidaLotes} onChange={(e) => set("salidaLotes", e.target.value as OrdenSalidaLote)}>
                           {SALIDAS_LOTE.map((s) => <option key={s.valor} value={s.valor}>{s.nombre}</option>)}
                         </select>
@@ -601,7 +601,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                   )}
                   {!editando && form.controlarStock && (
                     <>
-                      <h3 className="seccion-ficha">Existencias con las que empieza</h3>
+                      <h3 className="seccion-ficha">Existencias iniciales</h3>
                       <Campo etiqueta="Stock inicial" id="ar_inicial">
                         <input id="ar_inicial" className="num" inputMode="decimal" value={form.stockInicial} onChange={(e) => set("stockInicial", e.target.value)} />
                       </Campo>
@@ -764,7 +764,7 @@ function ImagenArticulo({ articulo, puedeEditar, onCambio }: { articulo: Articul
     try {
       onCambio(await api.del<Articulo>(`/productos/${id}/imagen`));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo quitar la imagen.");
+      setError(e instanceof Error ? e.message : "No se pudo eliminar la imagen.");
     } finally {
       setOcupado(false);
     }
@@ -778,7 +778,7 @@ function ImagenArticulo({ articulo, puedeEditar, onCambio }: { articulo: Articul
       </div>
       {articulo && puedeEditar && (
         <div className="pie-lista">
-          <input ref={entrada} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Elegir imagen" onChange={(e) => subir(e.target.files?.[0])} />
+          <input ref={entrada} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Seleccionar imagen" onChange={(e) => subir(e.target.files?.[0])} />
           <button type="button" className="btn small secondary" disabled={ocupado} onClick={() => entrada.current?.click()}>
             {tiene ? "Cambiar imagen" : "Añadir imagen"}
           </button>

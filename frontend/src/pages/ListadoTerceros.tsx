@@ -164,7 +164,7 @@ export function ListadoTerceros() {
       <div className="cabecera-lista">
         <h1>Listado de terceros</h1>
         <div className="acciones-lista">
-          <label className="casilla" title="El detalle imprime cada ficha en su propia hoja">
+          <label className="casilla" title="Una ficha por hoja">
             <input type="checkbox" checked={unaPorPagina} onChange={(e) => setUnaPorPagina(e.target.checked)} />
             Una ficha por hoja
           </label>
@@ -364,7 +364,7 @@ function CuerpoListado({ listado, onAbrir }: { listado: Listado; onAbrir: (l: Li
       <section className="tarjeta-lista tarjeta-seccion">
         {listado.filtros.length > 0 && <p className="filtros-aplicados">{listado.filtros.join(" · ")}</p>}
         {r.total === 0 ? (
-          <p className="vacio-ficha">Ningún tercero cumple los filtros.</p>
+          <p className="vacio-ficha">Sin resultados.</p>
         ) : (
           <div className="tabla-desplazable">
             <table className="tabla-ficha tabla-clic tabla-riesgo tabla-terceros" aria-label={listado.titulo}>
@@ -469,7 +469,7 @@ function FilaTercero({ l, listado, columnas: c, onAbrir }: { l: LineaListadoTerc
             {l.bloqueo === "Bloqueo" ? "Bloqueado" : "Aviso"}
           </span>
         )}
-        {l.potencial && <span className="pill info" title="Todavía no se le ha vendido">Potencial</span>}
+        {l.potencial && <span className="pill info" title="Sin ventas">Potencial</span>}
         {l.comunicaciones === "Rechaza" && <span className="pill" title="No acepta comunicaciones comerciales">Sin publicidad</span>}
       </td>
     </tr>

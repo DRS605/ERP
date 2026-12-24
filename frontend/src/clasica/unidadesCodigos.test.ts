@@ -108,7 +108,7 @@ describe("Interfaz clásica: buscador de artículo de las líneas y maestro", ()
     await ui.win.vCfg("cfg_unidades");
     await ui.esperar();
     const filas = [...ui.doc.querySelectorAll("table.lista-limpia tbody tr")].map((f) => (f.textContent ?? "").replace(/\s+/g, " "));
-    expect(filas[0]).toContain("De los artículos nuevos");
+    expect(filas[0]).toContain("Por defecto en artículos nuevos");
     expect(filas[1]).toContain("De baja");
     ui.win.modalUnidadMedida("u2");
     const marco = ui.doc.querySelector("iframe.ficha-react") as HTMLIFrameElement;

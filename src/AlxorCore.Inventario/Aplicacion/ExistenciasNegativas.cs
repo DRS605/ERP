@@ -47,7 +47,7 @@ public sealed class ExistenciasNegativas
             .OrderBy(m => m.Codigo == GestionRecuentos.MotivoInventario ? 0 : m.Clase == nameof(ClaseMotivoAlmacen.Inventario) ? 1 : 2).FirstOrDefault();
         if (motivo is null)
         {
-            return Fallo(Error.Validacion("existencias.sin_motivo", "No hay ningún motivo de almacén para regularizar: da de alta uno o reactiva «Diferencia de inventario»."));
+            return Fallo(Error.Validacion("existencias.sin_motivo", "Sin motivos de almacén para regularizar: crea uno o reactiva «Diferencia de inventario»."));
         }
 
         var (borradores, _) = await _documentos.BuscarAsync(empresaId, new FiltroDocumentosAlmacen(TipoDocumentoAlmacen.Regularizacion, EstadoDocumentoAlmacen.Borrador, Texto: Referencia), GestionDocumentosAlmacen.MaximoLista, ct)
@@ -70,12 +70,12 @@ public sealed class ExistenciasNegativas
             if (lineas.Count > DocumentoAlmacen.MaximoLineas)
             {
                 return Fallo(Error.Validacion("existencias.demasiados_negativos",
-                    $"En {almacen.Nombre} habría que corregir {lineas.Count} renglones y un documento admite {DocumentoAlmacen.MaximoLineas}: con tantos, haz un recuento del almacén."));
+                    $"{almacen.Nombre} tiene {lineas.Count} líneas a regularizar y un documento admite {DocumentoAlmacen.MaximoLineas}: usa un recuento del almacén."));
             }
 
             var suyo = borradores.FirstOrDefault(d => d.AlmacenId == almacen.Id && d.Referencia == Referencia);
             var guardado = await _gestion.GuardarAsync(empresaId, suyo?.Id, new GuardarDocumentoAlmacen(TipoDocumentoAlmacen.Regularizacion, almacen.Id, motivo.Id, lineas, Referencia: Referencia,
-                Observaciones: p.Compensar ? "Lo que falta se descuenta de lo que hay del mismo artículo en otros sitios del almacén; lo demás se deja a cero." : "Se deja a cero lo que está en negativo."), usuarioId, ct).ConfigureAwait(false);
+                Observaciones: p.Compensar ? "El descubierto se compensa con las existencias del mismo artículo en otras ubicaciones del almacén; el resto se pone a cero." : "Regularización de existencias negativas."), usuarioId, ct).ConfigureAwait(false);
             if (guardado.EsFallo)
             {
                 return Fallo(guardado.Error with { Mensaje = $"{almacen.Nombre}: {guardado.Error.Mensaje}" });
@@ -108,7 +108,7 @@ public sealed class ExistenciasNegativas
 
             var quita = Math.Min(falta, e.Cantidad);
             falta -= quita;
-            yield return Linea(e, ReglaReparto.Redondear(e.Cantidad - quita), "De aquí salió lo que falta");
+            yield return Linea(e, ReglaReparto.Redondear(e.Cantidad - quita), "Origen del descubierto");
         }
     }
 

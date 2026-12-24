@@ -76,14 +76,14 @@ export function EntregasSinCarta({ titulo, salvo = [], textoAceptar, onElegir, o
       {error && <p className="aviso error" role="alert">{error}</p>}
       {entregas === null && !error && <p className="muted">Cargando…</p>}
       {entregas && visibles.length === 0 && (
-        <p className="vacio-ficha">{busqueda || transportista ? "Ninguno coincide con la búsqueda." : "Todos los albaranes desde ese día tienen su carta de porte."}</p>
+        <p className="vacio-ficha">{busqueda || transportista ? "Sin resultados." : "Sin albaranes pendientes de carta de porte."}</p>
       )}
       {visibles.length > 0 && (
         <div className="tabla-desplazable">
           <table className="tabla-ficha tabla-elegir" aria-label="Albaranes sin carta de porte">
             <thead>
               <tr>
-                <th><MarcaFilas claves={visibles.map((e) => e.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Elegir todos" /></th>
+                <th><MarcaFilas claves={visibles.map((e) => e.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Seleccionar todos" /></th>
                 <th>Documento</th>
                 <th>Fecha</th>
                 <th>Cliente</th>
@@ -95,8 +95,8 @@ export function EntregasSinCarta({ titulo, salvo = [], textoAceptar, onElegir, o
             <tbody>
               {visibles.map((e) => (
                 <tr key={e.id} onClick={() => marcar([e.id], !elegidas.has(e.id))}>
-                  <td><span onClick={(x) => x.stopPropagation()}><MarcaFilas claves={[e.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${NOMBRE[e.tipo].toLowerCase()} ${e.numeroCompleto}`} /></span></td>
-                  <td data-titulo="Documento"><div>{NOMBRE[e.tipo]} <span className="mono entero">{e.numeroCompleto}</span>{e.referencia && <span className="dato-menor">Su ref. {e.referencia}</span>}</div></td>
+                  <td><span onClick={(x) => x.stopPropagation()}><MarcaFilas claves={[e.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${NOMBRE[e.tipo].toLowerCase()} ${e.numeroCompleto}`} /></span></td>
+                  <td data-titulo="Documento"><div>{NOMBRE[e.tipo]} <span className="mono entero">{e.numeroCompleto}</span>{e.referencia && <span className="dato-menor">Ref. cliente {e.referencia}</span>}</div></td>
                   <td data-titulo="Fecha">{fecha(e.fecha)}</td>
                   <td data-titulo="Cliente">{e.clienteNombre}</td>
                   <td data-titulo="Destino">{e.direccionEnvio ?? "—"}</td>

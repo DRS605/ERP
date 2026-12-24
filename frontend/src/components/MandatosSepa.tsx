@@ -103,7 +103,7 @@ export function cuerpoMandato(e: EdicionMandato) {
 /** Errores que se ven sin ir al servidor. */
 export function revisarMandato(e: EdicionMandato, dia: string): string | null {
   const r = sinEspacios(e.referencia);
-  if (e.id && r === "") return "Escribe la referencia del mandato.";
+  if (e.id && r === "") return "Indica la referencia del mandato.";
   if (r !== "" && r !== e.referenciaOriginal) {
     if (r.length > 35) return `La referencia del mandato admite hasta 35 caracteres (tiene ${r.length}).`;
     if (!/^[A-Za-z0-9/\-?:().,'+]+$/.test(r)) return "La referencia del mandato solo admite letras sin acentos ni eñes, números y / - ? : ( ) . , ' +";
@@ -117,7 +117,7 @@ export function revisarMandato(e: EdicionMandato, dia: string): string | null {
 export function textoModificacion(m: MandatoSepa): string | null {
   const mod = m.modificacion;
   if (!mod) return null;
-  if (mod.otraEntidad) return "Su cuenta es ahora de otro banco: el próximo adeudo irá como primero (FRST) e indicará al banco el cambio de entidad.";
+  if (mod.otraEntidad) return "Cambio de entidad: el próximo adeudo se emitirá como primero (FRST) y lo indicará al banco.";
   const partes = [
     mod.referenciaAnterior ? `la referencia anterior (${mod.referenciaAnterior})` : null,
     mod.ibanAnterior ? `la cuenta anterior (${formatearIban(mod.ibanAnterior)})` : null,
@@ -336,7 +336,7 @@ export function SeccionMandatos({ mandatos, prefijo, cuentas, alta }: Props) {
   }, [edicion?.id]);
 
   const confirmarEliminar = (m: MandatoSepa) => {
-    if (window.confirm(`¿Eliminar el mandato ${m.referencia}? Nunca se ha presentado al banco.`)) eliminar(m);
+    if (window.confirm(`¿Eliminar el mandato ${m.referencia}? No se ha presentado al banco.`)) eliminar(m);
   };
 
   return (
@@ -376,7 +376,7 @@ export function SeccionMandatos({ mandatos, prefijo, cuentas, alta }: Props) {
           </tbody>
         </table>
       ) : (
-        !edicion && <p className="vacio-ficha">Sin mandatos en esta empresa: sus recibos no se pueden remesar por SEPA.</p>
+        !edicion && <p className="vacio-ficha">Sin mandatos en esta empresa: los recibos no se pueden remesar por SEPA.</p>
       )}
 
       {fallo && !edicion && <p className="aviso error" role="alert">{fallo}</p>}
@@ -398,7 +398,7 @@ export function SeccionMandatos({ mandatos, prefijo, cuentas, alta }: Props) {
                     {formatearIban(c.iban)}{c.entidad ? ` · ${c.entidad}` : ""}{c.activa ? "" : " (de baja)"}
                   </option>
                 ))}
-                {huerfana && <option value={edicion.cuentaId}>{huerfana.ibanFormateado ?? "Cuenta eliminada"} (ya no está en sus cuentas)</option>}
+                {huerfana && <option value={edicion.cuentaId}>{huerfana.ibanFormateado ?? "Cuenta eliminada"} (cuenta eliminada)</option>}
               </select>
             </Campo>
             <Campo etiqueta="Esquema" id={id("esquema")} ancho={3}>
@@ -423,14 +423,14 @@ export function SeccionMandatos({ mandatos, prefijo, cuentas, alta }: Props) {
               </Campo>
             )}
           </div>
-          {edicion.presentado && <p className="aviso">Ya se ha presentado al banco: para cambiar de esquema o de tipo, dalo de baja y firma uno nuevo.</p>}
-          {alta && !edicion.id && <p className="aviso">Se dará de alta al guardar el cliente, en la cuenta elegida.</p>}
+          {edicion.presentado && <p className="aviso">Mandato presentado al banco: para cambiar el esquema o el tipo, dalo de baja y firma uno nuevo.</p>}
+          {alta && !edicion.id && <p className="aviso">Se creará al guardar el cliente, en la cuenta seleccionada.</p>}
           {fallo && <p className="aviso error" role="alert">{fallo}</p>}
           <div className="pie-lista">
             {bajando && abierto ? (
               <>
                 <button type="button" className="btn small" onClick={() => darDeBaja(abierto, motivoBaja)}>Confirmar baja</button>
-                <button type="button" className="btn small secondary" onClick={() => setBajando(false)}>No darlo de baja</button>
+                <button type="button" className="btn small secondary" onClick={() => setBajando(false)}>Cancelar</button>
               </>
             ) : (
               <>

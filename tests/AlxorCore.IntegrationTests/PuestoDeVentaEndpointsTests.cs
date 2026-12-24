@@ -259,7 +259,7 @@ public sealed class PuestoDeVentaEndpointsTests : IClassFixture<FabricaApiPrueba
         N(L(previsto, "lineas").Single(), "hay").Should().Be(3m);
         L(previsto, "avisos").Should().BeEmpty("ya lo dice la línea");
         var enDos = await CrearAsync(c, "/tickets/prever", new { Lineas = Uno(zumo, 2m).Concat(Uno(zumo, 2m)), ClienteId = cliente });
-        L(enDos, "avisos").Single().GetString().Should().Contain("«Zumo» quedan 3 y salen 4");
+        L(enDos, "avisos").Single().GetString().Should().Contain("«Zumo»: quedan 3 disponibles y se entregan 4");
         T(L(await CrearAsync(c, "/tickets/prever", new { Lineas = Uno(agua), ClienteId = cliente }), "lineas").Single(), "deDonde").Should().BeNull();
     }
 

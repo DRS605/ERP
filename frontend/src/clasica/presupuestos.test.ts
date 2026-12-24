@@ -32,7 +32,7 @@ describe("Interfaz clásica: los presupuestos", () => {
     await abrir();
     for (const [id, nombre] of [["p1", "Borrador"], ["p2", "Enviado"], ["p3", "Caducado"], ["p4", "En pedido"], ["p5", "Rechazado"], ["p6", "Sustituido"], ["p7", "Entregado en parte"]]) expect(fila(id).querySelector(".pill")!.textContent).toBe(nombre);
     expect(acciones("p1")).toEqual(["Convertir en factura", "Convertir en pedido de venta", "Editar", "Descargar PDF", "Enviar por email", "Rechazar"]);
-    expect(acciones("p3")).toEqual(["Convertir en factura", "Convertir en pedido de venta", "Hacer otra versión", "Descargar PDF", "Enviar por email", "Rechazar"]);
+    expect(acciones("p3")).toEqual(["Convertir en factura", "Convertir en pedido de venta", "Nueva versión", "Descargar PDF", "Enviar por email", "Rechazar"]);
     expect(acciones("p4")).toEqual(["Descargar PDF", "Enviar por email"]);
     expect(acciones("p6")).toEqual(["Descargar PDF"]);
     const cifras = [...ui.doc.querySelectorAll(".kpi .val")].map((v) => v.textContent!.replace(/\s/g, " "));

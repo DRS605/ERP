@@ -67,7 +67,7 @@ public sealed class NivelStockTests
         var verano = Nivel(new DatosNivelStock(Tienda, DesdeMes: 6, HastaMes: 8));
         NivelStock.Comprobar([todoElAnio, verano, Nivel(new DatosNivelStock(General)), Nivel(new DatosNivelStock(null))], Nombre).EsCorrecto.Should().BeTrue();
 
-        NivelStock.Comprobar([todoElAnio, Nivel(new DatosNivelStock(Tienda))], Nombre).Error.Mensaje.Should().Be("Hay dos niveles para Tienda: deja uno, o ponles temporadas distintas.");
+        NivelStock.Comprobar([todoElAnio, Nivel(new DatosNivelStock(Tienda))], Nombre).Error.Mensaje.Should().Be("Nivel duplicado para Tienda: elimina uno o indica temporadas distintas.");
         NivelStock.Comprobar([verano, Nivel(new DatosNivelStock(Tienda, DesdeMes: 8, HastaMes: 2))], Nombre).Error.Mensaje.Should().Be("Las temporadas de Tienda se pisan en agosto.");
         NivelStock.Comprobar([verano, Nivel(new DatosNivelStock(Tienda, DesdeMes: 9, HastaMes: 5))], Nombre).EsCorrecto.Should().BeTrue();
     }

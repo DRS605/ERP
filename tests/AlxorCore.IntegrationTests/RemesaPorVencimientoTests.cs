@@ -221,7 +221,7 @@ public sealed class RemesaPorVencimientoTests : IClassFixture<FabricaApiPruebas>
         var cobrar = await cli.PostAsJsonAsync($"/tesoreria/remesas/{remesa.RemesaId}/cobrar", new { });
 
         cobrar.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await cobrar.Content.ReadAsStringAsync()).Should().Contain("se cobró a mano");
+        (await cobrar.Content.ReadAsStringAsync()).Should().Contain("se cobró manualmente");
         (await SaldoAsync(cli, factura.Id)).Liquidado.Should().Be(121m, "no se ha registrado nada más");
     }
 

@@ -137,10 +137,10 @@ export function puntosAdr(categoria: number, numeroOnu: string | null): number |
 /** Cuánto se puede llevar sin certificado ADR del conductor ni paneles naranja. */
 export function textoExencion(m: Pick<MercanciaPeligrosa, "categoriaTransporte" | "puntosPorUnidad" | "medida">): string {
   if (m.categoriaTransporte === null) return "";
-  if (m.puntosPorUnidad === null) return "Con cualquier cantidad hacen falta el certificado ADR del conductor y los paneles naranja.";
-  if (m.puntosPorUnidad === 0) return "No cuenta para el límite a partir del que hacen falta el certificado ADR del conductor y los paneles naranja.";
+  if (m.puntosPorUnidad === null) return "Con cualquier cantidad se requieren el certificado ADR del conductor y los paneles naranja.";
+  if (m.puntosPorUnidad === 0) return "No computa en el límite que exige certificado ADR del conductor y paneles naranja.";
   const hasta = Math.floor(PUNTOS_MAXIMOS / m.puntosPorUnidad);
-  return `Si va sola, hasta ${cantidad(hasta)} ${unidadesMedida(m.medida)} por vehículo no hacen falta el certificado ADR del conductor ni los paneles naranja.`;
+  return `Hasta ${cantidad(hasta)} ${unidadesMedida(m.medida)} por vehículo, sin otra mercancía peligrosa, exento de certificado ADR del conductor y de paneles naranja.`;
 }
 
 export interface FormularioPeligrosa {
@@ -170,9 +170,9 @@ export const formularioPeligrosa = (m: MercanciaPeligrosa | null): FormularioPel
 /** Cuerpo de POST/PUT /mercancias-peligrosas; lanza un error con lo que falta. */
 export function cuerpoPeligrosa(f: FormularioPeligrosa) {
   const texto = (v: string) => v.trim() || null;
-  if (!f.numeroOnu.trim()) throw new Error("Falta el número ONU: son cuatro cifras.");
-  if (!f.clase) throw new Error("Elige la clase de peligro.");
-  if (!f.designacion.trim()) throw new Error("Falta la designación oficial de transporte: es lo que se escribe en la carta de porte.");
+  if (!f.numeroOnu.trim()) throw new Error("Número ONU obligatorio: cuatro cifras.");
+  if (!f.clase) throw new Error("Selecciona la clase de peligro.");
+  if (!f.designacion.trim()) throw new Error("Designación oficial de transporte obligatoria: figura en la carta de porte.");
   return {
     numeroOnu: f.numeroOnu.trim(), designacion: f.designacion.trim(), clase: f.clase, codigoClasificacion: texto(f.codigoClasificacion), grupoEmbalaje: f.grupoEmbalaje || null, etiquetas: texto(f.etiquetas),
     categoriaTransporte: f.categoriaTransporte === "" ? null : Number(f.categoriaTransporte), codigoTunel: texto(f.codigoTunel), cantidadLimitada: texto(f.cantidadLimitada),

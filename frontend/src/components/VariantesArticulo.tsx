@@ -53,7 +53,7 @@ export function VariantesArticulo({ articulo, padre, variantes, puedeEditar, onA
   if (articulo.productoPadreId) {
     return (
       <p className="vacio-ficha">
-        Es la variante «{articulo.variante}» de{" "}
+        Variante «{articulo.variante}» de{" "}
         {padre ? (onAbrirArticulo ? <button type="button" className="enlace" onClick={() => onAbrirArticulo(padre.id)}>{padre.referencia} {padre.nombre}</button> : `${padre.referencia} ${padre.nombre}`) : "otro artículo"}.
       </p>
     );
@@ -136,7 +136,7 @@ export function VariantesArticulo({ articulo, padre, variantes, puedeEditar, onA
             );
           })}
           <div className="acciones-lista acciones-pestana">
-            <SelectorMaestro id="ar_var_eje" etiqueta="Característica que las distingue" valor="" vacioTexto={ejes.length === 0 ? "Se distinguen por…" : "Y también por…"}
+            <SelectorMaestro id="ar_var_eje" etiqueta="Característica diferenciadora" valor="" vacioTexto={ejes.length === 0 ? "Característica diferenciadora" : "Y también por…"}
               opciones={listas.filter((c) => c.activa && !ejes.some((e) => e.id === c.id)).map((c) => ({ id: c.id, nombre: c.nombre }))}
               onCambio={(v) => v && setElegidos([...ejes, { id: v, valores: [] }])} />
             <button type="button" className="btn small ghost" onClick={() => setNueva(true)}>+ Nueva característica</button>
@@ -158,7 +158,7 @@ export function VariantesArticulo({ articulo, padre, variantes, puedeEditar, onA
             </div>
           )}
           {yaEstan > 0 && <p className="nota-campo">{yaEstan === 1 ? "Una de las combinaciones ya existe" : `${yaEstan} de las combinaciones ya existen`} y no cambia{yaEstan === 1 ? "" : "n"}.</p>}
-          {porCrear.length > MAXIMO && <p className="ayuda-error" role="alert">Son {porCrear.length} combinaciones: como mucho se crean {MAXIMO} de una vez.</p>}
+          {porCrear.length > MAXIMO && <p className="ayuda-error" role="alert">{porCrear.length} combinaciones seleccionadas: el máximo por operación es {MAXIMO}.</p>}
           {error && <p className="ayuda-error" role="alert">{error}</p>}
           <div className="pie-lista">
             <button type="button" className="btn small secondary" disabled={ocupado || porCrear.length === 0 || porCrear.length > MAXIMO} onClick={crear}>
@@ -214,7 +214,7 @@ function EjeVariantes({ caracteristica: c, elegidos, onCambio, onQuitar }: { car
             <button type="button" className="btn small ghost" disabled={!otro.trim()} onClick={anadir}>Añadir</button>
           </span>
         )}
-        {valores.length === 0 && !c.admiteValoresNuevos && <span className="nota-campo">No tiene valores: se ponen en su ficha.</span>}
+        {valores.length === 0 && !c.admiteValoresNuevos && <span className="nota-campo">Sin valores definidos.</span>}
       </div>
     </div>
   );
@@ -225,7 +225,7 @@ function NuevaCaracteristica({ onCerrar, onCreada }: { onCerrar: () => void; onC
   const [nombre, setNombre] = useState("");
   const [valores, setValores] = useState("");
   async function guardar() {
-    if (!nombre.trim()) throw new Error("Escribe el nombre de la característica.");
+    if (!nombre.trim()) throw new Error("Indica el nombre de la característica.");
     onCreada(await api.post<Caracteristica>("/caracteristicas", { nombre: nombre.trim(), valores: separarValores(valores), admiteValoresNuevos: true }));
   }
   return (

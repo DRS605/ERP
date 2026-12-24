@@ -53,7 +53,7 @@ export function CampoAlmacen({ form, poner, maestros: { almacenes }, suAlmacen =
   return almacenes.length < 2 ? null : (
     <Campo etiqueta="Almacén" id="dv_almacen">
       <select id="dv_almacen" value={form.almacenId} disabled={fijo} onChange={(e) => poner({ almacenId: e.target.value })}>
-        {!obligado && <option value="">De donde lo haya</option>}
+        {!obligado && <option value="">Automático</option>}
         {elegibles.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
       </select>
     </Campo>
@@ -71,7 +71,7 @@ export function CampoFormaPago({ form, poner, maestros: { formasPago }, delClien
 
 export function CampoCentro({ form, poner, maestros: { centros } }: De<"centroCosteId">) {
   return centros.length === 0 && !form.centroCosteId ? null : (
-    <Campo etiqueta="Centro de coste" id="dv_centro"><SelectorCentroCoste id="dv_centro" centros={centros} valor={form.centroCosteId} onCambio={(centroCosteId) => poner({ centroCosteId })} vacio="El de cada artículo" /></Campo>
+    <Campo etiqueta="Centro de coste" id="dv_centro"><SelectorCentroCoste id="dv_centro" centros={centros} valor={form.centroCosteId} onCambio={(centroCosteId) => poner({ centroCosteId })} vacio="Según artículo" /></Campo>
   );
 }
 
@@ -108,7 +108,7 @@ export const CamposEnvio = ({ direcciones, ...suyos }: PropsCabecera & { direcci
 export function CamposNotas({ form, poner, salen }: Omit<PropsCabecera, "maestros"> & { salen: string }) {
   return (
     <div className="rejilla">
-      <Campo etiqueta={`Observaciones que salen ${salen}`} id="dv_obs" ancho={6}><textarea id="dv_obs" rows={5} value={form.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} /></Campo>
+      <Campo etiqueta={`Observaciones ${salen}`} id="dv_obs" ancho={6}><textarea id="dv_obs" rows={5} value={form.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} /></Campo>
       <Campo etiqueta="Notas internas" id="dv_notas" ancho={6}><textarea id="dv_notas" rows={5} value={form.notasInternas} onChange={(e) => poner({ notasInternas: e.target.value })} /></Campo>
     </div>
   );

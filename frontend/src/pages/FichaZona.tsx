@@ -83,7 +83,7 @@ export function FichaZona({ zona, onCerrar, onGuardado, onCambio, pestana }: Pro
   const subtitulo = editando ? (
     <>
       {editando.codigo && <span>Ruta <span className="mono">{editando.codigo}</span></span>}
-      {editando.diasTexto && <span>· Sale {editando.diasTexto}</span>}
+      {editando.diasTexto && <span>· Reparto: {editando.diasTexto}</span>}
       {editando.proximoReparto && editando.activa && <span>· Próximo reparto el {proximoTexto(editando.proximoReparto)}</span>}
       {!editando.activa && <span className="pill err">Desactivada</span>}
     </>
@@ -134,7 +134,7 @@ export function FichaZona({ zona, onCerrar, onGuardado, onCambio, pestana }: Pro
           </Campo>
           <div className="campo ancho-6">
             <p className="nota-campo">
-              Los pedidos, albaranes y facturas de los clientes de esta zona que no tienen un transportista habitual llevan el de la ruta.
+              Los pedidos, albaranes y facturas de los clientes de la zona sin transportista habitual usan el de la ruta.
             </p>
           </div>
         </div>
@@ -166,18 +166,18 @@ export function FichaZona({ zona, onCerrar, onGuardado, onCambio, pestana }: Pro
         inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {dialogo === "desactivar" && editando && (
         <Confirmacion titulo={`Desactivar «${editando.nombre}»`} textoAceptar="Desactivar" onAceptar={() => cambiarEstado(false)} onCancelar={() => setDialogo(null)}>
-          Deja de ofrecerse al asignar zona a un cliente o a una dirección de envío
-          {enUso ? `; ${usoTexto} la conservan` : ""}. Tampoco propone su transportista en los documentos nuevos.
+          No disponible para clientes ni direcciones de envío nuevos
+          {enUso ? `; ${usoTexto} la conservan` : ""}. Su transportista no se propone en documentos nuevos.
         </Confirmacion>
       )}
       {dialogo === "eliminar" && editando && (
         enUso ? (
           <Confirmacion titulo={`No se puede eliminar «${editando.nombre}»`} onCancelar={() => setDialogo(null)}>
-            Está en uso: {usoTexto}. Desactívala para que no se asigne a nadie más; lo ya asignado se conserva.
+            Está en uso: {usoTexto}. Desactívala para que no se asigne. Las asignaciones actuales se conservan.
           </Confirmacion>
         ) : (
           <Confirmacion titulo={`Eliminar «${editando.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-            Ningún cliente ni dirección de envío está en esta zona. Se elimina del todo.
+            Sin clientes ni direcciones de envío: se elimina definitivamente.
           </Confirmacion>
         )
       )}
@@ -214,7 +214,7 @@ function PestanaClientesZona({ zona }: { zona: Zona }) {
   if (lista.length === 0) {
     return (
       <p className="vacio-ficha">
-        Ningún cliente va en esta zona. Se asigna en la ficha del cliente (pestaña Comercial) o en cada una de sus direcciones de envío.
+        Sin clientes. Se asigna en la ficha del cliente, pestaña Comercial, o en sus direcciones de envío.
       </p>
     );
   }
@@ -238,7 +238,7 @@ function PestanaClientesZona({ zona }: { zona: Zona }) {
               {c.nombre}
               {!c.activo && <span className="pill err marca-baja">De baja</span>}
             </td>
-            <td>{c.porFicha ? "Su ficha" : c.direccionNombre ? `Envío «${c.direccionNombre}»` : "Dirección de envío"}</td>
+            <td>{c.porFicha ? "Ficha del artículo" : c.direccionNombre ? `Envío «${c.direccionNombre}»` : "Dirección de envío"}</td>
             <td>{[c.direccion, c.poblacion].filter(Boolean).join(", ") || "—"}</td>
             <td>{[c.contacto, c.telefono].filter(Boolean).join(" · ") || "—"}</td>
             <td>{c.observaciones ?? "—"}</td>

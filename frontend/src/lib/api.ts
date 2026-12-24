@@ -87,7 +87,7 @@ export function crearApi(fetchFn: typeof fetch, obtenerToken: ObtenerToken) {
     if (opciones.binario) return (await respuesta.blob()) as T;
     const tipo = respuesta.headers.get("content-type") ?? "";
     // A una dirección que no existe el servidor contesta con la página: no son datos.
-    if (tipo.includes("text/html")) throw new ApiError("No existe lo que se busca.", 404);
+    if (tipo.includes("text/html")) throw new ApiError("Registro no encontrado.", 404);
     return (tipo.includes("json") ? await respuesta.json() : await respuesta.text()) as T;
   }
 

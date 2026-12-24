@@ -144,7 +144,7 @@ public sealed class RecuperarIvaImpagado
         ArgumentNullException.ThrowIfNull(comando);
         if (!Enum.IsDefined(comando.Motivo))
         {
-            return Resultado.Fallo<Preparada>(Error.Validacion("impago.motivo_volver", "Di por qué se vuelve a repercutir el IVA."));
+            return Resultado.Fallo<Preparada>(Error.Validacion("impago.motivo_volver", "Indica el motivo de la nueva repercusión del IVA."));
         }
 
         if (await _facturas.ObtenerPorIdAsync(recuperacionId, ct).ConfigureAwait(false) is not { } recuperacion || recuperacion.EmpresaId != empresaId)
@@ -155,13 +155,13 @@ public sealed class RecuperarIvaImpagado
         if (recuperacion.CausaRectificacion == CausaRectificacion.Concurso != (comando.Motivo == MotivoVolverARepercutir.ConcursoConcluido) && recuperacion.EsDeImpago)
         {
             return Resultado.Fallo<Preparada>(Error.Validacion("impago.motivo_volver", recuperacion.CausaRectificacion == CausaRectificacion.Concurso
-                ? "El IVA que se recupera por un concurso solo se vuelve a repercutir si el concurso se concluye porque se revoca, se paga a todos o los acreedores desisten."
+                ? "El IVA recuperado por un concurso solo se repercute de nuevo si el concurso concluye por revocación, por pago a todos los acreedores o por desistimiento de estos."
                 : "Este IVA no se recuperó por un concurso."));
         }
 
         if (comando.Cobrado is not null != (comando.Motivo == MotivoVolverARepercutir.Cobro))
         {
-            return Resultado.Fallo<Preparada>(Error.Validacion("impago.cobrado", comando.Cobrado is null ? "Di cuánto ha pagado el cliente." : "Lo que ha pagado el cliente solo cuenta si es por eso por lo que se le vuelve a repercutir."));
+            return Resultado.Fallo<Preparada>(Error.Validacion("impago.cobrado", comando.Cobrado is null ? "Indica el importe pagado por el cliente." : "El importe pagado solo se indica si es el motivo de la nueva repercusión."));
         }
 
         var leidas = await LeerAsync(empresaId, recuperacion.Rectificadas.Select(r => r.Id), reservar, ct).ConfigureAwait(false);
@@ -170,7 +170,7 @@ public sealed class RecuperarIvaImpagado
             return Resultado.Fallo<Preparada>(leidas.Error);
         }
 
-        var motivo = $"Se vuelve a repercutir el IVA que se recuperó con la {recuperacion.NumeroCompleto}: {Texto(comando.Motivo)}.{(string.IsNullOrWhiteSpace(comando.Notas) ? "" : " " + comando.Notas.Trim())}";
+        var motivo = $"Nueva repercusión del IVA recuperado con la {recuperacion.NumeroCompleto}: {Texto(comando.Motivo)}.{(string.IsNullOrWhiteSpace(comando.Notas) ? "" : " " + comando.Notas.Trim())}";
         return await ConSerieAsync(empresaId, comando.Fecha, comando.Serie, recuperacion, [], (_, fecha, numero) =>
             Factura.EmitirDeNuevo(empresaId, numero, fecha, recuperacion, leidas.Valor, comando.Cobrado, motivo, _reloj), ct).ConfigureAwait(false);
     }
@@ -204,7 +204,7 @@ public sealed class RecuperarIvaImpagado
 
         if (facturas.Count == 0)
         {
-            return Resultado.Fallo<List<FacturaVigente>>(Error.Validacion("impago.sin_importe", "No hay nada por cobrar cuyo IVA se pueda recuperar."));
+            return Resultado.Fallo<List<FacturaVigente>>(Error.Validacion("impago.sin_importe", "Sin IVA pendiente de cobro recuperable."));
         }
 
         var correcciones = await _facturas.ListarDiferenciasAsync(empresaId, facturas.ConvertAll(f => f.Id), ct).ConfigureAwait(false);
@@ -324,7 +324,7 @@ public sealed class SeguimientoDeImpagos
         ArgumentNullException.ThrowIfNull(comando);
         if (facturaIds.Count == 0)
         {
-            return Resultado.Fallo(Error.Validacion("impago.sin_facturas", "Di qué facturas se han reclamado."));
+            return Resultado.Fallo(Error.Validacion("impago.sin_facturas", "Indica las facturas reclamadas."));
         }
 
         foreach (var id in facturaIds.Distinct())
@@ -346,7 +346,7 @@ public sealed class SeguimientoDeImpagos
     {
         var correcciones = await _facturas.ListarDiferenciasAsync(empresaId, [facturaId], ct).ConfigureAwait(false);
         return await GuardarAsync(empresaId, facturaId, f => new FacturaVigente(f, correcciones).BaseRecuperada != 0m
-            ? Resultado.Fallo(Error.Conflicto("impago.en_uso", "Con esa reclamación se ha recuperado el IVA de la factura: no se puede quitar."))
+            ? Resultado.Fallo(Error.Conflicto("impago.en_uso", "El IVA de la factura se ha recuperado con esa reclamación: no se puede eliminar."))
             : f.QuitarReclamacion(reclamacionId), ct).ConfigureAwait(false);
     }
 

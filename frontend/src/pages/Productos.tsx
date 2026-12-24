@@ -154,10 +154,10 @@ export function Productos() {
       {
         clave: "elegir",
         titulo: "",
-        cabecera: (visibles: Articulo[]) => <MarcaFilas claves={visibles.map((a) => a.id)} elegidos={elegidos} onMarcar={(c, m) => setElegidos((antes) => marcarFilas(antes, c, m))} etiqueta="Elegir todos los artículos" />,
+        cabecera: (visibles: Articulo[]) => <MarcaFilas claves={visibles.map((a) => a.id)} elegidos={elegidos} onMarcar={(c, m) => setElegidos((antes) => marcarFilas(antes, c, m))} etiqueta="Seleccionar todos los artículos" />,
         render: (a: Articulo) => (
           <span onClick={(e) => e.stopPropagation()}>
-            <MarcaFilas claves={[a.id]} elegidos={elegidos} onMarcar={(c, m) => setElegidos((antes) => marcarFilas(antes, c, m))} etiqueta={`Elegir ${a.nombre}`} />
+            <MarcaFilas claves={[a.id]} elegidos={elegidos} onMarcar={(c, m) => setElegidos((antes) => marcarFilas(antes, c, m))} etiqueta={`Seleccionar ${a.nombre}`} />
           </span>
         ),
       },
@@ -266,7 +266,7 @@ export function Productos() {
 
           <div className="acciones-lista filtros-lista">
             <div className="segmentado" role="group" aria-label="Uso del artículo">
-              {([["", "Todos"], ["Venta", "Se venden"], ["Compra", "Se compran"]] as [Uso, string][]).map(([valor, nombre]) => (
+              {([["", "Todos"], ["Venta", "De venta"], ["Compra", "De compra"]] as [Uso, string][]).map(([valor, nombre]) => (
                 <button key={nombre} type="button" className={uso === valor ? "activo" : ""} aria-pressed={uso === valor} onClick={() => setUso(valor)}>
                   {nombre}
                 </button>
@@ -305,7 +305,7 @@ export function Productos() {
           {articulos === null && !error && <p className="muted">Cargando…</p>}
 
           {marcados.length > 0 && (
-            <div className="barra-elegidos" role="toolbar" aria-label="Con los artículos elegidos">
+            <div className="barra-elegidos" role="toolbar" aria-label="Con los artículos seleccionados">
               <strong>{marcados.length === 1 ? "1 elegido" : `${marcados.length} elegidos`}</strong>
               {gestiona && (
                 <>
@@ -330,7 +330,7 @@ export function Productos() {
                 totalEnServidor={pagina?.total}
                 claveFila={(a) => a.id}
                 onFila={(a) => abrir(a)}
-                vacio={hayFiltro ? "Ninguno coincide con la búsqueda." : "Aún no hay artículos. Da de alta el primero."}
+                vacio={hayFiltro ? "Sin resultados." : "No hay artículos."}
               />
             </div>
           )}
@@ -346,12 +346,12 @@ export function Productos() {
           {(enBloque === "baja" || enBloque === "alta") && (
             <Confirmacion titulo={enBloque === "baja" ? `Dar de baja ${cuantosArticulos(marcados.length)}` : `Reactivar ${cuantosArticulos(marcados.length)}`} textoAceptar={enBloque === "baja" ? "Dar de baja" : "Reactivar"}
               onAceptar={() => ponerActivo(alcances.elegidos, enBloque === "alta")} onCancelar={() => setEnBloque(null)}>
-              {enBloque === "baja" ? "Dejan de ofrecerse en los documentos nuevos y conservan su histórico. Se pueden reactivar." : "Vuelven a ofrecerse en los documentos."}
+              {enBloque === "baja" ? "No disponibles en documentos nuevos. Conservan su histórico y se pueden reactivar." : "Disponibles en los documentos."}
             </Confirmacion>
           )}
           {enBloque === "eliminar" && (
             <Confirmacion titulo={`Eliminar ${cuantosArticulos(marcados.length)}`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setEnBloque(null)}>
-              Se borran con sus precios, sus proveedores y sus componentes, y no se pueden recuperar. Los que ya se han usado no se eliminan.
+              Se eliminan con sus precios, proveedores y componentes. Los artículos en uso no se eliminan.
             </Confirmacion>
           )}
           {enUso.length > 0 && (
@@ -361,9 +361,9 @@ export function Productos() {
                 setEnUso([]);
               }}>
               <div className="tabla-desplazable previo-precios">
-                <table className="tabla-ficha tabla-riesgo" aria-label="Artículos que no se han podido eliminar">
-                  <thead><tr><th>Artículo</th><th>Por qué</th></tr></thead>
-                  <tbody>{enUso.map((x) => <tr key={x.id}><td className="texto" data-titulo="Artículo"><span>{x.codigo && <span className="mono">{x.codigo} </span>}{x.nombre}</span></td><td className="texto" data-titulo="Por qué"><span>{x.motivo}</span></td></tr>)}</tbody>
+                <table className="tabla-ficha tabla-riesgo" aria-label="Artículos no eliminados">
+                  <thead><tr><th>Artículo</th><th>Motivo</th></tr></thead>
+                  <tbody>{enUso.map((x) => <tr key={x.id}><td className="texto" data-titulo="Artículo"><span>{x.codigo && <span className="mono">{x.codigo} </span>}{x.nombre}</span></td><td className="texto" data-titulo="Motivo"><span>{x.motivo}</span></td></tr>)}</tbody>
                 </table>
               </div>
             </Modal>

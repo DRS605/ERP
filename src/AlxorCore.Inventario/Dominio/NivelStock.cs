@@ -101,12 +101,12 @@ public sealed class NivelStock : RaizAgregadoEmpresa<Guid>
         {
             if (datos.AlmacenId is null)
             {
-                return Fallo("traspaso_sin_almacen", "Lo de toda la empresa se repone comprando: un traspaso es para un almacén.");
+                return Fallo("traspaso_sin_almacen", "El nivel de toda la empresa se repone con compras: el traspaso requiere un almacén.");
             }
 
             if (datos.AlmacenOrigenId is null || datos.AlmacenOrigenId == datos.AlmacenId)
             {
-                return Fallo("origen", "Indica de qué otro almacén se trae.");
+                return Fallo("origen", "Indica el almacén de procedencia.");
             }
         }
 
@@ -148,7 +148,7 @@ public sealed class NivelStock : RaizAgregadoEmpresa<Guid>
         {
             if (g.Count(n => !n.DeTemporada) > 1)
             {
-                return Fallo("repetido", $"Hay dos niveles para {nombreAlmacen(g.Key)}: deja uno, o ponles temporadas distintas.");
+                return Fallo("repetido", $"Nivel duplicado para {nombreAlmacen(g.Key)}: elimina uno o indica temporadas distintas.");
             }
 
             var meses = Enumerable.Range(1, 12).Where(m => g.Count(n => n.DeTemporada && n.ValeEn(m)) > 1).ToList();
@@ -168,7 +168,7 @@ public sealed class NivelStock : RaizAgregadoEmpresa<Guid>
                 {
                     if (!visitados.Add(siguiente))
                     {
-                        return Fallo("en_circulo", $"{nombreAlmacen(a)} y {nombreAlmacen(siguiente)} se reponen el uno del otro: alguno tiene que comprar.");
+                        return Fallo("en_circulo", $"{nombreAlmacen(a)} y {nombreAlmacen(siguiente)} se reponen mutuamente: al menos uno debe reponerse con compras.");
                     }
                 }
             }

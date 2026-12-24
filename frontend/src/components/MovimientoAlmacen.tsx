@@ -89,8 +89,8 @@ export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes: todos, 
   const origen = elegido ?? (!ajuste && (servibles.length > 0 || !leidoEn) ? "" : leidoEn ? claveHueco(leidoEn) : OTRO);
   const hueco = huecos.find((h) => claveHueco(h) === origen);
   const enOrigen = hueco ? hueco.cantidad : servibles.reduce((t, h) => t + h.cantidad, 0);
-  const primero = reglas.trazabilidad === "Ninguna" ? "" : articulo?.salidaLotes === "Antiguedad" ? ", primero lo que antes entró" : ", primero lo que antes caduca";
-  const automatico = form.lote ? `Lote ${form.lote}, de donde haya` : `De donde haya${primero}`;
+  const primero = reglas.trazabilidad === "Ninguna" ? "" : articulo?.salidaLotes === "Antiguedad" ? ", por fecha de entrada" : ", por caducidad más próxima";
+  const automatico = form.lote ? `Lote ${form.lote}, ubicación automática` : `Automático${primero}`;
 
   const conUbicaciones = (almacen: string) => ubicaciones.some((u) => u.almacenId === almacen);
   // Con ubicaciones, también se mueve dentro del mismo almacén.
@@ -107,10 +107,10 @@ export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes: todos, 
   };
 
   async function registrar() {
-    if (!productoId) throw new Error("Elige un artículo.");
+    if (!productoId) throw new Error("Selecciona un artículo.");
     // En un recuento, cero es una respuesta: no queda nada.
     if (!form.cantidad.trim() || (!ajuste && !(Number(form.cantidad) > 0))) throw new Error("Indica una cantidad mayor que cero.");
-    if (traspaso && !destinoId) throw new Error("No hay otro almacén ni ubicaciones a donde llevarlo.");
+    if (traspaso && !destinoId) throw new Error("Sin otro almacén o ubicación de destino.");
     const deLotes = porLotes ? cuerpoLotes(lotes, Number(form.cantidad), reglas, articulo?.nombre ?? "") : null;
     const lote = hueco ? hueco.lote : form.lote.trim() || null;
     const ubicacionId = hueco ? hueco.ubicacionId : form.ubicacionId || null;
@@ -153,7 +153,7 @@ export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes: todos, 
     return conUbicaciones(almacen) && (
       <Campo etiqueta={etiqueta} id={id} ancho={ancho}>
         <select id={id} value={form[campo]} onChange={poner(campo)}>
-          <option value="">{habitual ? `La habitual: ${habitual.ubicacionCodigo}` : "Sin ubicación"}</option>
+          <option value="">{habitual ? `Habitual: ${habitual.ubicacionCodigo}` : "Sin ubicación"}</option>
           {ubicacionesDeEntrada(ubicaciones).filter((u) => u.almacenId === almacen).map((u) => <option key={u.id} value={u.id}>{nombreUbicacion(u)}</option>)}
         </select>
       </Campo>
@@ -183,15 +183,15 @@ export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes: todos, 
           </select>
         </Campo>
         {!entrada && (
-          <Campo etiqueta={ajuste ? "Lo que se cuenta" : "Sale de"} id="mv_origen" ancho={4}>
+          <Campo etiqueta={ajuste ? "Cantidad contada" : "Origen"} id="mv_origen" ancho={4}>
             <select id="mv_origen" value={origen} onChange={(e) => elegirOrigen(e.target.value)}>
               {!ajuste && <option value="">{automatico}</option>}
               {huecos.map((h) => <option key={claveHueco(h)} value={claveHueco(h)}>{describirHueco(h, unidad)}</option>)}
-              {ajuste && <option value={OTRO}>{huecos.length > 0 ? `Otra ubicación u otro ${nombreLote.toLowerCase()}` : "Algo que no estaba"}</option>}
+              {ajuste && <option value={OTRO}>{huecos.length > 0 ? `Otra ubicación u otro ${nombreLote.toLowerCase()}` : "Artículo no previsto"}</option>}
             </select>
             {hay && !ajuste && (
               <p className="nota-campo">
-                {huecos.length === 0 ? `No queda en ${almacen?.nombre ?? "este almacén"}.` : `Hay ${cantidadCon(enOrigen, unidad)}${reservado > 0 ? `; en reservas, ${cantidadCon(reservado, unidad)}` : ""}.`}
+                {huecos.length === 0 ? `Sin existencias en ${almacen?.nombre ?? "este almacén"}.` : `Existencias: ${cantidadCon(enOrigen, unidad)}${reservado > 0 ? `; en reservas, ${cantidadCon(reservado, unidad)}` : ""}.`}
               </p>
             )}
           </Campo>
@@ -212,7 +212,7 @@ export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes: todos, 
         )}
         <Campo etiqueta={`${ajuste ? "Cantidad contada" : "Cantidad"}${unidad ? ` (${unidad})` : ""}`} id="mv_cant">
           <input id="mv_cant" type="number" step="0.001" min="0" value={form.cantidad} onChange={poner("cantidad")} />
-          {diferencia !== 0 && <p className="nota-campo">{diferencia > 0 ? "Sobran" : "Faltan"} {cantidadCon(Math.abs(diferencia), unidad)}.</p>}
+          {diferencia !== 0 && <p className="nota-campo">Diferencia: {diferencia > 0 ? "+" : "−"}{cantidadCon(Math.abs(diferencia), unidad)}</p>}
         </Campo>
         <Campo etiqueta="Fecha" id="mv_fecha"><input id="mv_fecha" type="date" value={form.fecha} onChange={poner("fecha")} /></Campo>
         {entrada && (
@@ -225,7 +225,7 @@ export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes: todos, 
         <Campo etiqueta="Referencia" id="mv_ref"><input id="mv_ref" maxLength={120} value={form.referencia} onChange={poner("referencia")} /></Campo>
       </div>
       {porLotes && <EditorLotes id="mv" filas={lotes} onCambio={setLotes} reglas={reglas} entra={Number(form.cantidad) || 0} dia={form.fecha || hoyIso()} articulo={articulo?.nombre ?? ""} />}
-      {entrada && <p className="nota-campo">Sin coste, la entrada se valora al que ya lleva el artículo.</p>}
+      {entrada && <p className="nota-campo">Sin coste, la entrada se valora al coste vigente del artículo.</p>}
     </Modal>
   );
 }

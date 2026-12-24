@@ -79,11 +79,11 @@ export function ComprasAgricultor({ proveedorId, reagp }: Props) {
         <button type="button" className={soloSinFirmar ? "btn small ghost" : "btn small secondary"} aria-pressed={soloSinFirmar} onClick={() => setSoloSinFirmar((v) => !v)}>
           {reagp ? "Solo recibos sin firmar" : "Solo autofacturas sin conformidad"}
         </button>
-        {compras && <span className="muted">{total === 1 ? "1 compra" : `${total} compras`}{total > compras.length ? ` (se ven las ${compras.length} últimas)` : ""}</span>}
+        {compras && <span className="muted">{total === 1 ? "1 compra" : `${total} compras`}{total > compras.length ? ` (${compras.length} últimas)` : ""}</span>}
       </div>
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {compras === null && !error && <p className="muted">Cargando…</p>}
-      {compras && compras.length === 0 && <p className="muted">{soloSinFirmar ? "Nada pendiente de firma." : "Aún no se le ha comprado nada."}</p>}
+      {compras && compras.length === 0 && <p className="muted">{soloSinFirmar ? "Sin documentos pendientes de firma." : "Sin compras."}</p>}
       {compras && compras.length > 0 && (
         <table className="tabla-ficha">
           <thead>
@@ -112,7 +112,7 @@ export function ComprasAgricultor({ proveedorId, reagp }: Props) {
                   <td className="num">{c.retencionIrpf > 0 ? `−${eur(c.retencionIrpf)}` : "—"}</td>
                   <td className="num"><strong>{eur(c.total)}</strong></td>
                   <td>
-                    {!c.documentoExpedido ? <span className="muted">Factura suya</span>
+                    {!c.documentoExpedido ? <span className="muted">Factura propia</span>
                       : anulada ? <span className="pill err">Anulada</span>
                       : c.firmadoEn ? <span className="pill ok">{fecha(c.firmadoEn)}</span>
                       : <span className="pill warn">{c.documentoExpedido === "Autofactura" ? "Sin conformidad" : "Sin firmar"}</span>}

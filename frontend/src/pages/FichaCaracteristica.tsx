@@ -192,9 +192,9 @@ export function FichaCaracteristica({ caracteristica, onCerrar, onGuardado, onCa
             id: "familias",
             titulo: `Familias${uso?.familias.length ? ` (${uso.familias.length})` : ""}`,
             contenido: errorUso ? <p className="ayuda-error" role="alert">{errorUso}</p> : !uso ? <p className="vacio-ficha">Cargando…</p> : uso.familias.length === 0 ? (
-              <p className="vacio-ficha">No la lleva ninguna familia. Se añade en la ficha de cada una, en la pestaña Características.</p>
+              <p className="vacio-ficha">Sin familias asignadas.</p>
             ) : (
-              <table className="tabla-ficha" aria-label="Familias que la llevan">
+              <table className="tabla-ficha" aria-label="Familias asignadas">
                 <thead><tr><th>Código</th><th>Familia</th><th>Obligatoria</th></tr></thead>
                 <tbody>
                   {uso.familias.map((f) => (
@@ -224,13 +224,13 @@ export function FichaCaracteristica({ caracteristica, onCerrar, onGuardado, onCa
         <Confirmacion titulo={dialogo === "baja" ? `Dar de baja «${editando.nombre}»` : `No se puede eliminar «${editando.nombre}»`}
           textoAceptar="Dar de baja" onAceptar={editando.activa ? () => cambiarEstado(false) : undefined} onCancelar={() => setDialogo(null)}>
           {dialogo === "baja"
-            ? `No se ofrece ni se exige en los artículos.${total > 0 ? " Los que tienen un valor lo conservan." : ""}`
+            ? `No disponible ni exigible en artículos.${total > 0 ? " Los artículos con valor asignado lo conservan." : ""}`
             : editando.activa ? dialogo.enUso : `${dialogo.enUso.split(" Puedes darla de baja")[0]} Ya está de baja: no se ofrece.`}
         </Confirmacion>
       )}
       {dialogo === "eliminar" && editando && (
         <Confirmacion titulo={`Eliminar «${editando.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-          Solo es posible si no la llevan familias, artículos ni variantes.
+          Solo es posible si no está asignada a familias, artículos ni variantes.
         </Confirmacion>
       )}
     </>
@@ -289,7 +289,7 @@ function PestanaValores({ filas, uso, puedeEditar, admiteNuevos, onFilas, onAdmi
                     <td className="acciones-fila">
                       <button type="button" className="btn small ghost" aria-label={`Subir ${f.valor}`} disabled={i === 0} onClick={() => mover(i, i - 1)}>↑</button>
                       <button type="button" className="btn small ghost" aria-label={`Bajar ${f.valor}`} disabled={i === filas.length - 1} onClick={() => mover(i, i + 1)}>↓</button>
-                      <button type="button" className="btn small ghost" aria-label={`Quitar ${f.valor}`} disabled={n > 0} title={n > 0 ? "Lo tienen artículos: cámbialo por otro valor" : undefined}
+                      <button type="button" className="btn small ghost" aria-label={`Quitar ${f.valor}`} disabled={n > 0} title={n > 0 ? "Valor en uso en artículos: solo se puede sustituir por otro" : undefined}
                         onClick={() => onFilas(filas.filter((x) => x.clave !== f.clave))}>Quitar</button>
                     </td>
                   )}
@@ -317,7 +317,7 @@ function PestanaValores({ filas, uso, puedeEditar, admiteNuevos, onFilas, onAdmi
       )}
       <label className="casilla">
         <input type="checkbox" checked={admiteNuevos} disabled={!puedeEditar} onChange={(e) => onAdmiteNuevos(e.target.checked)} />
-        En los artículos se puede escribir un valor que no está, y se añade a la lista
+        Permitir valores fuera de la lista en los artículos. Se añaden automáticamente
       </label>
     </>
   );
@@ -345,6 +345,6 @@ function PestanaArticulos({ id, numerica, onAbrirArticulo }: { id: string; numer
   if (!articulos) return <p className="vacio-ficha">Cargando…</p>;
   return (
     <DataTable columnas={columnas} filas={articulos} nombres={["artículo", "artículos"]} exportarComo="articulos-caracteristica" claveFila={(a) => a.productoId}
-      onFila={onAbrirArticulo && ((a) => onAbrirArticulo(a.productoId))} vacio="Ningún artículo tiene valor hoy." />
+      onFila={onAbrirArticulo && ((a) => onAbrirArticulo(a.productoId))} vacio="Sin valores vigentes." />
   );
 }

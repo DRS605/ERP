@@ -116,7 +116,7 @@ export function Pagos() {
             <Campo etiqueta="Método" id="pa_metodo">
               <select id="pa_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>{METODOS_COBRO.map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
             </Campo>
-            <CampoCaja id="pa_caja" etiqueta="Sale de la caja" abiertas={abiertas} caja={caja} onCambio={setDeCaja} />
+            <CampoCaja id="pa_caja" etiqueta="Salida de caja" abiertas={abiertas} caja={caja} onCambio={setDeCaja} />
           </div>
         </Modal>
       )}

@@ -51,14 +51,14 @@ export function PresentarPlastico({ p, destino, onHecho, onCerrar }: { p: Period
   return (
     <Modal titulo={`${a.modelo} · ${nombrePeriodo(p.periodo, p.ejercicio)}`} ancho={680} onCerrar={onCerrar} onGuardar={presentar} textoGuardar="Registrar como presentada">
       <p className="nota-campo" role="note">
-        Se presenta en la sede de la Agencia Tributaria. Aquí se guardan las casillas y el libro tal como están: {resultadoEnPalabras({ destino, resultado: p.casillas.resultado })}.
+        Se guardan las casillas y el libro del periodo. La presentación se hace en la sede de la Agencia Tributaria: {resultadoEnPalabras({ destino, resultado: p.casillas.resultado })}.
       </p>
       <div className="rejilla">
         <Campo etiqueta="Presentada el" id="pp_fecha" ancho={2} obligatorio><input id="pp_fecha" type="date" max={hoy} value={f.fecha} onChange={(e) => set({ fecha: e.target.value })} /></Campo>
         <Campo etiqueta="Número de justificante" id="pp_justificante" ancho={destino === "Ingresar" ? 2 : 4}><input id="pp_justificante" className="mono" maxLength={30} value={f.justificante} onChange={(e) => set({ justificante: e.target.value })} /></Campo>
         {destino === "Ingresar" && <Campo etiqueta="NRC del pago" id="pp_nrc" ancho={2}><input id="pp_nrc" className="mono" maxLength={30} value={f.nrc} onChange={(e) => set({ nrc: e.target.value })} /></Campo>}
         {destino === "Devolver" && (
-          <Campo etiqueta="IBAN donde se cobra" id="pp_iban" ancho={6}>
+          <Campo etiqueta="IBAN para la devolución" id="pp_iban" ancho={6}>
             <input id="pp_iban" className="mono" list="pp_ibanes" value={f.iban} onChange={(e) => set({ iban: e.target.value })} />
             <datalist id="pp_ibanes">{bancos.map((b) => <option key={b.id} value={b.iban}>{b.alias}</option>)}</datalist>
           </Campo>
@@ -99,7 +99,7 @@ export function PresentadasPlastico({ lista, abierta, onAbrir, onCambio }: { lis
         <h2>Presentadas</h2>
         {anuladas > 0 && <label className="casilla sin-margen"><input type="checkbox" checked={verAnuladas} onChange={(e) => setVerAnuladas(e.target.checked)} />Ver anuladas ({anuladas})</label>}
       </div>
-      {visibles.length === 0 ? <p className="vacio-ficha">Todavía no hay ninguna.</p> : (
+      {visibles.length === 0 ? <p className="vacio-ficha">Sin registros.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Declaraciones presentadas">
             <thead><tr><th>Periodo</th><th>Presentada</th><th>Justificante</th><th className="num">Kg de base</th><th>Resultado</th><th>Estado</th><th>Asientos</th><th aria-label="Acciones" /></tr></thead>
@@ -115,12 +115,12 @@ export function PresentadasPlastico({ lista, abierta, onAbrir, onCambio }: { lis
                     <td data-titulo="Resultado">
                       <span>
                         {resultadoEnPalabras(l)}
-                        {l.destino === "Compensar" && l.estado !== "Anulada" && <span className="dato-menor">{l.aFavor > 0 ? `Quedan ${eur(l.aFavor)}, hasta el ${fecha(l.caduca)}` : "Ya compensado"}</span>}
+                        {l.destino === "Compensar" && l.estado !== "Anulada" && <span className="dato-menor">{l.aFavor > 0 ? `Pendiente: ${eur(l.aFavor)}, hasta el ${fecha(l.caduca)}` : "Compensado"}</span>}
                       </span>
                     </td>
                     <td data-titulo="Estado">
                       <span className={l.estado === "Anulada" ? "pill err" : l.fechaPago || !sePaga ? "pill ok" : "pill warn"}>
-                        {l.estado === "Anulada" ? "Anulada" : !sePaga ? "Presentada" : l.fechaPago ? `${l.destino === "Ingresar" ? "Pagada" : "Cobrada"} el ${fecha(l.fechaPago)}` : l.destino === "Ingresar" ? "Por pagar" : "Por cobrar"}
+                        {l.estado === "Anulada" ? "Anulada" : !sePaga ? "Presentada" : l.fechaPago ? `${l.destino === "Ingresar" ? "Pagada" : "Cobrada"} el ${fecha(l.fechaPago)}` : l.destino === "Ingresar" ? "Pendiente de pago" : "Pendiente de cobro"}
                       </span>
                     </td>
                     <td data-titulo="Asientos" className="mono">{[l.asientoNumero, l.pagoNumero].filter((n) => n !== null).join(" y ") || "—"}</td>
@@ -141,7 +141,7 @@ export function PresentadasPlastico({ lista, abierta, onAbrir, onCambio }: { lis
         </div>
       )}
       {completando && <Completar l={completando} onCerrar={() => setCompletando(null)} onHecho={() => { setCompletando(null); onCambio("Justificante guardado."); }} />}
-      {pagando && <Pagar l={pagando} onCerrar={() => setPagando(null)} onHecho={() => { setPagando(null); onCambio(pagando.destino === "Ingresar" ? "Pago apuntado." : "Cobro apuntado."); }} />}
+      {pagando && <Pagar l={pagando} onCerrar={() => setPagando(null)} onHecho={() => { setPagando(null); onCambio(pagando.destino === "Ingresar" ? "Pago registrado." : "Cobro registrado."); }} />}
       {anulando && (
         <Confirmacion titulo={`Anular la declaración de ${nombrePeriodo(anulando.periodo, anulando.ejercicio).toLowerCase()}`} textoAceptar="Anular" peligro onCancelar={() => setAnulando(null)}
           onAceptar={async () => {
@@ -149,7 +149,7 @@ export function PresentadasPlastico({ lista, abierta, onAbrir, onCambio }: { lis
             setAnulando(null);
             onCambio("Declaración anulada: el periodo se puede volver a presentar.");
           }}>
-          El periodo vuelve a quedar abierto{anulando.asientoNumero || anulando.pagoNumero ? " y sus asientos se deshacen con otros contrarios" : ""}. Lo presentado en la Agencia Tributaria no cambia: allí hay que rectificarlo.
+          El periodo vuelve a quedar abierto{anulando.asientoNumero || anulando.pagoNumero ? " y sus asientos se deshacen con otros contrarios" : ""}. La declaración presentada en la Agencia Tributaria se debe rectificar en su sede.
         </Confirmacion>
       )}
     </section>
@@ -175,7 +175,7 @@ function Pagar({ l, onHecho, onCerrar }: { l: LiquidacionPlastico; onHecho: () =
   const [dia, setDia] = useState(hoyIso());
   const [cuenta, setCuenta] = useState("572");
   return (
-    <Modal titulo={`${ingreso ? "Pagar" : "Cobrar"} ${eur(Math.abs(l.resultado))} · ${nombrePeriodo(l.periodo, l.ejercicio)}`} onCerrar={onCerrar} textoGuardar={ingreso ? "Apuntar el pago" : "Apuntar el cobro"}
+    <Modal titulo={`${ingreso ? "Pagar" : "Cobrar"} ${eur(Math.abs(l.resultado))} · ${nombrePeriodo(l.periodo, l.ejercicio)}`} onCerrar={onCerrar} textoGuardar={ingreso ? "Registrar pago" : "Registrar cobro"}
       onGuardar={async () => { await api.post(`/impuesto-plastico/presentadas/${l.id}/pago`, { fecha: dia, cuentaBanco: cuenta.trim() || null }); onHecho(); }}>
       <div className="rejilla">
         <Campo etiqueta={ingreso ? "Pagada el" : "Cobrada el"} id="pg_fecha" ancho={3} obligatorio><input id="pg_fecha" type="date" max={hoyIso()} value={dia} onChange={(e) => setDia(e.target.value)} /></Campo>

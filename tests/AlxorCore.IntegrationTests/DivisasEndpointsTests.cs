@@ -112,7 +112,7 @@ public sealed class DivisasEndpointsTests : IClassFixture<FabricaApiPruebas>
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         (await cli.PostAsJsonAsync("/tipos-cambio", new { Divisa = "USD", Fecha = "2026-03-02", PorEuro = 1.085m })).StatusCode.Should().Be(HttpStatusCode.Created);
         var alReves = await cli.PostAsJsonAsync("/tipos-cambio", new { Divisa = "USD", Fecha = "2026-03-03", PorEuro = 0.9217m });
-        System.Text.Json.JsonSerializer.Deserialize<string[]>(Uri.UnescapeDataString(alReves.Headers.GetValues("X-Avisos").Single()))!.Single().Should().Contain("revisa que el cambio no esté puesto al revés");
+        System.Text.Json.JsonSerializer.Deserialize<string[]>(Uri.UnescapeDataString(alReves.Headers.GetValues("X-Avisos").Single()))!.Single().Should().Contain("comprueba que el cambio no esté invertido");
 
         var dolar = (await cli.GetFromJsonAsync<List<ConCambio>>("/divisas/cambios"))![0];
         (dolar.Codigo, dolar.Cambios, dolar.Ultimo!.PorEuro, dolar.Ultimo.Origen).Should().Be(("USD", 2, 0.9217m, "Manual"));

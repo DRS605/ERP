@@ -250,7 +250,7 @@ public sealed class CartaPorteEndpointsTests : IClassFixture<FabricaApiPruebas>
         carta.DatosPendientes.Should().BeEmpty();
 
         var texto = await TextoPdfAsync(c, carta.Id);
-        texto.Should().Contain("Cartadeporte").And.Contain("SinDeCAemitido:estacopianovalecomodocumentodecontrol");
+        texto.Should().Contain("Cartadeporte").And.Contain("SinDeCAemitido:estacopianoesválidacomodocumentodecontroldeltransporte");
         texto.Should().Contain("Cargadorcontractual").And.Contain("Transportistaefectivo");
         texto.Should().Contain("TransportesBajoAragónSL").And.Contain(t.NifFiscal!).And.Contain("MDPE-123456");
         texto.Should().Contain("4521KBD").And.Contain("R1837BCF").And.Contain("JavierLahoz").And.Contain("12345678Z");

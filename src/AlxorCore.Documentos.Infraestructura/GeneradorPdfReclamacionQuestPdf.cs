@@ -47,7 +47,7 @@ internal sealed class GeneradorPdfReclamacionQuestPdf : IGeneradorPdfReclamacion
                 col.Spacing(14);
                 PlantillaImpreso.EscribirCliente(col, t, cliente, null, facturarA);
                 PlantillaImpreso.EscribirDatos(col, color, [.. Datos(t, r), .. interna ? DatosInternos(r) : []]);
-                PlantillaImpreso.EscribirNota(col, t["Lo que nos ha indicado"], r.Descripcion);
+                PlantillaImpreso.EscribirNota(col, t["Descripción de la reclamación"], r.Descripcion);
                 if (r.Lineas.Count > 0)
                 {
                     col.Item().Column(cuerpo =>
@@ -71,7 +71,7 @@ internal sealed class GeneradorPdfReclamacionQuestPdf : IGeneradorPdfReclamacion
 
                 if (interna)
                 {
-                    PlantillaImpreso.EscribirNota(col, "Por qué se cerró", r.MotivoCierre);
+                    PlantillaImpreso.EscribirNota(col, "Motivo del cierre", r.MotivoCierre);
                     PlantillaImpreso.EscribirNota(col, "Notas internas", r.NotasInternas);
                     Seguimiento(col, r);
                 }
@@ -150,10 +150,10 @@ internal sealed class GeneradorPdfReclamacionQuestPdf : IGeneradorPdfReclamacion
 
     private static IEnumerable<(string Etiqueta, string? Valor)> DatosInternos(ReclamacionVentaDto r) =>
     [
-        ("Quién reclamó", r.Contacto),
-        ("La lleva", r.ResponsableNombre),
+        ("Contacto", r.Contacto),
+        ("Responsable", r.ResponsableNombre),
         ("Contestar antes del", PlantillaImpreso.Dia(r.ContestarAntesDe)),
-        ("La contestó", r.ResueltaPor),
+        ("Contestada por", r.ResueltaPor),
     ];
 
     private void Seguimiento(ColumnDescriptor col, ReclamacionVentaDto r) =>

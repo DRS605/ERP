@@ -97,7 +97,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
   async function otraVersion() {
     const nueva = await api.post<{ id: string; version: number }>(`/presupuestos/${p.id}/version`, {});
     onCambio();
-    toast(`Versión ${nueva.version} en borrador: cámbiala y mándasela.`, "ok");
+    toast(`Versión ${nueva.version} creada en borrador.`, "ok");
     onAbrir(nueva.id);
   }
   const avisando = (accion: () => Promise<unknown>) => () => void accion().catch((e: Error) => toast(e.message, "err"));
@@ -113,33 +113,33 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
   const centro = maestros.centros.find((x) => x.id === c?.centroCosteId);
   const enviado = p.enviadoEn && <>{fechaHora(p.enviadoEn)}{p.enviadoA && ` a ${p.enviadoA}`}</>;
   const datos: [string, ReactNode][] = [
-    ["Cliente", !edita && <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>], ["Se factura a", !edita && p.facturarAId && <Enlace a={`/clientes/${p.facturarAId}`}>{p.facturarANombre}</Enlace>], ["Enviado", enviado],
+    ["Cliente", !edita && <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>], ["Facturar a", !edita && p.facturarAId && <Enlace a={`/clientes/${p.facturarAId}`}>{p.facturarANombre}</Enlace>], ["Enviado", enviado],
     ...(edita ? [] : [
-      ["Fecha", fecha(p.fecha)], ["Vale hasta", !(puede && p.abierto) && fecha(p.validez)], ["Su referencia", c?.referencia], ["A la atención de", c?.atencionDe], ["Plazo de entrega", c?.plazoEntrega],
+      ["Fecha", fecha(p.fecha)], ["Válido hasta", !(puede && p.abierto) && fecha(p.validez)], ["Referencia del cliente", c?.referencia], ["A la atención de", c?.atencionDe], ["Plazo de entrega", c?.plazoEntrega],
       ["Almacén", c?.almacenId && <Enlace a={`/almacenes/${c.almacenId}`}>{c.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", c?.comercialNombre], ["Forma de pago", c?.formaPagoNombre ?? p.formaPagoCliente], ["Divisa", textoMoneda(p)],
       ["Centro de coste", centro && textoCentro(centro)],
     ] as [string, ReactNode][]),
-    ["Se le manda en", nombreDeIdioma(p.idioma).toLowerCase()], ["Lleva", !cambiado && textoCarga(p.carga, cantidad)],
+    ["Idioma", nombreDeIdioma(p.idioma).toLowerCase()], ["Carga", !cambiado && textoCarga(p.carga, cantidad)],
   ];
 
   const editables = edita ? pestanasEditables(edicion, { suAlmacen: c?.almacenId ?? "" }) : null;
   const documentos: Pestana = { id: "documentos", titulo: "Documentos relacionados", contenido: <TrazaDocumento tipo="Presupuesto" id={p.id} version={`${p.situacion}${p.lineas.reduce((t, l) => t + (l.cantidadServida ?? 0) + (l.cantidadPedida ?? 0), 0)}`} /> };
   const avance: { titulo: string; valor: (l: LineaPresupuesto) => number | undefined }[] = [
     ...(pedido ? [{ titulo: "En pedidos", valor: (l: LineaPresupuesto) => l.cantidadPedida }] : []), ...(entregado ? [{ titulo: "Entregado", valor: (l: LineaPresupuesto) => l.cantidadServida }] : []),
-    ...(falta ? [{ titulo: "Falta", valor: (l: LineaPresupuesto) => l.pendiente }] : []),
+    ...(falta ? [{ titulo: "Pendiente", valor: (l: LineaPresupuesto) => l.pendiente }] : []),
   ];
   const leidas: Pestana = {
     id: "presupuesto", titulo: "Presupuesto",
     contenido: (
       <>
-        {p.situacion === "Caducado" && <p className="aviso error" role="note">Valía hasta el {fecha(p.validez)}. Dale más días si los precios se mantienen, o haz una versión nueva.</p>}
+        {p.situacion === "Caducado" && <p className="aviso error" role="note">Válido hasta el {fecha(p.validez)}. Amplía la validez o crea una versión nueva.</p>}
         {p.estado === "Rechazado" && <p className="aviso error" role="note">El cliente lo rechazó{p.rechazadoEn && ` el ${fechaHora(p.rechazadoEn)}`}{p.motivoRechazo ? `: ${p.motivoRechazo}` : "."}</p>}
-        {ultima && <p className="aviso" role="note"><span>Ya no vale: hay una versión más nueva, la <Enlace a={`/presupuestos/${ultima.id}`} className="mono">{ultima.numeroCompleto}</Enlace>.</span></p>}
+        {ultima && <p className="aviso" role="note"><span>Sustituido por la versión <Enlace a={`/presupuestos/${ultima.id}`} className="mono">{ultima.numeroCompleto}</Enlace>.</span></p>}
         <DatosDocumento datos={datos} />
         {puede && p.abierto && <div className="rejilla"><CampoValidez form={form} poner={poner} /></div>}
-        <h3 className="seccion-ficha">Lo que se ofrece</h3>
-        <LineasLeidas titulo="Lo que se ofrece" lineas={p.lineas} totales={p.totales} avance={avance}
-          nota={(l) => !!l.cantidadCerrada && <span className="dato-menor">Ya no {l.cantidadCerrada === 1 ? "se espera" : "se esperan"} {cantidad(l.cantidadCerrada)}{l.motivoCerrada && `: ${l.motivoCerrada}`}</span>} />
+        <h3 className="seccion-ficha">Líneas</h3>
+        <LineasLeidas titulo="Líneas" lineas={p.lineas} totales={p.totales} avance={avance}
+          nota={(l) => !!l.cantidadCerrada && <span className="dato-menor">Cancelado: {cantidad(l.cantidadCerrada)}{l.motivoCerrada && `: ${l.motivoCerrada}`}</span>} />
         <TotalesLeidos totales={p.totales} lineas={p.lineas} cargos={p.cargos} enLaFactura={cargos.enLaFactura} />
         {p.mencionPlastico && <p className="mencion-documento">{p.mencionPlastico}</p>}
       </>
@@ -155,7 +155,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
       contenido: c && (c.direccionEnvio || c.transportistaNombre || c.incoterm || c.portes !== "NoAplica") ? <DatosDocumento datos={[
         ["Dirección de envío", c.direccionEnvio], ["Transportista", c.transportistaNombre && (c.transportistaId ? <Enlace a={`/transportistas/${c.transportistaId}`}>{c.transportistaNombre}</Enlace> : c.transportistaNombre)],
         ["Portes", c.portes !== "NoAplica" && PORTES.find((x) => x.valor === c.portes)?.nombre], ["Incoterm", nombreIncoterm(c.incoterm)],
-      ]} /> : <p className="vacio-ficha">Se entrega en el domicilio del cliente.</p>,
+      ]} /> : <p className="vacio-ficha">Entrega en el domicilio del cliente.</p>,
     },
     documentos,
     ...(versiones.length > 0 ? [{ id: "versiones", titulo: "Versiones", contenido: <Versiones presupuesto={p} /> }] : []),
@@ -175,7 +175,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
   const entregar = () => ir?.(`/albaranes/nuevo?presupuesto=${p.id}`);
   const pedir = () => ir?.(`/pedidos-venta/nuevo?presupuesto=${p.id}`);
   // Se sigue como se empezó; de la otra forma también se puede.
-  const [seguir, otraForma] = pedido || !entregado ? [{ texto: "Pedir lo que falta", onHacer: pedir }, { texto: "Entregar lo que falta", onHacer: entregar }] : [{ texto: "Entregar lo que falta", onHacer: entregar }, { texto: "Pedir lo que falta", onHacer: pedir }];
+  const [seguir, otraForma] = pedido || !entregado ? [{ texto: "Pedir pendiente", onHacer: pedir }, { texto: "Entregar pendiente", onHacer: entregar }] : [{ texto: "Entregar pendiente", onHacer: entregar }, { texto: "Pedir pendiente", onHacer: pedir }];
   const principal = !puede ? undefined
     : esBorrador ? { texto: "Enviar al cliente", onHacer: alDia("enviar") }
     : p.abierto ? { texto: "Aceptar", onHacer: alDia("aceptar") }
@@ -188,9 +188,9 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
           <>
             {edita && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("eliminar")}>Eliminar</button>}
             {puede && p.abierto && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("rechazar")}>Rechazar</button>}
-            {puede && p.estado === "Enviado" && <button type="button" className="btn small terciario" onClick={avisando(hacer("borrador", "Vuelve a ser un borrador."))}>Volver a borrador</button>}
-            {puede && falta && <button type="button" className="btn small terciario" onClick={() => setDialogo("cerrar")}>Dar por cerrado</button>}
-            {puede && (p.estado === "Rechazado" || (p.estado === "Aceptado" && cerrado)) && <button type="button" className="btn small terciario" onClick={avisando(hacer("reabrir", p.estado === "Rechazado" ? "Vuelve a estar pendiente." : "Lo que faltaba se puede volver a pedir."))}>Volver a abrir</button>}
+            {puede && p.estado === "Enviado" && <button type="button" className="btn small terciario" onClick={avisando(hacer("borrador", "Vuelve a borrador."))}>Volver a borrador</button>}
+            {puede && falta && <button type="button" className="btn small terciario" onClick={() => setDialogo("cerrar")}>Cerrar pendiente</button>}
+            {puede && (p.estado === "Rechazado" || (p.estado === "Aceptado" && cerrado)) && <button type="button" className="btn small terciario" onClick={avisando(hacer("reabrir", p.estado === "Rechazado" ? "Pendiente de nuevo." : "Las cantidades pendientes vuelven a estar disponibles."))}>Volver a abrir</button>}
             {puede && (p.estado === "Enviado" || p.estado === "Rechazado") && <button type="button" className="btn small terciario" onClick={avisando(otraVersion)}>Versión nueva</button>}
             {puede && ir && <button type="button" className="btn small terciario" onClick={() => ir(`/presupuestos/nuevo?copia=${p.id}`)}>Copiar</button>}
             {(!edita && p.estado !== "Sustituido") && <button type="button" className="btn small terciario" onClick={avisando(alDia("enviar"))}>Enviar</button>}
@@ -209,10 +209,10 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
       {dialogo === "rechazar" && (
         <DialogoMotivo titulo={`Rechazar ${p.numeroCompleto}`} textoAceptar="Rechazar" onCancelar={() => setDialogo(null)}
           onAceptar={async (motivo) => { onCambio(await api.post<Presupuesto>(`/presupuestos/${p.id}/rechazar`, { motivo })); setDialogo(null); toast("Presupuesto rechazado.", "ok"); }}>
-          Deja de estar pendiente. Si el cliente cambia de idea se puede volver a abrir, o hacer otra versión.
+          Deja de estar pendiente. Se puede reabrir o crear otra versión.
         </DialogoMotivo>
       )}
-      {dialogo === "cerrar" && <CerrarPresupuesto presupuesto={p} onCerrar={() => setDialogo(null)} onHecho={(q) => { onCambio(q); setDialogo(null); toast("Lo que faltaba ya no se espera.", "ok"); }} />}
+      {dialogo === "cerrar" && <CerrarPresupuesto presupuesto={p} onCerrar={() => setDialogo(null)} onHecho={(q) => { onCambio(q); setDialogo(null); toast("Cantidades pendientes canceladas.", "ok"); }} />}
       {dialogo === "eliminar" && (
         <Confirmacion titulo={`Eliminar ${p.numeroCompleto}`} textoAceptar="Eliminar" peligro onCancelar={() => setDialogo(null)}
           onAceptar={async () => {
@@ -223,12 +223,12 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
             const antes = versiones.find((v) => v.id !== p.id);
             if (antes) onAbrir(antes.id); else onCerrar();
           }}>
-          El borrador se borra del todo.{versiones.length > 1 ? " La versión anterior vuelve a estar como estaba." : ""}
+          El borrador se elimina definitivamente.{versiones.length > 1 ? " La versión anterior vuelve a estar vigente." : ""}
         </Confirmacion>
       )}
       {dialogo === "enviar" && (
         <EnviarDocumento que={`el presupuesto ${p.numeroCompleto}`} ruta={`/presupuestos/${p.id}`} idioma={p.idioma} onCerrar={() => setDialogo(null)} onEnviado={() => onCambio()}
-          otra={esBorrador ? { texto: "Ya lo tiene: marcarlo como enviado", titulo: "No se manda ningún correo", onHacer: hacer("enviado", "Marcado como enviado.") } : undefined} />
+          otra={esBorrador ? { texto: "Marcar como enviado", titulo: "Sin envío de correo", onHacer: hacer("enviado", "Marcado como enviado.") } : undefined} />
       )}
       {riesgo.dialogo}
     </ContextoMoneda.Provider>

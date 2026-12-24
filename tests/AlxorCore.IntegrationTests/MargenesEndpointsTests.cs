@@ -175,7 +175,7 @@ public sealed class MargenesEndpointsTests : IClassFixture<FabricaApiPruebas>
         // 7 € y un 30 % son 10 €, 12,10 € con IVA: hacia arriba, el siguiente terminado en ,99 es 12,99 €.
         var suyo = previo.Articulos.Single(a => a.Codigo == "TOR");
         (suyo.Partida, suyo.Antes, suyo.Despues, suyo.DespuesConIva, suyo.Margen).Should().Be((7m, 9m, 10.7355m, 12.99m, 34.80m));
-        previo.Articulos.Single(a => a.Codigo == "CLA").Error.Should().Be("No tiene coste.");
+        previo.Articulos.Single(a => a.Codigo == "CLA").Error.Should().Be("Sin coste.");
         (await PreciosAsync(c, tornillo)).Should().Be((9m, 7m), "solo se ha previsualizado");
 
         (await CambiarAsync(c, new { comando.Precio, comando.Partida, comando.Modo, comando.FamiliaId, comando.ConIva, comando.Multiplo, comando.Menos, comando.HaciaArriba, Previsualizar = false })).Aplicado.Should().BeTrue();
@@ -216,7 +216,7 @@ public sealed class MargenesEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         var r = await CambiarAsync(c, new { Precio = "Venta", Partida = "Suyo", Modo = "Importe", Valor = 1m, ProductoIds = new[] { a, kit, camiseta }, Previsualizar = false });
 
-        r.Articulos.Single(x => x.ProductoId == kit).Error.Should().Be("Su precio sale de sus componentes.");
+        r.Articulos.Single(x => x.ProductoId == kit).Error.Should().Be("El precio se calcula a partir de sus componentes.");
         (r.Cambian, (await PreciosAsync(c, kit)).Venta, (await PreciosAsync(c, talla)).Venta).Should().Be((3, 22m, 13m));
         var historico = (await c.GetFromJsonAsync<List<HistoricoResp>>($"/productos/{kit}/precios"))!;
         historico[0].Proceso.Should().Be("Componentes");

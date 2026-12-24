@@ -124,7 +124,7 @@ public static class EndpointsEtiquetas
                 .OrderBy(a => orden.TryGetValue(a.Id, out var i) ? i : orden[a.ProductoPadreId!.Value]).ThenBy(a => a.Variante, StringComparer.OrdinalIgnoreCase).ToList();
             if (suyos.Count > MaximoArticulos)
             {
-                return Resultado.Fallo<IReadOnlyList<ArticuloParaEtiquetar>>(Error.Validacion("etiquetas.demasiados_articulos", $"Son {suyos.Count} artículos: elige como mucho {MaximoArticulos} de una vez."));
+                return Resultado.Fallo<IReadOnlyList<ArticuloParaEtiquetar>>(Error.Validacion("etiquetas.demasiados_articulos", $"Son {suyos.Count} artículos: selecciona {MaximoArticulos} como máximo."));
             }
 
             var stock = await existencias.TotalesAsync(empresaId, suyos.Where(a => a.ControlarStock).Select(a => a.Id).ToList(), ct).ConfigureAwait(false);

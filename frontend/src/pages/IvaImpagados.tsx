@@ -39,12 +39,12 @@ export function IvaImpagados() {
     <div>
       <div className="cabecera-lista">
         <h1>IVA de impagados</h1>
-        {datos && <div className="acciones-lista"><span className="pill" title={`El año pasado se vendieron ${eur(datos.ventasAnteriores)}. Con más de 6.010.121,04 € hay que esperar un año.`}>{datos.granEmpresa ? "Se puede al año" : "Se puede a los 6 meses"}</span></div>}
+        {datos && <div className="acciones-lista"><span className="pill" title={`Ventas del año anterior: ${eur(datos.ventasAnteriores)}. Por encima de 6.010.121,04 € el plazo es de un año.`}>{datos.granEmpresa ? "A partir de un año" : "A partir de 6 meses"}</span></div>}
       </div>
       <div className="acciones-lista filtros-lista">
-        <div className="segmentado" role="group" aria-label="Qué se ve">
-          <button type="button" className={hechas ? "" : "activo"} aria-pressed={!hechas} onClick={() => setParametros({})}>Sin cobrar{seRecuperan > 0 && ` (${seRecuperan} por recuperar)`}</button>
-          <button type="button" className={hechas ? "activo" : ""} aria-pressed={hechas} onClick={() => setParametros({ ver: "recuperado" })}>Recuperado{porHacer > 0 && ` (${porHacer} por hacer)`}</button>
+        <div className="segmentado" role="group" aria-label="Mostrar">
+          <button type="button" className={hechas ? "" : "activo"} aria-pressed={!hechas} onClick={() => setParametros({})}>Sin cobrar{seRecuperan > 0 && ` (${seRecuperan} recuperables)`}</button>
+          <button type="button" className={hechas ? "activo" : ""} aria-pressed={hechas} onClick={() => setParametros({ ver: "recuperado" })}>Recuperado{porHacer > 0 && ` (${porHacer} pendientes)`}</button>
         </div>
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
@@ -69,8 +69,8 @@ function SinCobrar({ datos, onCambio, onRecuperado }: { datos: Datos; onCambio: 
 
   const columnas = useMemo<Columna<IvaImpagado>[]>(() => [
     ...(puede ? [{
-      clave: "marca", titulo: "", cabecera: (v: IvaImpagado[]) => <MarcaFilas claves={v.map((f) => f.facturaId)} elegidos={elegidas} onMarcar={marcar} etiqueta="Elegir todas las facturas a la vista" />,
-      render: (f: IvaImpagado) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.facturaId]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${f.numero}`} /></span>,
+      clave: "marca", titulo: "", cabecera: (v: IvaImpagado[]) => <MarcaFilas claves={v.map((f) => f.facturaId)} elegidos={elegidas} onMarcar={marcar} etiqueta="Seleccionar todas las facturas mostradas" />,
+      render: (f: IvaImpagado) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.facturaId]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${f.numero}`} /></span>,
     }] : []),
     { clave: "numero", titulo: "Factura", valor: (f) => f.numero, render: (f) => <><strong className="mono entero">{f.numero}</strong><span className="dato-menor">{fecha(f.fecha)}</span></> },
     { clave: "fecha", titulo: "Emisión", soloExportar: true, valor: (f) => fecha(f.fecha), render: () => null },
@@ -89,15 +89,15 @@ function SinCobrar({ datos, onCambio, onRecuperado }: { datos: Datos; onCambio: 
     <>
       {puede && (
         <div className="acciones-lista filtros-lista">
-          <button type="button" className="btn" disabled={!listas} title={juntas.length > 0 && !listas ? "Alguna de las elegidas aún no se puede recuperar" : undefined} onClick={() => setDialogo("recuperar")}>{listas ? `Recuperar ${porMoneda}` : "Recuperar el IVA"}</button>
-          <button type="button" className="btn secondary" disabled={juntas.length === 0} onClick={() => setDialogo("reclamar")}>Anotar una reclamación</button>
+          <button type="button" className="btn" disabled={!listas} title={juntas.length > 0 && !listas ? "Alguna de las facturas seleccionadas aún no es recuperable" : undefined} onClick={() => setDialogo("recuperar")}>{listas ? `Recuperar ${porMoneda}` : "Recuperar IVA"}</button>
+          <button type="button" className="btn secondary" disabled={juntas.length === 0} onClick={() => setDialogo("reclamar")}>Registrar reclamación</button>
         </div>
       )}
       <div className="tarjeta-lista">
         <DataTable nombres={["factura", "facturas"]} exportarComo="iva-impagados" columnas={columnas} filas={filas} claveFila={(f) => f.facturaId} onFila={(f) => setAbierta(f.facturaId)}
-          vacio={ocultas > 0 ? "No hay facturas sin cobrar de las que se pueda recuperar el IVA." : "No hay facturas vencidas sin cobrar."} />
+          vacio={ocultas > 0 ? "No hay facturas con IVA recuperable." : "No hay facturas vencidas sin cobrar."} />
       </div>
-      {ocultas > 0 && <label className="casilla"><input type="checkbox" checked={todas} onChange={(e) => setTodas(e.target.checked)} />Ver también {ocultas === 1 ? "otra de la que" : `otras ${ocultas} de las que`} no se recupera el IVA</label>}
+      {ocultas > 0 && <label className="casilla"><input type="checkbox" checked={todas} onChange={(e) => setTodas(e.target.checked)} />Incluir no recuperables ({ocultas})</label>}
       {dialogo === "reclamar" && <ReclamarCobro facturas={juntas} onCerrar={() => setDialogo(null)} onHecho={() => { setDialogo(null); onCambio(); }} />}
       {dialogo === "recuperar" && <RecuperarIva facturas={juntas} onCerrar={() => setDialogo(null)} onHecho={(r) => { setDialogo(null); setElegidas(new Set()); if (r.fallos.length > 0) onCambio(); else onRecuperado(); }} />}
       {detalle && (
@@ -118,16 +118,16 @@ function Recuperado({ lista, onCambio }: { lista: RecuperacionIva[]; onCambio: (
   const columnas: Columna<RecuperacionIva>[] = [
     { clave: "numero", titulo: "Rectificativa", valor: (r) => r.numero, render: (r) => <><Enlace a={`/facturas/${r.id}`} className="mono">{r.numero}</Enlace><span className="dato-menor">{fecha(r.fecha)}</span></> },
     { clave: "fecha", titulo: "Fecha", soloExportar: true, valor: (r) => fecha(r.fecha), render: () => null },
-    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (r) => r.clienteNombre, render: (r) => <>{r.clienteNombre}<span className="dato-menor">{r.tipo === "R2" ? "Por su concurso" : "Incobrable"}</span></> },
-    { clave: "facturas", titulo: "De las facturas", valor: (r) => r.facturas.map((f) => f.numero).join(", "), render: (r) => <span className="mono">{r.facturas.map((f) => f.numero).join(", ")}</span> },
-    { clave: "iva", titulo: "IVA", numerica: true, valor: (r) => r.cuota, render: (r) => <><strong>{dineroEn(r.divisa).dinero(r.cuota)}</strong>{r.quedaCuota < r.cuota && <span className="dato-menor">{r.quedaCuota === 0 ? "Repercutido de nuevo" : `Quedan ${dineroEn(r.divisa).dinero(r.quedaCuota)}`}</span>}</> },
-    { clave: "hacienda", titulo: "Hacienda", valor: (r) => r.comunicacion?.fecha ?? "", render: (r) => (r.comunicacion ? <>{fecha(r.comunicacion.fecha)}{r.comunicacion.justificante && <span className="dato-menor mono">{r.comunicacion.justificante}</span>}</> : <span className={hoy > r.comunicarHasta ? "mal" : undefined}>Hasta el {fecha(r.comunicarHasta)}</span>) },
-    { clave: "falta", titulo: "Qué falta", filtro: false, valor: (r) => faltaPorHacer(r, hoy)?.texto ?? "", render: (r) => { const f = faltaPorHacer(r, hoy); return f ? <span className={f.urge ? "mal" : undefined}>{f.texto}</span> : ""; } },
+    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (r) => r.clienteNombre, render: (r) => <>{r.clienteNombre}<span className="dato-menor">{r.tipo === "R2" ? "Concurso" : "Incobrable"}</span></> },
+    { clave: "facturas", titulo: "Facturas", valor: (r) => r.facturas.map((f) => f.numero).join(", "), render: (r) => <span className="mono">{r.facturas.map((f) => f.numero).join(", ")}</span> },
+    { clave: "iva", titulo: "IVA", numerica: true, valor: (r) => r.cuota, render: (r) => <><strong>{dineroEn(r.divisa).dinero(r.cuota)}</strong>{r.quedaCuota < r.cuota && <span className="dato-menor">{r.quedaCuota === 0 ? "Repercutido de nuevo" : `Recuperado: ${dineroEn(r.divisa).dinero(r.quedaCuota)}`}</span>}</> },
+    { clave: "hacienda", titulo: "AEAT", valor: (r) => r.comunicacion?.fecha ?? "", render: (r) => (r.comunicacion ? <>{fecha(r.comunicacion.fecha)}{r.comunicacion.justificante && <span className="dato-menor mono">{r.comunicacion.justificante}</span>}</> : <span className={hoy > r.comunicarHasta ? "mal" : undefined}>Hasta el {fecha(r.comunicarHasta)}</span>) },
+    { clave: "falta", titulo: "Pendiente", filtro: false, valor: (r) => faltaPorHacer(r, hoy)?.texto ?? "", render: (r) => { const f = faltaPorHacer(r, hoy); return f ? <span className={f.urge ? "mal" : undefined}>{f.texto}</span> : ""; } },
     ...(puede ? [{
       clave: "acciones", titulo: "", render: (r: RecuperacionIva) => (
         <span className="acciones-lista">
           {!r.enviadaEn && <button type="button" className="btn small secondary" onClick={() => setDialogo({ que: "enviar", de: r })}>Enviar</button>}
-          <button type="button" className="btn small secondary" onClick={() => setDialogo({ que: "comunicar", de: r })}>{r.comunicacion ? "Comunicada" : "Anotar comunicación"}</button>
+          <button type="button" className="btn small secondary" onClick={() => setDialogo({ que: "comunicar", de: r })}>{r.comunicacion ? "Comunicada" : "Registrar comunicación"}</button>
           {r.queda > 0 && <button type="button" className="btn small secondary" onClick={() => setDialogo({ que: "volver", de: r })}>Volver a repercutir</button>}
         </span>
       ),
@@ -136,7 +136,7 @@ function Recuperado({ lista, onCambio }: { lista: RecuperacionIva[]; onCambio: (
   return (
     <>
       <div className="tarjeta-lista">
-        <DataTable nombres={["rectificativa", "rectificativas"]} exportarComo="iva-recuperado" columnas={columnas} filas={lista} claveFila={(r) => r.id} vacio="Todavía no se ha recuperado el IVA de ninguna factura." />
+        <DataTable nombres={["rectificativa", "rectificativas"]} exportarComo="iva-recuperado" columnas={columnas} filas={lista} claveFila={(r) => r.id} vacio="Sin facturas con IVA recuperado." />
       </div>
       {dialogo?.que === "comunicar" && <Comunicar de={dialogo.de} onCerrar={() => setDialogo(null)} onHecho={hecho} />}
       {dialogo?.que === "volver" && <VolverARepercutir recuperacion={dialogo.de} onCerrar={() => setDialogo(null)} onHecho={hecho} />}
@@ -152,12 +152,12 @@ function Comunicar({ de: r, onHecho, onCerrar }: { de: RecuperacionIva; onHecho:
   const [justificante, setJustificante] = useState(r.comunicacion?.justificante ?? "");
   async function guardar() {
     await api.put(`/iva-impagados/recuperaciones/${r.id}/comunicacion`, { fecha: dia || null, justificante: dia ? justificante.trim() || null : null });
-    toast(dia ? "Comunicación anotada." : "Comunicación quitada.", "ok");
+    toast(dia ? "Comunicación registrada." : "Comunicación eliminada.", "ok");
     onHecho();
   }
   return (
-    <Modal titulo={`Comunicación a Hacienda de la ${r.numero}`} onGuardar={guardar} onCerrar={onCerrar}>
-      <p>Se presenta con el modelo 952 en la sede de la Agencia Tributaria, hasta el <strong>{fecha(r.comunicarHasta)}</strong>, con una copia de la rectificativa{r.tipo === "R3" && " y de lo que demuestra que se ha reclamado el cobro"}.</p>
+    <Modal titulo={`Comunicación a la AEAT de la ${r.numero}`} onGuardar={guardar} onCerrar={onCerrar}>
+      <p>Modelo 952, en la sede de la Agencia Tributaria hasta el <strong>{fecha(r.comunicarHasta)}</strong>, con copia de la rectificativa{r.tipo === "R3" && " y justificante de la reclamación del cobro"}.</p>
       <div className="rejilla">
         <Campo etiqueta="Presentada el" id="co_fecha" ancho={3}><input id="co_fecha" type="date" min={r.fecha} max={hoyIso()} value={dia} onChange={(e) => setDia(e.target.value)} /></Campo>
         <Campo etiqueta="Número del justificante" id="co_justificante" ancho={3}><input id="co_justificante" className="mono" maxLength={60} value={justificante} onChange={(e) => setJustificante(e.target.value)} /></Campo>

@@ -131,8 +131,8 @@ public static class ReglasLibroPlastico
         ["c"] = "Importado y devuelto para destruirlo o volver a fabricar con él",
         ["d"] = "Comprado en España y enviado fuera",
         ["e"] = "Comprado en España y destinado a medicamentos o productos sanitarios",
-        ["f"] = "Comprado en España y modificado para que se pueda reutilizar",
-        ["g"] = "Semielaborado o cierre comprado en España que no se usa en envases",
+        ["f"] = "Adquirido en España y modificado para su reutilización",
+        ["g"] = "Semielaborado o cierre adquirido en España no usado en envases",
     };
 }
 

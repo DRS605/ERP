@@ -94,7 +94,7 @@ public class ClienteDeFueraEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Sin_ningun_numero_se_avisa_y_la_rectificativa_lleva_el_que_se_ponga_despues()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        const string Aviso = "«Obst GmbH» no tiene NIF en su ficha, y una factura tiene que llevarlo.";
+        const string Aviso = "«Obst GmbH» no tiene NIF en su ficha, obligatorio en la factura.";
         var cliente = await ClienteAsync(c, "Obst GmbH", "DE", "General");
         (await LeerAsync<PreverDto>(await c.PostAsJsonAsync("/facturas/prever", Factura(cliente)))).Avisos.Should().Contain(Aviso);
         var alta = await c.PostAsJsonAsync("/facturas", Factura(cliente));

@@ -100,8 +100,8 @@ export function Margenes() {
           <button type="button" className="btn secondary" onClick={() => void descargar("pdf")} disabled={!visibles.length || ocupado !== null}>{ocupado === "pdf" ? "Generando…" : "Imprimir"}</button>
           {cambia && visibles.length > 0 && (
             <label className="casilla solo-movil">
-              <MarcaFilas claves={visibles} elegidos={elegidos} onMarcar={marcar} etiqueta="Elegir todos los artículos" />
-              Elegir todos
+              <MarcaFilas claves={visibles} elegidos={elegidos} onMarcar={marcar} etiqueta="Seleccionar todos los artículos" />
+              Seleccionar todos
             </label>
           )}
           {cambia && <button type="button" className="btn" onClick={() => setCambiando(true)}>Cambiar precios{marcados.length > 0 && <span className="cuenta">{marcados.length}</span>}</button>}
@@ -113,7 +113,7 @@ export function Margenes() {
         <div className="rejilla-filtros de-seis">
           <Filtro id="mg_tarifa" titulo="Precio de venta">
             <select id="mg_tarifa" value={f.tarifa} onChange={(e) => cambiar({ tarifa: e.target.value })}>
-              <option value="">El de la ficha</option>
+              <option value="">Según ficha</option>
               {tarifas.filter((t) => t.activa || t.id === f.tarifa).map((t) => <option key={t.id} value={t.id}>Tarifa {t.nombre}</option>)}
             </select>
           </Filtro>
@@ -150,7 +150,7 @@ export function Margenes() {
         </div>
         <div className="clase-listado segunda-fila">
           <div className="campo campo-busqueda"><input id="mg_texto" type="search" aria-label="Buscar" placeholder="Buscar" value={f.texto} onChange={(e) => cambiar({ texto: e.target.value })} /></div>
-          <div className="segmentado situaciones-precio" role="group" aria-label="Cómo están">
+          <div className="segmentado situaciones-precio" role="group" aria-label="Situación">
             {SITUACIONES_MARGEN.filter((s) => s.valor === "Todas" || s.valor === f.situacion || (datos?.resumen[s.cuenta] ?? 0) > 0).map((s) => (
               <button key={s.valor} type="button" className={f.situacion === s.valor ? "activo" : ""} aria-pressed={f.situacion === s.valor} onClick={() => cambiar({ situacion: s.valor })}>
                 {s.nombre}{datos && <> <span className="cuenta">{datos.resumen[s.cuenta].toLocaleString("es-ES")}</span></>}
@@ -166,7 +166,7 @@ export function Margenes() {
       {!datos && !error && <p className="vacio-ficha">Cargando…</p>}
       {datos && (
         <section className="tarjeta-lista tarjeta-seccion">
-          {visibles.length === 0 ? <p className="vacio-ficha">{hayFiltrosMargenes(f) ? "Ningún artículo cumple los filtros." : "No hay artículos que se vendan."}</p>
+          {visibles.length === 0 ? <p className="vacio-ficha">{hayFiltrosMargenes(f) ? "Sin resultados." : "No hay artículos a la venta."}</p>
             : <Tabla datos={datos} elegidos={cambia ? elegidos : null} onMarcar={marcar} onAbrir={(a) => navegar(`/productos/${a.productoId}?pestana=precios`)} />}
         </section>
       )}
@@ -197,21 +197,21 @@ function Tabla({ datos, elegidos, onMarcar, onAbrir }: { datos: DatosMargenes; e
       <table className="tabla-ficha tabla-riesgo tabla-precios" aria-label="Márgenes">
         <thead>
           <tr>
-            {elegidos && <th className="marca-precio"><MarcaFilas claves={todos.map((a) => a.productoId)} elegidos={elegidos} onMarcar={onMarcar} etiqueta="Elegir todos" /></th>}
+            {elegidos && <th className="marca-precio"><MarcaFilas claves={todos.map((a) => a.productoId)} elegidos={elegidos} onMarcar={onMarcar} etiqueta="Seleccionar todos" /></th>}
             <th>Artículo</th>
             <th className="num">Precio</th>
             <th className="num">Coste</th>
-            <th className="num">Deja</th>
+            <th className="num">Beneficio</th>
             <th className="num">Margen</th>
             {conObjetivo && <th className="num">Objetivo</th>}
-            {conObjetivo && <th className="num">Precio para llegar</th>}
+            {conObjetivo && <th className="num">Precio para alcanzar</th>}
           </tr>
         </thead>
         {datos.grupos.map((g) => (
           <tbody key={g.clave} aria-label={datos.agrupacion === "Ninguna" ? undefined : g.nombre}>
             {datos.agrupacion !== "Ninguna" && (
               <tr className="fila-grupo">
-                {elegidos && <th className="marca-precio"><MarcaFilas claves={g.articulos.map((a) => a.productoId)} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Elegir los de ${g.nombre}`} /></th>}
+                {elegidos && <th className="marca-precio"><MarcaFilas claves={g.articulos.map((a) => a.productoId)} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Seleccionar los de ${g.nombre}`} /></th>}
                 <th colSpan={columnas} scope="rowgroup">{g.nombre} <span className="cuenta-grupo">{cuantosArticulos(g.articulos.length)}</span></th>
               </tr>
             )}
@@ -227,18 +227,18 @@ function Fila({ a, conObjetivo, elegidos, onMarcar, onAbrir }: { a: MargenArticu
   const color = a.situacion === "BajoCoste" ? "neg" : a.situacion === "BajoObjetivo" ? "mal" : a.situacion === "EnObjetivo" ? "bien" : undefined;
   return (
     <tr>
-      {elegidos && <td className="marca-precio"><MarcaFilas claves={[a.productoId]} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Elegir ${a.articulo}`} /></td>}
+      {elegidos && <td className="marca-precio"><MarcaFilas claves={[a.productoId]} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Seleccionar ${a.articulo}`} /></td>}
       <td className="texto">
         <button type="button" className="enlace" onClick={() => onAbrir(a)}>{a.articulo}</button>
         {a.referencia && <span className="detalle-cliente mono">{a.referencia}</span>}
-        {a.segunComponentes && <span className="detalle-cliente">Su precio sale de sus componentes</span>}
+        {a.segunComponentes && <span className="detalle-cliente">Precio según sus componentes</span>}
       </td>
       <td className="num" data-titulo="Precio">{a.precio > 0 ? <>{eurPrecio(a.precio)}<span className="detalle-cliente">{eurPrecio(a.precioConIva)} con IVA</span></> : <span className="mal">Sin precio</span>}</td>
       <td className="num" data-titulo="Coste">{a.coste === null ? <span className="mal">Sin coste</span> : <>{eurPrecio(a.coste)}{a.costeDeFicha && <span className="detalle-cliente">el de su ficha</span>}</>}</td>
-      <td className="num" data-titulo="Deja">{a.margen === null ? "—" : <><span className={a.margen < 0 ? "neg" : undefined}>{eurPrecio(a.margen)}</span><span className="detalle-cliente">por {a.unidad}</span></>}</td>
+      <td className="num" data-titulo="Beneficio">{a.margen === null ? "—" : <><span className={a.margen < 0 ? "neg" : undefined}>{eurPrecio(a.margen)}</span><span className="detalle-cliente">por {a.unidad}</span></>}</td>
       <td className="num" data-titulo="Margen">{a.margenPorcentaje === null ? "—" : <strong className={color}>{tantoPorCiento(a.margenPorcentaje)}</strong>}</td>
       {conObjetivo && <td className="num" data-titulo="Objetivo">{a.objetivo === null ? "—" : tantoPorCiento(a.objetivo)}</td>}
-      {conObjetivo && <td className="num" data-titulo="Precio para llegar">{a.precioObjetivo === null || a.situacion === "EnObjetivo" ? "—" : eurPrecio(a.precioObjetivo)}</td>}
+      {conObjetivo && <td className="num" data-titulo="Precio para alcanzar">{a.precioObjetivo === null || a.situacion === "EnObjetivo" ? "—" : eurPrecio(a.precioObjetivo)}</td>}
     </tr>
   );
 }

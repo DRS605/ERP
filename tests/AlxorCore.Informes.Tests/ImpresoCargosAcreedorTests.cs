@@ -69,8 +69,8 @@ public class ImpresoCargosAcreedorTests
 
         pdf.Subtitulo.Should().Be("Del 01/12/2026 al 24/12/2026 · Facturado y entregado sin facturar · Importes sin IVA");
         pdf.Filas.Select(f => f[0]).Should().Equal("Álamo Seguros", "03/12/2026", "", "Vega Transportes", "09/12/2026", "12/12/2026", "");
-        pdf.Filas[1].Should().Equal("03/12/2026", "FA2026/000001", "Frutas Pérez", "Seguro", "En el precio", "12,50");
-        pdf.Filas[5].Should().Equal("12/12/2026", "Albarán ALB2026/000004", "Frutas Pérez", "Montaje", "No se cobra", "-5,00");
+        pdf.Filas[1].Should().Equal("03/12/2026", "FA2026/000001", "Frutas Pérez", "Seguro", "Incluido en el precio", "12,50");
+        pdf.Filas[5].Should().Equal("12/12/2026", "Albarán ALB2026/000004", "Frutas Pérez", "Montaje", "Solo coste interno", "-5,00");
         pdf.Filas[6].Should().Equal("", "", "Total de Vega Transportes", "", "", "25,00");
         pdf.Estilos!.Where(e => e.Length > 0).Should().Equal(EstiloFilaInforme.Grupo, EstiloFilaInforme.Subtotal, EstiloFilaInforme.Grupo, EstiloFilaInforme.Subtotal);
         pdf.Totales!.Last().Should().Be("37,50");
@@ -84,8 +84,8 @@ public class ImpresoCargosAcreedorTests
         var lineas = ImpresoCargosAcreedor.Csv(datos).TrimEnd('\n').Split('\n');
 
         lineas.Should().HaveCount(4);
-        lineas[1].Trim().Should().Be("Álamo Seguros;03/12/2026;Factura;FA2026/000001;Frutas Pérez;Seguro;En el precio;12,5");
-        lineas[3].Should().Contain(";Albarán;ALB2026/000004;").And.Contain(";No se cobra;");
-        ImpresoCargosAcreedor.NombreArchivo(datos, "csv").Should().Be("cargos-acreedor-20261201-20261224.csv");
+        lineas[1].Trim().Should().Be("Álamo Seguros;03/12/2026;Factura;FA2026/000001;Frutas Pérez;Seguro;Incluido en el precio;12,5");
+        lineas[3].Should().Contain(";Albarán;ALB2026/000004;").And.Contain(";Solo coste interno;");
+        ImpresoCargosAcreedor.NombreArchivo(datos, "csv").Should().Be("conceptos-acreedor-20261201-20261224.csv");
     }
 }

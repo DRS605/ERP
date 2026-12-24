@@ -27,14 +27,14 @@ import { SelectorIva } from "./SelectorIva";
 
 /** Un albarán dice de qué lote sale y si lo hay en el almacén; una factura, si lo hay para lo que no se entregó antes; un pedido, cuánto ha salido ya y si queda libre. En un presupuesto las existencias aún no cuentan. */
 const TEXTOS = {
-  albaran: { vacio: "Todavía no hay nada que entregar.", tabla: "Lo que se entrega" },
-  pedido: { vacio: "Todavía no se ha pedido nada.", tabla: "Lo que se pide" },
-  presupuesto: { vacio: "Todavía no se ofrece nada.", tabla: "Lo que se ofrece" },
-  factura: { vacio: "Todavía no se factura nada.", tabla: "Lo que se factura" },
-  periodica: { vacio: "Todavía no se factura nada.", tabla: "Lo que se factura cada vez" },
+  albaran: { vacio: "Sin líneas.", tabla: "Líneas" },
+  pedido: { vacio: "Sin líneas.", tabla: "Líneas" },
+  presupuesto: { vacio: "Sin líneas.", tabla: "Líneas" },
+  factura: { vacio: "Sin líneas.", tabla: "Líneas a facturar" },
+  periodica: { vacio: "Sin líneas.", tabla: "Líneas" },
 };
 /** Qué le falta a la línea del documento del que se recupera. */
-const LE_FALTAN = { "Albarán": "por facturar", Pedido: "por entregar", Presupuesto: "por entregar" };
+const LE_FALTAN = { "Albarán": "Pendiente de facturar", Pedido: "Pendiente de entregar", Presupuesto: "Pendiente de entregar" };
 
 interface Props {
   documento?: keyof typeof TEXTOS;
@@ -170,30 +170,30 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                 l.origen && (
                   <span key="origen" className={seExcede ? "mal" : undefined}>
                     Del {l.origen.tipo.toLowerCase()} <span className="mono">{l.origen.numero}</span>{l.origen.pedido && <>, pedido <span className="mono">{l.origen.pedido}</span></>}{esFactura && l.origen.recibe && ` de ${l.origen.recibe}`}
-                    {deMas && (seExcede ? `, al que solo le faltan ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}${esFactura ? ` ${LE_FALTAN[l.origen.tipo]}` : ""}` : `, donde quedaban ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}: el resto va al mismo precio`)}
+                    {deMas && `. ${esFactura && seExcede ? LE_FALTAN[l.origen.tipo] : "Pendiente"}: ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}${seExcede ? "" : "; el exceso mantiene el precio"}`}
                   </span>
                 ),
                 falta && (
                   <span key="stock" className="mal">
-                    {l.lote ? `Del lote ${l.lote} ${stock.hay > 0 ? `solo hay ${cantidadCon(stock.hay, articulo?.unidad)}` : "no queda nada"}.`
-                      : stock.hay > 0 ? `Solo hay ${cantidadCon(stock.hay, articulo?.unidad)}: lo demás saldrá sin existencias.` : "No hay existencias: saldrá en negativo."}
+                    {l.lote ? `Lote ${l.lote}: ${stock.hay > 0 ? `existencias: ${cantidadCon(stock.hay, articulo?.unidad)}` : "sin existencias"}.`
+                      : stock.hay > 0 ? `Existencias: ${cantidadCon(stock.hay, articulo?.unidad)}. El resto quedará en negativo.` : "Sin existencias: quedará en negativo."}
                   </span>
                 ),
                 libres && libres.faltan > 0 && (
-                  <span key="libres" className="mal">{libres.hay > 0 ? `Quedan ${cantidadCon(libres.hay, articulo?.unidad)} libres` : "No queda nada libre"}: {libres.faltan === 1 ? "falta" : "faltan"} {cantidadCon(libres.faltan, articulo?.unidad)}.</span>
+                  <span key="libres" className="mal">{libres.hay > 0 ? `Disponible: ${cantidadCon(libres.hay, articulo?.unidad)}` : "Sin existencias disponibles"}. {libres.faltan === 1 ? "Falta" : "Faltan"} {cantidadCon(libres.faltan, articulo?.unidad)}.</span>
                 ),
-                menosDeLoServido && <span key="servido" className="mal">Ya han salido {cantidadCon(l.minima!, articulo?.unidad)}: no se pueden pedir menos.</span>,
-                anulada > 0 && <span key="anulada">Ya no se {anulada === 1 ? "entrega" : "entregan"} {cantidadCon(anulada, articulo?.unidad)}{pedida?.motivoAnulada && `: ${pedida.motivoAnulada}`}</span>,
+                menosDeLoServido && <span key="servido" className="mal">Entregado {cantidadCon(l.minima!, articulo?.unidad)}: mínimo del pedido.</span>,
+                anulada > 0 && <span key="anulada">{cantidadCon(anulada, articulo?.unidad)} {anulada === 1 ? "cancelada" : "canceladas"}{pedida?.motivoAnulada && `: ${pedida.motivoAnulada}`}</span>,
                 periodica && llevaMarcas(l.descripcion) && periodica.textos[i] && <span key="texto">En la próxima: «{periodica.textos[i]}»</span>,
                 esPeriodica && l.productoId && (
-                  <select key="precio" className="precio-periodico" aria-label={`Qué precio lleva ${nombre} en cada factura`} value={l.segunTarifa ? "tarifa" : "fijo"}
+                  <select key="precio" className="precio-periodico" aria-label={`Precio de ${nombre} en cada factura`} value={l.segunTarifa ? "tarifa" : "fijo"}
                     onChange={(e) => { const t = l.tarifa; cambiar(l.clave, e.target.value === "tarifa" ? { ...(t && conElSuyo(l, t)), aMano: false, segunTarifa: true } : { segunTarifa: false }); }}>
-                    <option value="fijo">Siempre este precio</option>
-                    <option value="tarifa">El que tenga el cliente ese día</option>
+                    <option value="fijo">Precio fijo</option>
+                    <option value="tarifa">Precio del día</option>
                   </select>
                 ),
                 (esFactura || esPeriodica) && conRecargo && !l.productoId && (
-                  <label key="servicio" className="casilla"><input type="checkbox" checked={!!l.servicio} onChange={(e) => cambiar(l.clave, { servicio: e.target.checked })} />Es un servicio: no lleva recargo de equivalencia</label>
+                  <label key="servicio" className="casilla"><input type="checkbox" checked={!!l.servicio} onChange={(e) => cambiar(l.clave, { servicio: e.target.checked })} />Servicio sin recargo de equivalencia</label>
                 ),
                 cerrada && <span key="factura">Facturado {l.facturada === l.cantidad ? "" : cantidad(l.facturada)}</span>,
               ].filter(Boolean);
@@ -207,7 +207,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                               onFocus={(e) => { descrita.current = { clave: l.clave, campo: e.target }; }} />}
                         {articulo && <span className="dato-menor"><Enlace a={`/productos/${l.productoId}`} className="mono">{articulo.referencia}</Enlace>{l.referenciaCliente && !l.tarifa?.delCliente && ` · Su ref. ${l.referenciaCliente}`}</span>}
                         {l.kit?.componentes.map((c) => <span key={c.productoId} className="dato-menor">{cantidadCon(Math.round(c.cantidad * (Number(l.cantidad) || 0) * 1000) / 1000, c.unidad)} · {c.descripcion}</span>)}
-                        {!l.lote && !!guardada?.lotes.length && <span className="dato-menor">Salió del lote <span className="mono">{guardada.lotes.map((x) => (guardada.lotes.length > 1 ? `${x.lote} (${cantidad(x.cantidad)})` : x.lote)).join(", ")}</span></span>}
+                        {!l.lote && !!guardada?.lotes.length && <span className="dato-menor">Origen <span className="mono">{guardada.lotes.map((x) => (guardada.lotes.length > 1 ? `${x.lote} (${cantidad(x.cantidad)})` : x.lote)).join(", ")}</span></span>}
                       </div>
                     </td>
                     {hayLotes && (
@@ -215,8 +215,8 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                         {llevaLotes && (puedeCantidad ? (
                           <div className="articulo-linea">
                             <select className="de-donde" aria-label={`Lote de ${nombre}`} value={l.lote} onChange={(e) => cambiar(l.clave, { lote: e.target.value })}>
-                              <option value="">El que toque</option>
-                              {l.lote && !elegido && <option value={l.lote}>{l.lote}{hay.has(l.productoId) ? ": no queda" : ""}</option>}
+                              <option value="">Automático</option>
+                              {l.lote && !elegido && <option value={l.lote}>{l.lote}{hay.has(l.productoId) ? ": sin existencias" : ""}</option>}
                               {lotes.map((x) => <option key={x.lote} value={x.lote}>{describirLoteParaServir(x, articulo?.unidad)}</option>)}
                             </select>
                             <button type="button" className="enlace" aria-label={`Servir ${nombre} de otro lote más`} onClick={() => onCambio((antes) => partida(antes, l.clave, elegido?.cantidad ?? null))}>Servir de dos lotes</button>
@@ -246,7 +246,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                       </>
                     ) : (
                       <>
-                        <td data-titulo="Precio" className="num"><input type="number" step="any" min={0} className="num" aria-label={`Precio de ${nombre}`} disabled={fijo} title={l.segunTarifa ? "Cada factura lleva el precio del día en que se emita" : fijo ? "Su tarifa no deja cambiar el precio en los documentos" : undefined} value={l.precioUnitario ?? ""} onChange={(e) => escribirPrecio(e.target.value)} /></td>
+                        <td data-titulo="Precio" className="num"><input type="number" step="any" min={0} className="num" aria-label={`Precio de ${nombre}`} disabled={fijo} title={l.segunTarifa ? "Cada factura usa el precio vigente en su fecha de emisión" : fijo ? "La tarifa no permite cambiar el precio" : undefined} value={l.precioUnitario ?? ""} onChange={(e) => escribirPrecio(e.target.value)} /></td>
                         <td data-titulo="Dto. %" className="num"><input type="number" step="any" min={0} max={100} className="num corto" aria-label={`Descuento de ${nombre}`} disabled={fijo} value={l.descuento || ""} onChange={(e) => cambiar(l.clave, { descuento: Number(e.target.value), aMano: true })} /></td>
                       </>
                     )}
@@ -280,7 +280,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
         <>
           {!!periodica?.marcas.length && (
             <p className="marcas-periodo">
-              <span>Lo que cambia en cada factura se añade a la descripción:</span>
+              <span>Texto variable en cada factura:</span>
               {periodica.marcas.map((m) => <button key={m.marca} type="button" className="enlace" title={m.marca} onClick={() => ponerMarca(m.marca)}>{m.nombre}</button>)}
             </p>
           )}
@@ -290,7 +290,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
           {cargosCerrados && (
             <>
               <ResumenCargos cargos={cargosCerrados} />
-              {cargosCerrados.length > 0 && <p className="nota-totales" role="note">Con algo ya {esPedido ? "entregado" : "facturado"}, los cargos y abonos no se cambian.</p>}
+              {cargosCerrados.length > 0 && <p className="nota-totales" role="note">Con líneas ya {esPedido ? "entregadas" : "facturadas"}, los conceptos adicionales no se modifican.</p>}
               <EnLaFactura cargos={cargos.enLaFactura} />
             </>
           )}

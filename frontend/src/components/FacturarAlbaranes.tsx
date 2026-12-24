@@ -68,7 +68,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
   const repartidas = agrupacion !== "TodoJunto" && !parte;
   // Si no se elige, se cobra como se acordó en el pedido o en el albarán y, si no se dijo nada, como paga el cliente.
   const acordadas = [...new Set(enOrden.map((a) => a.formaPagoNombre ?? ""))];
-  const sinElegir = acordadas.length > 1 ? (repartidas ? "La de cada albarán" : "La de los albaranes") : acordadas[0] ? `La acordada: ${acordadas[0]}` : "La del cliente";
+  const sinElegir = acordadas.length > 1 ? (repartidas ? "Según albarán" : "Según albaranes") : acordadas[0] ? `Según albarán: ${acordadas[0]}` : "Según cliente";
 
   useEffect(() => {
     api.get<FormaPago[]>("/formas-pago?uso=cobros").then((l) => setFormas(Array.isArray(l) ? l : [])).catch(() => undefined);
@@ -119,7 +119,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
   /** Cada factura va por su cuenta: si alguna no sale, las demás ya están hechas y se vuelve a preparar solo lo que falta. */
   async function facturarRepartidas() {
     const seEmiten = salen.filter((f) => f.peticion !== null);
-    if (seEmiten.length === 0) throw new Error(salen[0]?.impedimento ?? "Todavía se están preparando las facturas.");
+    if (seEmiten.length === 0) throw new Error(salen[0]?.impedimento ?? "Preparando las facturas…");
     const nuevas: FacturaHecha[] = [];
     const errores: string[] = [];
     for (let i = 0; i < seEmiten.length; i += DE_CADA_VEZ) {
@@ -135,7 +135,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
     const todas = [...hechas, ...nuevas];
     if (errores.length === 0 && seEmiten.length === salen.length) return onHechas(todas);
     setHechas(todas);
-    throw new Error([nuevas.length > 0 && facturasEmitidas(nuevas), ...errores, errores.length === 0 && "Las demás no se pueden emitir todavía."].filter(Boolean).join(" "));
+    throw new Error([nuevas.length > 0 && facturasEmitidas(nuevas), ...errores, errores.length === 0 && "Las demás no se pueden emitir."].filter(Boolean).join(" "));
   }
 
   async function facturar() {
@@ -143,12 +143,12 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
     const no = impedimentoFacturar(enOrden);
     if (no) throw new Error(no);
     const deMas = parte && lineas?.find((x) => ahora(x.linea) > x.linea.pendienteFacturar || ahora(x.linea) < 0);
-    if (deMas) throw new Error(`De «${deMas.linea.descripcion}» quedan ${cantidad(deMas.linea.pendienteFacturar)} por facturar en ${deMas.albaran.numeroCompleto}.`);
+    if (deMas) throw new Error(`«${deMas.linea.descripcion}»: ${cantidad(deMas.linea.pendienteFacturar)} pendientes de facturar en ${deMas.albaran.numeroCompleto}.`);
     const cuerpo = {
       albaranIds: enOrden.map((a) => a.id), fechaEmision: dia || null, formaPagoId: formaPagoId || null, serie: serie || null, referencia: referencia.trim() || null, observaciones: observaciones.trim() || null,
       lineas: parte && lineas ? lineas.filter((x) => ahora(x.linea) > 0).map((x) => ({ lineaAlbaranId: x.linea.id, cantidad: ahora(x.linea) })) : null,
     };
-    if (cuerpo.lineas?.length === 0) throw new Error("Indica qué se factura.");
+    if (cuerpo.lineas?.length === 0) throw new Error("Indica el concepto a facturar.");
     await riesgo.ejecutar((cabeceras) => api.post<FacturaHecha>("/albaranes-venta/facturar", cuerpo, cabeceras), (f) => onHechas([f]));
   }
 
@@ -175,27 +175,27 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
         {!repartidas && <Campo etiqueta="Referencia" id="fa_ref"><input id="fa_ref" maxLength={60} value={referencia} onChange={(e) => setReferencia(e.target.value)} /></Campo>}
         <Campo etiqueta="Observaciones" id="fa_obs" ancho={repartidas || !cabenVarias ? 4 : 2}><input id="fa_obs" value={observaciones} onChange={(e) => setObservaciones(e.target.value)} /></Campo>
       </div>
-      <p className="nota-campo">{repartidas ? "Cada factura lleva la referencia de su pedido." : "La referencia y las observaciones que no escribas son las de los pedidos y los albaranes."}</p>
+      <p className="nota-campo">{repartidas ? "Cada factura incluye la referencia de su pedido." : "Sin indicar, se usan la referencia y las observaciones de los pedidos y albaranes."}</p>
       <div className="botones-lineas">
-        <label className="casilla"><input type="checkbox" checked={parte} onChange={(e) => setParte(e.target.checked)} />Facturar solo una parte</label>
-        {ir && hechas.length === 0 && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?albaran=${ids}`)}>Añadir algo más a la factura</button>}
+        <label className="casilla"><input type="checkbox" checked={parte} onChange={(e) => setParte(e.target.checked)} />Facturación parcial</label>
+        {ir && hechas.length === 0 && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?albaran=${ids}`)}>Añadir línea a la factura</button>}
       </div>
-      {!repartidas && !esEuro(divisa) && <p className="aviso" role="note">La factura se hace en {enPalabras(divisa)}, como sus albaranes.</p>}
-      {meses > 1 && !repartidas && <p className="aviso" role="note">Hay entregas de {meses} meses distintos. Una factura solo puede reunir las de un mismo mes natural: factura las de cada mes por separado.</p>}
+      {!repartidas && !esEuro(divisa) && <p className="aviso" role="note">La factura se emite en {enPalabras(divisa)}, como sus albaranes.</p>}
+      {meses > 1 && !repartidas && <p className="aviso" role="note">Entregas de {meses} meses distintos. Una factura solo puede incluir entregas de un mismo mes natural: emite una por mes.</p>}
       {repartidas && fallo && <p className="aviso error" role="alert">{fallo}</p>}
-      {repartidas && (porRiesgo || forzar) && sesion.tienePermiso(PERMISO_FORZAR_RIESGO) && <label className="casilla"><input type="checkbox" checked={forzar} onChange={(e) => setForzar(e.target.checked)} />Facturar aunque supere su límite de riesgo</label>}
+      {repartidas && (porRiesgo || forzar) && sesion.tienePermiso(PERMISO_FORZAR_RIESGO) && <label className="casilla"><input type="checkbox" checked={forzar} onChange={(e) => setForzar(e.target.checked)} />Facturar por encima del límite de riesgo</label>}
       <div className="tabla-desplazable">
         {repartidas ? <Repartidas propuesta={propuesta} fallo={!!fallo} /> : parte ? lineas === null ? <p className="muted">Cargando…</p> : (
-          <table className="tabla-ficha tabla-lineas" aria-label="Lo que se factura">
-            <thead><tr><th>Albarán</th><th>Artículo</th><th className="num">Por facturar</th><th className="num">Se factura</th><th className="num">Precio</th><th className="num">Base</th></tr></thead>
+          <table className="tabla-ficha tabla-lineas" aria-label="Líneas a facturar">
+            <thead><tr><th>Albarán</th><th>Artículo</th><th className="num">Pendiente</th><th className="num">A facturar</th><th className="num">Precio</th><th className="num">Base</th></tr></thead>
             <tbody>
               {lineas.map(({ albaran, linea: l }) => (
                 <tr key={l.id}>
                   <td data-titulo="Albarán"><div><span className="mono entero">{albaran.numeroCompleto}</span>{conOtros && <span className="dato-menor">{albaran.clienteNombre}</span>}</div></td>
                   <td data-titulo="Artículo">{l.descripcion}</td>
-                  <td data-titulo="Por facturar" className="num">{cantidad(l.pendienteFacturar)}</td>
-                  <td data-titulo="Se factura" className="num">
-                    <input type="number" step="any" min={0} max={l.pendienteFacturar} className="num" aria-label={`Cuánto se factura de ${l.descripcion} del ${albaran.numeroCompleto}`}
+                  <td data-titulo="Pendiente de facturar" className="num">{cantidad(l.pendienteFacturar)}</td>
+                  <td data-titulo="A facturar" className="num">
+                    <input type="number" step="any" min={0} max={l.pendienteFacturar} className="num" aria-label={`Cantidad a facturar de ${l.descripcion} del ${albaran.numeroCompleto}`}
                       value={l.id in escrito ? escrito[l.id] : l.pendienteFacturar} onChange={(e) => setEscrito((x) => ({ ...x, [l.id]: e.target.value }))} />
                   </td>
                   <td data-titulo="Precio" className="num">{unitario(l.precioUnitario, 6)}{l.porcentajeDescuento > 0 && <span className="dato-menor">−{cantidad(l.porcentajeDescuento)} %</span>}</td>
@@ -206,11 +206,11 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
             </tbody>
           </table>
         ) : (
-          <table className="tabla-ficha" aria-label="Albaranes que se facturan">
-            <thead><tr><th>Albarán</th><th>Fecha</th>{conOtros && <th>Entregado a</th>}<th>Referencia</th><th className="num">Por facturar</th></tr></thead>
+          <table className="tabla-ficha" aria-label="Albaranes incluidos">
+            <thead><tr><th>Albarán</th><th>Fecha</th>{conOtros && <th>Entregado a</th>}<th>Referencia</th><th className="num">Pendiente de facturar</th></tr></thead>
             <tbody>
               {enOrden.map((a) => (
-                <tr key={a.id}><td data-titulo="Albarán" className="mono">{a.numeroCompleto}</td><td data-titulo="Fecha">{fecha(a.fecha)}</td>{conOtros && <td data-titulo="Entregado a">{a.clienteNombre}</td>}<td data-titulo="Referencia">{a.referencia}</td><td data-titulo="Por facturar" className="num">{dinero(falta(a))}</td></tr>
+                <tr key={a.id}><td data-titulo="Albarán" className="mono">{a.numeroCompleto}</td><td data-titulo="Fecha">{fecha(a.fecha)}</td>{conOtros && <td data-titulo="Entregado a">{a.clienteNombre}</td>}<td data-titulo="Referencia">{a.referencia}</td><td data-titulo="Pendiente de facturar" className="num">{dinero(falta(a))}</td></tr>
               ))}
               <tr className="fila-total"><td colSpan={conOtros ? 4 : 3}>Base imponible</td><td className="num">{dinero(base)}</td></tr>
             </tbody>
@@ -228,7 +228,7 @@ function Repartidas({ propuesta, fallo }: { propuesta: PropuestaFacturacion | nu
   const notas = (f: FacturaPropuesta) => [f.impedimento, ...f.avisos].filter(Boolean);
   return (
     <>
-      <table className="tabla-ficha" aria-label="Facturas que saldrán">
+      <table className="tabla-ficha" aria-label="Facturas a emitir">
         <thead><tr><th>Factura</th><th>Albaranes</th><th className="num">Base</th><th className="num">Total</th></tr></thead>
         <tbody>
           {propuesta.facturas.map((f) => (
@@ -242,7 +242,7 @@ function Repartidas({ propuesta, fallo }: { propuesta: PropuestaFacturacion | nu
           <tr className="fila-total"><td colSpan={3}>{propuesta.facturas.length === 1 ? "Una factura" : `${propuesta.facturas.length} facturas`}</td><td className="num">{eur(total)}</td></tr>
         </tbody>
       </table>
-      {propuesta.fuera.map((a) => <p key={a.id} className="aviso" role="note">{a.numeroCompleto} no entra: {a.motivo.charAt(0).toLowerCase()}{a.motivo.slice(1)}</p>)}
+      {propuesta.fuera.map((a) => <p key={a.id} className="aviso" role="note">{a.numeroCompleto} excluido: {a.motivo.charAt(0).toLowerCase()}{a.motivo.slice(1)}</p>)}
     </>
   );
 }

@@ -38,7 +38,7 @@ internal sealed class ServicioCorreoSmtp : IServicioVerificacionEmail
         var enlace = $"{_opciones.BaseUrl.TrimEnd('/')}/?restablecer={Uri.EscapeDataString(token)}";
         var html = Cuerpo(
             $"Hola {usuario.Nombre}",
-            "Has solicitado (o te han invitado a) establecer tu contraseña. Pulsa el botón para hacerlo:",
+            "Has solicitado establecer tu contraseña o has recibido una invitación para hacerlo. Pulsa el botón:",
             "Establecer contraseña", enlace);
         return EnviarAsync(usuario.Email.Valor, "Tu contraseña de Core Evolution", html, ct);
     }

@@ -108,7 +108,7 @@ describe("La lista de reclamaciones", () => {
     montar("/reclamaciones");
     const fila = (await screen.findByText("RC2026/00001")).closest("tr")!;
     expect(within(fila).getByText("Fuera de plazo desde el 12/12/2026")).toBeInTheDocument();
-    expect(within(fila).getByText("La lleva Lucía")).toBeInTheDocument();
+    expect(within(fila).getByText("Asignada a Lucía")).toBeInTheDocument();
     const cerrada = screen.getByText("RC2026/00005").closest("tr")!;
     expect(within(cerrada).getByRole("button", { name: "ALB-8" })).toBeInTheDocument();
     expect(within(cerrada).queryByText(/25\/12\/2026/)).toBeNull();
@@ -121,7 +121,7 @@ describe("La lista de reclamaciones", () => {
     montar("/reclamaciones?pendientes=true");
     await screen.findByText("RC2026/00001");
     expect(get).toHaveBeenCalledWith("/reclamaciones-venta?pendientes=true");
-    escribir(await screen.findByLabelText("Quién la lleva"), "u2");
+    escribir(await screen.findByLabelText("Responsable"), "u2");
     fireEvent.click(screen.getByLabelText("Fuera de plazo"));
     await waitFor(() => expect(get).toHaveBeenCalledWith("/reclamaciones-venta?responsableId=u2&pendientes=true&vencidas=true"));
     expect(within(screen.getByLabelText("Motivo")).queryByText("Se le mandó de más")).toBeNull();
@@ -134,26 +134,26 @@ describe("Una reclamación nueva", () => {
   it("dice qué reclama de cada cosa, por cuánto y para cuándo hay que contestarle", async () => {
     post.mockResolvedValue(ABIERTA);
     montar("/reclamaciones/nuevo?albaran=al1");
-    const tabla = await screen.findByRole("table", { name: "Lo que puede reclamar" });
+    const tabla = await screen.findByRole("table", { name: "Líneas reclamables" });
     expect(within(tabla).getByRole("button", { name: "RC2026/00009" })).toBeInTheDocument();
     expect(within(tabla).getByText("Sin precio")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText("Contestar antes del")).toHaveValue(masDias(hoyIso(), 15)));
-    escribir(screen.getByLabelText(/Por qué reclama/), "falta");
-    escribir(screen.getByLabelText(/Lo que cuenta/), "Faltaban dos cajas");
-    const cuanto = screen.getByLabelText("Cuánto reclama de Zumo");
+    await waitFor(() => expect(screen.getByLabelText("Límite de respuesta")).toHaveValue(masDias(hoyIso(), 15)));
+    escribir(screen.getByLabelText(/^Motivo/), "falta");
+    escribir(screen.getByLabelText(/Descripción/), "Faltaban dos cajas");
+    const cuanto = screen.getByLabelText("Cantidad reclamada de Zumo");
     escribir(cuanto, "2");
     // Lo que valen esas unidades, con su descuento.
-    expect(screen.getByLabelText("Por qué importe reclama Zumo")).toHaveValue(9);
-    expect(screen.getByLabelText("Cuánto reclama de Zumo")).toBe(cuanto);
-    escribir(screen.getByLabelText("Cuánto reclama de Portes"), "1");
-    escribir(screen.getByLabelText("Por qué importe reclama Portes"), "12.5");
-    escribir(screen.getByLabelText("Cuánto reclama de Regalo"), "1");
-    expect(screen.queryByLabelText("Por qué importe reclama Regalo")).toBeNull();
+    expect(screen.getByLabelText("Importe reclamado de Zumo")).toHaveValue(9);
+    expect(screen.getByLabelText("Cantidad reclamada de Zumo")).toBe(cuanto);
+    escribir(screen.getByLabelText("Cantidad reclamada de Portes"), "1");
+    escribir(screen.getByLabelText("Importe reclamado de Portes"), "12.5");
+    escribir(screen.getByLabelText("Cantidad reclamada de Regalo"), "1");
+    expect(screen.queryByLabelText("Importe reclamado de Regalo")).toBeNull();
     expect(screen.getByText(/^Reclama sin impuestos/)).toHaveTextContent("21,50 €");
     escribir(screen.getAllByLabelText("Lote")[0], "Z-1");
-    escribir(screen.getAllByLabelText("Motivo")[1], "precio");
-    escribir(screen.getByLabelText("Quién la lleva"), "u1");
-    pulsar(/Apuntar la reclamación/);
+    escribir(screen.getAllByLabelText("Motivo de la línea")[1], "precio");
+    escribir(screen.getByLabelText("Responsable"), "u1");
+    pulsar(/Registrar reclamación/);
     await waitFor(() => expect(post).toHaveBeenCalled());
     const cuerpo = enviado(post, "/reclamaciones-venta");
     // El plazo que se propone lo pone el servidor.
@@ -163,26 +163,26 @@ describe("Una reclamación nueva", () => {
       { cantidad: 1, albaranId: "al1", lineaAlbaranId: "l2", facturaId: null, lineaFacturaId: null, importe: 12.5, lote: null, motivoId: "precio" },
       { cantidad: 1, albaranId: "al1", lineaAlbaranId: "l3", facturaId: null, lineaFacturaId: null, importe: null, lote: null, motivoId: null },
     ]);
-    expect(await screen.findByText("Reclamación RC2026/00001 apuntada.")).toBeInTheDocument();
+    expect(await screen.findByText("Reclamación RC2026/00001 registrada.")).toBeInTheDocument();
   });
 
   it("puede ser en general, sin nada que se haya llevado y sin plazo, pero hay que decir por qué y qué cuenta", async () => {
     post.mockResolvedValue(ABIERTA);
     montar("/reclamaciones/nuevo?cliente=c1");
-    await screen.findByRole("table", { name: "Lo que puede reclamar" });
-    pulsar(/Apuntar la reclamación/);
-    expect(await screen.findByText("Indica por qué reclama.")).toBeInTheDocument();
-    escribir(screen.getByLabelText(/Por qué reclama/), "precio");
-    pulsar(/Apuntar la reclamación/);
-    expect(await screen.findByText("Escribe lo que reclama el cliente.")).toBeInTheDocument();
-    escribir(screen.getByLabelText(/Lo que cuenta/), "Le tratan mal en el muelle");
-    escribir(screen.getByLabelText("Cuánto reclama de Zumo"), "11");
-    expect(screen.getByText("Solo se llevó 10")).toBeInTheDocument();
-    pulsar(/Apuntar la reclamación/);
-    expect(await screen.findByText("De «Zumo» del ALB-7 no se llevó tanto.")).toBeInTheDocument();
-    escribir(screen.getByLabelText("Cuánto reclama de Zumo"), "");
-    escribir(screen.getByLabelText("Contestar antes del"), "");
-    pulsar(/Apuntar la reclamación/);
+    await screen.findByRole("table", { name: "Líneas reclamables" });
+    pulsar(/Registrar reclamación/);
+    expect(await screen.findByText("Indica el motivo de la reclamación.")).toBeInTheDocument();
+    escribir(screen.getByLabelText(/^Motivo/), "precio");
+    pulsar(/Registrar reclamación/);
+    expect(await screen.findByText("Indica la reclamación del cliente.")).toBeInTheDocument();
+    escribir(screen.getByLabelText(/Descripción/), "Le tratan mal en el muelle");
+    escribir(screen.getByLabelText("Cantidad reclamada de Zumo"), "11");
+    expect(screen.getByText("Entregado: 10")).toBeInTheDocument();
+    pulsar(/Registrar reclamación/);
+    expect(await screen.findByText("La cantidad de «Zumo» del ALB-7 supera la entregada.")).toBeInTheDocument();
+    escribir(screen.getByLabelText("Cantidad reclamada de Zumo"), "");
+    escribir(screen.getByLabelText("Límite de respuesta"), "");
+    pulsar(/Registrar reclamación/);
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(enviado(post, "/reclamaciones-venta")).toMatchObject({ clienteId: "c1", sinPlazo: true, lineas: [] });
   });
@@ -192,43 +192,43 @@ describe("La ficha de la reclamación", () => {
   it("se le contesta diciendo qué se le reconoce de cada línea", async () => {
     post.mockResolvedValue(POR_ABONAR);
     montar("/reclamaciones/r1");
-    await screen.findByLabelText("Cuánto reclama de Zumo");
-    await waitFor(() => expect(screen.getByLabelText(/Por qué reclama/)).toHaveValue("precio"));
+    await screen.findByLabelText("Cantidad reclamada de Zumo");
+    await waitFor(() => expect(screen.getByLabelText(/^Motivo(?! de)/)).toHaveValue("precio"));
     pulsar("Contestar");
     const dialogo = await screen.findByRole("dialog", { name: "Contestar RC2026/00001" });
     pulsar("Contestar", within(dialogo));
-    expect(await within(dialogo).findByText("Di si se le da la razón o no.")).toBeInTheDocument();
+    expect(await within(dialogo).findByText("Selecciona la resolución.")).toBeInTheDocument();
     expect(within(dialogo).queryByRole("table")).toBeNull();
-    fireEvent.click(within(dialogo).getByLabelText("Se le da la razón"));
-    const zumo = within(dialogo).getByLabelText("Cómo se compensa Zumo");
+    fireEvent.click(within(dialogo).getByLabelText("Aceptar la reclamación"));
+    const zumo = within(dialogo).getByLabelText("Compensación de Zumo");
     expect(zumo).toHaveValue("Abono");
     expect(within(dialogo).getByLabelText("Importe que se abona de Zumo")).toHaveValue(20);
     // Los portes ni se reponen ni se devuelven.
-    expect(within(within(dialogo).getByLabelText("Cómo se compensa Portes")).getAllByRole("option").map((x) => (x as HTMLOptionElement).value)).toEqual(["Nada", "Abono"]);
+    expect(within(within(dialogo).getByLabelText("Compensación de Portes")).getAllByRole("option").map((x) => (x as HTMLOptionElement).value)).toEqual(["Nada", "Abono"]);
     escribir(zumo, "Reposicion");
-    escribir(within(dialogo).getByLabelText("Cuánto de Zumo"), "3");
-    escribir(within(dialogo).getByLabelText("Cómo se compensa Portes"), "Nada");
-    escribir(within(dialogo).getByLabelText(/Lo que se le contesta/), "Se los mandamos mañana");
+    escribir(within(dialogo).getByLabelText("Cantidad de Zumo"), "3");
+    escribir(within(dialogo).getByLabelText("Compensación de Portes"), "Nada");
+    escribir(within(dialogo).getByLabelText(/^Respuesta al cliente/), "Se los mandamos mañana");
     pulsar("Contestar", within(dialogo));
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(enviado(post, "/reclamaciones-venta/r1/resolver")).toEqual({
       acepta: true, respuesta: "Se los mandamos mañana", lineas: [{ lineaId: "a", compensacion: "Reposicion", cantidad: 3, importe: 0 }, { lineaId: "b", compensacion: "Nada", cantidad: 0, importe: 0 }],
     });
-    expect(await screen.findByText("Contestada. Falta compensarle.")).toBeInTheDocument();
+    expect(await screen.findByText("Contestada. Pendiente de compensar.")).toBeInTheDocument();
   });
 
   it("lo escrito se guarda antes de contestar, y un apunte no lo pierde", async () => {
     put.mockResolvedValue({ ...ABIERTA, contacto: "Ana" });
     post.mockResolvedValue({ ...ABIERTA, apuntes: [{ id: "x2", en: "2026-12-11T10:00:00Z", usuario: "Lucía", texto: "Llamo a Ana", automatico: false }, ...ABIERTA.apuntes] });
     montar("/reclamaciones/r1");
-    escribir(await screen.findByLabelText(/Quién reclama/), "Ana");
+    escribir(await screen.findByLabelText(/Persona que reclama/), "Ana");
     fireEvent.click(screen.getByRole("tab", { name: "Seguimiento" }));
-    escribir(screen.getByLabelText(/Qué se ha hecho/), "Llamo a Ana ");
-    pulsar("Apuntar");
+    escribir(screen.getByLabelText(/Gestión realizada/), "Llamo a Ana ");
+    pulsar("Registrar");
     expect(await within(screen.getByRole("list", { name: "Seguimiento" })).findByText("Llamo a Ana")).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith("/reclamaciones-venta/r1/apuntes", { texto: "Llamo a Ana" });
     fireEvent.click(screen.getByRole("tab", { name: "Reclamación" }));
-    expect(screen.getByLabelText(/Quién reclama/)).toHaveValue("Ana");
+    expect(screen.getByLabelText(/Persona que reclama/)).toHaveValue("Ana");
     pulsar("Contestar");
     await screen.findByRole("dialog", { name: "Contestar RC2026/00001" });
     expect(enviado(put, "/reclamaciones-venta/r1")).toMatchObject({ contacto: "Ana", contestarAntesDe: "2026-12-25", sinPlazo: false, lineas: [{ cantidad: 4, importe: null, lote: "Z-1" }, { cantidad: 1 }] });
@@ -242,21 +242,21 @@ describe("La ficha de la reclamación", () => {
     expect(await screen.findByText("Tiene razón: se lo arreglamos.")).toBeInTheDocument();
     expect(screen.getByText("Faltan 20,00 €")).toBeInTheDocument();
     // Contestada, lo que reclama ya no se cambia.
-    expect(screen.queryByLabelText(/Lo que cuenta/)).toBeNull();
+    expect(screen.queryByLabelText(/Descripción/)).toBeNull();
     pulsar("Abonar");
     const dialogo = await screen.findByRole("dialog", { name: "Abonar RC2026/00002" });
     expect(await within(dialogo).findByText("FA-3")).toBeInTheDocument();
-    expect(within(dialogo).getByText(/aún no se ha facturado/)).toHaveTextContent("5,00 €");
-    expect(within(dialogo).getByText(/Salen 2 rectificativas/)).toHaveTextContent("−15,00 €");
-    escribir(within(dialogo).getByLabelText("Cuánto se abona de Zumo"), "15");
-    escribir(within(dialogo).getByLabelText("Por qué se corrige la factura"), "Otra");
+    expect(within(dialogo).getByText(/está sin facturar/)).toHaveTextContent("5,00 €");
+    expect(within(dialogo).getByText(/Se emitirán 2 rectificativas/)).toHaveTextContent("−15,00 €");
+    escribir(within(dialogo).getByLabelText("Cantidad a abonar de Zumo"), "15");
+    escribir(within(dialogo).getByLabelText("Causa de la corrección"), "Otra");
     pulsar("Abonar", within(dialogo));
-    expect(await within(dialogo).findByText("Explica por qué se corrige la factura.")).toBeInTheDocument();
-    escribir(within(dialogo).getByLabelText(/Explicación en la rectificativa/), "Lo acordado");
+    expect(await within(dialogo).findByText("Indica la explicación de la corrección.")).toBeInTheDocument();
+    escribir(within(dialogo).getByLabelText(/Explicación en la rectificativa/), "Condiciones");
     pulsar("Abonar", within(dialogo));
     expect(await screen.findByText("Abonada en R-1.")).toBeInTheDocument();
-    expect(enviado(post, "/reclamaciones-venta/r2/abonar")).toMatchObject({ lineas: [{ lineaId: "a", importe: 15 }], causa: "Otra", motivo: "Lo acordado" });
-    expect(within(screen.getByRole("table", { name: "Con qué se le ha compensado" })).getByRole("button", { name: "R-1" })).toBeInTheDocument();
+    expect(enviado(post, "/reclamaciones-venta/r2/abonar")).toMatchObject({ lineas: [{ lineaId: "a", importe: 15 }], causa: "Otra", motivo: "Condiciones" });
+    expect(within(screen.getByRole("table", { name: "Compensación" })).getByRole("button", { name: "R-1" })).toBeInTheDocument();
     // Lo que ya se ha compensado del todo no se abre ni se anula.
     for (const boton of ["Abonar", "Anular", "Volver a abrir"]) expect(screen.queryByRole("button", { name: boton })).toBeNull();
   });
@@ -268,13 +268,13 @@ describe("La ficha de la reclamación", () => {
     pulsar("Reponer");
     const dialogo = await screen.findByRole("dialog", { name: "Reponer RC2026/00003" });
     expect(within(dialogo).queryByText("Zumo")).toBeNull();
-    escribir(within(dialogo).getByLabelText("Cuánto se manda de Agua"), "1");
+    escribir(within(dialogo).getByLabelText("Cantidad a enviar de Agua"), "1");
     escribir(within(dialogo).getByLabelText("Lote de Agua"), "A-1");
-    fireEvent.click(within(dialogo).getByLabelText("Solo si hay bastante en el almacén"));
-    pulsar("Hacer el albarán", within(dialogo));
-    expect(await screen.findByText("Hecho el albarán ALB-8.")).toBeInTheDocument();
+    fireEvent.click(within(dialogo).getByLabelText("Solo con existencias suficientes"));
+    pulsar("Crear albarán", within(dialogo));
+    expect(await screen.findByText("Albarán ALB-8 generado.")).toBeInTheDocument();
     expect(enviado(post, "/reclamaciones-venta/r3/reponer")).toMatchObject({ lineas: [{ lineaId: "b", cantidad: 1, lote: "A-1" }], soloSiHay: true, almacenId: null });
-    pulsar("Hacer la devolución");
+    pulsar("Registrar devolución");
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/devoluciones/nuevo?reclamacion=r3"));
   });
 
@@ -286,7 +286,7 @@ describe("La ficha de la reclamación", () => {
     escribir(within(dialogo).getByRole("textbox"), "Lo deja estar");
     pulsar("Cerrar", { getByRole: (_: never, o: never) => within(dialogo).getAllByRole("button", o).pop()! } as never);
     await waitFor(() => expect(post).toHaveBeenCalledWith("/reclamaciones-venta/r2/cerrar", { motivo: "Lo deja estar" }));
-    expect(await screen.findByText(/sin compensar lo que faltaba: Lo deja estar/)).toBeInTheDocument();
+    expect(await screen.findByText(/sin compensar el importe pendiente: Lo deja estar/)).toBeInTheDocument();
     pulsar("Volver a abrir");
     await waitFor(() => expect(post).toHaveBeenCalledWith("/reclamaciones-venta/r2/reabrir", undefined));
   });
@@ -297,7 +297,7 @@ describe("La ficha de la reclamación", () => {
     del.mockResolvedValue(ABIERTA);
     montar("/reclamaciones/r1");
     fireEvent.click(await screen.findByRole("tab", { name: "Fotos y documentos" }));
-    fireEvent.change(screen.getByLabelText("Elegir fotos o documentos"), { target: { files: [new File(["hola"], "caja.jpg", { type: "image/jpeg" }), new File(["x"], "nota.txt", { type: "text/plain" })] } });
+    fireEvent.change(screen.getByLabelText("Seleccionar fotos o documentos"), { target: { files: [new File(["hola"], "caja.jpg", { type: "image/jpeg" }), new File(["x"], "nota.txt", { type: "text/plain" })] } });
     expect(await screen.findByText("«nota.txt» no es una foto ni un PDF.")).toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(1);
     expect(enviado(post, "/reclamaciones-venta/r1/adjuntos")).toEqual({ nombre: "caja.jpg", contenido: "data:image/jpeg;base64,aG9sYQ==" });
@@ -314,7 +314,7 @@ describe("La ficha de la reclamación", () => {
     permisos.sin = "factura.emitir";
     montar("/reclamaciones/r1");
     expect(await screen.findByText("Dice que se acordó otro precio")).toBeInTheDocument();
-    for (const boton of ["Contestar", "Anular", "Guardar", "Empezar a mirarla", "Enviar el acuse de recibo"]) expect(screen.queryByRole("button", { name: boton })).toBeNull();
+    for (const boton of ["Contestar", "Anular", "Guardar", "Pasar a estudio", "Enviar el acuse de recibo"]) expect(screen.queryByRole("button", { name: boton })).toBeNull();
     pulsar("Hoja interna");
     expect(archivo.mock.calls[0][0]).toBe("/reclamaciones-venta/r1/pdf?interna=true");
   });
@@ -324,10 +324,10 @@ describe("La devolución que compensa una reclamación", () => {
   it("lleva puesto lo que falta, sin pasar de lo que aún puede devolver, y si no le llegó no entra en el almacén", async () => {
     post.mockResolvedValue({ id: "d1", numeroCompleto: "DV2026/00001" });
     montar("/devoluciones/nuevo?reclamacion=r3");
-    expect(await screen.findByLabelText("Cuánto devuelve de Vaso")).toHaveValue(2);
+    expect(await screen.findByLabelText("Cantidad a devolver de Vaso")).toHaveValue(2);
     expect(screen.getByRole("button", { name: "RC2026/00003" })).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Está por llegar/)).toBeNull();
-    pulsar("Quitar lo que faltó");
+    expect(screen.queryByLabelText(/Pendiente de recibir/)).toBeNull();
+    pulsar("Eliminar no recibido");
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(enviado(post, "/devoluciones-venta")).toMatchObject({ reclamacionId: "r3", motivoId: "falta", recibida: true, lineas: [{ cantidad: 2, lineaAlbaranId: "l-c", destino: "NoVuelve" }] });
   });
@@ -344,11 +344,11 @@ describe("Los motivos y el resumen", () => {
     put.mockResolvedValue({});
     montar("/motivos-incidencia");
     const fila = (await screen.findByText("Le falta mercancía")).closest("tr")!;
-    expect(within(fila).getByText("Se le vuelve a mandar")).toBeInTheDocument();
+    expect(within(fila).getByText("Reposición de mercancía")).toBeInTheDocument();
     fireEvent.click(fila);
     const dialogo = await screen.findByRole("dialog", { name: "Le falta mercancía" });
-    expect(within(dialogo).getByLabelText(/no les llegó/)).toBeChecked();
-    escribir(within(dialogo).getByLabelText("Si reclaman por él, se propone"), "Devolucion");
+    expect(within(dialogo).getByLabelText(/Mercancía no recibida, sin devolución/)).toBeChecked();
+    escribir(within(dialogo).getByLabelText("Compensación propuesta"), "Devolucion");
     pulsar("Guardar", within(dialogo));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/motivos-incidencia/falta", expect.objectContaining({ esFalta: true, compensacion: "Devolucion", paraReclamaciones: true })));
   });

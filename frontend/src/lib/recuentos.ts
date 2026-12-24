@@ -4,7 +4,7 @@ import { cantidadCon } from "./unidades";
 export type EstadoRecuento = "Abierto" | "Contado" | "Aplicado" | "Anulado";
 export const ESTADOS_RECUENTO: Record<EstadoRecuento, { nombre: string; clase: string }> = {
   Abierto: { nombre: "Contando", clase: "info" },
-  Contado: { nombre: "Por revisar", clase: "warn" },
+  Contado: { nombre: "Pendiente de revisar", clase: "warn" },
   Aplicado: { nombre: "Regularizado", clase: "ok" },
   Anulado: { nombre: "Anulado", clase: "err" },
 };
@@ -104,10 +104,10 @@ export const cuerpoRecuento = (f: FormularioRecuento, hoy: string) => ({
 const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 /** «Salen 42 líneas de 30 artículos en 12 ubicaciones. 5 no se han contado nunca.» */
 export function textoAlcance(a: AlcanceRecuento): string {
-  if (a.lineas === 0) return "No hay nada que contar con lo elegido.";
+  if (a.lineas === 0) return "Sin artículos en la selección.";
   const donde = a.ubicaciones > 0 ? ` en ${cuenta(a.ubicaciones, "ubicación", "ubicaciones")}` : "";
-  const nunca = a.nuncaContados === 0 ? "" : a.nuncaContados === a.articulos ? (a.articulos === 1 ? " No se ha contado nunca." : " No se han contado nunca.") : ` ${cuenta(a.nuncaContados, "no se ha contado nunca", "no se han contado nunca")}.`;
-  return `${a.lineas === 1 ? "Sale" : "Salen"} ${cuenta(a.lineas, "línea", "líneas")} de ${cuenta(a.articulos, "artículo", "artículos")}${donde}.${nunca}`;
+  const nunca = a.nuncaContados === 0 ? "" : a.nuncaContados === a.articulos ? " Sin recuentos anteriores." : ` ${a.nuncaContados} sin recuentos anteriores.`;
+  return `${cuenta(a.lineas, "línea", "líneas")} de ${cuenta(a.articulos, "artículo", "artículos")}${donde}.${nunca}`;
 }
 
 /** Lo escrito en una línea y aún sin guardar. */
@@ -164,7 +164,7 @@ export function lineaLeida(lineas: LineaRecuento[], productoId: string, lote: st
   const suyas = lineas.filter((l) => l.productoId === productoId && (!lote || l.lote === lote) && (!ubicacion || (l.ubicacionCodigo ?? SIN_UBICACION) === ubicacion));
   if (suyas.length <= 1) return suyas[0] ?? null;
   const sitios = new Set(suyas.map((l) => l.ubicacionCodigo));
-  return sitios.size > 1 ? "Está en varias ubicaciones: elige en cuál estás." : "Tiene varios lotes: anota el suyo a mano.";
+  return sitios.size > 1 ? "Existencias en varias ubicaciones: selecciona una." : "Varios lotes: indica el que corresponda.";
 }
 
 /** Dónde está y de qué lote es: «A-01 · lote L-22». */

@@ -28,7 +28,7 @@ igualmente un campo **Tipo** (categoría para elegir la cuenta de gasto).
 | `PUT` | `/clientes/{id}` | permiso `cliente.gestionar` | Actualiza un cliente. |
 | `POST` | `/clientes/importar` | permiso `cliente.gestionar` | Importa clientes desde CSV. |
 
-**Se factura a** (`Cliente.FacturarAId`): el cliente que paga lo que recibe este; vacío, él mismo. No puede estar de baja ni ser potencial al ponerlo, ni facturarse a su vez a otro
+**Facturar a** (`Cliente.FacturarAId`): el cliente que paga lo que recibe este; vacío, él mismo. No puede estar de baja ni ser potencial al ponerlo, ni facturarse a su vez a otro
 (`cliente.facturar_a_en_cadena`). `GET /clientes/{id}/facturados` da los clientes cuyas entregas se le facturan. Qué toma cada documento de uno y de otro está en «Se entrega a uno y se
 factura a otro» de `ventas.md`.
 
@@ -317,7 +317,7 @@ Así la misma ficha sirve a la lista y a la interfaz clásica.
 |---|---|---|
 | Contabilidad simple | la raíz común (430, 400, 410), de solo lectura: «Contabilidad simple: todos los clientes van a la 430.» | nada |
 | Completa, con subcuenta | la suya, editable | si se cambia: `PUT /contabilidad/subcuenta` con la nueva («Pasa de la 43000012 a la 43000099…»); si cambia la razón social, se renombra |
-| Completa, sin subcuenta (o alta) | la siguiente libre: «Se le asigna al guardar.» | se asigna; si no se tocó, la numera el servidor (la propuesta pudo ocuparse) |
+| Completa, sin subcuenta (o alta) | la siguiente libre: «Se asigna al guardar.» | se asigna; si no se tocó, la numera el servidor (la propuesta pudo ocuparse) |
 | Sin permiso `contabilidad.gestionar` | la suya, de solo lectura | nada |
 | Sin permiso `contabilidad.leer` | no sale la sección | nada |
 
@@ -676,10 +676,10 @@ Si una cuenta del sujeto se borra, las condiciones que la usaban la olvidan.
     - un aviso si la cuenta elegida se ha dado de baja.
   - **Precios** (solo cliente): la tarifa; la opción vacía es «La de la ficha (…)».
   - **Contabilidad** (solo proveedor): la cuenta de gasto, con la lista del plan (grupos 6 y 2) si se tiene `contabilidad.leer` y el nombre de la cuenta elegida.
-  - **Series de sus documentos**:
+  - **Series de los documentos**:
     - cliente: presupuesto, pedido, albarán, factura, rectificativa, ticket, devolución y reclamación;
     - proveedor: pedido y albarán de compra;
-    - la opción vacía es «La general». Ver [Series y numeración](numeracion-series.md). Se cambian con `empresa.ajustes`, y sin ese permiso se ven, pero no se tocan.
+    - la opción vacía es «General». Ver [Series y numeración](numeracion-series.md). Se cambian con `empresa.ajustes`, y sin ese permiso se ven, pero no se tocan.
   - Se guarda con la ficha, después de la subcuenta y de los datos adicionales. Solo se envía lo que ha cambiado, y las series se ajustan con `/series/asignaciones`.
   - Sin el permiso de gestión, la pestaña se ve, pero no se puede tocar.
 - **`/app/ficha/{cliente|proveedor}/{id}?pestana=empresa`** abre la ficha en esa pestaña. El botón «Condiciones» de las listas clásicas abre así la ficha React, y el modal antiguo se ha retirado.
@@ -1643,7 +1643,7 @@ Migración `CodigoTercero` (columna `codigo` en `cliente` y `proveedor`).
 
 Los clientes y proveedores se clasifican por **tipo**, elegido de un maestro propio. Es la forma en que
 Hispatec agrupa terceros: el tipo sale en la ficha y en las listas, elige la cuenta en las reglas de
-contabilización y decide a qué clientes se aplica un cargo o abono por defecto.
+contabilización y decide a qué clientes se aplica un concepto adicional por defecto.
 
 ### Qué guarda
 
@@ -1678,7 +1678,7 @@ los cargos. Por eso el maestro mantiene ese nombre al día en todo lo que lo lle
   - los clientes y proveedores que lo llevan;
   - las reglas de contabilización (`regla_contabilizacion.tipo_tercero`);
   - las cuentas contables por tipo de artículos y familias (`cuenta_articulo.tipo_tercero`);
-  - los cargos y abonos por defecto de ese tipo de cliente (`cargo_abono_defecto.tipo_cliente_destino`);
+  - los conceptos adicionales por defecto de ese tipo de cliente (`cargo_abono_defecto.tipo_cliente_destino`);
   - los documentos pendientes de contabilizar (`documento_pendiente.tipo_tercero`, solo los
     `Pendiente`; los ya contabilizados no cambian).
 
@@ -1726,7 +1726,7 @@ los cargos. Por eso el maestro mantiene ese nombre al día en todo lo que lo lle
   - lista a página completa con código, tipo, a quién se aplica y cuántos clientes y proveedores lo
     llevan; búsqueda e «Incluir desactivados»;
   - ficha con pestañas:
-    - **Datos**: código, nombre, «Se aplica a» (las opciones que dejarían fuera a quien lo lleva salen
+    - **Datos**: código, nombre, «Aplicable a» (las opciones que dejarían fuera a quien lo lleva salen
       desactivadas con el motivo), criterio de uso y registro. Al cambiar el nombre avisa de dónde se va
       a sustituir.
     - **Uso**: tablas de clientes, de proveedores y acreedores y de reglas y cargos por empresa; «Pasar sus
@@ -1905,7 +1905,7 @@ su mismo NIF**. La ficha del agricultor la enlaza en *Fiscal → Se le compra co
   su clave. Cambiarlos en el proveedor da 409 `proveedor.fiscal_de_agricultor`; el resto de la ficha del
   proveedor (condiciones de compra, pago, 347, criterio de caja…) se sigue editando allí, y la ficha React
   del proveedor muestra esos campos bloqueados con el aviso (también al abrirla desde la lista).
-- La ficha de proveedor enlazada no se puede eliminar (`proveedor.en_uso`); **Dejar de usar esta ficha**
+- La ficha de proveedor enlazada no se puede eliminar (`proveedor.en_uso`); **Desvincular ficha**
   la suelta y su parte fiscal vuelve a editarse en el proveedor.
 - Al enlazar (o guardar el agricultor) la ficha de proveedor **toma su domicilio** si no tenía ninguno
   (`Proveedor.CompletarDomicilioDeAgricultor`): el recibo y la autofactura lo necesitan. Un domicilio que ya
@@ -2074,9 +2074,9 @@ acreedor).
     propios), búsqueda (también por matrícula), «Incluir bajas», código, clase, NIF, teléfono de tráfico,
     acreedor de portes, vehículos, conductores, rutas y clientes.
   - **Ficha** con pestañas **Datos** (código, nombre, NIF con aviso de identidad compartida, clase,
-    autorización, teléfono de tráfico, «Factura los portes como» con «Usar su ficha de acreedor» o «Crear su
+    autorización, teléfono de tráfico, «Facturación de portes como» con «Usar su ficha de acreedor» o «Crear su
     ficha de acreedor» y domicilio), **Contacto**, **Personas**, **Vehículos**, **Conductores**, **Rutas y
-    clientes** (con «Pasar todo a») y **Notas**; Dar de baja / Reactivar y Eliminar.
+    clientes** (con «Traspasar todo a») y **Notas**; Dar de baja / Reactivar y Eliminar.
   - La interfaz clásica lista los transportistas y abre esta ficha.
 
 ### API

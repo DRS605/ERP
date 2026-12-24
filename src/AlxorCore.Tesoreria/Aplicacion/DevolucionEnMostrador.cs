@@ -68,7 +68,7 @@ public sealed class DevolucionEnMostrador
         if (abono.Rectificativas.FirstOrDefault(r => !DivisasConocidas.EsEuro(r.Prevista.Divisa)) is { } fuera)
         {
             return Resultado.Fallo<DevolucionMostradorPrevista>(Error.Validacion("devolucion.en_divisa",
-                $"La {string.Join(", ", fuera.Facturas)} no está en euros: haz la devolución desde Ventas › Devoluciones."));
+                $"La {string.Join(", ", fuera.Facturas)} no está en euros: crea la devolución desde Ventas › Devoluciones."));
         }
 
         // De lo que se le abona se quita antes lo que aún debe de esos mismos tickets.
@@ -86,7 +86,7 @@ public sealed class DevolucionEnMostrador
 
         var total = -abono.Rectificativas.Sum(r => r.Prevista.Importes.Total);
         return Resultado.Ok(new DevolucionMostradorPrevista(abono.Rectificativas, total, descontado, total - descontado, clienteId is not null,
-            abono.Rectificativas.SelectMany(r => r.Prevista.Avisos).Concat(abono.SinFacturar.Select(l => $"{l.Cantidad.EnEspanol()} de «{l.Descripcion}» ya no van en ninguna factura: no se abonan."))
+            abono.Rectificativas.SelectMany(r => r.Prevista.Avisos).Concat(abono.SinFacturar.Select(l => $"{l.Cantidad.EnEspanol()} de «{l.Descripcion}» no figuran en ninguna factura: no se abonan."))
                 .Distinct().ToList()));
     }
 
@@ -107,7 +107,7 @@ public sealed class DevolucionEnMostrador
         {
             if (metodo is null && !previsto.Valor.PuedeQuedarAFavor)
             {
-                return No(Error.Validacion("devolucion.sin_devolver", "Di cómo se le devuelve el dinero: sin saber quién es el cliente no se le puede dejar a favor."));
+                return No(Error.Validacion("devolucion.sin_devolver", "Indica la forma de devolución del importe: sin cliente identificado no puede quedar saldo a favor."));
             }
 
             // La caja se queda reservada hasta que salga el dinero: nadie la cierra a medias.
@@ -143,7 +143,7 @@ public sealed class DevolucionEnMostrador
             if (suyo > 0m && metodo is not null
                 && await _saldos.DevolverAsync(empresaId, abono.Id, new DevolverSaldoComando(suyo, Metodo: metodo, CajaId: d.CajaId), CancellationToken.None).ConfigureAwait(false) is var salida)
             {
-                error ??= salida.EsFallo ? $"El abono está hecho, pero no se ha apuntado el dinero que se le devuelve: {salida.Error.Mensaje}" : null;
+                error ??= salida.EsFallo ? $"Abono emitido, pero no se ha registrado la devolución del importe: {salida.Error.Mensaje}" : null;
                 devuelto += salida.EsCorrecto ? suyo : 0m;
                 aFavor += salida.EsCorrecto ? 0m : suyo;
             }

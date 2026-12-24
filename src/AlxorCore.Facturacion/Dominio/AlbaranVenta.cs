@@ -514,7 +514,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     }
 
     public Resultado PuedeFacturarseA(Guid pagadorId) => pagadorId == PagadorId || !ConAlgoFacturado ? Resultado.Ok()
-        : Resultado.Fallo(Error.Conflicto("albaranventa.pagador_facturado", $"El albarán {NumeroCompleto} ya tiene algo facturado: el resto se sigue facturando a {PagadorNombre}."));
+        : Resultado.Fallo(Error.Conflicto("albaranventa.pagador_facturado", $"El albarán {NumeroCompleto} está facturado en parte: el resto se factura también a {PagadorNombre}."));
 
     /// <summary>Dice en qué moneda está. Sus importes ya han de estar en ella. Con algo facturado ya no pasa a otra, pero su cambio sí se puede corregir.</summary>
     public Resultado EstablecerMoneda(MonedaDocumento moneda)
@@ -530,7 +530,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     }
 
     public Resultado PuedeEstarEn(MonedaDocumento moneda) => Moneda.MismaDivisa(moneda) || !ConAlgoFacturado ? Resultado.Ok()
-        : Resultado.Fallo(Error.Conflicto("albaranventa.divisa_facturado", $"El albarán {NumeroCompleto} ya tiene algo facturado en {Divisa}: no puede pasar a {moneda.Divisa}."));
+        : Resultado.Fallo(Error.Conflicto("albaranventa.divisa_facturado", $"El albarán {NumeroCompleto} está facturado en parte en {Divisa}: no puede pasar a {moneda.Divisa}."));
 
     /// <summary>Fija cómo se cobra lo entregado. Null/vacío = como diga la ficha del cliente.</summary>
     public void EstablecerFormaPago(Guid? formaPagoId, string? nombre) =>
@@ -646,7 +646,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     }
 
     internal static Error CargosYaFacturados() =>
-        Error.Conflicto("albaranventa.cargos_facturados", "El albarán ya va en parte en una factura: sus cargos y abonos no se pueden cambiar.");
+        Error.Conflicto("albaranventa.cargos_facturados", "El albarán está facturado en parte: sus conceptos adicionales no se pueden modificar.");
 
     /// <summary>Una parte ya va en una factura.</summary>
     public bool ConAlgoFacturado => _lineas.Any(l => l.CantidadFacturada > 0m);
@@ -707,7 +707,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
 
         if (lineas.Count == 0)
         {
-            return Resultado.Fallo<bool>(Error.Validacion("albaranventa.sin_lineas", "El albarán necesita al menos una línea entregada: si no se ha entregado nada, anúlalo."));
+            return Resultado.Fallo<bool>(Error.Validacion("albaranventa.sin_lineas", "El albarán necesita al menos una línea entregada: si no hay entrega, anúlalo."));
         }
 
         var suyas = _lineas.ToDictionary(l => l.Id);
@@ -733,12 +733,12 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
         var fuera = _lineas.Where(l => !siguen.Contains(l.Id)).ToList();
         if (fuera.Find(l => l.CantidadFacturada > 0m) is { } conFactura)
         {
-            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.linea_facturada", $"«{conFactura.Descripcion}» ya va en una factura: no se puede quitar."));
+            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.linea_facturada", $"«{conFactura.Descripcion}» ya está en una factura: no se puede eliminar."));
         }
 
         if (fuera.Find(l => l.CantidadDevuelta > 0m) is { } devuelta)
         {
-            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.linea_devuelta", $"De «{devuelta.Descripcion}» el cliente ha devuelto {devuelta.CantidadDevuelta.EnEspanol()}: no se puede quitar."));
+            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.linea_devuelta", $"«{devuelta.Descripcion}» tiene {devuelta.CantidadDevuelta.EnEspanol()} devueltas: no se puede eliminar."));
         }
 
         var cambia = fuera.Count > 0 || lineas.Any(l => l.LineaId is not { } id || EsOtra(suyas[id], l.Datos));
@@ -800,17 +800,17 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
 
         if (fecha.Year != Fecha.Year)
         {
-            return Resultado.Fallo<bool>(Error.Validacion("albaranventa.otro_anio", $"El número {NumeroCompleto} es de {Fecha.Year}: para otro año, anúlalo y haz uno nuevo."));
+            return Resultado.Fallo<bool>(Error.Validacion("albaranventa.otro_anio", $"El número {NumeroCompleto} es de {Fecha.Year}: para otro año, anúlalo y crea uno nuevo."));
         }
 
         if (_facturaciones.Count > 0)
         {
-            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.facturado", "El albarán ya va en una factura, que dice qué día se entregó: su fecha no se puede cambiar."));
+            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.facturado", "El albarán está en una factura que indica su fecha de entrega: la fecha no se puede cambiar."));
         }
 
         if (_devoluciones.Count > 0)
         {
-            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.con_devolucion", "El cliente ha devuelto algo del albarán: su fecha no se puede cambiar."));
+            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.con_devolucion", "El albarán tiene devoluciones: su fecha no se puede cambiar."));
         }
 
         Fecha = fecha;
@@ -825,10 +825,10 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     /// <summary>¿Se pueden cambiar sus datos? Lo facturado, lo anulado y lo cerrado sin factura ya no se tocan.</summary>
     public Resultado PuedeCambiarse() => Estado switch
     {
-        EstadoAlbaranVenta.Facturado => Resultado.Fallo(Error.Conflicto("albaranventa.facturado", "El albarán ya está facturado: para cambiarlo hay que anular antes su factura.")),
+        EstadoAlbaranVenta.Facturado => Resultado.Fallo(Error.Conflicto("albaranventa.facturado", "El albarán ya está facturado: para modificarlo, anula antes su factura.")),
         EstadoAlbaranVenta.Anulado => Resultado.Fallo(Error.Conflicto("albaranventa.anulado", "El albarán está anulado.")),
         EstadoAlbaranVenta.SinFactura => Resultado.Fallo(Error.Conflicto("albaranventa.cerrado", "El albarán está cerrado sin factura: ábrelo antes de cambiarlo.")),
-        EstadoAlbaranVenta.Devuelto => Resultado.Fallo(Error.Conflicto("albaranventa.devuelto", "El cliente lo ha devuelto todo: para cambiar el albarán hay que anular antes la devolución.")),
+        EstadoAlbaranVenta.Devuelto => Resultado.Fallo(Error.Conflicto("albaranventa.devuelto", "El albarán está devuelto por completo: para modificarlo, anula antes la devolución.")),
         _ => Resultado.Ok(),
     };
 
@@ -838,9 +838,9 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
         EstadoAlbaranVenta.PendienteFacturar or EstadoAlbaranVenta.FacturadoParcial when !FaltanPrecios => Resultado.Ok(),
         EstadoAlbaranVenta.Facturado => Resultado.Fallo(Error.Conflicto("albaranventa.facturado", $"El albarán {NumeroCompleto} ya está facturado.")),
         EstadoAlbaranVenta.Anulado => Resultado.Fallo(Error.Conflicto("albaranventa.anulado", $"El albarán {NumeroCompleto} está anulado.")),
-        EstadoAlbaranVenta.SinFactura => Resultado.Fallo(Error.Conflicto("albaranventa.cerrado", $"El albarán {NumeroCompleto} está cerrado sin factura: ábrelo si hay que facturarlo.")),
-        EstadoAlbaranVenta.Devuelto => Resultado.Fallo(Error.Conflicto("albaranventa.devuelto", $"El cliente ha devuelto todo lo del albarán {NumeroCompleto}: no queda nada que facturar.")),
-        _ => Resultado.Fallo(Error.Conflicto("albaranventa.sin_valorar", $"El albarán {NumeroCompleto} tiene líneas sin precio: ponlo antes de facturarlo.")),
+        EstadoAlbaranVenta.SinFactura => Resultado.Fallo(Error.Conflicto("albaranventa.cerrado", $"El albarán {NumeroCompleto} está cerrado sin factura: reábrelo para facturarlo.")),
+        EstadoAlbaranVenta.Devuelto => Resultado.Fallo(Error.Conflicto("albaranventa.devuelto", $"El albarán {NumeroCompleto} está devuelto por completo: no queda nada que facturar.")),
+        _ => Resultado.Fallo(Error.Conflicto("albaranventa.sin_valorar", $"El albarán {NumeroCompleto} tiene líneas sin precio: indica los precios antes de facturarlo.")),
     };
 
     /// <summary>Anota lo que una factura ha facturado de sus líneas.</summary>
@@ -858,7 +858,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
             var linea = _lineas.SingleOrDefault(l => l.Id == lineaId);
             if (linea is null || cantidad <= 0m || cantidad > linea.PendienteFacturar)
             {
-                return Resultado.Fallo(Error.Validacion("albaranventa.factura_invalida", $"Lo que se quiere facturar no cuadra con lo pendiente del albarán {NumeroCompleto}."));
+                return Resultado.Fallo(Error.Validacion("albaranventa.factura_invalida", $"Las cantidades a facturar no coinciden con las pendientes del albarán {NumeroCompleto}."));
             }
         }
 
@@ -987,7 +987,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
 
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            return Resultado.Fallo(Error.Validacion("albaranventa.sin_motivo", "Indica por qué no se factura."));
+            return Resultado.Fallo(Error.Validacion("albaranventa.sin_motivo", "Indica el motivo del cierre sin factura."));
         }
 
         Estado = EstadoAlbaranVenta.SinFactura;
@@ -1026,12 +1026,12 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
 
         if (_devoluciones.Count > 0)
         {
-            return Resultado.Fallo(Error.Conflicto("albaranventa.con_devolucion", "El cliente ha devuelto algo del albarán: anula antes la devolución."));
+            return Resultado.Fallo(Error.Conflicto("albaranventa.con_devolucion", "El albarán tiene devoluciones: anúlalas antes."));
         }
 
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            return Resultado.Fallo(Error.Validacion("albaranventa.sin_motivo", "Indica por qué se anula."));
+            return Resultado.Fallo(Error.Validacion("albaranventa.sin_motivo", "Indica el motivo de la anulación."));
         }
 
         Estado = EstadoAlbaranVenta.Anulado;

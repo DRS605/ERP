@@ -228,7 +228,7 @@ describe("Ficha de cliente con pestañas", () => {
     const { unmount } = montar(<Clientes />);
     fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Precios"));
-    expect(await screen.findByText("Se aplican antes que la tarifa General.")).toBeInTheDocument();
+    expect(await screen.findByText("Prevalecen sobre la tarifa General.")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Precios (1)" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "+ Poner precio" })).not.toBeInTheDocument();
     unmount();
@@ -375,7 +375,7 @@ describe("Ficha de cliente con pestañas", () => {
     cambiar("NIF", "A58818501");
 
     const aviso = await screen.findByRole("status");
-    expect(aviso).toHaveTextContent("Este NIF ya está en cliente 12 (Plataforma Norte), proveedor 3");
+    expect(aviso).toHaveTextContent("NIF registrado en cliente 12 (Plataforma Norte), proveedor 3");
     fireEvent.click(within(aviso).getByText("Usar «Mercados Levante SA»"));
     expect((screen.getByLabelText("Razón social o nombre y apellidos") as HTMLInputElement).value).toBe("Mercados Levante SA");
 
@@ -410,15 +410,15 @@ describe("Ficha de cliente con pestañas", () => {
     montar(<Clientes />);
     fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     fireEvent.click(pestana("Bancos"));
-    expect(await screen.findByText(/Sin cuentas: sus recibos no se pueden domiciliar/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sin cuentas: los recibos no se pueden domiciliar/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("+ Añadir cuenta"));
     cambiar("IBAN", "ES76 2100 0418 4502 0005 1332");
     fireEvent.blur(screen.getByLabelText("IBAN"));
     await waitFor(() => expect(screen.getByLabelText("IBAN")).toHaveAttribute("aria-invalid", "true"));
     expect(screen.getByText("IBAN erróneo")).toBeInTheDocument();
     // La primera cuenta de un cliente queda como predeterminada para cobrarle y para pagarle.
-    expect(screen.getByLabelText("Predeterminada para cobrarle (domiciliar sus recibos)")).toBeChecked();
-    expect(screen.getByLabelText("Predeterminada para pagarle (transferencias y confirming)")).toBeChecked();
+    expect(screen.getByLabelText("Predeterminada para cobros (recibos domiciliados)")).toBeChecked();
+    expect(screen.getByLabelText("Predeterminada para pagos (transferencias y confirming)")).toBeChecked();
 
     fireEvent.click(pestana("Datos"));
     fireEvent.click(screen.getByText("Guardar"));
@@ -507,7 +507,7 @@ describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
 
     fireEvent.click(pestana("Notas"));
     expect((screen.getByLabelText("Observaciones internas") as HTMLTextAreaElement).value).toBe("Pide siempre certificado de origen.");
-    expect((screen.getByLabelText("Observaciones para sus pedidos y facturas") as HTMLTextAreaElement).value).toBe("Descargar en muelle 3.");
+    expect((screen.getByLabelText("Observaciones de pedidos y facturas") as HTMLTextAreaElement).value).toBe("Descargar en muelle 3.");
   });
 
   it("guarda las condiciones cambiadas y las notas con sus saltos de línea", async () => {
@@ -519,7 +519,7 @@ describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
     cambiar("Incoterm", "");
     fireEvent.click(pestana("Notas"));
     cambiar("Observaciones internas", "Línea 1\nLínea 2");
-    cambiar("Observaciones para sus pedidos y facturas", "   ");
+    cambiar("Observaciones de pedidos y facturas", "   ");
     fireEvent.click(screen.getByText("Guardar"));
 
     await waitFor(() => expect(put).toHaveBeenCalled());
@@ -632,7 +632,7 @@ describe("Mandatos SEPA en la pestaña Bancos del cliente (T4b)", () => {
   it("da de alta un mandato B2B en la cuenta elegida y recarga la lista", async () => {
     mandatosS1 = [];
     await abrirBancos();
-    expect(await screen.findByText("Sin mandatos en esta empresa: sus recibos no se pueden remesar por SEPA.")).toBeInTheDocument();
+    expect(await screen.findByText("Sin mandatos en esta empresa: los recibos no se pueden remesar por SEPA.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("+ Nuevo mandato"));
     cambiar("Cuenta de cargo", "b2");
     cambiar("Esquema", "B2B");
@@ -716,7 +716,7 @@ describe("Mandatos SEPA en la pestaña Bancos del cliente (T4b)", () => {
     cambiar("Razón social o nombre y apellidos", "Frutas del Turia SL");
     fireEvent.click(pestana("Bancos"));
     fireEvent.click(screen.getByText("+ Nuevo mandato"));
-    expect(screen.getByText("Se dará de alta al guardar el cliente, en la cuenta elegida.")).toBeInTheDocument();
+    expect(screen.getByText("Se creará al guardar el cliente, en la cuenta seleccionada.")).toBeInTheDocument();
     expect(screen.queryByText("Dar de alta el mandato")).not.toBeInTheDocument();
     cambiar("Fecha de firma", "2025-06-01");
     fireEvent.click(screen.getByText("Guardar"));
@@ -745,7 +745,7 @@ describe("Ficha de proveedor con pestañas", () => {
     await waitFor(() => expect((screen.getByLabelText("Banco") as HTMLInputElement).value).toBe("Cajamar Caja Rural"));
     expect((screen.getByLabelText("BIC / SWIFT") as HTMLInputElement).value).toBe("CCRIES2AXXX");
     expect((screen.getByLabelText("IBAN") as HTMLInputElement).value).toBe("ES43 3058 0099 0627 1234 5678");
-    fireEvent.click(screen.getByLabelText("Predeterminada para pagarle (transferencias y confirming)"));
+    fireEvent.click(screen.getByLabelText("Predeterminada para pagos (transferencias y confirming)"));
     fireEvent.click(screen.getByText("Guardar"));
 
     await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
@@ -786,7 +786,7 @@ describe("Ficha de proveedor con pestañas", () => {
     fireEvent.click(screen.getByLabelText("Excluir del modelo 347"));
     fireEvent.click(pestana("Notas"));
     cambiar("Observaciones internas", "Negociado precio 2027");
-    cambiar("Observaciones para sus pedidos", "Entregar en muelle 2");
+    cambiar("Observaciones de pedidos", "Entregar en muelle 2");
     fireEvent.click(screen.getByText("Guardar"));
 
     await waitFor(() => expect(put).toHaveBeenCalledWith("/proveedores/p1", expect.objectContaining({
@@ -809,7 +809,7 @@ describe("Ficha de proveedor con pestañas", () => {
     const iva = screen.getByLabelText("IVA por defecto en sus gastos") as HTMLSelectElement;
     expect(iva.value).toBe("");
     expect(Array.from(iva.options).map((o) => o.textContent)).toEqual([
-      "El de su régimen (REAGP12)", "REAGP105 · REAGP ganadería y pesca", "REAGP12 · REAGP agrícola",
+      "Según régimen (REAGP12)", "REAGP105 · REAGP ganadería y pesca", "REAGP12 · REAGP agrícola",
     ]);
     cambiar("IVA por defecto en sus gastos", "REAGP105");
     fireEvent.click(screen.getByText("Guardar"));
@@ -849,7 +849,7 @@ describe("Ficha de proveedor con pestañas", () => {
     cambiar("Tipo de acreedor", "Profesional");
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Propuesto en Fiscal: Retención del 15 % (G01) · IVA general. Su gasto suele ir a la cuenta 623.",
+      "Propuesto en Fiscal: Retención del 15 % (G01) · IVA general. Cuenta de gasto habitual: 623.",
     );
     fireEvent.click(pestana("Fiscal"));
     expect((screen.getByLabelText("Retención IRPF por defecto (%)") as HTMLInputElement).value).toBe("15");
@@ -956,7 +956,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
     fireEvent.click(screen.getByText("+ Añadir email"));
     cambiar("Email 2", "pedidos@levante.es");
     cambiar("Documentos del email 2", "Pedidos");
-    cambiar("A quién corresponde el email 2", "Almacén");
+    cambiar("Persona del email 2", "Almacén");
 
     fireEvent.click(pestana("Personas"));
     fireEvent.click(screen.getByText("+ Añadir persona"));
@@ -991,7 +991,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
     montar(<Clientes />);
     fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     fireEvent.click(pestana("Personas"));
-    expect(screen.getByText("Aún no hay personas de contacto.")).toBeInTheDocument();
+    expect(screen.getByText("No hay personas de contacto.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("+ Añadir persona"));
     fireEvent.click(pestana("Bancos"));
     fireEvent.click(screen.getByText("Guardar"));

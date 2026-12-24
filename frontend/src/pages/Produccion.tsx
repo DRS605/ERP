@@ -141,7 +141,7 @@ export function Produccion() {
                 <th style={{ padding: "6px 8px" }}>Componente</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Necesaria</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>En el almacén</th>
-                <th style={{ padding: "6px 8px", textAlign: "right" }}>Falta</th>
+                <th style={{ padding: "6px 8px", textAlign: "right" }}>Faltante</th>
               </tr>
             </thead>
             <tbody>
@@ -157,7 +157,7 @@ export function Produccion() {
             </tbody>
           </table>
           {!!detalle.lotes?.length && <p style={{ margin: "12px 0 0" }}>Fabricado en: <span className="mono">{detalle.lotes.map(describirLote).join(" / ")}</span></p>}
-          {costeDe(detalle) && <p style={{ margin: "12px 0 0" }}>Ha costado {costeDe(detalle)}.</p>}
+          {costeDe(detalle) && <p style={{ margin: "12px 0 0" }}>Coste {costeDe(detalle)}.</p>}
         </Modal>
       )}
 
@@ -179,21 +179,21 @@ function TerminarOrden({ orden, disp, onTerminada, onCerrar }: { orden: Orden; d
 
   async function terminar() {
     const otrosCostes = numeroDeTexto(otros);
-    if (otros.trim() && (otrosCostes === null || otrosCostes < 0)) throw new Error("Los otros costes son un importe, de cero en adelante.");
+    if (otros.trim() && (otrosCostes === null || otrosCostes < 0)) throw new Error("Los otros costes deben ser un importe igual o mayor que cero.");
     const terminada = await api.post<Orden>(`/produccion/ordenes/${orden.id}/terminar`, { fecha: dia || null, lotes: porLotes ? cuerpoLotes(lotes, orden.cantidad, reglas, orden.productoNombre) : null, otrosCostes });
     onTerminada(terminada);
   }
 
   return (
     <Modal titulo={`Terminar ${orden.numeroCompleto} · ${orden.productoNombre}`} ancho={porLotes ? 720 : 520} onGuardar={terminar} onCerrar={onCerrar} textoGuardar="Terminar orden">
-      <p style={{ margin: "0 0 12px" }}>Salen del almacén sus componentes y entran {cantidad(orden.cantidad)} de {orden.productoNombre}.</p>
+      <p style={{ margin: "0 0 12px" }}>Se descuentan los componentes y entran {cantidad(orden.cantidad)} de {orden.productoNombre}.</p>
       <div className="rejilla">
         <Campo etiqueta="Fabricado el" id="to_dia">
           <input id="to_dia" type="date" max={hoyIso()} value={dia} onChange={(e) => setDia(e.target.value)} />
         </Campo>
         <Campo etiqueta="Otros costes (€)" id="to_otros">
           <input id="to_otros" type="text" inputMode="decimal" value={otros} onChange={(e) => setOtros(e.target.value)} />
-          <p className="nota-campo">Mano de obra, máquina, energía… Se suman a lo que cuestan los componentes.</p>
+          <p className="nota-campo">Mano de obra, máquina, energía… Se suman al coste de los componentes.</p>
         </Campo>
       </div>
       {porLotes && <EditorLotes id="to" filas={lotes} onCambio={setLotes} reglas={reglas} entra={orden.cantidad} dia={dia || hoyIso()} articulo={orden.productoNombre} sinFabricado />}

@@ -21,7 +21,7 @@ export const ORDENES: { valor: OrdenRiesgo; nombre: string }[] = [
   { valor: "Consumo", nombre: "Consumo del límite" },
   { valor: "Riesgo", nombre: "Riesgo" },
   { valor: "Vencido", nombre: "Importe vencido" },
-  { valor: "Antiguedad", nombre: "Días de vencido" },
+  { valor: "Antiguedad", nombre: "Días de vencimiento" },
   { valor: "Nombre", nombre: "Nombre" },
   { valor: "Codigo", nombre: "Código" },
 ];

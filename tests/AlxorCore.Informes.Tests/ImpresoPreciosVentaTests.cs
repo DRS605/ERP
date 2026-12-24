@@ -38,7 +38,7 @@ public class ImpresoPreciosVentaTests
         var completo = ImpresoPreciosVenta.Pdf(Datos([Precio("Folios", 1000m, 23m, 4.35m, 0, Tramo(0m, 24m), Tramo(10m, 24m, 10m, new DateOnly(2026, 12, 31)))], true, "USD", new DateOnly(2026, 1, 1),
             new DateOnly(2027, 6, 30)), new OpcionesListaPrecios(CodigoBarras: true));
         Titulos(completo).Should().Equal("Código", "Artículo", "Código de barras", "Precio", "Dto. %", "Neto", "Por", "IVA %", "El 01/01/2026", "Variación", "Oferta hasta");
-        completo.Subtitulo.Should().Be("Día a día, S.L. · Precios del 22/12/2026 · IVA incluido · En USD · Vale hasta el 30/06/2027 · Familia: Papelería");
+        completo.Subtitulo.Should().Be("Día a día, S.L. · Precios del 22/12/2026 · IVA incluido · En USD · Vigente hasta el 30/06/2027 · Familia: Papelería");
         completo.Filas[1].Should().Equal("PAP", "Folios", "8412345678905", "Menos de 10: 24,00\n10 o más: 24,00", "\n10", "24,00\n21,60", "USD / 1000 × caja", "21", "23,00", "+4,4 %", "31/12/2026");
         completo.Filas.Should().OnlyContain(f => f.Count == completo.Columnas.Count);
     }

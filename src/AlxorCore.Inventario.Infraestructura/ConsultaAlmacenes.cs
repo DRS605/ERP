@@ -35,6 +35,6 @@ internal sealed class ConsultaAlmacenes : IConsultaAlmacenes
         };
 
         Resultado<string> No(string codigo, string porque) =>
-            Resultado.Fallo<string>(Error.Validacion(codigo, $"No se puede servir desde {almacen.Nombre} porque {porque}. Elige otro almacén."));
+            Resultado.Fallo<string>(Error.Validacion(codigo, $"No se puede servir desde {almacen.Nombre} porque {porque}. Selecciona otro almacén."));
     }
 }

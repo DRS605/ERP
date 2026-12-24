@@ -233,7 +233,7 @@ public sealed class MaestroTarifas
     {
         if (empresaActual is { } actual && tarifa.EmpresaId is { } suya && suya != actual)
         {
-            return Error.Validacion("tarifa.otra_empresa", "Una tarifa solo se puede limitar a la empresa en la que estás.");
+            return Error.Validacion("tarifa.otra_empresa", "Una tarifa solo se puede limitar a la empresa activa.");
         }
 
         var otras = (await _tarifas.ListarAsync(ct).ConfigureAwait(false)).Where(t => t.Id != tarifa.Id).ToList();

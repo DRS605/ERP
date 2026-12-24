@@ -89,13 +89,13 @@ public sealed class EmitirFacturaRecurrente
         if (cual.Numero is { } numero)
         {
             return r.SinFacturar.FirstOrDefault(s => s.Numero == numero) is { } pendiente ? Resultado.Ok(pendiente)
-                : Resultado.Fallo<CuotaPeriodica>(Error.NoEncontrado("recurrente.sin_pendientes", "Eso ya no está entre lo que quedó sin facturar."));
+                : Resultado.Fallo<CuotaPeriodica>(Error.NoEncontrado("recurrente.sin_pendientes", "El periodo ya no está pendiente de facturar."));
         }
 
         if (r.Estado != EstadoPeriodica.Activa)
         {
             return Resultado.Fallo<CuotaPeriodica>(cual.HaDeTocar ? NoLeToca(r) : Error.Conflicto("recurrente.parada",
-                r.Estado == EstadoPeriodica.Terminada ? $"«{r.Nombre}» ya ha terminado." : $"«{r.Nombre}» está pausada: reanúdala para seguir facturándola."));
+                r.Estado == EstadoPeriodica.Terminada ? $"«{r.Nombre}» está finalizada." : $"«{r.Nombre}» está pausada: reanúdala para seguir facturándola."));
         }
 
         return r.LaQueToca(hoy) is { } toca ? Resultado.Ok(toca)
@@ -103,7 +103,7 @@ public sealed class EmitirFacturaRecurrente
             : Resultado.Fallo<CuotaPeriodica>(NoLeToca(r));
     }
 
-    private static Error NoLeToca(FacturaRecurrente r) => Error.Conflicto(NoToca, $"«{r.Nombre}» todavía no toca: la próxima es la del {r.ProximaEmision:dd/MM/yyyy}.");
+    private static Error NoLeToca(FacturaRecurrente r) => Error.Conflicto(NoToca, $"«{r.Nombre}»: la próxima factura es la del {r.ProximaEmision:dd/MM/yyyy}.");
 
     private static Resultado<PeriodicaEmitida> No(Error error) => Resultado.Fallo<PeriodicaEmitida>(error);
 }
@@ -191,7 +191,7 @@ public sealed class EmitirFacturasRecurrentesVencidas
             await _aislado.EjecutarAsync<SeguimientoPeriodicas, bool>(empresaId, s => s.TrasElCorreoAsync(hecha, error, quien, ct)).ConfigureAwait(false);
             if (error is not null)
             {
-                dichos.Add($"La factura {hecha.Numero} está emitida, pero no se ha podido mandar por correo: {error}");
+                dichos.Add($"La factura {hecha.Numero} está emitida, pero no se ha podido enviar por correo: {error}");
             }
         }
 
@@ -236,17 +236,17 @@ public sealed class SeguimientoPeriodicas
         return ApuntarAsync(hecha.RecurrenteId, r =>
         {
             r.AnotarCorreo(hecha.Numero, hecha.FacturaId, error, _reloj.AhoraUtc);
-            return error is null ? null : new Aviso(quien, "La factura no ha salido por correo", $"La factura {hecha.Numero} está emitida, pero no se ha podido mandar: {error}", PrioridadAviso.Alta);
+            return error is null ? null : new Aviso(quien, "Factura sin enviar por correo", $"La factura {hecha.Numero} está emitida, pero no se ha podido enviar: {error}", PrioridadAviso.Alta);
         }, ct);
     }
 
     /// <summary>Al ponerse al día han quedado algunas sin facturar.</summary>
     public Task<Resultado<bool>> HanQuedadoAsync(PeriodicaEmitida hecha, Autor? quien, CancellationToken ct = default) =>
-        ApuntarAsync(hecha.RecurrenteId, _ => new Aviso(quien, "Hay periodos sin facturar", HanQuedado(hecha), PrioridadAviso.Normal), ct);
+        ApuntarAsync(hecha.RecurrenteId, _ => new Aviso(quien, "Periodos sin facturar", HanQuedado(hecha), PrioridadAviso.Normal), ct);
 
     internal static string HanQuedado(PeriodicaEmitida hecha) => hecha.Quedan is [var una]
-        ? $"Queda sin facturar la del {una.Fecha:dd/MM/yyyy}: en su ficha se puede facturar o descartar."
-        : $"Quedan sin facturar {hecha.Quedan.Count}, del {hecha.Quedan[0].Fecha:dd/MM/yyyy} al {hecha.Quedan[^1].Fecha:dd/MM/yyyy}: en su ficha se pueden facturar o descartar.";
+        ? $"Periodo del {una.Fecha:dd/MM/yyyy} sin facturar: se puede facturar o descartar en su ficha."
+        : $"{hecha.Quedan.Count} periodos sin facturar, del {hecha.Quedan[0].Fecha:dd/MM/yyyy} al {hecha.Quedan[^1].Fecha:dd/MM/yyyy}: se pueden facturar o descartar en su ficha.";
 
     /// <summary>Toca emitir a mano una factura, o decir cuánto cambian los precios. De cada cosa se avisa una vez.</summary>
     public async Task<Resultado<bool>> AvisarDeLoQueEsperaAsync(Guid id, CancellationToken ct = default)
@@ -260,7 +260,7 @@ public sealed class SeguimientoPeriodicas
             }
 
             r.AvisadaLaEmision(toca.Fecha);
-            return new Aviso(null, "Toca emitirla", $"La del {toca.Fecha:dd/MM/yyyy} espera a que alguien la emita.", PrioridadAviso.Normal);
+            return new Aviso(null, "Factura pendiente de emitir", $"La del {toca.Fecha:dd/MM/yyyy} está pendiente de emisión manual.", PrioridadAviso.Normal);
         }, ct).ConfigureAwait(false);
         return await ApuntarAsync(id, r =>
         {
@@ -270,7 +270,7 @@ public sealed class SeguimientoPeriodicas
             }
 
             r.AvisadaLaRevision();
-            return new Aviso(null, "Toca revisar sus precios", $"El {r.ProximaRevision:dd/MM/yyyy} toca revisar los precios. Mientras no se diga cuánto cambian, se sigue facturando con los de ahora.", PrioridadAviso.Normal);
+            return new Aviso(null, "Revisión de precios pendiente", $"Revisión de precios el {r.ProximaRevision:dd/MM/yyyy}. Hasta indicar la variación, se factura con los actuales.", PrioridadAviso.Normal);
         }, ct).ConfigureAwait(false);
     }
 

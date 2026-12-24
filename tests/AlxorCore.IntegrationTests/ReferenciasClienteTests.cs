@@ -217,7 +217,7 @@ public sealed class ReferenciasClienteTests : IClassFixture<FabricaApiPruebas>
         var solo = await CrearAsync(k.Api, "/referencias-cliente/importar", new { ClienteId = k.Cliente, ContenidoBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("Código;Su referencia;Su nombre\nVIN;Z-1;Zeta\n")) });
         Lista(solo.GetProperty("referencias"), "filas").Select(f => (Texto(f, "codigo"), Texto(f, "antes"))).Should().Equal(("Z-1", "H-1"));
         var sinSuyo = Convert.ToBase64String(Encoding.UTF8.GetBytes("Código;Unidades\nVIN;4\n"));
-        Texto(await CrearAsync(k.Api, "/referencias-cliente/importar", new { ClienteId = k.Cliente, ContenidoBase64 = sinSuyo }), "falta").Should().Contain("el código que da el cliente");
+        Texto(await CrearAsync(k.Api, "/referencias-cliente/importar", new { ClienteId = k.Cliente, ContenidoBase64 = sinSuyo }), "falta").Should().Contain("código del cliente");
         var aMano = await CrearAsync(k.Api, "/referencias-cliente/importar", new { ClienteId = k.Cliente, ContenidoBase64 = sinSuyo, Mapa = new { Codigo = 0, CodigoCliente = 1 } });
         Lista(aMano.GetProperty("referencias"), "filas").Select(f => Texto(f, "codigo")).Should().Equal("4");
 

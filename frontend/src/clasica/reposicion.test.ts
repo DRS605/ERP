@@ -27,7 +27,7 @@ describe("Interfaz clásica: pedidos de compra y reposición", () => {
     ui.responder("/compras/reposicion", { cuerpo: [] });
     await ui.win.vPedidos();
     await ui.esperar();
-    expect(botones()).toEqual(expect.arrayContaining(["Confirmar", "Recibir", "Facturar lo recibido"]));
+    expect(botones()).toEqual(expect.arrayContaining(["Confirmar", "Recibir", "Facturar recepciones"]));
     expect(texto()).not.toContain("Reposición");
   });
 
@@ -43,7 +43,7 @@ describe("Interfaz clásica: pedidos de compra y reposición", () => {
     expect(texto()).toMatch(/Papelería Turia: 18 caja a 15,50/);
     expect(texto()).toContain("5 en pedidos en borrador");
     expect(texto()).toContain("En Tienda");
-    expect(texto()).toContain("Traer de General: 40");
+    expect(texto()).toContain("Traspaso desde General: 40");
     expect(botones()).toContain("Pedir un artículo");
     expect(botones().filter((b) => b === "Pedir")).toHaveLength(2);
   });

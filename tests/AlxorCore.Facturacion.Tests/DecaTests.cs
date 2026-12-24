@@ -125,7 +125,7 @@ public class DecaTests
 
         var sinMotivo = c.Actualizar(otroCamion, MasTarde, " ");
         Codigo(sinMotivo).Should().Be("cartaporte.deca_motivo");
-        sinMotivo.Error.Mensaje.Should().Be("El DeCA ya está emitido: indica por qué cambia (vehículo, conductor).");
+        sinMotivo.Error.Mensaje.Should().Be("El DeCA ya está emitido: indica el motivo del cambio (vehículo, conductor).");
         c.Matricula.Should().Be("4521KBD", "no se cambia nada");
         c.DecaVersion.Should().Be(1);
 

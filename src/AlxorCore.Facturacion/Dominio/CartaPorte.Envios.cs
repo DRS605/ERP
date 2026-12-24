@@ -134,7 +134,7 @@ public sealed partial class CartaPorte
 
         if (envios.Count > MaximoEnvios)
         {
-            return FalloDatos("demasiados_envios", $"Una carta de porte lleva como mucho {MaximoEnvios} envíos.");
+            return FalloDatos("demasiados_envios", $"Una carta de porte admite {MaximoEnvios} envíos como máximo.");
         }
 
         for (var i = 0; i < envios.Count; i++)
@@ -148,7 +148,7 @@ public sealed partial class CartaPorte
 
             if (!e.Lineas.Any(l => !string.IsNullOrWhiteSpace(l.Descripcion)))
             {
-                return FalloDatos("sin_lineas", cual.Length == 0 ? "La carta de porte necesita al menos una mercancía." : $"{cual}no lleva ninguna mercancía.");
+                return FalloDatos("sin_lineas", cual.Length == 0 ? "La carta de porte necesita al menos una mercancía." : $"{cual}no contiene ninguna mercancía.");
             }
 
             if (e.Portes is { } portes && !Enum.IsDefined(portes))

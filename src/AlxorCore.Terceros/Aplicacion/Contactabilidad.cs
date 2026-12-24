@@ -278,7 +278,7 @@ public sealed class DireccionesSujeto
 
             if (!zona.Activa)
             {
-                return Resultado.Fallo(Error.Validacion("direccion.zona_inactiva", $"{titulo}: la zona «{zona.Nombre}» está desactivada; elige otra."));
+                return Resultado.Fallo(Error.Validacion("direccion.zona_inactiva", $"{titulo}: la zona «{zona.Nombre}» está desactivada; selecciona otra."));
             }
         }
 

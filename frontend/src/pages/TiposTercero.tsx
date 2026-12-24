@@ -49,7 +49,7 @@ export function TiposTercero() {
         </>
       ),
     },
-    { clave: "ambito", titulo: "Se aplica a", filtro: "opciones", valor: (t) => nombreAmbito(t.ambito), render: (t) => nombreAmbito(t.ambito) },
+    { clave: "ambito", titulo: "Aplicable a", filtro: "opciones", valor: (t) => nombreAmbito(t.ambito), render: (t) => nombreAmbito(t.ambito) },
     { clave: "clientes", titulo: "Clientes", numerica: true, valor: (t) => t.clientes, render: (t) => (t.ambito === "Proveedor" ? "—" : t.clientes) },
     { clave: "proveedores", titulo: "Proveedores", numerica: true, valor: (t) => t.proveedores, render: (t) => (t.ambito === "Cliente" ? "—" : t.proveedores) },
   ];
@@ -101,7 +101,7 @@ export function TiposTercero() {
                 exportarComo="tipos-tercero"
                 claveFila={(t) => t.id}
                 onFila={(t) => abrir(t)}
-                vacio={busqueda ? "Ninguno coincide con la búsqueda." : "Aún no hay tipos. Crea el primero para clasificar clientes y proveedores."}
+                vacio={busqueda ? "Sin resultados." : "No hay tipos."}
               />
             </div>
           )}

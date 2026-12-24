@@ -94,15 +94,15 @@ export function revisarNivel(f: FilaNivel, otras: FilaNivel[], nombreAlmacen: (i
   const [n] = cuerpo([f]);
   if (n.maximo > 0 && n.maximo < n.minimo) return "El stock máximo debe ser mayor o igual que el mínimo.";
   if (n.maximo > 0 && n.maximo < (n.puntoPedido ?? 0)) return "El stock máximo debe ser mayor o igual que el punto de pedido.";
-  if (!f.desdeMes !== !f.hastaMes) return "Una temporada va de un mes a otro: indica los dos.";
-  if (f.reponer === "Traspaso" && !f.almacenId) return "Lo de toda la empresa se repone comprando: un traspaso es para un almacén.";
-  if (f.reponer === "Traspaso" && (!f.almacenOrigenId || f.almacenOrigenId === f.almacenId)) return "Indica de qué otro almacén se trae.";
+  if (!f.desdeMes !== !f.hastaMes) return "Indica el mes inicial y el final de la temporada.";
+  if (f.reponer === "Traspaso" && !f.almacenId) return "El nivel de toda la empresa solo se repone por compra.";
+  if (f.reponer === "Traspaso" && (!f.almacenOrigenId || f.almacenOrigenId === f.almacenId)) return "Indica el almacén de origen.";
   const suyas = otras.filter((o) => o.clave !== f.clave && o.almacenId === f.almacenId && !o.desdeMes === !f.desdeMes);
   if (suyas.length === 0) return null;
   const donde = f.almacenId ? nombreAlmacen(f.almacenId) : "toda la empresa";
-  if (!f.desdeMes) return `Ya hay un nivel para ${donde} todo el año: cámbialo, o ponle a este una temporada.`;
+  if (!f.desdeMes) return `Ya existe un nivel para ${donde} todo el año. Modifícalo o indica una temporada.`;
   const mes = MESES.findIndex((_, i) => valeEn(f, i + 1) && suyas.some((o) => valeEn(o, i + 1)));
-  return mes < 0 ? null : `Ya hay un nivel para ${donde} en ${MESES[mes]}.`;
+  return mes < 0 ? null : `Ya existe un nivel para ${donde} en ${MESES[mes]}.`;
 }
 
 /** Con cuánto se repone, dicho para la tabla. */

@@ -114,7 +114,7 @@ public sealed class ImportacionDeTarifa
         if (linea is null && (!articulo.Activo || !articulo.SeVende || !o.AnadirNuevos))
         {
             return Todas(filas.Select(x => x.Fila), EstadoFilaTarifa.Omitida,
-                !articulo.Activo ? "El artículo está de baja." : !articulo.SeVende ? "El artículo no se vende." : "No tiene precio en la tarifa.");
+                !articulo.Activo ? "El artículo está de baja." : !articulo.SeVende ? "El artículo no se vende." : "Sin precio en la tarifa.");
         }
 
         var nueva = linea is null;
@@ -145,7 +145,7 @@ public sealed class ImportacionDeTarifa
             var cantidad = Math.Round((f.CantidadDesde ?? 0m) * (articulo.FactorDe(unidad ?? linea.Unidad) ?? 1m) / (articulo.FactorDe(linea.Unidad) ?? 1m), 3, MidpointRounding.AwayFromZero);
             if (tramos.Find(t => t.Precio.CantidadDesde == cantidad).Fila is { } repetida)
             {
-                resultado.Add(LineaTarifaDto.SinPoner(f, EstadoFilaTarifa.Error, articulo, $"El artículo ya sale en la fila {repetida.Numero}."));
+                resultado.Add(LineaTarifaDto.SinPoner(f, EstadoFilaTarifa.Error, articulo, $"El artículo ya está en la fila {repetida.Numero}."));
                 continue;
             }
 
@@ -191,7 +191,7 @@ public sealed class ImportacionDeTarifa
             resultado.Add(new LineaTarifaDto(f.Numero, BuscadorArticulos.CodigoDe(f), f.Descripcion,
                 viejo is null ? EstadoFilaTarifa.Nuevo : nuevo > viejo ? EstadoFilaTarifa.Sube : nuevo < viejo ? EstadoFilaTarifa.Baja : EstadoFilaTarifa.Igual,
                 articulo.Id, articulo.Referencia, articulo.Nombre, linea.Unidad, linea.PrecioPor, tarifa.Divisa, precio.CantidadDesde, viejo, nuevo, variacion, puesta.Valor,
-                Math.Abs(variacion ?? 0m) > CalculoDeTarifa.VariacionLlamativa ? [.. suyos, "Cambia mucho: comprueba a qué unidad se refiere el precio."] : suyos));
+                Math.Abs(variacion ?? 0m) > CalculoDeTarifa.VariacionLlamativa ? [.. suyos, "Variación elevada: comprueba la unidad a la que se refiere el precio."] : suyos));
         }
 
         return resultado;

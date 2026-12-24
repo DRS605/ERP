@@ -91,8 +91,8 @@ export interface TrazabilidadDeLote {
 }
 
 export const SITUACIONES: Record<SituacionLote, { nombre: string; clase: string }> = {
-  Servible: { nombre: "Se sirve", clase: "ok" },
-  PocaVida: { nombre: "Le queda poca vida", clase: "warn" },
+  Servible: { nombre: "Disponible", clase: "ok" },
+  PocaVida: { nombre: "Vida útil baja", clase: "warn" },
   Caducado: { nombre: "Caducado", clase: "err" },
   Cuarentena: { nombre: "En cuarentena", clase: "warn" },
   Bloqueado: { nombre: "Bloqueado", clase: "err" },
@@ -100,16 +100,16 @@ export const SITUACIONES: Record<SituacionLote, { nombre: string; clase: string 
 };
 
 export const TIPOS_BLOQUEO: { valor: TipoBloqueoLote; nombre: string; explicacion: string }[] = [
-  { valor: "Cuarentena", nombre: "Cuarentena", explicacion: "A la espera de un análisis o de un visto bueno." },
-  { valor: "Bloqueado", nombre: "Bloqueo", explicacion: "No está en condiciones de salir: calidad, una reclamación, un error." },
-  { valor: "Retirada", nombre: "Retirada del mercado", explicacion: "También hay que recuperar lo que ya se vendió: en su trazabilidad está a qué clientes avisar." },
+  { valor: "Cuarentena", nombre: "Cuarentena", explicacion: "Pendiente de análisis o autorización." },
+  { valor: "Bloqueado", nombre: "Bloqueo", explicacion: "Retenido por calidad, reclamación o error." },
+  { valor: "Retirada", nombre: "Retirada del mercado", explicacion: "Revisa la trazabilidad del lote para avisar a los clientes con entregas." },
 ];
 export const nombreBloqueo = (tipo: TipoBloqueoLote) => TIPOS_BLOQUEO.find((t) => t.valor === tipo)?.nombre ?? tipo;
 
 export type PlazoCaducidad = "" | "caducados" | "7" | "30" | "90";
 export const PLAZOS: { valor: PlazoCaducidad; nombre: string }[] = [
   { valor: "", nombre: "Cualquier caducidad" },
-  { valor: "caducados", nombre: "Ya caducados" },
+  { valor: "caducados", nombre: "Caducados" },
   { valor: "7", nombre: "Caducan en 7 días" },
   { valor: "30", nombre: "Caducan en 30 días" },
   { valor: "90", nombre: "Caducan en 90 días" },
@@ -141,7 +141,7 @@ export function vidaQueQueda(dias: number | null): string {
   if (dias === null) return "";
   if (dias === 0) return "Caduca hoy";
   const n = Math.abs(dias) === 1 ? "1 día" : `${Math.abs(dias).toLocaleString("es-ES")} días`;
-  return dias < 0 ? `Caducó hace ${n}` : `${Math.abs(dias) === 1 ? "Le queda" : "Le quedan"} ${n}`;
+  return dias < 0 ? `Caducó hace ${n}` : `Caduca en ${n}`;
 }
 
 /** Lo que tiene reservado con su nombre lo que se va a bloquear: esos pedidos se quedan sin él. */

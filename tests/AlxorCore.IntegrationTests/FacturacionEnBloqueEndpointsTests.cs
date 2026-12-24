@@ -283,7 +283,7 @@ public sealed class FacturacionEnBloqueEndpointsTests : IClassFixture<FabricaApi
 
         var sinUno = await PrepararAsync(c, new { ClienteId = norte, AlbaranesFuera = new[] { deAna.Id } });
         sinUno.Facturas.Should().ContainSingle(f => Numeros(f).Single() == deNadie.NumeroCompleto && f.Detalle == null);
-        sinUno.Fuera.Should().Contain(new FueraDto(deAna.Id, deAna.NumeroCompleto, "Lo has dejado fuera.", true));
+        sinUno.Fuera.Should().Contain(new FueraDto(deAna.Id, deAna.NumeroCompleto, "Excluido manualmente.", true));
 
         await ProblemaAsync(await c.PostAsJsonAsync("/albaranes-venta/facturacion/propuesta", new { FechaEmision = Ayudas.Hoy.AddDays(1) }), HttpStatusCode.BadRequest, "facturacion.fecha_futura");
     }
@@ -303,8 +303,8 @@ public sealed class FacturacionEnBloqueEndpointsTests : IClassFixture<FabricaApi
         var p = await PrepararAsync(c);
         p.Facturas.Select(f => f.ClienteNombre).Should().Equal("Limitado SL", "Tarde SL", "Vetado SL");
         p.Facturas[0].Avisos.Should().Contain(a => a.Contains("supera su límite de riesgo"));
-        p.Facturas[1].Avisos.Should().Contain($"Estas entregas había que facturarlas como muy tarde el {new DateOnly(Mes.Year, Mes.Month, 15).AddMonths(-2):dd/MM/yyyy}.")
-            .And.Contain(a => a.Contains("que ya se ha tenido que declarar"), "son de un trimestre cuyo 303 ya se ha presentado");
+        p.Facturas[1].Avisos.Should().Contain($"El plazo para facturar estas entregas terminó el {new DateOnly(Mes.Year, Mes.Month, 15).AddMonths(-2):dd/MM/yyyy}.")
+            .And.Contain(a => a.Contains("cuyo plazo de declaración ya ha terminado"), "son de un trimestre cuyo 303 ya se ha presentado");
         p.Facturas[2].Should().Match<PropuestaFacturaDto>(f => f.Factura == null && f.Peticion == null && f.Impedimento!.Contains("Reclama precios"));
 
         // Si la empresa bloquea al pasar el límite, hace falta pedirlo expresamente, igual que en una factura suelta.

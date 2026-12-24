@@ -106,7 +106,7 @@ public class IvaDeImpagadosTests
         }
 
         Motivo(Impagada(seguimiento: Reclamada()) with { EsTicket = true }).Should().Contain("simplificada");
-        Motivo(Impagada(seguimiento: Reclamada()) with { Cuota = 0m }).Should().Contain("No lleva IVA");
+        Motivo(Impagada(seguimiento: Reclamada()) with { Cuota = 0m }).Should().Contain("Sin IVA que recuperar");
         Motivo(Impagada(seguimiento: Reclamada(garantizado: 121m))).Should().Contain("asegurado");
         Motivo(Impagada(Deudor with { EsVinculado = true }, Reclamada())).Should().Contain("vinculada");
         Motivo(Impagada(Deudor with { Pais = "PT" }, Reclamada())).Should().Contain("no está establecido");

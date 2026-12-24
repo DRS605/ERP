@@ -202,7 +202,7 @@ public sealed class GenerarPdfEtiquetas
         var etiquetas = hojas.Etiquetas ?? [];
         if (hojas.Cuantas > MaximoEtiquetas)
         {
-            return Resultado.Fallo(Error.Validacion("etiquetas.demasiadas", $"No se pueden imprimir más de {MaximoEtiquetas} etiquetas de una vez; acota el filtro."));
+            return Resultado.Fallo(Error.Validacion("etiquetas.demasiadas", $"No se pueden imprimir más de {MaximoEtiquetas} etiquetas a la vez; acota el filtro."));
         }
 
         if (etiquetas.Any(e => e is null || !e.Any(l => !string.IsNullOrWhiteSpace(l))))

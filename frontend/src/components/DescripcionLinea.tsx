@@ -14,7 +14,7 @@ export function DescripcionLinea({ linea: l, a }: { a?: string | null; linea: { 
   return (
     <>
       {a ? <Enlace a={a}>{l.descripcion}</Enlace> : l.descripcion}
-      {l.referenciaCliente && <span className="dato-menor">Su ref. {l.referenciaCliente}</span>}
+      {l.referenciaCliente && <span className="dato-menor">Ref. cliente {l.referenciaCliente}</span>}
       {l.kit?.componentes.map((c) => <span key={c.productoId} className="dato-menor">{cantidadCon(Math.round(c.cantidad * l.cantidad * 1000) / 1000, c.unidad)} · {c.descripcion}</span>)}
       {!!l.cargos?.length && <span className="dato-menor"><NotaCargos cargos={l.cargos} /></span>}
     </>

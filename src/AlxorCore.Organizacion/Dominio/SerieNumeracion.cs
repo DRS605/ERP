@@ -66,7 +66,7 @@ public sealed class SerieNumeracion : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(reloj);
         if (!Enum.IsDefined(tipoDocumento))
         {
-            return Resultado.Fallo<SerieNumeracion>(Error.Validacion("serie.tipo_no_valido", "Di de qué documentos es la serie."));
+            return Resultado.Fallo<SerieNumeracion>(Error.Validacion("serie.tipo_no_valido", "Indica el tipo de documento de la serie."));
         }
 
         var limpio = Limpiar(prefijo);
@@ -127,7 +127,7 @@ public sealed class SerieNumeracion : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(primeros);
         if (inicios.Any(i => i.Ejercicio is < EjercicioMinimo or > EjercicioMaximo) || inicios.Select(i => i.Ejercicio).Distinct().Count() != inicios.Count)
         {
-            return Resultado.Fallo(Error.Validacion("serie.ejercicio_invalido", "Di por qué número empieza cada año una sola vez, y con el año entero."));
+            return Resultado.Fallo(Error.Validacion("serie.ejercicio_invalido", "Indica una sola vez el número inicial de cada año, con el año completo."));
         }
 
         if (inicios.Any(i => i.PrimerNumero is < 1 or > NumeroMaximo))
@@ -165,6 +165,6 @@ public sealed class SerieNumeracion : RaizAgregadoEmpresa<Guid>
 
         // Va en el número de la factura, que también se manda a Hacienda: nada que no se lea igual en todas partes.
         return prefijo.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c is '-' or '.' or '_') ? null
-            : Error.Validacion("serie.prefijo_no_valido", "El prefijo lleva letras sin acento, números, guiones y puntos, sin espacios.");
+            : Error.Validacion("serie.prefijo_no_valido", "El prefijo admite letras sin acento, números, guiones y puntos, sin espacios.");
     }
 }

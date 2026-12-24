@@ -162,7 +162,7 @@ export function Clientes() {
                   />
                 )}
                 vacio={
-                  busqueda ? "Ningún cliente coincide con la búsqueda." : soloBloqueados ? "Ningún cliente tiene bloqueos ni avisos vigentes." : "Aún no hay clientes. Crea el primero."
+                  busqueda ? "Sin resultados." : soloBloqueados ? "Sin bloqueos ni avisos vigentes." : "No hay clientes."
                 }
               />
             </div>

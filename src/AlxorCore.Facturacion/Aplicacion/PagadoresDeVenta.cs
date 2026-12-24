@@ -63,7 +63,7 @@ public sealed class PagadoresDeVenta
         if (elegido is null && suyos.FirstOrDefault(s => s.PagadorId != suyos[0].PagadorId) is { } distinto)
         {
             return Resultado.Fallo<Pagador>(Error.Validacion($"{documento.Codigo}.varios_pagadores",
-                $"Lo que se junta no se factura al mismo cliente: una parte es para {suyos[0].PagadorNombre} y otra para {distinto.PagadorNombre}. Elige a quién se factura el {documento.Nombre}."));
+                $"Los documentos se facturan a clientes distintos: {suyos[0].PagadorNombre} y {distinto.PagadorNombre}. Selecciona el cliente de facturación del {documento.Nombre}."));
         }
 
         var id = elegido is { } dicho ? dicho == Guid.Empty ? clienteId : dicho : suyos.Count > 0 ? suyos[0].PagadorId : cliente?.FacturarAId ?? clienteId;
@@ -73,7 +73,7 @@ public sealed class PagadoresDeVenta
         }
 
         var ficha = await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false);
-        return ficha is null && !suyos.Any(s => s.PagadorId == id) ? Resultado.Fallo<Pagador>(Error.Validacion($"{documento.Codigo}.facturar_a", "No existe el cliente al que se quiere facturar."))
+        return ficha is null && !suyos.Any(s => s.PagadorId == id) ? Resultado.Fallo<Pagador>(Error.Validacion($"{documento.Codigo}.facturar_a", "El cliente de facturación no existe."))
             : Resultado.Ok(new Pagador(clienteId, id, ficha?.Nombre ?? suyos.First(s => s.PagadorId == id).PagadorNombre, ficha));
     }
 
@@ -95,7 +95,7 @@ public sealed class PagadoresDeVenta
             _avisos.Avisar(aviso);
         }
 
-        return !soloLoPedido && !ficha.Activo ? Error.Conflicto("cliente.pagador_de_baja", $"«{ficha.Nombre}», a quien se factura lo de «{cliente}», está dado de baja: elige a otro o reactívalo.")
+        return !soloLoPedido && !ficha.Activo ? Error.Conflicto("cliente.pagador_de_baja", $"«{ficha.Nombre}», cliente de facturación de «{cliente}», está de baja: selecciona otro o reactívalo.")
             : !soloLoPedido && ficha.EsPotencial && proceso != ProcesoBloqueado.Presupuestos ? CondicionesVentaCliente.ErrorPotencial(ficha)
             : await _bloqueos.ClienteAsync(ficha, proceso, fecha, ct).ConfigureAwait(false);
     }
@@ -109,7 +109,7 @@ public sealed class PagadoresDeVenta
 
         var enEspana = PaisesUe.Normalizar(recibe.Pais) is "" or "ES";
         return SinIvaPorSalir(paga) && !SinIvaPorSalir(recibe) && enEspana
-                ? $"«{paga.Nombre}» se factura sin IVA ({RegimenIvaVenta.Nombre(paga.RegimenIva)}), pero la mercancía se entrega a «{recibe.Nombre}» en España: si no sale, lleva IVA. Revísalo."
+                ? $"«{paga.Nombre}» se factura sin IVA ({RegimenIvaVenta.Nombre(paga.RegimenIva)}), pero la mercancía se entrega a «{recibe.Nombre}» en España: si no sale del país, lleva IVA. Revísalo."
             : SinIvaPorSalir(recibe) && paga.RegimenIva == RegimenIvaCliente.General
                 ? $"«{paga.Nombre}» se factura con IVA, pero la mercancía va a «{recibe.Nombre}», que está fuera ({RegimenIvaVenta.Nombre(recibe.RegimenIva)}). Revísalo."
             : null;

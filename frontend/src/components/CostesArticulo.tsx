@@ -36,18 +36,18 @@ export function CostesArticulo({ productoId, unidad, venta, coste, costeDeCompon
   if (error) return <p className="ayuda-error" role="alert">{error}</p>;
   if (!datos) return <p className="vacio-ficha">Cargando…</p>;
   const costes = conElDeLaFicha(datos.costes, coste, costeDeComponentes);
-  if (costes.length === 0) return <p className="vacio-ficha">No se sabe lo que cuesta: pon su precio de compra.</p>;
+  if (costes.length === 0) return <p className="vacio-ficha">Sin coste: indica el precio de compra.</p>;
   return (
     <>
       <div className="tabla-desplazable">
-        <table className="tabla-ficha" aria-label="Lo que cuesta">
+        <table className="tabla-ficha" aria-label="Costes">
           <thead>
-            <tr><th>Coste</th><th className="num">Por {unidad}</th><th className="num">Deja</th><th className="num">Margen</th>{!!objetivo && <th className="num">Con un {tantoPorCiento(objetivo)} de margen</th>}</tr>
+            <tr><th>Coste</th><th className="num">Por {unidad}</th><th className="num">Beneficio</th><th className="num">Margen</th>{!!objetivo && <th className="num">Precio con margen del {tantoPorCiento(objetivo)}</th>}</tr>
           </thead>
           <tbody>{costes.map((c) => <Fila key={`${c.clase}|${c.proveedorId ?? ""}`} c={c} venta={venta} objetivo={objetivo} onVender={onVender} />)}</tbody>
         </table>
       </div>
-      {datos.existencias > 0 && datos.valor > 0 && <p className="nota-campo">Hay {cantidadCon(datos.existencias, unidad)}, que {datos.existencias === 1 ? "vale" : "valen"} {eur(datos.valor)}.</p>}
+      {datos.existencias > 0 && datos.valor > 0 && <p className="nota-campo">Existencias: {cantidadCon(datos.existencias, unidad)}, valoradas en {eur(datos.valor)}.</p>}
     </>
   );
 }
@@ -65,8 +65,8 @@ function Fila({ c, venta, objetivo, onVender }: { c: CosteArticulo; venta: numbe
           {detalle && <span className="dato-menor">{detalle}</span>}
         </span>
       </td>
-      <td className="num" data-titulo="Cuesta">{eurPrecio(c.importe)}</td>
-      <td className="num" data-titulo="Deja">{m === null ? "—" : <span className={m < 0 ? "neg" : undefined}>{eurPrecio((venta ?? 0) - c.importe)}</span>}</td>
+      <td className="num" data-titulo="Por unidad">{eurPrecio(c.importe)}</td>
+      <td className="num" data-titulo="Beneficio">{m === null ? "—" : <span className={m < 0 ? "neg" : undefined}>{eurPrecio((venta ?? 0) - c.importe)}</span>}</td>
       <td className="num" data-titulo="Margen">{m === null ? "—" : <span className={m < 0 ? "neg" : undefined}>{tantoPorCiento(m)}</span>}</td>
       {!!objetivo && (
         <td className="num" data-titulo={`Con un ${tantoPorCiento(objetivo)}`}>

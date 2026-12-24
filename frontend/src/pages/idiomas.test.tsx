@@ -37,7 +37,7 @@ describe("El idioma de los documentos de un cliente", () => {
   const guardarCon = async (cliente: Cliente, idioma: string) => {
     render(<ProveedorToast><FichaCliente cliente={cliente} onCerrar={() => undefined} onGuardado={() => undefined} onCambio={() => undefined} /></ProveedorToast>);
     fireEvent.click(screen.getByRole("tab", { name: "Comercial" }));
-    fireEvent.change(screen.getByLabelText("Idioma de sus documentos"), { target: { value: idioma } });
+    fireEvent.change(screen.getByLabelText("Idioma de los documentos"), { target: { value: idioma } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(put).toHaveBeenCalled());
     return (put.mock.calls[0] as [string, Record<string, unknown>])[1].idioma;

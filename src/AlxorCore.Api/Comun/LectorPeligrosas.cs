@@ -46,7 +46,7 @@ public static partial class LectorPeligrosas
 
         if (Buscar(filas) is not { } c)
         {
-            throw new InvalidDataException("No se encuentran las columnas: tiene que llevar, al menos, el número ONU, la designación y la clase.");
+            throw new InvalidDataException("No se encuentran las columnas: se requieren, al menos, el número ONU, la designación y la clase.");
         }
 
         var leidas = new List<FilaPeligrosa>();
@@ -74,7 +74,7 @@ public static partial class LectorPeligrosas
                 MercanciaPeligrosa.LeerTunel(tunel), Limitada(Celda(celdas, c.Limitadas)), Celda(celdas, c.Disposiciones), SinSigno(Celda(celdas, c.Peligro)))));
         }
 
-        return leidas.Count == 0 ? throw new InvalidDataException("No trae ningún número ONU con su clase.") : new FicheroPeligrosas(leidas, noTransportables);
+        return leidas.Count == 0 ? throw new InvalidDataException("El fichero no contiene ningún número ONU con su clase.") : new FicheroPeligrosas(leidas, noTransportables);
     }
 
     private static Columnas? Buscar(List<(int Numero, IReadOnlyList<string> Celdas)> filas)

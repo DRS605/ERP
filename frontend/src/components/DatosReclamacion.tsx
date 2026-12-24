@@ -18,23 +18,23 @@ export function CamposReclamacion({ form, poner, motivos, opciones, serie, de, c
     <div className="rejilla">
       {!contestada && (
         <>
-          <Campo etiqueta="Por qué reclama" id="rv_motivo" ancho={de ? 3 : 2} obligatorio>
+          <Campo etiqueta="Motivo" id="rv_motivo" ancho={de ? 3 : 2} obligatorio>
             <select id="rv_motivo" value={form.motivoId} onChange={(e) => poner({ motivoId: e.target.value })}>
               {!form.motivoId && <option value=""></option>}
               {motivosParaReclamar(motivos, [form.motivoId]).map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
             </select>
           </Campo>
           {!de && <Campo etiqueta="Fecha" id="rv_fecha"><input id="rv_fecha" type="date" value={form.fecha} onChange={(e) => poner({ fecha: e.target.value })} /></Campo>}
-          <Campo etiqueta="Contestar antes del" id="rv_plazo"><input id="rv_plazo" type="date" min={form.fecha} value={form.contestarAntesDe} onChange={(e) => poner({ contestarAntesDe: e.target.value })} /></Campo>
-          <Campo etiqueta="Lo que cuenta" id="rv_descripcion" ancho={6} obligatorio><textarea id="rv_descripcion" rows={4} maxLength={2000} value={form.descripcion} onChange={(e) => poner({ descripcion: e.target.value })} /></Campo>
-          <Campo etiqueta="Cómo ha llegado" id="rv_canal">
+          <Campo etiqueta="Límite de respuesta" id="rv_plazo"><input id="rv_plazo" type="date" min={form.fecha} value={form.contestarAntesDe} onChange={(e) => poner({ contestarAntesDe: e.target.value })} /></Campo>
+          <Campo etiqueta="Descripción" id="rv_descripcion" ancho={6} obligatorio><textarea id="rv_descripcion" rows={4} maxLength={2000} value={form.descripcion} onChange={(e) => poner({ descripcion: e.target.value })} /></Campo>
+          <Campo etiqueta="Vía de recepción" id="rv_canal">
             <select id="rv_canal" value={form.canal} onChange={(e) => poner({ canal: e.target.value as CanalReclamacion })}>{CANALES.map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}</select>
           </Campo>
         </>
       )}
-      <Campo etiqueta="Quién reclama, y su teléfono o correo" id="rv_contacto" ancho={4}><input id="rv_contacto" maxLength={160} value={form.contacto} onChange={(e) => poner({ contacto: e.target.value })} /></Campo>
-      <Campo etiqueta="Su referencia" id="rv_ref"><input id="rv_ref" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
-      <Campo etiqueta="Quién la lleva" id="rv_responsable">
+      <Campo etiqueta="Persona que reclama" id="rv_contacto" ancho={4}><input id="rv_contacto" maxLength={160} value={form.contacto} onChange={(e) => poner({ contacto: e.target.value })} /></Campo>
+      <Campo etiqueta="Referencia del cliente" id="rv_ref"><input id="rv_ref" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
+      <Campo etiqueta="Responsable" id="rv_responsable">
         <select id="rv_responsable" value={form.responsableId} onChange={(e) => poner({ responsableId: e.target.value })}>
           <option value="">Nadie</option>
           {[...suResponsable, ...responsables].map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}

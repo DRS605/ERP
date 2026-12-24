@@ -348,12 +348,12 @@ internal static class AQuienSeFactura
         var otro = await clientes.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
         var error = otro switch
         {
-            null => Error.Validacion("cliente.facturar_a", "No existe el cliente al que se le quiere facturar."),
-            { Activo: false } => Error.Validacion("cliente.facturar_a_de_baja", $"«{otro.Nombre}» está dado de baja: no se le puede facturar lo de otro cliente."),
-            { EsPotencial: true } => Error.Validacion("cliente.facturar_a_potencial", $"«{otro.Nombre}» es un cliente potencial: no se le puede facturar lo de otro cliente."),
-            { FacturarAId: not null } => Error.Validacion("cliente.facturar_a_en_cadena", $"Lo de «{otro.Nombre}» se factura a su vez a otro cliente: elige aquel al que se factura."),
+            null => Error.Validacion("cliente.facturar_a", "El cliente de facturación no existe."),
+            { Activo: false } => Error.Validacion("cliente.facturar_a_de_baja", $"«{otro.Nombre}» está de baja: no puede ser cliente de facturación."),
+            { EsPotencial: true } => Error.Validacion("cliente.facturar_a_potencial", $"«{otro.Nombre}» es un cliente potencial: no puede ser cliente de facturación."),
+            { FacturarAId: not null } => Error.Validacion("cliente.facturar_a_en_cadena", $"«{otro.Nombre}» se factura a su vez a otro cliente: selecciona el cliente de facturación final."),
             _ when suyos.Count > 0 => Error.Validacion("cliente.facturar_a_en_cadena",
-                $"A este cliente se le factura lo de {(suyos.Count == 1 ? $"«{suyos[0].Nombre}»" : $"{suyos.Count} clientes")}: no puede facturarse lo suyo a otro."),
+                $"A este cliente se factura {(suyos.Count == 1 ? $"«{suyos[0].Nombre}»" : $"{suyos.Count} clientes")}: no puede facturarse lo suyo a otro."),
             _ => null,
         };
         if (error is null)

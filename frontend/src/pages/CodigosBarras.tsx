@@ -86,10 +86,10 @@ export function CodigosBarras() {
     {
       clave: "elegir",
       titulo: "",
-      cabecera: (visibles) => <MarcaFilas claves={visibles.map(claveCodigo)} elegidos={elegidos} onMarcar={(c, m) => setElegidos((antes) => marcarFilas(antes, c, m))} etiqueta="Elegir todos" />,
+      cabecera: (visibles) => <MarcaFilas claves={visibles.map(claveCodigo)} elegidos={elegidos} onMarcar={(c, m) => setElegidos((antes) => marcarFilas(antes, c, m))} etiqueta="Seleccionar todos" />,
       render: (c) => (
         <span onClick={(e) => e.stopPropagation()}>
-          <MarcaFilas claves={[claveCodigo(c)]} elegidos={elegidos} onMarcar={(l, m) => setElegidos((antes) => marcarFilas(antes, l, m))} etiqueta={`Elegir ${c.articulo}, ${c.unidad}`} />
+          <MarcaFilas claves={[claveCodigo(c)]} elegidos={elegidos} onMarcar={(l, m) => setElegidos((antes) => marcarFilas(antes, l, m))} etiqueta={`Seleccionar ${c.articulo}, ${c.unidad}`} />
         </span>
       ),
     },
@@ -102,7 +102,7 @@ export function CodigosBarras() {
     { clave: "unidad", titulo: "Unidad", filtro: "opciones", valor: (c) => c.unidad, render: (c) => (mismaUnidad(c.unidad, c.unidadBase) ? c.unidad : `${c.unidad} de ${cantidadCon(c.factor, c.unidadBase)}`) },
     {
       clave: "codigo", titulo: "Código de barras", valor: (c) => c.codigo ?? "",
-      render: (c) => (c.codigo ? <><span className="mono">{c.codigo}</span>{c.principal && <span className="pill marca-baja">Principal</span>}{c.revisar && <span className="pill err marca-baja" title="Su dígito de control no cuadra">Revisar</span>}</> : <span className="mal">No tiene</span>),
+      render: (c) => (c.codigo ? <><span className="mono">{c.codigo}</span>{c.principal && <span className="pill marca-baja">Principal</span>}{c.revisar && <span className="pill err marca-baja" title="Dígito de control incorrecto">Revisar</span>}</> : <span className="mal">Sin código</span>),
     },
     { clave: "tipo", titulo: "Tipo", filtro: "opciones", valor: (c) => (c.tipo ? nombreTipoCodigo(c.tipo) : ""), render: (c) => (c.tipo ? nombreTipoCodigo(c.tipo) : "") },
   ];
@@ -157,7 +157,7 @@ export function CodigosBarras() {
       {error && <p className="aviso error" role="alert">{error}</p>}
       {!datos && !error && <p className="vacio-ficha">Cargando…</p>}
       {marcados.length > 0 && (
-        <div className="barra-elegidos" role="toolbar" aria-label="Con los elegidos">
+        <div className="barra-elegidos" role="toolbar" aria-label="Con los seleccionados">
           <strong>{marcados.length === 1 ? "1 elegido" : `${marcados.length} elegidos`}</strong>
           <button type="button" className="btn small" onClick={() => setEtiquetar(pedidas())}>Imprimir etiquetas</button>
           <button type="button" className="btn small terciario" onClick={() => setElegidos(new Set())}>Quitar la selección</button>
@@ -166,7 +166,7 @@ export function CodigosBarras() {
       {datos && (
         <div className="tarjeta-lista">
           <DataTable columnas={columnas} filas={codigos} nombres={["línea", "líneas"]} claveFila={claveCodigo} onFila={(c) => navegar(`/productos/${c.productoId}?pestana=unidades`)}
-            vacio={hayFiltrosCodigos(f) ? "Ninguno cumple los filtros." : "Aún no hay artículos."} />
+            vacio={hayFiltrosCodigos(f) ? "Sin resultados." : "No hay artículos."} />
         </div>
       )}
       {etiquetar && <EtiquetasArticulos ids={[...new Set(etiquetar.map((p) => p.productoId))]} pedidas={etiquetar} onCerrar={() => setEtiquetar(null)} />}

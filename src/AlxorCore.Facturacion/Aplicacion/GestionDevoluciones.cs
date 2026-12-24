@@ -218,7 +218,7 @@ public sealed class GestionDevoluciones
             var p = preparada.Valor;
             if (p.ClienteId != devolucion.ClienteId || p.PagadorId != devolucion.FacturarAId || p.Moneda.Divisa != devolucion.Divisa)
             {
-                return No(Error.Validacion("devolucion.varios_clientes", "Lo que lleva una devolución ha de ser del mismo cliente, facturarse al mismo y estar en la misma moneda: haz otra."));
+                return No(Error.Validacion("devolucion.varios_clientes", "Las líneas de una devolución deben ser del mismo cliente, el mismo cliente de facturación y la misma moneda: crea otra."));
             }
 
             if ((_preparacion.FechaNoValida(devolucion.Fecha, p.UltimaEntrega) ?? (devolucion.CambiarLineas(p.Lineas) is { EsFallo: true } noCambian ? noCambian.Error : null)) is { } noVale)
@@ -262,7 +262,7 @@ public sealed class GestionDevoluciones
         var dia = fecha ?? _reloj.Hoy;
         if (dia > _reloj.Hoy)
         {
-            return No(Error.Validacion("devolucion.fecha_futura", "No puede haber llegado un día que aún no ha llegado."));
+            return No(Error.Validacion("devolucion.fecha_futura", "La fecha de llegada no puede ser posterior a hoy."));
         }
 
         if (devolucion.Estado is EstadoDevolucionVenta.PorRecibir)
@@ -299,7 +299,7 @@ public sealed class GestionDevoluciones
         var (devolucion, documentos) = leida.Valor;
         var habiaEntrado = devolucion.Recibida;
         if (habiaEntrado && await _control.NoDejaTocarAsync(empresaId, TipoDocumento.DevolucionVenta, devolucion.FechaRecepcion ?? devolucion.Fecha, "devolucion",
-                $"La recepción de la devolución {devolucion.NumeroCompleto}", "abre el periodo si hay que anularla", ct).ConfigureAwait(false) is { } cerrado)
+                $"La recepción de la devolución {devolucion.NumeroCompleto}", "reabre el periodo para anularla", ct).ConfigureAwait(false) is { } cerrado)
         {
             return No(cerrado);
         }

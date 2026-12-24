@@ -24,7 +24,7 @@ export function FiltroCaracteristicas({ caracteristicas, filtros, onCambio }: Pr
         if (!c) return null;
         const nombre = conUnidad(c);
         const opciones = c.tipo === "SiNo" ? ["Sí", "No"] : c.tipo === "Lista" ? c.valores : null;
-        const ayuda = c.tipo === "Numero" ? "Un número o un intervalo: 10, 10..20, ..20" : c.tipo === "Fecha" ? "Una fecha o un intervalo: 01/03/2026, 01/03/2026..31/03/2026" : undefined;
+        const ayuda = c.tipo === "Numero" ? "Un número o un intervalo: 10, 10..20, ..20" : c.tipo === "Fecha" ? "Fecha o intervalo: 01/03/2026, 01/03/2026..31/03/2026" : undefined;
         return (
           <span key={f.id} className="filtro-caracteristica">
             <label htmlFor={`pr_car_${f.id}`}>{nombre}</label>

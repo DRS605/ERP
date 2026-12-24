@@ -314,12 +314,12 @@ public sealed class DevolucionVenta : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(lineas);
         if (Estado is not EstadoDevolucionVenta.PorRecibir)
         {
-            return Resultado.Fallo(Error.Conflicto("devolucion.ya_recibida", $"La devolución {NumeroCompleto} ya ha entrado en el almacén: para cambiar lo que lleva, anúlala y haz otra."));
+            return Resultado.Fallo(Error.Conflicto("devolucion.ya_recibida", $"La devolución {NumeroCompleto} ya ha entrado en almacén: para modificar sus líneas, anúlala y crea otra."));
         }
 
         if (lineas.Count == 0)
         {
-            return Resultado.Fallo(Error.Validacion("devolucion.sin_lineas", "Di qué se devuelve."));
+            return Resultado.Fallo(Error.Validacion("devolucion.sin_lineas", "Indica las líneas a devolver."));
         }
 
         foreach (var l in lineas)
@@ -331,12 +331,12 @@ public sealed class DevolucionVenta : RaizAgregadoEmpresa<Guid>
 
             if (l.LineaAlbaranId is null && l.LineaFacturaId is null)
             {
-                return Resultado.Fallo(Error.Validacion("devolucion.sin_origen", $"Di con qué albarán, factura o ticket salió «{l.Descripcion}»."));
+                return Resultado.Fallo(Error.Validacion("devolucion.sin_origen", $"Indica el albarán, la factura o el ticket de «{l.Descripcion}»."));
             }
 
             if (!Enum.IsDefined(l.Destino))
             {
-                return Resultado.Fallo(Error.Validacion("devolucion.destino", $"Di qué se hace con «{l.Descripcion}»."));
+                return Resultado.Fallo(Error.Validacion("devolucion.destino", $"Indica el destino de «{l.Descripcion}»."));
             }
 
             if (l.Lote?.Trim().Length > LineaAlbaranVenta.LongitudMaximaLote)
@@ -359,7 +359,7 @@ public sealed class DevolucionVenta : RaizAgregadoEmpresa<Guid>
         var texto = Recortar(explicacion, LongitudMaximaExplicacion);
         if (motivo.PideExplicacion && texto is null)
         {
-            return Resultado.Fallo(Error.Validacion("devolucion.sin_explicacion", $"Con el motivo «{motivo.Nombre}» hay que explicar qué ha pasado."));
+            return Resultado.Fallo(Error.Validacion("devolucion.sin_explicacion", $"El motivo «{motivo.Nombre}» requiere una explicación."));
         }
 
         (MotivoId, MotivoNombre, EsDeEnvases, EsFalta, Explicacion) = (motivo.Id, motivo.Nombre, motivo.EsDeEnvases, motivo.EsFalta, texto);
@@ -451,7 +451,7 @@ public sealed class DevolucionVenta : RaizAgregadoEmpresa<Guid>
         {
             if (_lineas.Find(l => l.Id == lineaId) is not { } linea || cantidad <= 0m || cantidad > linea.PorAbonar)
             {
-                return Resultado.Fallo(Error.Validacion("devolucion.abono_de_mas", $"Se quiere abonar más de lo que falta de la devolución {NumeroCompleto}."));
+                return Resultado.Fallo(Error.Validacion("devolucion.abono_de_mas", $"La cantidad a abonar supera la pendiente de la devolución {NumeroCompleto}."));
             }
 
             linea.Abonar(cantidad);
@@ -467,7 +467,7 @@ public sealed class DevolucionVenta : RaizAgregadoEmpresa<Guid>
         EstadoDevolucionVenta.PorAbonar => Resultado.Ok(),
         EstadoDevolucionVenta.PorRecibir => Resultado.Fallo(Error.Conflicto("devolucion.sin_recibir", $"La devolución {NumeroCompleto} aún no ha llegado: recíbela antes de abonarla.")),
         EstadoDevolucionVenta.SinAbono => Resultado.Fallo(Error.Conflicto("devolucion.sin_abono", $"Se decidió no abonar la devolución {NumeroCompleto}: ábrela de nuevo para abonarla.")),
-        EstadoDevolucionVenta.Descontada => Resultado.Fallo(Error.Conflicto("devolucion.nada_que_abonar", $"Lo de la devolución {NumeroCompleto} no se había facturado: no hay nada que abonar.")),
+        EstadoDevolucionVenta.Descontada => Resultado.Fallo(Error.Conflicto("devolucion.nada_que_abonar", $"La devolución {NumeroCompleto} corresponde a entregas sin facturar: no procede abono.")),
         EstadoDevolucionVenta.Abonada => Resultado.Fallo(Error.Conflicto("devolucion.abonada", $"La devolución {NumeroCompleto} ya está abonada.")),
         _ => Resultado.Fallo(EstaAnulada()),
     };
@@ -482,7 +482,7 @@ public sealed class DevolucionVenta : RaizAgregadoEmpresa<Guid>
 
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            return Resultado.Fallo(Error.Validacion("devolucion.sin_motivo", "Indica por qué no se abona."));
+            return Resultado.Fallo(Error.Validacion("devolucion.sin_motivo", "Indica el motivo del cierre sin abono."));
         }
 
         Estado = EstadoDevolucionVenta.SinAbono;
@@ -519,7 +519,7 @@ public sealed class DevolucionVenta : RaizAgregadoEmpresa<Guid>
 
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            return Resultado.Fallo(Error.Validacion("devolucion.sin_motivo", "Indica por qué se anula."));
+            return Resultado.Fallo(Error.Validacion("devolucion.sin_motivo", "Indica el motivo de la anulación."));
         }
 
         Estado = EstadoDevolucionVenta.Anulada;

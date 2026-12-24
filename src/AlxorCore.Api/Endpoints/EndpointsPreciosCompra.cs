@@ -166,7 +166,7 @@ public static class EndpointsPreciosCompra
 
         if (await proveedores.ObtenerAsync(p.ProveedorId, ct).ConfigureAwait(false) is not { } proveedor)
         {
-            return ResultadosHttp.AProblema(Error.Validacion("proveedores.proveedor_desconocido", "Elige el proveedor de la tarifa."));
+            return ResultadosHttp.AProblema(Error.Validacion("proveedores.proveedor_desconocido", "Selecciona el proveedor de la tarifa."));
         }
 
         if (!proveedor.Activo)
@@ -187,9 +187,9 @@ public static class EndpointsPreciosCompra
 
         var lector = abierto.Valor;
         var mapa = p.Mapa ?? lector.Reconocidas;
-        var falta = !mapa.ContainsKey(CampoTarifa.Precio) ? "Indica en qué columna está el precio."
+        var falta = !mapa.ContainsKey(CampoTarifa.Precio) ? "Indica la columna del precio."
             : !mapa.ContainsKey(CampoTarifa.Referencia) && !mapa.ContainsKey(CampoTarifa.Codigo) && !mapa.ContainsKey(CampoTarifa.CodigoBarras)
-                ? "Indica en qué columna está la referencia, el código de barras o nuestro código." : null;
+                ? "Indica la columna de la referencia, del código de barras o de nuestro código." : null;
         if (falta is not null)
         {
             return p.Previsualizar ? Results.Ok(new LecturaTarifaDto(lector.Columnas, mapa, falta, null)) : ResultadosHttp.AProblema(Error.Validacion("tarifa.falta_columna", falta));

@@ -18,7 +18,7 @@ export function CajaCerrada({ caja, cajas, onElegir, onAbierta }: { caja: Caja |
         {caja ? (
           <>
             <h1>La caja «{caja.nombre}» está cerrada</h1>
-            {caja.ultimoCierre && <p>Se cerró el {fechaHora(caja.ultimoCierre)} y se dejaron {eur(caja.fondoPropuesto)}.</p>}
+            {caja.ultimoCierre && <p>Último cierre: {fechaHora(caja.ultimoCierre)}, con {eur(caja.fondoPropuesto)} en caja.</p>}
             <p className="acciones">
               <button type="button" className="btn" autoFocus onClick={() => setAbrir(true)}>Abrir la caja</button>
               {enUso.length > 1 && <button type="button" className="btn secondary" onClick={() => onElegir(null)}>Usar otra</button>}
@@ -26,13 +26,13 @@ export function CajaCerrada({ caja, cajas, onElegir, onAbierta }: { caja: Caja |
           </>
         ) : (
           <>
-            <h1>¿En qué caja se cobra aquí?</h1>
+            <h1>Caja de este puesto</h1>
             <ul>
               {enUso.map((c) => (
                 <li key={c.id}><button type="button" onClick={() => onElegir(c.id)}><strong>{c.nombre}</strong><span className="dato-menor">{c.turno ? `Abierta por ${c.turno.abiertoPor}` : "Cerrada"}</span></button></li>
               ))}
             </ul>
-            <p className="nota-campo">Se recuerda en este puesto.</p>
+            <p className="nota-campo">Se guarda en este puesto.</p>
           </>
         )}
       </section>
@@ -61,14 +61,14 @@ export function LaCaja({ caja, otras, onCambio, onOtra, onCerrar }: { caja: Caja
       {!turno && !error && <p className="muted">Cargando…</p>}
       {turno && (
         <>
-          <p>La abrió {turno.abiertoPor} el {fechaHora(turno.abiertoEn)}.</p>
-          {caja.turno?.convieneRetirar && <p className="aviso" role="note">Hay más efectivo del que se quiere tener en el cajón ({eur(caja.efectivoMaximo ?? 0)}): conviene llevar una parte al banco.</p>}
+          <p>Abierta por {turno.abiertoPor} el {fechaHora(turno.abiertoEn)}.</p>
+          {caja.turno?.convieneRetirar && <p className="aviso" role="note">Efectivo superior al máximo de caja ({eur(caja.efectivoMaximo ?? 0)}): se recomienda un ingreso en el banco.</p>}
           <Arqueo turno={turno} />
-          <h3 className="seccion-ficha">Dinero del cajón</h3>
+          <h3 className="seccion-ficha">Efectivo en caja</h3>
           <Cajon turno={turno} onQuitar={(id) => void api.del<TurnoCaja>(`/cajas/${caja.id}/turno/apuntes/${id}`).then((t) => (t ? hecho(t) : leer())).catch((e: Error) => toast(e.message, "err"))} />
           <div className="pie-modal pie-caja">
             {otras && <button type="button" className="btn small terciario" onClick={onOtra}>Usar otra caja</button>}
-            <button type="button" className="btn small terciario" onClick={() => setDialogo("fondo")}>Corregir el fondo</button>
+            <button type="button" className="btn small terciario" onClick={() => setDialogo("fondo")}>Corregir fondo</button>
             {!turno.aCiegas && <button type="button" className="btn small terciario" onClick={() => void imprimirRollo(turno.id, "cierre").catch((e: Error) => toast(e.message, "err"))}>Imprimir</button>}
             <button type="button" className="btn small secondary" onClick={() => setDialogo("apunte")}>Entrada o salida</button>
             <button type="button" className="btn small" onClick={() => setDialogo("cerrar")}>Cerrar la caja</button>

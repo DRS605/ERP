@@ -101,7 +101,7 @@ describe("Cajas", () => {
     expect(await screen.findByLabelText(/^Código/)).toHaveValue("03");
     escribir(/^Nombre/, "Terraza");
     await screen.findByRole("option", { name: "Central" });
-    escribir("Vende del almacén", "al2");
+    escribir("Almacén de venta", "al2");
     fireEvent.click(screen.getByRole("tab", { name: "Cobros" }));
     fireEvent.click(await screen.findByLabelText("Bizum"));
     await screen.findByRole("option", { name: "TT · Terraza" });
@@ -113,18 +113,18 @@ describe("Cajas", () => {
 
   it("abierta no se puede dar de baja; cerrada se abre desde su ficha", async () => {
     montar("/cajas/k1");
-    expect(await screen.findByRole("button", { name: "Ver cómo va" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Ver progreso" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dar de baja" })).toBeNull();
     cleanup();
     datos["/cajas/k2"] = FERIA;
     montar("/cajas/k2");
     pulsar("Abrir la caja", await screen.findByRole("button", { name: "Dar de baja" }).then(() => screen));
     const dialogo = await screen.findByRole("dialog", { name: "Abrir la caja «Feria»" });
-    expect(screen.getByLabelText("Hay en el cajón (€)")).toHaveValue(50);
-    pulsar("Contar billetes y monedas", within(dialogo));
-    escribir("Cuántos de 20 €", "2");
-    escribir("Cuántos de 50 cts", "3");
-    expect(screen.getByLabelText("Hay en el cajón (€)")).toHaveValue(41.5);
+    expect(screen.getByLabelText("Efectivo contado (€)")).toHaveValue(50);
+    pulsar("Desglose de billetes y monedas", within(dialogo));
+    escribir("Cantidad de 20 €", "2");
+    escribir("Cantidad de 50 cts", "3");
+    expect(screen.getByLabelText("Efectivo contado (€)")).toHaveValue(41.5);
     pulsar("Abrir la caja", within(dialogo));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/cajas/k2/abrir", { fondo: 41.5, nota: null }));
   });
@@ -134,8 +134,8 @@ describe("Cierres de caja", () => {
   it("los pide filtrados y dice lo que faltó", async () => {
     montar("/cierres-caja");
     expect(liso((await screen.findByText("Cierre 1")).closest("tr")!.textContent)).toContain("−2,00 €");
-    expect(screen.getByText("Cierre 2").closest("tr")).toHaveTextContent("Sigue abierta");
-    fireEvent.click(screen.getByLabelText("Solo si no cuadró"));
+    expect(screen.getByText("Cierre 2").closest("tr")).toHaveTextContent("Abierta");
+    fireEvent.click(screen.getByLabelText("Solo con diferencias"));
     escribir("Caja", "k1");
     await waitFor(() => expect(get.mock.calls[get.mock.calls.length - 1][0]).toMatch(/^\/cajas\/cierres\?(?=.*cajaId=k1)(?=.*conDiferencia=true)/));
   });
@@ -144,7 +144,7 @@ describe("Cierres de caja", () => {
     const router = montar("/cierres-caja/t1");
     const arqueo = await screen.findByRole("table", { name: "Arqueo" });
     expect(liso(arqueo.textContent)).toContain("120,60 €118,60 €−2,00 €");
-    expect(liso(screen.getByRole("table", { name: "Cajón" }).textContent)).toMatch(/Compra: Bolsas.*−6,40 €.*Se dejó en el cajón100,00 €/);
+    expect(liso(screen.getByRole("table", { name: "Efectivo de caja" }).textContent)).toMatch(/Compra: Bolsas.*−6,40 €.*Efectivo en caja100,00 €/);
     expect(screen.getByText("50 €", { exact: false, selector: "li" })).toHaveTextContent("2 de 50 €");
     expect(screen.queryByRole("button", { name: /^Quitar/ })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Ventas" }));
@@ -167,20 +167,20 @@ describe("Cierres de caja", () => {
     await waitFor(() => expect(del).toHaveBeenCalledWith("/cajas/k1/turno/apuntes/a1"));
     pulsar("Cerrar la caja");
     const dialogo = await screen.findByRole("dialog", { name: "Cerrar la caja «Tienda»" });
-    await within(dialogo).findByLabelText("Cuántos de 50 €");
+    await within(dialogo).findByLabelText("Cantidad de 50 €");
     pulsar("Cerrar la caja", within(dialogo));
-    expect(await within(dialogo).findByRole("alert")).toHaveTextContent("Cuenta el efectivo que hay. Si no hay nada, escribe 0.");
-    escribir("Cuántos de 50 €", "2");
-    escribir("Cuántos de 20 €", "1");
-    expect(liso(dialogo.textContent)).toContain("Tiene que haber 120,60 € Faltan 0,60 €");
+    expect(await within(dialogo).findByRole("alert")).toHaveTextContent("Indica el efectivo contado. Si no hay, 0.");
+    escribir("Cantidad de 50 €", "2");
+    escribir("Cantidad de 20 €", "1");
+    expect(liso(dialogo.textContent)).toContain("Efectivo teórico 120,60 € Faltan 0,60 €");
     pulsar("Cerrar la caja", within(dialogo));
-    expect(await within(dialogo).findByText("Escribe lo que suma tarjeta.")).toBeInTheDocument();
+    expect(await within(dialogo).findByText("Indica el importe de tarjeta.")).toBeInTheDocument();
     pulsar(/^Coincide con/, within(dialogo));
-    escribir("Se deja en el cajón (€)", "150");
+    escribir("Efectivo que queda en caja (€)", "150");
     pulsar("Cerrar la caja", within(dialogo));
-    expect(await within(dialogo).findByText("No se puede dejar en el cajón más de lo que hay.")).toBeInTheDocument();
-    escribir("Se deja en el cajón (€)", "100");
-    expect(liso(dialogo.textContent)).toContain("Te llevas 20,00 €");
+    expect(await within(dialogo).findByText("El importe supera el efectivo en caja.")).toBeInTheDocument();
+    escribir("Efectivo que queda en caja (€)", "100");
+    expect(liso(dialogo.textContent)).toContain("Retirada 20,00 €");
     pulsar("Cerrar la caja", within(dialogo));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/cajas/k1/cerrar", {
       contado: [{ metodo: "Efectivo", importe: 120 }, { metodo: "Tarjeta", importe: 30 }], fondoFinal: 100, desglose: [{ valor: 50, cuantas: 2 }, { valor: 20, cuantas: 1 }], nota: null,
@@ -192,11 +192,11 @@ describe("Cierres de caja", () => {
     datos["/cajas/k1/turno"] = turno({ aCiegas: true, ventas: null, cobros: [], cobrado: null, formas: [{ metodo: "Efectivo", operaciones: 2, cobrado: null, esperado: null, contado: null, diferencia: null }, { metodo: "Tarjeta", operaciones: 1, cobrado: null, esperado: null, contado: null, diferencia: null }] });
     datos["/cajas/cierres/t2"] = datos["/cajas/k1/turno"];
     montar("/cierres-caja/t2");
-    pulsar("Cerrar la caja", await screen.findByText("Esta caja se cierra a ciegas: lo que debería haber se ve al cerrarla.").then(() => screen));
+    pulsar("Cerrar la caja", await screen.findByText("Arqueo a ciegas: el importe teórico se muestra al cerrar.").then(() => screen));
     const dialogo = await screen.findByRole("dialog", { name: "Cerrar la caja «Tienda»" });
     await within(dialogo).findByLabelText("Tarjeta (€)");
-    escribir("Cuántos de 50 €", "2");
-    expect(dialogo).not.toHaveTextContent(/Tiene que haber|Faltan|Coincide/);
+    escribir("Cantidad de 50 €", "2");
+    expect(dialogo).not.toHaveTextContent(/Efectivo teórico|Faltan|Coincide/);
     expect(dialogo).toHaveTextContent("1 cobro");
   });
 });
@@ -205,9 +205,9 @@ describe("Vender en una caja", () => {
   it("pregunta en cuál se cobra, la abre, vende de su almacén y lo cobrado va a ella", async () => {
     datos["/cajas"] = [caja({ turno: null }), FERIA];
     montar("/tpv");
-    pulsar(/^Tienda/, await screen.findByRole("heading", { name: "¿En qué caja se cobra aquí?" }).then(() => screen));
+    pulsar(/^Tienda/, await screen.findByRole("heading", { name: "Caja de este puesto" }).then(() => screen));
     expect(leerCajaDelPuesto("e1")).toBe("k1");
-    expect(liso((await screen.findByRole("region", { name: "Caja" })).textContent)).toMatch(/está cerrada.*se dejaron 100,00 €/);
+    expect(liso((await screen.findByRole("region", { name: "Caja" })).textContent)).toMatch(/está cerrada.*con 100,00 € en caja/);
     expect(get.mock.calls.some((c) => String(c[0]).startsWith("/tickets/articulos"))).toBe(false);
     pulsar("Abrir la caja");
     datos["/cajas"] = [caja(), FERIA];
@@ -256,10 +256,10 @@ describe("Vender en una caja", () => {
   it("avisa de que hay mucho dinero y deja sacarlo; quien no cobra vende sin caja", async () => {
     datos["/cajas"] = [caja({ turno: { ...ABIERTA, convieneRetirar: true } })];
     montar("/tpv");
-    expect(liso((await screen.findByText(/en el cajón/)).textContent)).toContain("Hay más de 400,00 € en el cajón.");
-    pulsar("Sacar dinero");
+    expect(liso((await screen.findByText(/^Más de/)).textContent)).toContain("Más de 400,00 € en caja.");
+    pulsar("Retirar efectivo");
     escribir("Importe (€)", "300");
-    pulsar("Apuntar la salida");
+    pulsar("Registrar salida");
     await waitFor(() => expect(post).toHaveBeenCalledWith("/cajas/k1/turno/apuntes", { tipo: "Salida", motivo: "Banco", importe: 300, concepto: null }));
     cleanup();
     permisos.sin = ["cobro.registrar"];
@@ -275,10 +275,10 @@ describe("Pagar un gasto desde la caja", () => {
   it("en efectivo propone la que está abierta y por transferencia ninguna", async () => {
     montar("/pagos");
     fireEvent.click(await screen.findByText("Hielo"));
-    expect(await screen.findByLabelText("Sale de la caja")).toHaveValue("");
+    expect(await screen.findByLabelText("Salida de caja")).toHaveValue("");
     escribir("Método", "Efectivo");
-    expect(screen.getByLabelText("Sale de la caja")).toHaveValue("k1");
-    expect(within(screen.getByLabelText("Sale de la caja")).queryByRole("option", { name: "Feria" })).toBeNull();
+    expect(screen.getByLabelText("Salida de caja")).toHaveValue("k1");
+    expect(within(screen.getByLabelText("Salida de caja")).queryByRole("option", { name: "Feria" })).toBeNull();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^(Registrar|Guardar|Pagar)/ }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/pagos", expect.objectContaining({ gastoId: "g1", metodo: "Efectivo", cajaId: "k1" })));
   });

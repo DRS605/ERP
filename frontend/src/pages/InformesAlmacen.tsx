@@ -143,9 +143,9 @@ export function ValoracionExistencias() {
         { clave: "ubicacion", titulo: "Ubicación", render: (f: RenglonValoracion) => <span className="mono">{f.ubicacion}</span> },
         { clave: "lote", titulo: "Lote", valor: (f: RenglonValoracion) => f.lote ?? "", render: (f: RenglonValoracion) => <EnlaceLote codigo={f.lote} loteId={f.loteId} /> },
         { clave: "caducidad", titulo: "Caducidad", valor: (f: RenglonValoracion) => f.caducidad ?? "", render: (f: RenglonValoracion) => f.caducidad && fecha(f.caducidad) },
-        { clave: "costeLote", titulo: "Entró a", numerica: true, valor: (f: RenglonValoracion) => f.costeLote, render: (f: RenglonValoracion) => f.costeLote !== null && eurPrecio(f.costeLote) },
+        { clave: "costeLote", titulo: "Coste de entrada", numerica: true, valor: (f: RenglonValoracion) => f.costeLote, render: (f: RenglonValoracion) => f.costeLote !== null && eurPrecio(f.costeLote) },
       ] : []),
-      { clave: "cantidad", titulo: "Hay", numerica: true, valor: (f) => f.cantidad, render: (f) => f.cantidad !== null && <span className={f.cantidad < 0 ? "neg entero" : "entero"}>{cantidadCon(f.cantidad, f.unidad)}</span> },
+      { clave: "cantidad", titulo: "Existencias", numerica: true, valor: (f) => f.cantidad, render: (f) => f.cantidad !== null && <span className={f.cantidad < 0 ? "neg entero" : "entero"}>{cantidadCon(f.cantidad, f.unidad)}</span> },
       { clave: "coste", titulo: "Coste", numerica: true, valor: (f) => f.coste, render: (f) => (f.coste ? eurPrecio(f.coste) : <span className="pill warn">Sin coste</span>) },
       { clave: "valor", titulo: "Valor", numerica: true, valor: (f) => f.valor, render: (f) => <strong>{eur(f.valor)}</strong>, suma: (t) => eur(t) },
       { clave: "porcentaje", titulo: "Del total", numerica: true, valor: (f) => f.porcentaje, render: (f) => `${cantidad(f.porcentaje)} %` },
@@ -156,28 +156,28 @@ export function ValoracionExistencias() {
     <Informe titulo="Valoración de existencias" ruta="/inventario/informes/valoracion" archivo="valoracion-existencias" consulta={consulta} filtros={filtros} onFiltros={(c) => setFiltros((f) => ({ ...f, ...c }))}
       error={error} cargando={informe === null}
       antes={(
-        <div className="segmentado" role="group" aria-label="Cómo se reparte">
+        <div className="segmentado" role="group" aria-label="Agrupación">
           {DETALLES_VALORACION.map(([valor, nombre]) => (
             <button key={valor} type="button" className={filtros.detalle === valor ? "activo" : ""} aria-pressed={filtros.detalle === valor} onClick={() => setFiltros((f) => ({ ...f, detalle: valor }))}>{nombre}</button>
           ))}
         </div>
       )}
-      mas={<label className="entre-fechas">Al acabar el día <input type="date" max={hoyIso()} value={filtros.fecha || hoyIso()} onChange={(e) => setFiltros((f) => ({ ...f, fecha: e.target.value === hoyIso() ? "" : e.target.value }))} /></label>}>
+      mas={<label className="entre-fechas">Al cierre del día <input type="date" max={hoyIso()} value={filtros.fecha || hoyIso()} onChange={(e) => setFiltros((f) => ({ ...f, fecha: e.target.value === hoyIso() ? "" : e.target.value }))} /></label>}>
       {informe && (
         <>
           <div className="cifras-riesgo cifras-cuatro" aria-label="Cifras de la valoración">
             <Cifra titulo="Valor" valor={eur(informe.valor)} detalle={`Por ${nombreMetodo(informe.metodo)}, a ${fecha(informe.fecha)}`} />
             <Cifra titulo="Artículos" valor={cantidad(informe.articulos)} />
-            <Cifra titulo="Sin coste" valor={cantidad(informe.sinCoste)} tono={informe.sinCoste > 0 ? "warn" : undefined} detalle={informe.sinCoste > 0 ? "Cuentan como si no valieran nada" : undefined} />
-            <Cifra titulo="En negativo" valor={cantidad(informe.negativos)} tono={informe.negativos > 0 ? "neg" : undefined} detalle={informe.negativos > 0 ? "No se valoran" : undefined} />
+            <Cifra titulo="Sin coste" valor={cantidad(informe.sinCoste)} tono={informe.sinCoste > 0 ? "warn" : undefined} detalle={informe.sinCoste > 0 ? "Se valoran a cero" : undefined} />
+            <Cifra titulo="En negativo" valor={cantidad(informe.negativos)} tono={informe.negativos > 0 ? "neg" : undefined} detalle={informe.negativos > 0 ? "Sin valorar" : undefined} />
           </div>
           {informe.negativos > 0 && ir && !filtros.fecha && (
-            <p className="nota-campo nota-informe"><button type="button" className="enlace" onClick={() => ir(`/stock?vista=Sitio&cuales=Negativas${filtros.almacenId && `&almacenId=${filtros.almacenId}`}`)}>Ver lo que está en negativo</button></p>
+            <p className="nota-campo nota-informe"><button type="button" className="enlace" onClick={() => ir(`/stock?vista=Sitio&cuales=Negativas${filtros.almacenId && `&almacenId=${filtros.almacenId}`}`)}>Ver existencias negativas</button></p>
           )}
           <div className="tarjeta-lista">
             <DataTable key={detalle} nombres={detalle === "Familia" ? ["familia", "familias"] : detalle === "Almacen" ? ["almacén", "almacenes"] : detalle === "Articulo" ? ["artículo", "artículos"] : ["línea", "líneas"]}
               exportarComo="valoracion-existencias" columnas={columnas} filas={filas} claveFila={(f) => `${f.productoId ?? f.nombre}|${f.almacen ?? ""}|${f.ubicacion ?? ""}|${f.lote ?? ""}`}
-              onFila={ir && detalle !== "Familia" && detalle !== "Almacen" ? (f) => ir(`/productos/${f.productoId}?pestana=kardex`) : undefined} vacio="No había existencias de lo elegido." />
+              onFila={ir && detalle !== "Familia" && detalle !== "Almacen" ? (f) => ir(`/productos/${f.productoId}?pestana=kardex`) : undefined} vacio="Sin existencias en la selección." />
           </div>
         </>
       )}
@@ -210,11 +210,11 @@ export function EntradasSalidasPeriodo() {
       { clave: "codigo", titulo: "Código", soloExportar: true, render: (r) => r.codigo },
       { clave: "familia", titulo: "Familia", soloExportar: true, render: (r) => r.familia },
       { clave: "unidad", titulo: "Unidad", soloExportar: true, render: (r) => r.unidad },
-      movido("inicial", "Había", (r) => lo(r.inicial), true),
+      movido("inicial", "Saldo inicial", (r) => lo(r.inicial), true),
       // Lo que nadie ha movido no ocupa una columna.
       ...COLUMNAS_MOVIDO.filter(([clave]) => filas.some((r) => lo(r[clave]) !== 0)).map(([clave, titulo]) => movido(clave, titulo, (r) => lo(r[clave]))),
       ...(euros && filas.some((r) => r.cambioDeValor !== 0) ? [movido("cambioDeValor", "Cambio de valor", (r) => r.cambioDeValor)] : []),
-      { ...movido("final", "Queda", (r) => lo(r.final), true), render: (r) => <strong className={lo(r.final) < 0 ? "neg entero" : "entero"}>{euros ? eur(r.final.importe) : cantidadCon(r.final.cantidad, r.unidad)}</strong> },
+      { ...movido("final", "Saldo final", (r) => lo(r.final), true), render: (r) => <strong className={lo(r.final) < 0 ? "neg entero" : "entero"}>{euros ? eur(r.final.importe) : cantidadCon(r.final.cantidad, r.unidad)}</strong> },
     ];
   }, [filas, euros, deFamilias]);
 
@@ -230,7 +230,7 @@ export function EntradasSalidasPeriodo() {
             ))}
           </div>
           {!filtros.porFamilia && (
-            <div className="segmentado" role="group" aria-label="Medido en">
+            <div className="segmentado" role="group" aria-label="Unidad">
               {([["", "Cantidad"], ["true", "Euros"]] as const).map(([valor, nombre]) => (
                 <button key={nombre} type="button" className={enEuros === valor ? "activo" : ""} aria-pressed={enEuros === valor} onClick={() => setFiltros((f) => ({ ...f, enEuros: valor }))}>{nombre}</button>
               ))}
@@ -242,14 +242,14 @@ export function EntradasSalidasPeriodo() {
       {informe && total && (
         <>
           <div className="cifras-riesgo cifras-cuatro" aria-label="Cifras del periodo">
-            <Cifra titulo="Valía" valor={eur(informe.total.inicial.importe)} detalle={`Antes del ${fecha(informe.desde)}`} />
-            <Cifra titulo="Ha entrado" valor={eur(total.entradas)} />
-            <Cifra titulo="Ha salido" valor={eur(total.salidas)} detalle={informe.total.cambioDeValor !== 0 ? `Cambio de valor: ${eur(informe.total.cambioDeValor)}` : undefined} />
-            <Cifra titulo="Vale" valor={eur(informe.total.final.importe)} detalle={`Al acabar el ${fecha(informe.hasta)}`} />
+            <Cifra titulo="Valor inicial" valor={eur(informe.total.inicial.importe)} detalle={`Antes del ${fecha(informe.desde)}`} />
+            <Cifra titulo="Entrada" valor={eur(total.entradas)} />
+            <Cifra titulo="Salida" valor={eur(total.salidas)} detalle={informe.total.cambioDeValor !== 0 ? `Cambio de valor: ${eur(informe.total.cambioDeValor)}` : undefined} />
+            <Cifra titulo="Valor final" valor={eur(informe.total.final.importe)} detalle={`Al cierre del ${fecha(informe.hasta)}`} />
           </div>
           <div className="tarjeta-lista">
             <DataTable key={`${deFamilias}${euros}`} nombres={deFamilias ? ["familia", "familias"] : ["artículo", "artículos"]} exportarComo="entradas-y-salidas" columnas={columnas} filas={filas} claveFila={(r) => r.productoId ?? r.nombre}
-              onFila={ir && !deFamilias ? (r) => ir(`/productos/${r.productoId}?${new URLSearchParams({ pestana: "kardex", desde: informe.desde, hasta: informe.hasta })}`) : undefined} vacio="Nada había ni se ha movido de lo elegido." />
+              onFila={ir && !deFamilias ? (r) => ir(`/productos/${r.productoId}?${new URLSearchParams({ pestana: "kardex", desde: informe.desde, hasta: informe.hasta })}`) : undefined} vacio="Sin existencias ni movimientos en la selección." />
           </div>
         </>
       )}
@@ -271,12 +271,12 @@ export function RotacionExistencias() {
     { clave: "articulo", titulo: "Artículo", minimo: 180, valor: (r) => r.articulo, render: (r) => conCodigo(r.articulo, r.codigo) },
     { clave: "codigo", titulo: "Código", soloExportar: true, render: (r) => r.codigo },
     { clave: "familia", titulo: "Familia", soloExportar: true, render: (r) => r.familia },
-    { clave: "hay", titulo: "Hay", numerica: true, valor: (r) => r.hay, render: (r) => <span className={r.hay < 0 ? "neg entero" : "entero"}>{cantidadCon(r.hay, r.unidad)}</span> },
+    { clave: "hay", titulo: "Existencias", numerica: true, valor: (r) => r.hay, render: (r) => <span className={r.hay < 0 ? "neg entero" : "entero"}>{cantidadCon(r.hay, r.unidad)}</span> },
     { clave: "valor", titulo: "Valor", numerica: true, valor: (r) => r.valor, render: (r) => eur(r.valor), suma: (t) => eur(t) },
-    { clave: "medio", titulo: "De media", numerica: true, valor: (r) => r.medio, render: (r) => cantidad(redondear(r.medio)) },
-    { clave: "salidas", titulo: "Ha salido", numerica: true, valor: (r) => r.salidas, render: (r) => r.salidas !== 0 && cantidad(r.salidas) },
+    { clave: "medio", titulo: "Promedio", numerica: true, valor: (r) => r.medio, render: (r) => cantidad(redondear(r.medio)) },
+    { clave: "salidas", titulo: "Salida", numerica: true, valor: (r) => r.salidas, render: (r) => r.salidas !== 0 && cantidad(r.salidas) },
     { clave: "rotacion", titulo: "Veces al año", numerica: true, valor: (r) => r.rotacion, render: (r) => (r.rotacion !== null ? <strong>{cantidad(r.rotacion)}</strong> : r.dias < DIAS_MINIMOS && <span className="entero">{cuantos(r.dias, "día contado", "días contados")}</span>) },
-    { clave: "cobertura", titulo: "Queda para", numerica: true, valor: (r) => r.cobertura, render: (r) => r.cobertura !== null && <span className="entero">{cuantos(Math.round(r.cobertura), "día", "días")}</span> },
+    { clave: "cobertura", titulo: "Cobertura", numerica: true, valor: (r) => r.cobertura, render: (r) => r.cobertura !== null && <span className="entero">{cuantos(Math.round(r.cobertura), "día", "días")}</span> },
     { clave: "ultimaEntrada", titulo: "Última entrada", valor: (r) => r.ultimaEntrada ?? "", render: (r) => r.ultimaEntrada && fecha(r.ultimaEntrada) },
     { clave: "ultimaSalida", titulo: "Última salida", valor: (r) => r.ultimaSalida ?? "", render: (r) => r.ultimaSalida && fecha(r.ultimaSalida) },
     { clave: "diasParado", titulo: "Parado", numerica: true, valor: (r) => r.diasParado, render: (r) => !!r.diasParado && r.hay > 0 && <span className={r.diasParado > 180 ? "pill err" : r.diasParado > 90 ? "pill warn" : "entero"}>{cuantos(r.diasParado, "día", "días")}</span> },
@@ -287,7 +287,7 @@ export function RotacionExistencias() {
       mas={(
         <>
           <select aria-label="Parados" value={filtros.paradosDias} onChange={(e) => setFiltros((f) => ({ ...f, paradosDias: e.target.value }))}>
-            <option value="">Se muevan o no</option>
+            <option value="">Todos</option>
             {PARADOS.map(([dias, nombre]) => <option key={dias} value={dias}>{nombre}</option>)}
           </select>
           <Periodo desde={filtros.desde} hasta={filtros.hasta} onCambio={(c) => setFiltros((f) => ({ ...f, ...c }))} />
@@ -297,13 +297,13 @@ export function RotacionExistencias() {
         <>
           <div className="cifras-riesgo cifras-cuatro" aria-label="Cifras de la rotación">
             <Cifra titulo="Rotación" valor={informe.rotacion === null ? (filas.length > 0 ? "Pocos días" : "Sin existencias") : `${cantidad(informe.rotacion)} ${informe.rotacion === 1 ? "vez" : "veces"} al año`} detalle={`Del ${fecha(informe.desde)} al ${fecha(informe.hasta)}`} />
-            <Cifra titulo="Ha salido" valor={eur(informe.costeSalidas)} detalle="Vendido, consumido o gastado al fabricar" />
+            <Cifra titulo="Salida" valor={eur(informe.costeSalidas)} detalle="Vendido o consumido" />
             <Cifra titulo="Valor medio" valor={eur(informe.valorMedio)} detalle={`Ahora: ${eur(informe.valor)}`} />
-            <Cifra titulo="Sin ninguna salida" valor={eur(informe.sinSalidas)} tono={informe.sinSalidas > 0 ? "warn" : undefined} detalle="Lo que vale lo que no se ha movido" />
+            <Cifra titulo="Sin salidas" valor={eur(informe.sinSalidas)} tono={informe.sinSalidas > 0 ? "warn" : undefined} detalle="Valor de las existencias sin movimiento" />
           </div>
           <div className="tarjeta-lista">
             <DataTable nombres={["artículo", "artículos"]} exportarComo="rotacion" columnas={columnas} filas={filas} claveFila={(r) => r.productoId} onFila={ir && ((r) => ir(`/productos/${r.productoId}?pestana=kardex`))}
-              vacio={filtros.paradosDias ? "Nada lleva tanto tiempo parado." : "Nada había ni se ha movido de lo elegido."} />
+              vacio={filtros.paradosDias ? "Sin artículos con esa antigüedad." : "Sin existencias ni movimientos en la selección."} />
           </div>
         </>
       )}

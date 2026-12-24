@@ -98,7 +98,7 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
     };
   }, [firma, articuloId, soloLectura]);
 
-  if (fallo) return <p className="ayuda-error" role="alert">No se pudo leer la composición: vuelve a abrir la ficha para cambiarla.</p>;
+  if (fallo) return <p className="ayuda-error" role="alert">No se pudo leer la composición. Abre de nuevo la ficha.</p>;
   if (cargando) return <p className="vacio-ficha">Cargando…</p>;
 
   const setFilas = (componentes: FilaComponente[]) => onForm((f) => ({ ...f, componentes }));
@@ -114,11 +114,11 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
     <>
       {filas.length === 0 ? (
         <>
-          <p className="vacio-ficha">Artículo simple. Un kit se vende como uno y saca del almacén sus componentes; lo que se fabrica los gasta al hacerlo y tiene sus propias existencias.</p>
+          <p className="vacio-ficha">Artículo simple. Un kit descuenta sus componentes del almacén al venderse; un producto fabricado los consume al fabricarse y tiene existencias propias.</p>
           {!soloLectura && (
             <div className="pie-lista">
-              <button type="button" className="btn small secondary" onClick={() => empezar("Kit")}>Componer un kit</button>
-              <button type="button" className="btn small secondary" onClick={() => empezar("Fabricacion")}>Componer lo que se fabrica</button>
+              <button type="button" className="btn small secondary" onClick={() => empezar("Kit")}>Composición del kit</button>
+              <button type="button" className="btn small secondary" onClick={() => empezar("Fabricacion")}>Composición del producto fabricado</button>
             </div>
           )}
         </>
@@ -134,19 +134,19 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
               {kit ? (
                 <label className="casilla" htmlFor="ar_cdesglosar">
                   <input id="ar_cdesglosar" type="checkbox" checked={reglas.desglosar} onChange={(e) => setReglas({ desglosar: e.target.checked })} />
-                  Imprimir lo que lleva en los documentos de venta
+                  Imprimir la composición en los documentos de venta
                 </label>
               ) : (
                 <label className="casilla" htmlFor="ar_ccoste">
                   <input id="ar_ccoste" type="checkbox" checked={reglas.costeSegun} onChange={(e) => setReglas({ costeSegun: e.target.checked })} />
-                  Su precio de compra es lo que cuestan sus componentes
+                  Precio de compra según el coste de sus componentes
                 </label>
               )}
             </div>
             <div className="campo ancho-3 campo-casilla">
               <label className="casilla" htmlFor="ar_cprecio">
                 <input id="ar_cprecio" type="checkbox" checked={reglas.precioSegun} onChange={(e) => setReglas({ precioSegun: e.target.checked })} />
-                Su precio de venta es la suma de los de sus componentes
+                Precio de venta según la suma de sus componentes
               </label>
             </div>
             {reglas.precioSegun && (
@@ -157,7 +157,7 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
           </div>
           {iguales.length > 0 && (
             <p className="aviso" role="note">
-              <span>Ya hay {iguales.length === 1 ? "otro artículo" : `otros ${iguales.length} artículos`} con esta misma lista:{" "}
+              <span>{iguales.length === 1 ? "Otro artículo tiene" : `Otros ${iguales.length} artículos tienen`} la misma composición:{" "}
                 {iguales.map((x, i) => <span key={x.id}>{i > 0 && ", "}{onAbrirArticulo ? <button type="button" className="enlace" onClick={() => onAbrirArticulo(x.id)}>{x.nombre}</button> : x.nombre}</span>)}.</span>
             </p>
           )}
@@ -166,7 +166,7 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
               <thead>
                 <tr>
                   <th>Componente</th><th className="num">Cantidad</th>{!kit && <th className="num">Merma %</th>}<th className="num">Coste</th><th className="num">Venta</th>
-                  {reglas.precioSegun && <th className="num">Ajuste %</th>}<th className="num">Hay</th><th aria-label="Acciones" />
+                  {reglas.precioSegun && <th className="num">Ajuste %</th>}<th className="num">Existencias</th><th aria-label="Acciones" />
                 </tr>
               </thead>
               <tbody>
@@ -179,8 +179,8 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
                     <tr key={f.clave}>
                       <td className="col-texto" data-titulo="Componente">
                         <div>
-                          <SelectorMaestro id={`ar_comp_${i}`} etiqueta={`Componente ${i + 1}`} valor={f.componenteId} opciones={opciones} onCambio={(v) => cambiar(f.clave, { componenteId: v })} vacioTexto="Elige artículo" />
-                          {suyos && suyos.length > 0 && <span className="dato-menor">Lleva {resumen(suyos)}</span>}
+                          <SelectorMaestro id={`ar_comp_${i}`} etiqueta={`Componente ${i + 1}`} valor={f.componenteId} opciones={opciones} onCambio={(v) => cambiar(f.clave, { componenteId: v })} vacioTexto="Selecciona artículo" />
+                          {suyos && suyos.length > 0 && <span className="dato-menor">Contiene {resumen(suyos)}</span>}
                         </div>
                       </td>
                       <td data-titulo="Cantidad" className="num">
@@ -201,7 +201,7 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
                           <input aria-label={`Ajuste del precio del componente ${i + 1}`} className="num" inputMode="decimal" size={4} value={f.ajuste} onChange={(e) => cambiar(f.clave, { ajuste: e.target.value })} />
                         </td>
                       )}
-                      <td data-titulo="Hay" className="num">{hay === null ? "" : cantidad(hay)}</td>
+                      <td data-titulo="Existencias" className="num">{hay === null ? "" : cantidad(hay)}</td>
                       <td className="acciones-fila">
                         {!soloLectura && filas.length > 1 && (
                           <>
@@ -233,14 +233,14 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
           )}
           <div className="cifras-riesgo" aria-label="Cifras del compuesto">
             <div className="cifra-riesgo">
-              <span className="cifra-titulo">Cuesta</span>
+              <span className="cifra-titulo">Coste</span>
               <span className="cifra-valor">{eurPrecio(cifras.coste)}</span>
-              <span className="cifra-detalle">{kit ? "la suma de sus componentes" : "sus componentes, con su merma"}</span>
+              <span className="cifra-detalle">{kit ? "Suma de componentes" : "Componentes, con merma"}</span>
             </div>
             <div className="cifra-riesgo">
-              <span className="cifra-titulo">Se vende a</span>
+              <span className="cifra-titulo">Precio de venta</span>
               <span className="cifra-valor">{venta === null ? "—" : eurPrecio(venta)}</span>
-              <span className="cifra-detalle">{cifras.venta > 0 && venta !== cifras.venta ? `sus componentes suman ${eurPrecio(cifras.venta)}` : cifras.venta > 0 ? "lo que suman sus componentes" : "sus componentes no tienen precio de venta"}</span>
+              <span className="cifra-detalle">{cifras.venta > 0 && venta !== cifras.venta ? `Suma de componentes: ${eurPrecio(cifras.venta)}` : cifras.venta > 0 ? "Suma de componentes" : "Componentes sin precio de venta"}</span>
             </div>
             <div className="cifra-riesgo">
               <span className="cifra-titulo">Margen sobre venta</span>
@@ -248,9 +248,9 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
               <span className="cifra-detalle">{venta ? eurPrecio(venta - cifras.coste) : "Sin precio de venta"}</span>
             </div>
             <div className="cifra-riesgo">
-              <span className="cifra-titulo">{kit ? "Se pueden servir" : "Se pueden hacer"}</span>
+              <span className="cifra-titulo">{kit ? "Disponibles" : "Fabricables"}</span>
               <span className="cifra-valor">{sinCambios && leida?.disponible != null ? cantidad(leida.disponible) : "—"}</span>
-              <span className="cifra-detalle">{!sinCambios ? "Se sabrá al guardar" : leida?.disponible == null ? "Ningún componente lleva existencias" : "con lo que hay de sus componentes"}</span>
+              <span className="cifra-detalle">{!sinCambios ? "Se calcula al guardar" : leida?.disponible == null ? "Componentes sin control de stock" : "con las existencias de sus componentes"}</span>
             </div>
           </div>
           {sinCambios && (leida?.niveles ?? 0) > 1 && leida?.materiales && (
@@ -258,12 +258,12 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
               <h3 className="seccion-ficha">Materiales en total, por unidad</h3>
               <div className="tabla-desplazable">
                 <table className="tabla-ficha" aria-label="Materiales">
-                  <thead><tr><th>Código</th><th>Material</th><th className="num">Cantidad</th><th className="num">Hay</th></tr></thead>
+                  <thead><tr><th>Código</th><th>Material</th><th className="num">Cantidad</th><th className="num">Existencias</th></tr></thead>
                   <tbody>
                     {leida.materiales.map((m) => (
                       <tr key={m.productoId}>
                         <td data-titulo="Código" className="mono">{m.referencia}</td><td data-titulo="Material">{m.nombre}</td>
-                        <td data-titulo="Cantidad" className="num">{cantidadCon(m.cantidad, m.unidad)}</td><td data-titulo="Hay" className="num">{m.stock === null ? "" : cantidad(m.stock)}</td>
+                        <td data-titulo="Cantidad" className="num">{cantidadCon(m.cantidad, m.unidad)}</td><td data-titulo="Existencias" className="num">{m.stock === null ? "" : cantidad(m.stock)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -278,14 +278,14 @@ export function ComposicionArticulo({ articuloId, form, onForm, leida, cargando,
           <h3 className="seccion-ficha">Forma parte de</h3>
           <div className="tabla-desplazable">
             <table className="tabla-ficha" aria-label="Forma parte de">
-              <thead><tr><th>Código</th><th>Artículo</th><th>Tipo</th><th className="num">Lleva de este</th><th aria-label="Acciones" /></tr></thead>
+              <thead><tr><th>Código</th><th>Artículo</th><th>Tipo</th><th className="num">Consumo de este</th><th aria-label="Acciones" /></tr></thead>
               <tbody>
                 {usos.map((u) => (
                   <tr key={u.productoId} className={u.activo ? undefined : "fila-apagada"}>
                     <td data-titulo="Código" className="mono">{u.referencia}</td>
                     <td data-titulo="Artículo"><div>{u.nombre}{u.nivel > 1 && <span className="dato-menor">dentro de otro de sus componentes</span>}{!u.activo && <span className="pill err">De baja</span>}</div></td>
-                    <td data-titulo="Tipo">{u.tipo === "Kit" ? "Kit" : "Se fabrica"}</td>
-                    <td data-titulo="Lleva de este" className="num">{cantidadCon(u.cantidad, form.unidad || "ud")}</td>
+                    <td data-titulo="Tipo">{u.tipo === "Kit" ? "Kit" : "Fabricación"}</td>
+                    <td data-titulo="Consumo de este" className="num">{cantidadCon(u.cantidad, form.unidad || "ud")}</td>
                     <td className="acciones-fila">{onAbrirArticulo && <button type="button" className="btn small ghost" aria-label={`Abrir ${u.nombre}`} onClick={() => onAbrirArticulo(u.productoId)}>Abrir</button>}</td>
                   </tr>
                 ))}
@@ -312,8 +312,8 @@ export function AvisoKit({ form, leida }: { form: FormularioArticulo; leida: Com
   if (!esKit(form)) return null;
   return (
     <p className="vacio-ficha">
-      Un kit no tiene existencias propias: al venderlo salen del almacén las de sus componentes.
-      {leida?.disponible != null && ` Con lo que hay se pueden servir ${cantidad(leida.disponible)}.`}
+      Kit sin existencias propias: la venta descuenta las de sus componentes.
+      {leida?.disponible != null && ` Disponible para servir: ${cantidad(leida.disponible)}.`}
     </p>
   );
 }

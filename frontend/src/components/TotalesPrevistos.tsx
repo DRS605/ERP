@@ -7,7 +7,7 @@ import { TotalesFactura } from "./TotalesFactura";
 /** Lo que sumaría una factura que se está escribiendo, como lo calcula el servidor. */
 export function TotalesPrevistos({ previa: p, alDia, error }: { previa: FacturaNuevaPrevista | null | undefined; alDia: boolean; error: string }) {
   const { dinero } = useDinero();
-  if (!p) return error ? null : <p className="nota-totales" role="status">Los importes se calculan al poner cantidad y precio.</p>;
+  if (!p) return error ? null : <p className="nota-totales" role="status">Los importes se calculan al indicar cantidad y precio.</p>;
   return (
     <>
       <TotalesFactura base={p.base} impuestos={p.impuestos} cuota={p.iva} recargo={p.recargo} porcentajeIrpf={p.porcentajeIrpf} retencion={p.retencion} suplidos={p.suplidos} total={p.total} calculando={!alDia}>

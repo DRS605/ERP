@@ -117,7 +117,7 @@ internal static class ReglasZona
 
         if (!t.Activo && id != anterior)
         {
-            return Resultado.Fallo<Transportista?>(Error.Validacion("zona_reparto.transportista_de_baja", $"El transportista «{t.Nombre}» está de baja: elige otro para la ruta."));
+            return Resultado.Fallo<Transportista?>(Error.Validacion("zona_reparto.transportista_de_baja", $"El transportista «{t.Nombre}» está de baja: selecciona otro para la ruta."));
         }
 
         return Resultado.Ok<Transportista?>(t);
@@ -315,7 +315,7 @@ public sealed class EliminarZonaReparto
         var uso = (await _repositorio.UsosAsync(ct).ConfigureAwait(false)).GetValueOrDefault(id, UsoZonaReparto.Ninguno);
         if (uso.EnUso)
         {
-            return Resultado.Fallo(Error.Conflicto("zona_reparto.en_uso", $"La zona «{zona.Nombre}» está en uso ({DescribirUso(uso)}): desactívala para que no se asigne a nadie más."));
+            return Resultado.Fallo(Error.Conflicto("zona_reparto.en_uso", $"La zona «{zona.Nombre}» está en uso ({DescribirUso(uso)}): desactívala para que no se asigne de nuevo."));
         }
 
         _repositorio.Eliminar(zona);

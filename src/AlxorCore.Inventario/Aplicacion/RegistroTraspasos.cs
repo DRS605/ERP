@@ -160,9 +160,9 @@ public sealed class RegistroTraspasos
 
         var almacenes = (await _almacenes.ListarAsync(ct).ConfigureAwait(false)).ToDictionary(a => a.Id);
         return almacenes.GetValueOrDefault(origenId) is { Tipo: TipoAlmacen.Transito } o
-                ? Error.Validacion("documento_almacen.sale_de_transito", $"Lo que hay en {o.Nombre} está de camino: recibe el traspaso con el que salió.")
+                ? Error.Validacion("documento_almacen.sale_de_transito", $"Las existencias de {o.Nombre} están en tránsito: recibe su traspaso.")
             : almacenes.GetValueOrDefault(destinoId) is { Tipo: TipoAlmacen.Transito } t
-                ? Error.Validacion("documento_almacen.va_a_transito", $"Elige a qué almacén llega. Por {t.Nombre} pasa solo, mientras está de camino.")
+                ? Error.Validacion("documento_almacen.va_a_transito", $"Selecciona el almacén de destino. {t.Nombre} es el almacén de tránsito.")
             : null;
     }
 
@@ -180,7 +180,7 @@ public sealed class RegistroTraspasos
         {
             if (l.UbicacionDestinoId is null)
             {
-                return MovimientosDeDocumento.EnLinea(l, Error.Validacion("documento_almacen.sin_sitio", "di a qué ubicación va, porque no cambia de almacén."));
+                return MovimientosDeDocumento.EnLinea(l, Error.Validacion("documento_almacen.sin_sitio", "indica la ubicación de destino, porque no cambia de almacén."));
             }
 
             if (await _lugares.AdmiteEntradaAsync(destinoId, l.UbicacionDestinoId, deFuera: false, ct: ct).ConfigureAwait(false) is { } noEntra)
@@ -207,7 +207,7 @@ public sealed class RegistroTraspasos
             {
                 if (destinoId == d.AlmacenId && m.UbicacionId == sitio)
                 {
-                    return MovimientosDeDocumento.EnLinea(h.Linea, Error.Validacion("inventario.mismo_sitio", "la mercancía ya está en ese sitio: elige otra ubicación."));
+                    return MovimientosDeDocumento.EnLinea(h.Linea, Error.Validacion("inventario.mismo_sitio", "la mercancía ya está en esa ubicación: selecciona otra."));
                 }
 
                 await DejarAsync(d, m, transitoId ?? destinoId, transitoId is null ? sitio : null, -m.Cantidad, d.Fecha, d.Motivo, ct).ConfigureAwait(false);
@@ -257,12 +257,12 @@ public sealed class RegistroTraspasos
         var hayBajas = recibidas.Exists(l => l.Perdida > 0m);
         if (hayBajas && motivo?.Vale(TipoDocumentoAlmacen.Salida) != true)
         {
-            return Error.Validacion("documento_almacen.sin_motivo", "Di por qué se da de baja lo que no ha llegado.");
+            return Error.Validacion("documento_almacen.sin_motivo", "Indica el motivo de la baja de lo no recibido.");
         }
 
         if (hayBajas && motivo!.PideExplicacion && string.IsNullOrWhiteSpace(r.Observaciones))
         {
-            return Error.Validacion("documento_almacen.sin_explicacion", $"Con el motivo «{motivo.Nombre}» hay que explicar en las observaciones qué ha pasado.");
+            return Error.Validacion("documento_almacen.sin_explicacion", $"El motivo «{motivo.Nombre}» requiere una explicación en las observaciones.");
         }
 
         var destinoId = d.AlmacenDestinoId!.Value;
@@ -352,5 +352,5 @@ public sealed class RegistroTraspasos
     private static DocumentoOrigen Origen(DocumentoAlmacen d) => new(OrigenesMovimiento.DocumentoAlmacen, d.Id);
 
     private static Error NoEsta(LineaDocumentoAlmacen l) => MovimientosDeDocumento.De(l, Error.Conflicto("documento_almacen.no_esta_en_transito",
-        "ya no está en el almacén de tránsito: alguien lo ha movido a mano."));
+        "ya no está en el almacén de tránsito: se ha movido manualmente."));
 }

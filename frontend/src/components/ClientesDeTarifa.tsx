@@ -16,10 +16,10 @@ const alternar = (elegidos: Set<string>, id: string) => {
 /** Casilla de cada fila para elegir varias. */
 const columnaElegir = <T extends { id: string; nombre: string }>(elegidos: Set<string>, onElegir: (id: string) => void): Columna<T> => ({
   clave: "elegir", titulo: "",
-  render: (c) => <input type="checkbox" className="casilla-fila" aria-label={`Elegir ${c.nombre}`} checked={elegidos.has(c.id)} onClick={(e) => e.stopPropagation()} onChange={() => onElegir(c.id)} />,
+  render: (c) => <input type="checkbox" className="casilla-fila" aria-label={`Seleccionar ${c.nombre}`} checked={elegidos.has(c.id)} onClick={(e) => e.stopPropagation()} onChange={() => onElegir(c.id)} />,
 });
 
-const dondeLaTiene = (c: ClienteDeTarifa) => (c.soloEnEstaEmpresa ? "Solo en esta empresa" : c.otraTarifaId ? "En su ficha; aquí lleva otra" : "En su ficha");
+const dondeLaTiene = (c: ClienteDeTarifa) => (c.soloEnEstaEmpresa ? "Solo en esta empresa" : c.otraTarifaId ? "En su ficha, con otra en esta empresa" : "En su ficha");
 const cuantosClientes = (n: number) => (n === 1 ? "1 cliente" : `${n} clientes`);
 
 /** Los clientes que tienen la tarifa, y ponérsela o quitársela a varios a la vez. */
@@ -36,7 +36,7 @@ export function ClientesDeTarifa({ tarifa, clientes, error, onAbrir, onCambio }:
     { clave: "nif", titulo: "NIF", valor: (c) => c.nif ?? "", render: (c) => <span className="mono">{c.nif}</span> },
     { clave: "tipo", titulo: "Tipo", filtro: "opciones", valor: (c) => c.tipo ?? "", render: (c) => c.tipo ?? "" },
     { clave: "poblacion", titulo: "Población", valor: (c) => c.poblacion ?? "", render: (c) => c.poblacion ?? "" },
-    { clave: "donde", titulo: "Dónde", filtro: "opciones", valor: dondeLaTiene, render: dondeLaTiene },
+    { clave: "donde", titulo: "Ámbito", filtro: "opciones", valor: dondeLaTiene, render: dondeLaTiene },
   ];
   const tabla = useTabla(columnas, clientes ?? []);
 
@@ -55,13 +55,13 @@ export function ClientesDeTarifa({ tarifa, clientes, error, onAbrir, onCambio }:
     <>
       {puede && (
         <div className="acciones-lista acciones-pestana">
-          {!sinAplicar(tarifa).startsWith("De baja") && <button type="button" className="btn small" onClick={() => { setAviso(""); setDialogo("poner"); }}>+ Poner a clientes</button>}
+          {!sinAplicar(tarifa).startsWith("De baja") && <button type="button" className="btn small" onClick={() => { setAviso(""); setDialogo("poner"); }}>+ Asignar a clientes</button>}
           {elegidos.size > 0 && <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("quitar"); }}>Quitar a {cuantosClientes(elegidos.size)}</button>}
         </div>
       )}
       {aviso && <p className="aviso" role="status">{aviso}</p>}
-      {tarifa.esDefecto && <p className="nota-campo">Además de estos, se aplica a todos los que no tienen una tarifa.</p>}
-      <DataTable tabla={tabla} nombres={["cliente", "clientes"]} exportarComo="clientes-tarifa" claveFila={(c) => c.id} onFila={onAbrir && ((c) => onAbrir(c.id))} vacio="Ningún cliente la tiene." />
+      {tarifa.esDefecto && <p className="nota-campo">Se aplica también a los clientes sin tarifa propia.</p>}
+      <DataTable tabla={tabla} nombres={["cliente", "clientes"]} exportarComo="clientes-tarifa" claveFila={(c) => c.id} onFila={onAbrir && ((c) => onAbrir(c.id))} vacio="Sin clientes asignados." />
       {dialogo === "poner" && (
         <PonerTarifa tarifa={tarifa} onCerrar={() => setDialogo(null)}
           onPuesta={(mensaje) => {
@@ -72,7 +72,7 @@ export function ClientesDeTarifa({ tarifa, clientes, error, onAbrir, onCambio }:
       )}
       {dialogo === "quitar" && (
         <Confirmacion titulo={`Quitar «${tarifa.nombre}» a ${cuantosClientes(elegidos.size)}`} textoAceptar="Quitar" onAceptar={quitar} onCancelar={() => setDialogo(null)}>
-          Se quita de su ficha y de esta empresa. Pasan a la tarifa por defecto o, si no hay, al precio de la ficha de cada artículo.
+          Se quita de la ficha y de esta empresa. Se aplicará la tarifa por defecto o el precio de ficha.
         </Confirmacion>
       )}
     </>
@@ -115,23 +115,23 @@ function PonerTarifa({ tarifa, onCerrar, onPuesta }: { tarifa: Tarifa; onCerrar:
   const todos = visibles.length > 0 && visibles.every((id) => elegidos.has(id));
 
   async function poner() {
-    if (elegidos.size === 0) throw new Error("Elige al menos un cliente.");
+    if (elegidos.size === 0) throw new Error("Selecciona al menos un cliente.");
     const r = await api.post<{ clientes: number }>(`/tarifas/${tarifa.id}/clientes`, { clienteIds: [...elegidos], soloEmpresa: alcance === "una" });
     const n = r?.clientes ?? 0;
-    onPuesta(n === 0 ? "Ya la tenían todos." : `Puesta a ${cuantosClientes(n)}.${n < elegidos.size ? ` ${elegidos.size - n === 1 ? "Otro ya la tenía" : `Otros ${elegidos.size - n} ya la tenían`}.` : ""}`);
+    onPuesta(n === 0 ? "Todos la tenían asignada." : `Asignada a ${cuantosClientes(n)}.${n < elegidos.size ? ` ${elegidos.size - n === 1 ? "Otro ya la tenía" : `Otros ${elegidos.size - n} ya la tenían`}.` : ""}`);
   }
 
   return (
-    <Modal titulo={`Poner «${tarifa.nombre}» a clientes`} ancho={1060} textoGuardar={elegidos.size > 0 ? `Poner a ${cuantosClientes(elegidos.size)}` : "Poner"} onGuardar={poner} onCerrar={onCerrar}>
+    <Modal titulo={`Asignar «${tarifa.nombre}» a clientes`} ancho={1060} textoGuardar={elegidos.size > 0 ? `Asignar a ${cuantosClientes(elegidos.size)}` : "Asignar"} onGuardar={poner} onCerrar={onCerrar}>
       <div className="acciones-lista acciones-pestana">
-        <label className="fecha-filtro" htmlFor="tp_alcance">Ponerla en</label>
+        <label className="fecha-filtro" htmlFor="tp_alcance">Asignar a</label>
         <select id="tp_alcance" value={alcance} disabled={!!tarifa.empresaId} onChange={(e) => setAlcance(e.target.value)}>
-          <option value="todas">Su ficha: todas las empresas</option>
+          <option value="todas">Ficha: todas las empresas</option>
           <option value="una">Solo {sesion.empresa?.razonSocial ?? "esta empresa"}</option>
         </select>
         <button type="button" className="btn small secondary" disabled={visibles.length === 0}
           onClick={() => setElegidos((s) => { const n = new Set(s); visibles.forEach((id) => (todos ? n.delete(id) : n.add(id))); return n; })}>
-          {todos ? "Quitar los que se ven" : `Elegir los que se ven (${visibles.length})`}
+          {todos ? "Quitar los mostrados" : `Seleccionar los mostrados (${visibles.length})`}
         </button>
       </div>
       {error && <p className="ayuda-error" role="alert">{error}</p>}

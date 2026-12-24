@@ -83,7 +83,7 @@ public sealed class GestionReclamaciones
         ArgumentNullException.ThrowIfNull(filtro);
         if ((filtro.AlbaranId ?? filtro.FacturaId ?? filtro.ClienteId) is null)
         {
-            return Resultado.Fallo<LoReclamable>(Error.Validacion("reclamacion.sin_origen", "Di qué cliente reclama o por qué documento."));
+            return Resultado.Fallo<LoReclamable>(Error.Validacion("reclamacion.sin_origen", "Indica el cliente o el documento de la reclamación."));
         }
 
         var deCliente = filtro.AlbaranId is null && filtro.FacturaId is null;
@@ -148,7 +148,7 @@ public sealed class GestionReclamaciones
 
         var (p, fecha) = (preparada.Valor, d.Fecha ?? _reloj.Hoy);
         if ((fecha > _reloj.Hoy ? Error.Validacion("reclamacion.fecha_futura", "La fecha de la reclamación no puede ser futura.")
-            : fecha < p.PrimeraEntrega ? Error.Validacion("reclamacion.fecha", $"No pudo reclamarlo antes de que se le entregara, el {p.PrimeraEntrega:dd/MM/yyyy}.") : null) is { } noVale)
+            : fecha < p.PrimeraEntrega ? Error.Validacion("reclamacion.fecha", $"La reclamación no puede ser anterior a la entrega, del {p.PrimeraEntrega:dd/MM/yyyy}.") : null) is { } noVale)
         {
             return No(noVale);
         }
@@ -204,7 +204,7 @@ public sealed class GestionReclamaciones
     private async Task<Resultado<Autor?>> ResponsableAsync(Guid empresaId, Guid? id, CancellationToken ct) =>
         id is not { } elegido || elegido == Guid.Empty ? Resultado.Ok<Autor?>(null)
         : (await _usuarios.ActivosAsync(empresaId, ct).ConfigureAwait(false)).FirstOrDefault(u => u.Id == elegido) is { } suyo ? Resultado.Ok<Autor?>(suyo)
-        : Resultado.Fallo<Autor?>(Error.Validacion("reclamacion.responsable", "Quien la lleva ha de ser un usuario de la empresa."));
+        : Resultado.Fallo<Autor?>(Error.Validacion("reclamacion.responsable", "El responsable debe ser un usuario de la empresa."));
 
     /// <summary>Se lo dice a quien ha pasado a llevarla, si no se la ha quedado quien lo hace.</summary>
     private async Task AvisarAsync(ReclamacionVenta r, Autor quien, CancellationToken ct)
@@ -214,7 +214,7 @@ public sealed class GestionReclamaciones
             return;
         }
 
-        var plazo = r.ContestarAntesDe is { } dia ? $" Hay que contestarle antes del {dia:dd/MM/yyyy}." : string.Empty;
+        var plazo = r.ContestarAntesDe is { } dia ? $" Plazo de respuesta: {dia:dd/MM/yyyy}." : string.Empty;
         var cuenta = r.Descripcion.Length > LongitudEnElAviso ? $"{r.Descripcion[..LongitudEnElAviso]}…" : r.Descripcion;
         await _avisos.EnviarAsync(empresa.GrupoId, r.EmpresaId, de, new EnviarAvisoComando(para, $"Reclamación {r.NumeroCompleto} de {r.ClienteNombre}", $"Pasas a llevarla tú. {r.MotivoNombre}: {cuenta}{plazo}",
             PrioridadAviso.Normal, "ReclamacionVenta", r.Id.ToString(), r.NumeroCompleto, $"/reclamaciones/{r.Id}"), ct).ConfigureAwait(false);
@@ -272,7 +272,7 @@ public sealed class GestionReclamaciones
 
                 if (r.Fecha < p.PrimeraEntrega)
                 {
-                    return Resultado.Fallo(Error.Validacion("reclamacion.fecha", $"No pudo reclamarlo antes de que se le entregara, el {p.PrimeraEntrega:dd/MM/yyyy}."));
+                    return Resultado.Fallo(Error.Validacion("reclamacion.fecha", $"La reclamación no puede ser anterior a la entrega, del {p.PrimeraEntrega:dd/MM/yyyy}."));
                 }
 
                 if (r.CambiarLineas(p.Lineas, p.Moneda, p.PagadorId, p.PagadorNombre) is { EsFallo: true } noCambian)
@@ -426,7 +426,7 @@ public sealed class GestionReclamaciones
         var buffer = new byte[(limpio.Length * 3 / 4) + 3];
         if (!Convert.TryFromBase64Chars(limpio, buffer, out var escritos) || escritos == 0)
         {
-            return NoVale("adjunto_invalido", "El fichero no se ha recibido bien: vuelve a subirlo.");
+            return NoVale("adjunto_invalido", "El fichero no se ha recibido correctamente: vuelve a subirlo.");
         }
 
         return escritos > AdjuntoReclamacion.TamanoMaximo ? NoVale("adjunto_grande", "El fichero ocupa más de 5 MB: redúcelo antes de subirlo.")
@@ -439,7 +439,7 @@ public sealed class GestionReclamaciones
     /// <param name="PrimeraEntrega">El primer día en que se entregó algo de ello. El primero que hay, si no reclama nada en concreto.</param>
     private sealed record Preparada(Guid? ClienteId, string ClienteNombre, Guid? PagadorId, string? PagadorNombre, MonedaDocumento Moneda, IReadOnlyList<NuevaLineaReclamacion> Lineas, DateOnly PrimeraEntrega);
 
-    private static Error OtroCliente() => Error.Validacion("reclamacion.varios_clientes", "Lo que se reclama es de otro cliente: haz una reclamación de cada uno.");
+    private static Error OtroCliente() => Error.Validacion("reclamacion.varios_clientes", "Las líneas son de clientes distintos: crea una reclamación para cada uno.");
 
     private async Task<Resultado<Preparada>> LineasAsync(Guid empresaId, Guid? clienteId, IReadOnlyList<LineaReclamarComando> pedidas, MotivoIncidencia motivo, IReadOnlyCollection<Guid> motivosDeAntes, CancellationToken ct)
     {
@@ -447,7 +447,7 @@ public sealed class GestionReclamaciones
         var estas = pedidas.Where(l => l.Cantidad != 0m).ToList();
         if (estas.Count == 0)
         {
-            return clienteId is not { } id ? No(Error.Validacion("reclamacion.sin_origen", "Di qué cliente reclama o por qué documento."))
+            return clienteId is not { } id ? No(Error.Validacion("reclamacion.sin_origen", "Indica el cliente o el documento de la reclamación."))
                 : await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false) is { } cliente ? Resultado.Ok(new Preparada(cliente.Id, cliente.Nombre, null, null, MonedaDocumento.Euro, [], DateOnly.MinValue))
                 : No(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
@@ -500,12 +500,12 @@ public sealed class GestionReclamaciones
 
         if (lineas.Exists(l => l.PagadorId != primera.PagadorId))
         {
-            return No(Error.Validacion("reclamacion.varios_pagadores", "Lo que se reclama no se factura al mismo cliente: haz una reclamación para cada uno."));
+            return No(Error.Validacion("reclamacion.varios_pagadores", "Las líneas se facturan a clientes distintos: crea una reclamación para cada uno."));
         }
 
         if (lineas.Exists(l => l.Moneda.Divisa != primera.Moneda.Divisa))
         {
-            return No(Error.Validacion("reclamacion.varias_monedas", "Lo que se reclama está en monedas distintas: haz una reclamación para cada una."));
+            return No(Error.Validacion("reclamacion.varias_monedas", "Las líneas están en monedas distintas: crea una reclamación para cada una."));
         }
 
         var esOtro = primera.PagadorId != primera.ClienteId;

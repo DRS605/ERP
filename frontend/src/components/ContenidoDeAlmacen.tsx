@@ -29,14 +29,14 @@ export function ContenidoDeAlmacen({ almacenId, ubicacionId }: { almacenId: stri
       ...(!ubicacionId && filas.some((c) => c.ubicacionId) ? [{ clave: "ubicacion", titulo: "Ubicación", render: (c: ContenidoAlmacen) => <span className="mono">{c.ubicacion}</span> }] : []),
       ...(filas.some((c) => c.lote) ? [{ clave: "lote", titulo: "Lote", valor: (c: ContenidoAlmacen) => c.lote ?? "", render: (c: ContenidoAlmacen) => <EnlaceLote codigo={c.lote} loteId={c.loteId} /> }] : []),
       ...(filas.some((c) => c.caducidad) ? [{ clave: "caducidad", titulo: "Caducidad", valor: (c: ContenidoAlmacen) => c.caducidad ?? "", render: (c: ContenidoAlmacen) => c.caducidad && fecha(c.caducidad) }] : []),
-      { clave: "cantidad", titulo: "Hay", numerica: true, valor: (c) => c.cantidad, render: (c) => <span className={c.cantidad < 0 ? "neg" : undefined}>{cantidadCon(c.cantidad, c.unidad)}</span> },
-      ...(filas.some((c) => c.retenido) ? [{ clave: "retenido", titulo: "No se sirve", render: (c: ContenidoAlmacen) => c.retenido && c.retenido.charAt(0).toUpperCase() + c.retenido.slice(1) }] : []),
+      { clave: "cantidad", titulo: "Existencias", numerica: true, valor: (c) => c.cantidad, render: (c) => <span className={c.cantidad < 0 ? "neg" : undefined}>{cantidadCon(c.cantidad, c.unidad)}</span> },
+      ...(filas.some((c) => c.retenido) ? [{ clave: "retenido", titulo: "No disponible", render: (c: ContenidoAlmacen) => c.retenido && c.retenido.charAt(0).toUpperCase() + c.retenido.slice(1) }] : []),
     ];
   }, [lista, ubicacionId]);
 
   if (error) return <p className="aviso error" role="alert">{error}</p>;
   if (!lista) return <p className="vacio-ficha">Cargando…</p>;
-  if (lista.length === 0) return <p className="vacio-ficha">{ubicacionId ? "Está vacía." : "Este almacén no tiene existencias."}</p>;
+  if (lista.length === 0) return <p className="vacio-ficha">{ubicacionId ? "Vacía." : "Este almacén no tiene existencias."}</p>;
   return (
     <DataTable nombres={["línea", "líneas"]} exportarComo="existencias-almacen" columnas={columnas} filas={lista} claveFila={(c) => [c.productoId, c.ubicacionId, c.lote].join("|")}
       onFila={ir && ((c) => ir(`/productos/${c.productoId}?pestana=existencias`))} />

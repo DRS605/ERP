@@ -15,10 +15,10 @@ import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 
 const COBROS: Columna<CobroDeCaja>[] = [
-  { clave: "hora", titulo: "Cuándo", valor: (c) => c.en, render: (c) => fechaHora(c.en) },
+  { clave: "hora", titulo: "Fecha", valor: (c) => c.en, render: (c) => fechaHora(c.en) },
   { clave: "documento", titulo: "Documento", valor: (c) => c.documento, render: (c) => (c.esGasto ? c.documento : <Enlace a={`/facturas/${c.documentoId}`} className="mono entero">{c.documento}</Enlace>) },
-  { clave: "tercero", titulo: "Quién", valor: (c) => c.tercero ?? "", render: (c) => c.tercero ?? "" },
-  { clave: "que", titulo: "Qué es", filtro: "opciones", valor: (c) => queEs(c), render: (c) => queEs(c) },
+  { clave: "tercero", titulo: "Usuario", valor: (c) => c.tercero ?? "", render: (c) => c.tercero ?? "" },
+  { clave: "que", titulo: "Tipo", filtro: "opciones", valor: (c) => queEs(c), render: (c) => queEs(c) },
   { clave: "metodo", titulo: "Forma de pago", filtro: "opciones", valor: (c) => c.metodo, render: (c) => c.metodo },
   { clave: "importe", titulo: "Importe", numerica: true, valor: (c) => c.importe, suma: (n) => eur(n), render: (c) => eur(c.importe) },
 ];
@@ -48,11 +48,11 @@ export function FichaCierreCaja({ id, onCerrar, onCambio }: { id: string; onCerr
       <Ficha titulo={`${t.caja}, cierre ${t.numero}`} sigueAbierta soloLectura={!cobra} onCerrar={onCerrar}
         onGuardar={async () => { poner(await api.put<TurnoCaja>(`/cajas/cierres/${t.id}/nota`, { nota: nota.trim() || null })); onCambio(); toast("Nota guardada.", "ok"); }}
         principal={cobra && abierta ? { texto: "Cerrar la caja", onHacer: () => setDialogo("cerrar") } : undefined}
-        subtitulo={abierta ? <span className="pill ok">Sigue abierta</span> : <><span>{fechaHora(t.cerradoEn)}</span><span className={`pill ${t.diferencia ? "err" : "ok"}`}>{textoDiferencia(t.diferencia ?? 0, eur)}</span></>}
+        subtitulo={abierta ? <span className="pill ok">Abierta</span> : <><span>{fechaHora(t.cerradoEn)}</span><span className={`pill ${t.diferencia ? "err" : "ok"}`}>{textoDiferencia(t.diferencia ?? 0, eur)}</span></>}
         acciones={
           <>
             {t.sePuedeReabrir && sesion.tienePermiso("caja.gestionar") && <button type="button" className="btn small terciario" onClick={() => setDialogo("reabrir")}>Volver a abrir</button>}
-            {cobra && abierta && <button type="button" className="btn small terciario" onClick={() => setDialogo("fondo")}>Corregir el fondo</button>}
+            {cobra && abierta && <button type="button" className="btn small terciario" onClick={() => setDialogo("fondo")}>Corregir fondo</button>}
             {cobra && abierta && <button type="button" className="btn small secondary" onClick={() => setDialogo("apunte")}>Entrada o salida</button>}
             <button type="button" className="btn small terciario" onClick={() => void imprimirRollo(t.id, "cierre").catch((e: Error) => toast(e.message, "err"))}>Imprimir en ticket</button>
             <button type="button" className="btn small secondary" onClick={() => void descargarListado(`/cajas/cierres/${t.id}/pdf`, `Cierre-${t.caja}-${t.numero}.pdf`).catch((e: Error) => toast(e.message, "err"))}>PDF</button>
@@ -64,10 +64,10 @@ export function FichaCierreCaja({ id, onCerrar, onCambio }: { id: string; onCerr
             contenido: (
               <>
                 <DatosDocumento datos={[["Abierta", `${fechaHora(t.abiertoEn)} · ${t.abiertoPor}`], ["Cerrada", t.cerradoEn && `${fechaHora(t.cerradoEn)} · ${t.cerradoPor}`]]} />
-                {t.aCiegas && <p className="nota-campo" role="note">Esta caja se cierra a ciegas: lo que debería haber se ve al cerrarla.</p>}
+                {t.aCiegas && <p className="nota-campo" role="note">Arqueo a ciegas: el importe teórico se muestra al cerrar.</p>}
                 <div className="dos-tablas">
-                  <section><h3 className="seccion-ficha">{abierta ? "Por forma de pago" : "Lo contado"}</h3><Arqueo turno={t} /></section>
-                  <section><h3 className="seccion-ficha">Dinero del cajón</h3><Cajon turno={t} onQuitar={cobra && abierta ? quitar : undefined} /></section>
+                  <section><h3 className="seccion-ficha">{abierta ? "Por forma de pago" : "Contado"}</h3><Arqueo turno={t} /></section>
+                  <section><h3 className="seccion-ficha">Efectivo en caja</h3><Cajon turno={t} onQuitar={cobra && abierta ? quitar : undefined} /></section>
                 </div>
                 <Desglose turno={t} />
                 <div className="rejilla nota-cierre"><Campo etiqueta="Nota" id="fc_nota" ancho={6}><textarea id="fc_nota" rows={2} maxLength={1000} readOnly={!cobra} value={nota} onChange={(e) => setNota(e.target.value)} /></Campo></div>
@@ -77,7 +77,7 @@ export function FichaCierreCaja({ id, onCerrar, onCambio }: { id: string; onCerr
           { id: "ventas", titulo: "Ventas", contenido: <VentasDeCaja turno={t} /> },
           {
             id: "cobros", titulo: `Cobros${t.cobros.length ? ` (${t.cobros.length})` : ""}`,
-            contenido: t.aCiegas ? <p className="vacio-ficha">Se ven cuando se cierre la caja.</p> : <DataTable columnas={COBROS} filas={t.cobros} nombres={["cobro", "cobros"]} exportarComo={`cobros-caja-${t.numero}`} claveFila={(c) => c.id} vacio="No se ha cobrado ni pagado nada." />,
+            contenido: t.aCiegas ? <p className="vacio-ficha">Disponible al cerrar la caja.</p> : <DataTable columnas={COBROS} filas={t.cobros} nombres={["cobro", "cobros"]} exportarComo={`cobros-caja-${t.numero}`} claveFila={(c) => c.id} vacio="Sin cobros ni pagos." />,
           },
           ...(t.anotaciones.length > 0 ? [{
             id: "cambios", titulo: "Cambios",
@@ -89,7 +89,7 @@ export function FichaCierreCaja({ id, onCerrar, onCambio }: { id: string; onCerr
       {dialogo === "cerrar" && <CerrarCaja caja={{ id: t.cajaId, nombre: t.caja }} onCerrar={() => setDialogo(null)} onHecho={(r) => hecho(r)} />}
       {dialogo === "reabrir" && (
         <DialogoMotivo titulo={`Volver a abrir el cierre ${t.numero}`} textoAceptar="Volver a abrir" onCancelar={() => setDialogo(null)} onAceptar={async (motivo) => hecho(await api.post<TurnoCaja>(`/cajas/cierres/${t.id}/reabrir`, { motivo }), "La caja vuelve a estar abierta.")}>
-          Se borra lo que se contó y hay que cerrarla otra vez. Queda escrito quién lo hace y por qué.
+          Se elimina el arqueo y la caja vuelve a quedar abierta. Se registran el usuario y el motivo.
         </DialogoMotivo>
       )}
     </>

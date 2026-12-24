@@ -88,14 +88,14 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
             <div className="cabecera-corregida">
               <h3 className="seccion-ficha">{x.tipo === "Simplificada" ? "Ticket" : x.tipo === "Rectificativa" ? "Rectificativa" : "Factura"} <Enlace a={`/facturas/${x.id}`} className="mono">{x.numero}</Enlace> del {fecha(x.fechaEmision)}</h3>
               <span className="acciones-corregida">
-                {quedaAlgo && <button type="button" className="btn small terciario" onClick={() => quitarTodo(x)}>Quitarlo todo</button>}
-                {cambiadas.length + otros.length > 0 && <button type="button" className="btn small terciario" onClick={() => { dejarComoEstaban(x.lineas.map((l) => l.id)); suplidosComoEstaban(suplidos.map((s) => s.id)); }}>Dejarla como estaba</button>}
-                {varias && <button type="button" className="btn small terciario" aria-label={`No corregir la ${x.numero}`} onClick={() => onDejarFuera(x.id)}>No corregir esta</button>}
+                {quedaAlgo && <button type="button" className="btn small terciario" onClick={() => quitarTodo(x)}>Quitar todo</button>}
+                {cambiadas.length + otros.length > 0 && <button type="button" className="btn small terciario" onClick={() => { dejarComoEstaban(x.lineas.map((l) => l.id)); suplidosComoEstaban(suplidos.map((s) => s.id)); }}>Restaurar</button>}
+                {varias && <button type="button" className="btn small terciario" aria-label={`Excluir la ${x.numero}`} onClick={() => onDejarFuera(x.id)}>Excluir de la rectificación</button>}
               </span>
             </div>
-            {x.correcciones.length > 0 && <p className="nota-corregida">Se facturaron {dinero(x.emitida.total)}. Está como la dejó{x.correcciones.length > 1 ? "n las rectificativas" : " la rectificativa"} {x.correcciones.map((c) => c.numero).join(", ")}: {dinero(x.importes.total)}.</p>}
+            {x.correcciones.length > 0 && <p className="nota-corregida">Facturado {dinero(x.emitida.total)}. Valores de{x.correcciones.length > 1 ? " las rectificativas" : " la rectificativa"} {x.correcciones.map((c) => c.numero).join(", ")}: {dinero(x.importes.total)}.</p>}
             <div className="tabla-desplazable">
-              <table className="tabla-ficha tabla-lineas" aria-label={`Cómo queda la ${x.numero}`}>
+              <table className="tabla-ficha tabla-lineas" aria-label={`Resultado de la ${x.numero}`}>
                 {cabecera("Artículo")}
                 <tbody>
                   {x.lineas.map((l) => {
@@ -110,7 +110,7 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
                           <div className="articulo-linea">
                             {metodo === "Sustitucion" ? <input aria-label={`Descripción de ${l.descripcion}`} maxLength={300} value={e.descripcion} onChange={(ev) => escribir(l, { descripcion: ev.target.value })} /> : <span className={quitada ? "linea-quitada" : undefined}>{l.descripcion}</span>}
                             {(l.albaranNumero || l.entregadoANombre || l.facturada !== l.cantidad) && (
-                              <span className="dato-menor">{[l.albaranNumero && `Albarán ${l.albaranNumero}`, l.entregadoANombre && `Entregado a ${l.entregadoANombre}`, l.facturada !== l.cantidad && `Se facturaron ${cantidad(l.facturada)}`].filter(Boolean).join(" · ")}</span>
+                              <span className="dato-menor">{[l.albaranNumero && `Albarán ${l.albaranNumero}`, l.entregadoANombre && `Entregado a ${l.entregadoANombre}`, l.facturada !== l.cantidad && `Facturado ${cantidad(l.facturada)}`].filter(Boolean).join(" · ")}</span>
                             )}
                           </div>
                         </td>
@@ -122,7 +122,7 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
                         <td data-titulo="Impuesto"><SelectorIva corto valor={e.codigoIva} opciones={deVenta} nombre={`Impuesto de ${l.descripcion}`} onCambio={(codigoIva) => escribir(l, { codigoIva })} /></td>
                         <td data-titulo={deTicket ? "Importe" : "Base"} className="num">{dinero(importe)}{importe !== antes && <span className="dato-menor">Antes, {dinero(antes)}</span>}</td>
                         <td className="acciones-fila">
-                          {cambia ? <button type="button" className="btn small ghost" aria-label={`Dejar ${l.descripcion} como estaba`} onClick={() => dejarComoEstaban([l.id])}>Deshacer</button>
+                          {cambia ? <button type="button" className="btn small ghost" aria-label={`Restaurar ${l.descripcion}`} onClick={() => dejarComoEstaban([l.id])}>Deshacer</button>
                             : !quitada && <button type="button" className="btn small ghost" aria-label={`Quitar ${l.descripcion}`} onClick={() => escribir(l, { cantidad: "0" })}>Quitar</button>}
                         </td>
                       </tr>
@@ -143,7 +143,7 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
                         <td data-titulo="Factura o recibo">{s.justificante}</td>
                         <td data-titulo="Importe" className="num"><input type="number" step="any" min={0} className="num" aria-label={`Importe del suplido ${s.concepto}`} value={form.suplidos[s.id] ?? String(s.importe)} onChange={(e) => ponerSuplido(s.id, e.target.value)} />{cambia && <span className="dato-menor">Antes, {dinero(s.importe)}</span>}</td>
                         <td className="acciones-fila">
-                          {cambia ? <button type="button" className="btn small ghost" aria-label={`Dejar el suplido ${s.concepto} como estaba`} onClick={() => suplidosComoEstaban([s.id])}>Deshacer</button>
+                          {cambia ? <button type="button" className="btn small ghost" aria-label={`Restaurar el suplido ${s.concepto}`} onClick={() => suplidosComoEstaban([s.id])}>Deshacer</button>
                             : s.importe !== 0 && <button type="button" className="btn small ghost" aria-label={`Quitar el suplido ${s.concepto}`} onClick={() => ponerSuplido(s.id, "0")}>Quitar</button>}
                         </td>
                       </tr>
@@ -152,17 +152,17 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
                 </tbody>
               </table>
             )}
-            {x.impuestoPlasticoAparte && <p className="nota-totales" role="note">El impuesto de los envases de plástico va en su línea y se calcula solo, con lo que quede.</p>}
+            {x.impuestoPlasticoAparte && <p className="nota-totales" role="note">El impuesto de los envases de plástico se calcula automáticamente en su línea.</p>}
           </section>
         );
       })}
 
       {onOtras && <p className="mas-facturas"><button type="button" className="btn small secondary" onClick={onOtras}>Corregir también otras facturas</button></p>}
 
-      <section aria-label="Lo que se añade">
-        <h3 className="seccion-ficha">Lo que se añade</h3>
+      <section aria-label="Líneas añadidas">
+        <h3 className="seccion-ficha">Líneas añadidas</h3>
         <div className="rejilla anadir-lineas">
-          <Campo etiqueta="Un artículo que faltaba" id="rf_articulo" ancho={3}><BuscadorArticulo key={busquedas} id="rf_articulo" uso="Venta" clienteId={propuesta.clienteId ?? undefined} onElegir={anadirArticulo} /></Campo>
+          <Campo etiqueta="Artículo omitido" id="rf_articulo" ancho={3}><BuscadorArticulo key={busquedas} id="rf_articulo" uso="Venta" clienteId={propuesta.clienteId ?? undefined} onElegir={anadirArticulo} /></Campo>
         </div>
         <div className="botones-lineas">
           <button type="button" className="btn small secondary" onClick={() => anadir({ resta: true, ...(variosIvas && { codigoIva: "" }) })}>Un descuento</button>
@@ -207,10 +207,10 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
                         </td>
                       )}
                       {l.resta ? (
-                        <td data-titulo="Se descuentan" className="num" colSpan={3}>
+                        <td data-titulo="A descontar" className="num" colSpan={3}>
                           <span className="cantidad-unidad">
-                            <input type="number" step="any" min={0} className="num" aria-label={`Cuánto se descuenta por ${nombre}`} value={l.precio} onChange={(e) => cambiarAnadida(l.clave, { precio: e.target.value })} />
-                            <select aria-label={`En qué se descuenta ${nombre}`} value={l.enPorcentaje ? "%" : ""} onChange={(e) => cambiarAnadida(l.clave, { enPorcentaje: e.target.value === "%" })}>
+                            <input type="number" step="any" min={0} className="num" aria-label={`Descuento de ${nombre}`} value={l.precio} onChange={(e) => cambiarAnadida(l.clave, { precio: e.target.value })} />
+                            <select aria-label={`Tipo de descuento de ${nombre}`} value={l.enPorcentaje ? "%" : ""} onChange={(e) => cambiarAnadida(l.clave, { enPorcentaje: e.target.value === "%" })}>
                               <option value="">{simbolo}</option>
                               <option value="%">%</option>
                             </select>
@@ -223,7 +223,7 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
                           <td data-titulo="Dto. %" className="num"><input type="number" step="any" min={0} max={100} className="num corto" aria-label={`Descuento de ${nombre}`} value={l.descuento} onChange={(e) => cambiarAnadida(l.clave, { descuento: e.target.value })} /></td>
                         </>
                       )}
-                      <td data-titulo="Impuesto"><SelectorIva corto valor={l.codigoIva} opciones={deVenta} vacio={l.resta && (variosIvas || !l.codigoIva) ? "El de cada línea" : undefined} nombre={`Impuesto de ${nombre}`} onCambio={(codigoIva) => cambiarAnadida(l.clave, { codigoIva })} /></td>
+                      <td data-titulo="Impuesto"><SelectorIva corto valor={l.codigoIva} opciones={deVenta} vacio={l.resta && (variosIvas || !l.codigoIva) ? "Según línea" : undefined} nombre={`Impuesto de ${nombre}`} onCambio={(codigoIva) => cambiarAnadida(l.clave, { codigoIva })} /></td>
                       <td data-titulo={deTicket ? "Importe" : "Base"} className="num">{l.precio.trim() === "" ? "" : dinero(importe)}</td>
                       <td className="acciones-fila"><button type="button" className="btn small ghost" aria-label={`Quitar ${nombre}`} onClick={() => onCambio((f) => ({ ...f, anadidas: f.anadidas.filter((y) => y.clave !== l.clave) }))}>Quitar</button></td>
                     </tr>

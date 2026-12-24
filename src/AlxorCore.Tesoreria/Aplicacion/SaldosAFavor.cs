@@ -109,7 +109,7 @@ public sealed class SaldosAFavor : ICompensacionAbonos
             if (await _cambios.AEurosAsync(empresaId, cuenta.Factura.Divisa, suyo, fecha, ct).ConfigureAwait(false) is not { } alDia)
             {
                 return Resultado.Fallo(Error.Validacion("divisa.sin_tasa",
-                    $"No hay un tipo de cambio de {cuenta.Factura.Divisa} para el {fecha:dd/MM/yyyy}: di cuántos euros han salido del banco."));
+                    $"Sin tipo de cambio de {cuenta.Factura.Divisa} para el {fecha:dd/MM/yyyy}: indica el importe en euros salido del banco."));
             }
 
             euros = alDia;
@@ -135,12 +135,12 @@ public sealed class SaldosAFavor : ICompensacionAbonos
         var con = (comando.Facturas ?? []).Where(f => f.Importe != 0m).ToList();
         if (con.Count == 0)
         {
-            return Resultado.Fallo(Error.Validacion("compensacion.sin_facturas", "Elige con qué facturas se compensa."));
+            return Resultado.Fallo(Error.Validacion("compensacion.sin_facturas", "Selecciona las facturas a compensar."));
         }
 
         if (con.Exists(f => f.Importe < 0m) || con.Exists(f => f.FacturaId == facturaId) || con.DistinctBy(f => f.FacturaId).Count() != con.Count)
         {
-            return Resultado.Fallo(Error.Validacion("compensacion.no_valida", "Cada factura se compensa una vez, con un importe mayor que cero."));
+            return Resultado.Fallo(Error.Validacion("compensacion.no_valida", "Cada factura se compensa una sola vez, con un importe mayor que cero."));
         }
 
         // Siempre en el mismo orden, para que dos compensaciones cruzadas no se esperen la una a la otra.
@@ -309,7 +309,7 @@ public sealed class SaldosAFavor : ICompensacionAbonos
 
         if (esta.AFavor && otra.AFavor)
         {
-            return Error.Conflicto("compensacion.sin_pendiente", $"En la factura {otra.Factura.NumeroCompleto} no queda nada por pagar.");
+            return Error.Conflicto("compensacion.sin_pendiente", $"La factura {otra.Factura.NumeroCompleto} no tiene importe pendiente de pago.");
         }
 
         if (esta.Factura.ClienteId is null || esta.Factura.ClienteId != otra.Factura.ClienteId)
@@ -326,13 +326,13 @@ public sealed class SaldosAFavor : ICompensacionAbonos
         var corta = importe > esta.Saldo ? esta : importe > otra.Saldo ? otra : null;
         return corta is null ? null
             : corta.EnRemesa > 0m ? Error.Conflicto("factura.en_remesa",
-                $"De la factura {corta.Factura.NumeroCompleto} quedan {Redondeo.Formatear(corta.EnRemesa)} € en una remesa que el banco aún puede cargar: solo se pueden compensar {Redondeo.Formatear(corta.Saldo)} {corta.Factura.Divisa}.")
+                $"La factura {corta.Factura.NumeroCompleto} tiene {Redondeo.Formatear(corta.EnRemesa)} € en una remesa en curso: solo se pueden compensar {Redondeo.Formatear(corta.Saldo)} {corta.Factura.Divisa}.")
             : Error.Conflicto("compensacion.excesiva",
                 $"De la factura {corta.Factura.NumeroCompleto} solo se pueden compensar {Redondeo.Formatear(corta.Saldo)} {corta.Factura.Divisa}.");
     }
 
     private static Error SinSaldoAFavor(FacturaDto factura) =>
-        Error.Conflicto("factura.sin_saldo_a_favor", $"El cliente no tiene nada a favor en la factura {factura.NumeroCompleto}.");
+        Error.Conflicto("factura.sin_saldo_a_favor", $"La factura {factura.NumeroCompleto} no tiene saldo a favor del cliente.");
 
     /// <summary>Cómo está la cuenta de una factura que vale.</summary>
     private async Task<Resultado<CuentaDeFactura>> CuentaAsync(Guid empresaId, Guid facturaId, CancellationToken ct)

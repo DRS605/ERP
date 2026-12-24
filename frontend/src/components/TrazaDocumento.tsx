@@ -33,7 +33,7 @@ export function TrazaDocumento({ tipo, id, version = "" }: Props) {
   return (
     <section className="traza-documento" aria-label="Documentos relacionados">
       <h3 className="seccion-ficha">Documentos relacionados</h3>
-      {error ? <p className="aviso error" role="alert">{error}</p> : traza === null ? <p className="muted">Cargando…</p> : traza.length <= 1 ? <p className="vacio-ficha">Todavía no sale de ningún otro documento ni ha dado lugar a otro.</p> : (
+      {error ? <p className="aviso error" role="alert">{error}</p> : traza === null ? <p className="muted">Cargando…</p> : traza.length <= 1 ? <p className="vacio-ficha">Sin documentos relacionados.</p> : (
         <ol>{pasos.map((p) => <Paso key={p.tipo} paso={p} este={id} />)}</ol>
       )}
     </section>
@@ -56,7 +56,7 @@ function Paso({ paso, este }: { paso: PasoDeTraza; este: string }) {
             <li key={d.id} aria-current={d.id === este ? "true" : undefined}>
               <span className="numero-traza">
                 {d.id === este ? <strong className="mono entero">{d.numero}</strong> : <Enlace a={`${ruta}/${d.id}`} className="mono entero">{sinEfecto(d) ? <s>{d.numero}</s> : d.numero}</Enlace>}
-                {d.referencia && <span className="dato-menor">Su ref. {d.referencia}</span>}
+                {d.referencia && <span className="dato-menor">Ref. cliente {d.referencia}</span>}
                 {d.de.length > 0 && <span className="dato-menor">De {d.de.join(", ")}</span>}
               </span>
               <span className="fecha-traza">{fecha(d.fecha)}</span>

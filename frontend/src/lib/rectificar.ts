@@ -211,20 +211,20 @@ const sirve = (l: LineaAnadida) => (!!l.productoId || l.descripcion.trim() !== "
 
 /** Qué le falta para poder emitirla; vacío si nada. */
 export function faltaEnRectificativa(f: FormularioRectificar, p: RectificacionPropuesta, cuerpo: CuerpoRectificar): string {
-  if (!f.causa) return "Elige por qué se corrige.";
-  if (f.causa === "Otra" && !f.motivo.trim()) return "Explica por qué se corrige.";
-  if (noSePuedenCorregirSusDatos(f, p)) return "Los datos del cliente solo se corrigen haciendo la factura entera otra vez.";
-  if (f.anadidas.some((l) => !sirve(l))) return "Termina o quita la línea que has empezado a añadir.";
+  if (!f.causa) return "Selecciona la causa.";
+  if (f.causa === "Otra" && !f.motivo.trim()) return "Indica la explicación de la corrección.";
+  if (noSePuedenCorregirSusDatos(f, p)) return "Los datos del cliente solo se corrigen con una factura completa por sustitución.";
+  if (f.anadidas.some((l) => !sirve(l))) return "Completa o quita la línea añadida.";
   const sinPrecio = f.anadidas.find((l) => l.productoId && l.precio.trim() === "");
-  if (sinPrecio && f.anadidas.some((l) => l.resta && (l.enPorcentaje || !l.codigoIva))) return `Pon el precio de «${sinPrecio.descripcion}»: el descuento se calcula con él.`;
-  if (p.facturas.length > 1 && f.anadidas.some((l) => l.productoId && !l.facturaId)) return "Di de qué factura es cada artículo que se añade.";
-  if (cuerpo.metodo === "Sustitucion" && f.suplidosNuevos.some((s) => !sirveSuplido(s))) return "Termina o quita el suplido que has empezado a añadir.";
-  if (cuerpo.metodo === "Diferencias" && cuerpo.lineas.length === 0) return cuerpo.suplidos.length > 0 ? SOLO_SUPLIDOS : "Cambia lo que haga falta en las líneas.";
+  if (sinPrecio && f.anadidas.some((l) => l.resta && (l.enPorcentaje || !l.codigoIva))) return `Indica el precio de «${sinPrecio.descripcion}»: el descuento se calcula sobre él.`;
+  if (p.facturas.length > 1 && f.anadidas.some((l) => l.productoId && !l.facturaId)) return "Indica la factura de cada artículo añadido.";
+  if (cuerpo.metodo === "Sustitucion" && f.suplidosNuevos.some((s) => !sirveSuplido(s))) return "Completa o quita el suplido añadido.";
+  if (cuerpo.metodo === "Diferencias" && cuerpo.lineas.length === 0) return cuerpo.suplidos.length > 0 ? SOLO_SUPLIDOS : "Modifica las líneas que correspondan.";
   return "";
 }
 
 /** Un suplido no es de la venta: con él solo no hay nada que rectificar por diferencias. */
-export const SOLO_SUPLIDOS = "Un suplido no es parte de la venta: para cambiar solo eso, haz la factura entera otra vez.";
+export const SOLO_SUPLIDOS = "Un suplido no forma parte de la venta: para corregirlo solo, usa la factura completa por sustitución.";
 
 /** Con qué se calcula cómo quedaría mientras se escribe. Null si todavía no cambia nada. */
 export function cuerpoParaPrever(f: FormularioRectificar, p: RectificacionPropuesta, cuerpo: CuerpoRectificar) {

@@ -15,7 +15,7 @@ public class ReclamacionVentaTests
     private static readonly Autor Ana = new(Guid.NewGuid(), "Ana");
     private static readonly Autor Luis = new(Guid.NewGuid(), "Luis");
     private static readonly MotivoIncidencia Roto = MotivoIncidencia.Crear(Guid.NewGuid(), new("ROTURA", "Roto en el transporte", ParaReclamaciones: true)).Valor;
-    private static readonly MotivoIncidencia Precio = MotivoIncidencia.Crear(Guid.NewGuid(), new("PRECIO", "No está de acuerdo con el precio", ParaDevoluciones: false, ParaReclamaciones: true)).Valor;
+    private static readonly MotivoIncidencia Precio = MotivoIncidencia.Crear(Guid.NewGuid(), new("PRECIO", "Disconformidad con el precio", ParaDevoluciones: false, ParaReclamaciones: true)).Valor;
 
     private static NuevaLineaReclamacion Linea(decimal cantidad, decimal vendida = 10m, decimal? precio = 2m, decimal descuento = 0m, decimal? importe = null, bool mercancia = true, string? lote = null) =>
         new(Guid.NewGuid(), Guid.NewGuid(), "AV2026/00001", new DateOnly(2026, 3, 1), null, null, null, null, Guid.NewGuid(), "Tomate", null, mercancia, cantidad, vendida, precio, descuento, "IVA21", lote, importe);
@@ -48,7 +48,7 @@ public class ReclamacionVentaTests
 
         (r.NumeroCompleto, r.Estado, r.Descripcion, r.SinResolver, r.Reclamado, r.Reconocido, r.PorCompensar).Should().Be(("RC2026/00004", EstadoReclamacionVenta.Abierta, "Han llegado rotos.", true, 8.70m, 0m, 0m));
         r.Lineas.Select(l => (l.Orden, l.ImporteReclamado, l.BaseVendida, l.Compensacion)).Should().Equal((1, 7.20m, 18m, null), (2, 1.50m, 20m, null));
-        r.Apuntes.Select(a => (a.Texto, a.Usuario, a.Automatico)).Should().Equal(("La da de alta.", "Ana", true));
+        r.Apuntes.Select(a => (a.Texto, a.Usuario, a.Automatico)).Should().Equal(("Alta.", "Ana", true));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class ReclamacionVentaTests
 
         // Lo último, lo primero.
         r.Apuntes.Select(a => (a.Texto, a.Usuario, a.Automatico)).Should().Equal(("La deja sin responsable.", "Ana", true), ("Hablo con el almacén.", "Luis", false), ("Empieza a mirarla.", "Luis", true),
-            ("Pasa a llevarla Luis.", "Ana", true), ("La da de alta.", "Ana", true));
+            ("Pasa a llevarla Luis.", "Ana", true), ("Alta.", "Ana", true));
         (r.ResponsableId, r.ResponsableNombre).Should().Be((null, null));
     }
 

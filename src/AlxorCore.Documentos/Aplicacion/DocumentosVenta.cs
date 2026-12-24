@@ -130,7 +130,7 @@ public sealed class GenerarPdfAlbaranVenta
         var ids = (albaranIds ?? []).Distinct().ToList();
         if (ids.Count is 0 or > MaximoVarios)
         {
-            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("albaranventa.cuantos_imprimir", $"Elige entre 1 y {MaximoVarios} albaranes para imprimirlos juntos."));
+            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("albaranventa.cuantos_imprimir", $"Selecciona entre 1 y {MaximoVarios} albaranes para imprimirlos juntos."));
         }
 
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);

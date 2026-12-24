@@ -23,9 +23,9 @@ export function CopiarArticulos({ alcances, onCerrar, onAplicados }: Props) {
   const { previo, error } = usePrevioFichas("/productos/copiar", cuerpo);
 
   async function guardar() {
-    if (!cuerpo) throw new Error("motivo" in pedido ? pedido.motivo : "Elige qué dato se cambia.");
+    if (!cuerpo) throw new Error("motivo" in pedido ? pedido.motivo : "Selecciona el dato a modificar.");
     if (error) throw new Error(error);
-    if (previo && previo.nuevos === 0) throw new Error("No se puede copiar ninguno: mira por qué en la lista.");
+    if (previo && previo.nuevos === 0) throw new Error("Ninguno se puede copiar: consulta el motivo en la lista.");
     onAplicados(resumenFichas(await api.post<ResultadoFichas>("/productos/copiar", { ...cuerpo, previsualizar: false }), "copiar"));
   }
 
@@ -42,7 +42,7 @@ export function CopiarArticulos({ alcances, onCerrar, onAplicados }: Props) {
           <input id="cp_por" autoComplete="off" value={por} onChange={(e) => setPor(e.target.value)} />
         </div>
       </div>
-      <p className="nota-precios">Cada copia toma el siguiente código de su familia. No se copian los códigos de barras, los componentes, los proveedores ni las variantes.</p>
+      <p className="nota-precios">Cada copia toma el siguiente código de su familia. No se copian códigos de barras, componentes, proveedores ni variantes.</p>
       {campos === null ? <p className="vacio-ficha">Cargando…</p> : <CambiosComunes campos={campos} cambios={cambios} onCambio={setCambios} />}
       {error && <p className="aviso error" role="alert">{error}</p>}
       {cuerpo && !previo && !error && <p className="vacio-ficha">Calculando las copias…</p>}

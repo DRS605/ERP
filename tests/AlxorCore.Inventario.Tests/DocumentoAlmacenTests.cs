@@ -54,7 +54,7 @@ public class DocumentoAlmacenTests
 
         (documento.Estado, documento.NumeroCompleto, documento.Importe, documento.RegistradoPor).Should().Be((EstadoDocumentoAlmacen.Registrado, numero, importe, Ana));
         documento.Lineas.Select(l => (l.Orden, l.Lote, l.Cantidad)).Should().Equal((1, "A", 1m), (2, "B", 2m));
-        documento.Editar(Cabecera(), [Linea()], _reloj).Error.Mensaje.Should().Be("El documento ya está registrado y no se puede cambiar: anúlalo y haz otro.");
+        documento.Editar(Cabecera(), [Linea()], _reloj).Error.Mensaje.Should().Be("El documento ya está registrado y no se puede cambiar: anúlalo y crea otro.");
         documento.Registrar(8, [new LineaMovida(Linea())], Ana, _reloj).Error.Codigo.Should().Be("documento_almacen.no_es_borrador");
     }
 
@@ -88,11 +88,11 @@ public class DocumentoAlmacenTests
         string Mal(TipoDocumentoAlmacen tipo, params DatosLineaAlmacen[] lineas) => DocumentoAlmacen.Crear(Empresa, tipo, Cabecera(), lineas, Ana, _reloj).Error.Mensaje;
 
         Mal(TipoDocumentoAlmacen.Salida, Linea(), Linea(0m)).Should().Be("Línea 2, «Tomate»: la cantidad debe ser mayor que cero.");
-        Mal(TipoDocumentoAlmacen.Regularizacion, Linea(-1m)).Should().Be("Línea 1, «Tomate»: lo que hay no puede ser negativo.");
+        Mal(TipoDocumentoAlmacen.Regularizacion, Linea(-1m)).Should().Be("Línea 1, «Tomate»: la cantidad no puede ser negativa.");
         Mal(TipoDocumentoAlmacen.Entrada, Linea(coste: -1m)).Should().Be("Línea 1, «Tomate»: el coste no puede ser negativo.");
         Mal(TipoDocumentoAlmacen.Entrada, Linea(lote: new string('x', 81))).Should().Contain("el lote no puede pasar de 80");
         var tomate = Guid.NewGuid();
-        Mal(TipoDocumentoAlmacen.Regularizacion, Linea(1m, "A", tomate), Linea(2m, " A ", tomate)).Should().Be("«Tomate» está dos veces en el mismo sitio y lote.");
+        Mal(TipoDocumentoAlmacen.Regularizacion, Linea(1m, "A", tomate), Linea(2m, " A ", tomate)).Should().Be("«Tomate» está duplicado en la misma ubicación y lote.");
         DocumentoAlmacen.Crear(Empresa, TipoDocumentoAlmacen.Salida, Cabecera(Hoy.AddDays(1)), [Linea()], Ana, _reloj).Error.Codigo.Should().Be("documento_almacen.fecha_futura");
         DocumentoAlmacen.Crear(Empresa, TipoDocumentoAlmacen.Salida, Cabecera(persona: new string('x', 121)), [Linea()], Ana, _reloj).Error.Codigo.Should().Be("documento_almacen.persona_larga");
         DocumentoAlmacen.Crear(Empresa, TipoDocumentoAlmacen.Salida, Cabecera(), [.. Enumerable.Range(0, 501).Select(_ => Linea())], Ana, _reloj).Error.Codigo
@@ -141,7 +141,7 @@ public class DocumentoAlmacenTests
         var linea = d.Lineas[0].Id;
         string Mal(DateOnly fecha, params LineaRecibida[] lineas) => d.Recibir(fecha, null, null, null, lineas, Ana, _reloj).Error.Codigo;
 
-        d.Recibir(Hoy, null, null, null, [new LineaRecibida(linea, 11m)], Ana, _reloj).Error.Mensaje.Should().Be("Línea 1, «Tomate»: de camino hay 10. Si ha llegado más, recibe eso y regulariza lo que sobra.");
+        d.Recibir(Hoy, null, null, null, [new LineaRecibida(linea, 11m)], Ana, _reloj).Error.Mensaje.Should().Be("Línea 1, «Tomate»: hay 10 en tránsito. Si se ha recibido más, registra el exceso con una regularización.");
         Mal(Hoy, new LineaRecibida(linea, 6m, null, 3m, 2m)).Should().Be("documento_almacen.llega_de_mas");
         Mal(Hoy, new LineaRecibida(linea, -1m)).Should().Be("documento_almacen.linea_no_valida");
         Mal(Hoy, new LineaRecibida(Guid.NewGuid(), 1m)).Should().Be("documento_almacen.linea_no_valida");

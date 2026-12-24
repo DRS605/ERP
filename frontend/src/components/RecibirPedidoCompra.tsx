@@ -63,7 +63,7 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
       lineaPedidoId: l.id, cantidad: llega(l.id),
       ...(reglasDe(l.id).trazabilidad === "Ninguna" ? { lote: lineas[l.id].lote.trim() || null } : { lotes: cuerpoLotes(lotes[l.id], entra(l.id), reglasDe(l.id), l.descripcion) }),
     }));
-    if (recibidas.length === 0) throw new Error("Indica qué cantidad ha llegado de alguna línea.");
+    if (recibidas.length === 0) throw new Error("Indica la cantidad recibida de alguna línea.");
     const albaran = await api.post<{ avisos?: string[] | null; lineas?: LineaRecibida[] | null } | undefined>(`/compras/pedidos/${pedido.id}/recibir`, {
       lineas: recibidas, almacenId: form.almacenId || null, referencia: form.referencia.trim() || null, fecha: form.fecha || null, serie: numeracion.serie, actualizarPrecios: cambios.length > 0 ? actualizar : null,
     });
@@ -126,11 +126,11 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
       {cambios.length > 0 && (
         <>
           <h3 className="seccion-ficha">{cambios.length === 1 ? "Un precio ha cambiado" : `${cambios.length} precios han cambiado`}</h3>
-          <table className="tabla-ficha" aria-label="Precios que cambian">
+          <table className="tabla-ficha" aria-label="Precios modificados">
             <thead>
               <tr>
                 <th>Artículo</th>
-                <th className="num">Tenía</th>
+                <th className="num">Precio anterior</th>
                 <th className="num">En este pedido</th>
                 <th className="num">Variación</th>
               </tr>
@@ -139,7 +139,7 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
               {cambios.map((c) => (
                 <tr key={c.lineaId}>
                   <td data-titulo="Artículo">{c.articulo}</td>
-                  <td data-titulo="Tenía" className="num">{c.anterior === null ? "Sin precio" : `${eurLinea(c.anterior)}/${c.unidad}`}</td>
+                  <td data-titulo="Precio anterior" className="num">{c.anterior === null ? "Sin precio" : `${eurLinea(c.anterior)}/${c.unidad}`}</td>
                   <td data-titulo="En este pedido" className="num"><strong>{eurLinea(c.nuevo)}</strong>/{c.unidad}</td>
                   <td data-titulo="Variación" className="num">{c.anterior ? <span className={`pill ${c.nuevo > c.anterior ? "err" : "ok"}`}>{variacion(c.anterior, c.nuevo)}</span> : ""}</td>
                 </tr>
@@ -148,12 +148,12 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
           </table>
           <label className="casilla">
             <input type="checkbox" checked={actualizar} onChange={(e) => setElegido(e.target.checked)} />
-            Guardarlos como precios del proveedor desde el {fecha(pedido.fecha)}, para los próximos pedidos
+            Guardar como precios del proveedor desde el {fecha(pedido.fecha)}, para los próximos pedidos
           </label>
         </>
       )}
       {pedido.lineas.some((l) => l.productoId) && (
-        <label className="casilla"><input type="checkbox" checked={etiquetar} onChange={(e) => setEtiquetar(e.target.checked)} /> Imprimir después las etiquetas de lo recibido</label>
+        <label className="casilla"><input type="checkbox" checked={etiquetar} onChange={(e) => setEtiquetar(e.target.checked)} /> Imprimir etiquetas al recibir</label>
       )}
     </Modal>
   );

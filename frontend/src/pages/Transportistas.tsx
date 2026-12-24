@@ -119,7 +119,7 @@ export function Transportistas() {
                 nombres={["transportista", "transportistas"]}
                 claveFila={(t) => t.id}
                 onFila={(t) => abrir(t)}
-                vacio={busqueda || filtro !== "todos" ? "Ninguno coincide con la búsqueda." : "Aún no hay transportistas. Da de alta el primero."}
+                vacio={busqueda || filtro !== "todos" ? "Sin resultados." : "No hay transportistas."}
               />
             </div>
           )}

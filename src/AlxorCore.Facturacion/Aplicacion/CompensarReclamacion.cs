@@ -45,7 +45,7 @@ public sealed class CompensacionesDeReclamacion
     internal static Error? NoCubre(ReclamacionVenta reclamacion, DevolucionVenta devolucion) =>
         reclamacion.PuedeCompensarse() is { EsFallo: true } no ? no.Error
         : Cubre(reclamacion, devolucion).Count > 0 ? null
-        : Error.Validacion("devolucion.no_es_lo_reclamado", $"Nada de lo que lleva es lo que falta por descontar en la reclamación {reclamacion.NumeroCompleto}.");
+        : Error.Validacion("devolucion.no_es_lo_reclamado", $"Ninguna línea corresponde al importe pendiente de descontar de la reclamación {reclamacion.NumeroCompleto}.");
 
     private static List<ParteCompensada> Cubre(ReclamacionVenta reclamacion, DevolucionVenta devolucion)
     {
@@ -91,7 +91,7 @@ public sealed class CompensacionesDeReclamacion
             if (lleva != 0m)
             {
                 return Error.Conflicto("albaranventa.abono_de_reclamacion",
-                    $"El abono de la reclamación {reclamacion.NumeroCompleto} es de {albaran.Moneda.Formatear(abonado)}: déjalo como está o quítalo del todo, y vuelve a quedar por compensar.");
+                    $"El abono de la reclamación {reclamacion.NumeroCompleto} es de {albaran.Moneda.Formatear(abonado)}: mantenlo sin cambios o elimínalo por completo, y volverá a quedar pendiente de compensar.");
             }
 
             reclamacion.QuitarCompensacion(albaran.Id, await _usuarios.ActualAsync(ct).ConfigureAwait(false), _reloj.AhoraUtc);
@@ -140,12 +140,12 @@ internal sealed record PlanDeCompensacion(IReadOnlyList<(AlbaranVenta Albaran, L
             ?? reclamacion.Lineas.Where(l => l.ImportePendiente > 0m).Select(l => new LineaAbonoReclamacion(l.Id, l.ImportePendiente)).ToList();
         if (estas.Count == 0)
         {
-            return No(Error.Validacion("reclamacion.nada_que_abonar", $"En la reclamación {reclamacion.NumeroCompleto} no hay nada por abonar."));
+            return No(Error.Validacion("reclamacion.nada_que_abonar", $"La reclamación {reclamacion.NumeroCompleto} no tiene importes pendientes de abonar."));
         }
 
         if (estas.GroupBy(l => l.LineaId).Any(g => g.Any(l => l.Importe < 0m) || g.Sum(l => l.Importe) > (lineas.GetValueOrDefault(g.Key)?.ImportePendiente ?? 0m)))
         {
-            return No(Error.Validacion("reclamacion.compensa_de_mas", $"Se quiere abonar más de lo que falta de la reclamación {reclamacion.NumeroCompleto}."));
+            return No(Error.Validacion("reclamacion.compensa_de_mas", $"El importe a abonar supera el pendiente de la reclamación {reclamacion.NumeroCompleto}."));
         }
 
         var (enAlbaranes, enFacturas) = (new List<(AlbaranVenta, LineaReclamacionVenta, decimal)>(), new List<AbonoPorReclamacion>());
@@ -177,7 +177,7 @@ internal sealed record PlanDeCompensacion(IReadOnlyList<(AlbaranVenta Albaran, L
             // De un albarán, lo que aún no va en ninguna factura ni se ha devuelto.
             if (delAlbaran is not { Albaran: var albaran, Linea: var entregada } || entregada.Cantidad <= entregada.CantidadFacturada + entregada.CantidadDescontada)
             {
-                return No(Error.Conflicto("reclamacion.ya_no_se_cobra", $"Por «{linea.Descripcion}» ya no se le cobra tanto: se le ha quitado de la factura. Cierra la reclamación sin compensar lo que falta o ábrela de nuevo para contestar otra cosa."));
+                return No(Error.Conflicto("reclamacion.ya_no_se_cobra", $"«{linea.Descripcion}» ya se ha reducido en la factura. Cierra la reclamación sin compensar el resto o reábrela para modificar la respuesta."));
             }
 
             if (NoSeAbona(albaran, linea) is { } noSePuede)
@@ -206,9 +206,9 @@ internal sealed record PlanDeCompensacion(IReadOnlyList<(AlbaranVenta Albaran, L
 
     /// <summary>Por qué no se le puede descontar en el albarán. Null si sí.</summary>
     private static Error? NoSeAbona(AlbaranVenta albaran, LineaReclamacionVenta linea) =>
-        albaran.Estado is EstadoAlbaranVenta.Anulado ? Error.Conflicto("reclamacion.albaran_anulado", $"El albarán {albaran.NumeroCompleto} está anulado: por «{linea.Descripcion}» no se le va a cobrar nada.")
-        : albaran.Estado is EstadoAlbaranVenta.SinFactura ? Error.Conflicto("reclamacion.no_se_cobro", $"El albarán {albaran.NumeroCompleto} se cerró sin factura: por «{linea.Descripcion}» no se le cobra nada que se le pueda abonar.")
-        : albaran.ConAlgoFacturado ? Error.Conflicto("reclamacion.facturado_en_parte", $"«{linea.Descripcion}» aún no se ha facturado, y el albarán {albaran.NumeroCompleto} ya lo está en parte: factura antes lo que falta y abónaselo después.")
+        albaran.Estado is EstadoAlbaranVenta.Anulado ? Error.Conflicto("reclamacion.albaran_anulado", $"El albarán {albaran.NumeroCompleto} está anulado: «{linea.Descripcion}» no se va a facturar.")
+        : albaran.Estado is EstadoAlbaranVenta.SinFactura ? Error.Conflicto("reclamacion.no_se_cobro", $"El albarán {albaran.NumeroCompleto} se cerró sin factura: «{linea.Descripcion}» no tiene importe que abonar.")
+        : albaran.ConAlgoFacturado ? Error.Conflicto("reclamacion.facturado_en_parte", $"«{linea.Descripcion}» está sin facturar y el albarán {albaran.NumeroCompleto}, facturado en parte: factura antes el resto y abónalo después.")
         : null;
 }
 
@@ -294,12 +294,12 @@ public sealed class CompensarReclamacion
             ?? lineas.Values.Where(l => l.CantidadPendiente > 0m).OrderBy(l => l.Orden).Select(l => new LineaReponer(l.Id, l.CantidadPendiente)).ToList();
         if (pedidas.Count == 0 || r.ClienteId is not { } cliente)
         {
-            return No(Error.Validacion("reclamacion.nada_que_reponer", $"En la reclamación {r.NumeroCompleto} no hay nada por reponer."));
+            return No(Error.Validacion("reclamacion.nada_que_reponer", $"La reclamación {r.NumeroCompleto} no tiene cantidades pendientes de reponer."));
         }
 
         if (pedidas.GroupBy(l => l.LineaId).Any(g => g.Any(l => l.Cantidad < 0m) || g.Sum(l => l.Cantidad) > (lineas.GetValueOrDefault(g.Key)?.CantidadPendiente ?? 0m)))
         {
-            return No(Error.Validacion("reclamacion.compensa_de_mas", $"Se quiere reponer más de lo que falta de la reclamación {r.NumeroCompleto}."));
+            return No(Error.Validacion("reclamacion.compensa_de_mas", $"La cantidad a reponer supera la pendiente de la reclamación {r.NumeroCompleto}."));
         }
 
         var motivo = $"Reposición de la reclamación {r.NumeroCompleto}";

@@ -39,8 +39,8 @@ export interface Reposicion {
 
 export const CRITERIOS = [
   { valor: "Habitual", nombre: "El proveedor habitual" },
-  { valor: "Precio", nombre: "El más barato" },
-  { valor: "Plazo", nombre: "El que antes lo sirve" },
+  { valor: "Precio", nombre: "Menor precio" },
+  { valor: "Plazo", nombre: "Menor plazo de entrega" },
 ] as const;
 export type Criterio = (typeof CRITERIOS)[number]["valor"];
 
@@ -116,7 +116,7 @@ export function desgloseComprometido(r: Reposicion): string {
 export function notasEnCamino(r: Reposicion): string[] {
   const notas: string[] = [];
   if (r.enTraspaso > 0) notas.push(`${cantidad(r.enTraspaso)} de otro almacén`);
-  if (r.enFabricacion > 0) notas.push(`${cantidad(r.enFabricacion)} fabricándose`);
+  if (r.enFabricacion > 0) notas.push(`${cantidad(r.enFabricacion)} en fabricación`);
   if (r.yaPropuesto > 0) notas.push(`y ${cantidad(r.yaPropuesto)} propuestas para sus almacenes`);
   if (r.enBorrador > 0) notas.push(`y ${cantidad(r.enBorrador)} en pedidos en borrador`);
   if (r.traspasoEnBorrador > 0) notas.push(`y ${cantidad(r.traspasoEnBorrador)} en traspasos en borrador`);
@@ -134,7 +134,7 @@ export interface SituacionNivel {
 
 export const ESTADOS_NIVEL: { valor: EstadoNivel; nombre: string; tono: string }[] = [
   { valor: "BajoMinimo", nombre: "Bajo mínimo", tono: "err" },
-  { valor: "PorReponer", nombre: "Por reponer", tono: "warn" },
+  { valor: "PorReponer", nombre: "Pendiente de reponer", tono: "warn" },
   { valor: "SobreMaximo", nombre: "Sobre máximo", tono: "warn" },
   { valor: "Bien", nombre: "Bien", tono: "ok" },
 ];

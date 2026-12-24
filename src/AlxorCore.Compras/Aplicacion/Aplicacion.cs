@@ -420,7 +420,7 @@ public sealed class CrearPedido
         if (transportistaDeBaja is not null)
         {
             return Resultado.Fallo<PedidoDto>(Error.Validacion("pedido.transportista_de_baja",
-                $"El transportista «{transportistaDeBaja}» está de baja: elige otro o deja el pedido sin transportista."));
+                $"El transportista «{transportistaDeBaja}» está de baja: selecciona otro o deja el pedido sin transportista."));
         }
 
         var portes = comando.Portes == PortesCompra.NoAplica && ficha is not null ? (PortesCompra)(int)ficha.Portes : comando.Portes;
@@ -689,7 +689,7 @@ public sealed class RecibirMercancia
         var recepciones = (comando.Lineas ?? Array.Empty<RecepcionLineaComando>()).Select(l => (l.LineaPedidoId, l.Cantidad)).ToList();
         if (recepciones.Count == 0)
         {
-            return Resultado.Fallo<AlbaranDto>(Error.Validacion("albaran.sin_lineas", "Indica qué se ha recibido."));
+            return Resultado.Fallo<AlbaranDto>(Error.Validacion("albaran.sin_lineas", "Indica las cantidades recibidas."));
         }
 
         var fecha = comando.Fecha ?? _reloj.Hoy;
@@ -710,7 +710,7 @@ public sealed class RecibirMercancia
             && await _transportistas.ObtenerPorIdAsync(trRecepcion, ct).ConfigureAwait(false) is { Activo: false } deBaja)
         {
             return Resultado.Fallo<AlbaranDto>(Error.Validacion("albaran.transportista_de_baja",
-                $"El transportista «{deBaja.Nombre}» está de baja: elige otro o deja el del pedido."));
+                $"El transportista «{deBaja.Nombre}» está de baja: selecciona otro o deja el del pedido."));
         }
 
         if (_centros is not null && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, pedido.CentroCosteId, ct).ConfigureAwait(false) is { } centroNoValido)

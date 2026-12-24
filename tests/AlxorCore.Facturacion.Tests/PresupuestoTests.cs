@@ -72,7 +72,7 @@ public sealed class PresupuestoTests
     public void Cuando_el_cliente_lo_tiene_solo_cambian_los_dias_que_vale_y_las_notas()
     {
         var p = Enviado();
-        NoSePuede(p.Actualizar(p.ClienteId, p.ClienteNombre, Fecha, Validez, [new NuevaLinea("X", 1m, 1m, "IVA21", 21m)]), "presupuesto.no_editable", "haz una versión nueva");
+        NoSePuede(p.Actualizar(p.ClienteId, p.ClienteNombre, Fecha, Validez, [new NuevaLinea("X", 1m, 1m, "IVA21", 21m)]), "presupuesto.no_editable", "crea una versión nueva");
 
         p.EstablecerCabecera(new CabeceraPresupuesto { Referencia = "OF-1" });
         p.Seguir(Validez.AddDays(10), " Llamar el martes ").EsCorrecto.Should().BeTrue();
@@ -84,7 +84,7 @@ public sealed class PresupuestoTests
         NoSePuede(p.VolverABorrador(), "presupuesto.no_enviado", "no está pendiente");
 
         p.MarcarAceptado(Guid.NewGuid());
-        NoSePuede(p.Seguir(Validez, null), "presupuesto.no_abierto", "ya no está pendiente");
+        NoSePuede(p.Seguir(Validez, null), "presupuesto.no_abierto", "no está pendiente");
         p.Seguir(p.Validez, "Contento con el precio").EsCorrecto.Should().BeTrue("las notas siempre se pueden apuntar");
     }
 
@@ -108,7 +108,7 @@ public sealed class PresupuestoTests
 
         p.VolverAAbrir().EsCorrecto.Should().BeTrue();
         (p.Estado, p.MotivoRechazo, p.RechazadoEn).Should().Be((EstadoPresupuesto.Enviado, null, null));
-        NoSePuede(p.VolverAAbrir(), "presupuesto.no_rechazado", "no está rechazado ni tiene nada cerrado");
+        NoSePuede(p.VolverAAbrir(), "presupuesto.no_rechazado", "no está rechazado ni tiene cantidades cerradas");
 
         var borrador = Nuevo();
         borrador.Rechazar(null, Ahora);
@@ -123,12 +123,12 @@ public sealed class PresupuestoTests
         var linea = p.Lineas[0].Id;
         p.RegistrarPedido([(linea, 10m)]);
         NoSePuede(p.MarcarAceptado(Guid.NewGuid()), "presupuesto.no_borrador", "se factura desde él");
-        NoSePuede(p.PuedePedirse(), "presupuesto.nada_pendiente", "no le queda nada");
+        NoSePuede(p.PuedePedirse(), "presupuesto.nada_pendiente", "no tiene cantidades pendientes");
         p.DeshacerPedido([(linea, 10m)]);
         p.Estado.Should().Be(EstadoPresupuesto.Enviado);
 
         p.RegistrarEntrega([(linea, 3m)]);
-        NoSePuede(p.MarcarAceptado(Guid.NewGuid()), "presupuesto.no_borrador", "ya se está entregando");
+        NoSePuede(p.MarcarAceptado(Guid.NewGuid()), "presupuesto.no_borrador", "ya tiene albaranes");
         p.DeshacerEntrega([(linea, 3m)]);
         p.Estado.Should().Be(EstadoPresupuesto.Enviado);
     }
@@ -158,7 +158,7 @@ public sealed class PresupuestoTests
         linea.Medidas.Should().NotBeSameAs(antes.Medidas);
         linea.Cargos.Should().ContainSingle().Which.Heredado.Should().BeFalse("sigue siendo suyo: al cambiar la versión se vuelve a repartir");
 
-        NoSePuede(p.NuevaVersion(3, Fecha, Validez, Reloj), "presupuesto.sin_version", "versión más nueva");
+        NoSePuede(p.NuevaVersion(3, Fecha, Validez, Reloj), "presupuesto.sin_version", "versión posterior");
         NoSePuede(p.MarcarAceptado(Guid.NewGuid()), "presupuesto.no_borrador", "usa esa");
         NoSePuede(p.RegistrarEntrega([(antes.Id, 1m)]), "presupuesto.no_entregable", "usa esa");
         NoSePuede(p.PuedeCambiarse(), "presupuesto.no_editable", "versión más nueva");

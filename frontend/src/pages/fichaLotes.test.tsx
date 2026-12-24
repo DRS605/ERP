@@ -73,7 +73,7 @@ describe("Los lotes", () => {
   });
 
   it("dice lo que le queda de vida a cada uno", () => {
-    expect([null, 0, 1, 1200, -1, -3].map(vidaQueQueda)).toEqual(["", "Caduca hoy", "Le queda 1 día", "Le quedan 1200 días", "Caducó hace 1 día", "Caducó hace 3 días"]);
+    expect([null, 0, 1, 1200, -1, -3].map(vidaQueQueda)).toEqual(["", "Caduca hoy", "Caduca en 1 día", "Caduca en 1200 días", "Caducó hace 1 día", "Caducó hace 3 días"]);
   });
 
   it("la lista dice qué hay, si se sirve y por qué no, y filtra en el servidor", async () => {
@@ -89,10 +89,10 @@ describe("Los lotes", () => {
   it("se bloquean varios a la vez, solo los que no lo están, y avisa de las reservas", async () => {
     responder({ "/inventario/lotes": { lotes: [lote({ reservado: 5 }), lote({ id: "l3", codigo: "N-3" }), PARADO], hayMas: false } });
     abrir();
-    fireEvent.click(await screen.findByLabelText("Elegir todos los lotes"));
+    fireEvent.click(await screen.findByLabelText("Seleccionar todos los lotes"));
     fireEvent.click(within(screen.getByRole("toolbar")).getByText("Bloquear"));
     const dialogo = screen.getByRole("dialog", { name: "Bloquear 2 lotes" });
-    expect(within(dialogo).getByText("Tiene 5 kg en reservas: esos pedidos se quedarán sin él.")).toBeInTheDocument();
+    expect(within(dialogo).getByText("5 kg en reservas: los pedidos afectados perderán la reserva.")).toBeInTheDocument();
     fireEvent.click(within(dialogo).getByText("Bloquear"));
     expect(await within(dialogo).findByText("Indica el motivo.")).toBeInTheDocument();
     escribir("Motivo", " Análisis de residuos ");
@@ -105,7 +105,7 @@ describe("Los lotes", () => {
   it("quien solo consulta puede sacar etiquetas, pero no bloquear", async () => {
     permisos.sin = "inventario.gestionar";
     abrir();
-    fireEvent.click(await screen.findByLabelText("Elegir N-1"));
+    fireEvent.click(await screen.findByLabelText("Seleccionar N-1"));
     const barra = screen.getByRole("toolbar");
     expect(within(barra).queryByText("Bloquear")).toBeNull();
     expect(within(barra).getByText("Etiquetas")).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe("La ficha de un lote", () => {
     abrir("/lotes/l2?pestana=bloqueos");
     const historial = await screen.findByRole("table", { name: "Bloqueos del lote" });
     expect(historial).toHaveTextContent("Marta");
-    expect(historial).toHaveTextContent("Sigue bloqueado");
+    expect(historial).toHaveTextContent("Bloqueado");
     fireEvent.click(screen.getByText("Desbloquear"));
     responder({ "/inventario/lotes": { lotes: [], hayMas: false }, "/inventario/lotes/l2": ficha({ ...PARADO, situacion: "Servible", bloqueo: null }, { bloqueos: [{ ...CUARENTENA, vigente: false, levantadoEn: "2026-12-23T10:00:00Z", levantadoPorNombre: "Juan", resultado: "Negativo" }] }) });
     escribir("Resultado o autorización", "Negativo");
@@ -152,7 +152,7 @@ describe("La ficha de un lote", () => {
       }),
     });
     abrir("/lotes/l1?pestana=existencias");
-    expect(await screen.findByRole("table", { name: "Dónde está" })).toHaveTextContent("CentralA-0140 kgLa ubicación A-01 está bloqueada");
+    expect(await screen.findByRole("table", { name: "Ubicación" })).toHaveTextContent("CentralA-0140 kgLa ubicación A-01 está bloqueada");
     expect(screen.getByRole("table", { name: "Reservas del lote" })).toHaveTextContent("20/12/2026CentralP2026/000003Bar Paco4 kgVigenteCambiarLiberar");
     fireEvent.click(screen.getByRole("tab", { name: "Movimientos" }));
     expect((await screen.findByText("A2026/000004")).closest("tr")).toHaveTextContent("−6040");
@@ -160,15 +160,15 @@ describe("La ficha de un lote", () => {
 
   it("la trazabilidad dice de quién vino, a quién ha llegado y deja bloquear lo que queda", async () => {
     abrir("/lotes/l1?pestana=trazabilidad");
-    const clientes = await screen.findByRole("table", { name: "Clientes a los que ha llegado" });
+    const clientes = await screen.findByRole("table", { name: "Clientes con entregas" });
     expect(clientes).toHaveTextContent("950 333 444");
     expect(clientes).toHaveTextContent("Sin teléfono ni correo");
-    expect(screen.getByText("Ha llegado a 2 clientes")).toBeInTheDocument();
+    expect(screen.getByText("Entregado a 2 clientes")).toBeInTheDocument();
     expect(screen.getByLabelText("Balance del lote")).toHaveTextContent("100 kg en total30 en ventas30 en fabricación40 en el almacén");
-    expect(screen.getByRole("table", { name: "Usado para hacer" })).toHaveTextContent("OF2026/0001");
-    fireEvent.click(screen.getByText("Bloquear lo que queda"));
+    expect(screen.getByRole("table", { name: "Usado en la fabricación de" })).toHaveTextContent("OF2026/0001");
+    fireEvent.click(screen.getByText("Bloquear las existencias"));
     const dialogo = screen.getByRole("dialog", { name: "Bloquear 2 lotes" });
-    expect(within(dialogo).getByLabelText("Qué pasa")).toHaveValue("Retirada");
+    expect(within(dialogo).getByLabelText("Tipo de bloqueo")).toHaveValue("Retirada");
     expect(within(dialogo).queryByLabelText("Último día")).toBeNull();
     escribir("Motivo", "Alerta sanitaria");
     fireEvent.click(within(dialogo).getByText("Bloquear"));

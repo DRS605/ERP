@@ -29,7 +29,7 @@ internal static class UnidadesDePedido
         return suya is not null
             ? Resultado.Ok<string?>(suya)
             : Resultado.Fallo<string?>(Error.Validacion("pedido.unidad_desconocida",
-                $"«{articulo.Nombre}» no se maneja en «{texto.Trim()}»: añade esa unidad en su ficha o elige otra."));
+                $"«{articulo.Nombre}» no se maneja en «{texto.Trim()}»: añade esa unidad en su ficha o selecciona otra."));
     }
 }
 

@@ -109,13 +109,13 @@ public sealed class AnularFactura
         if (factura.TipoFactura == TipoFactura.Rectificativa && factura.Estado == EstadoFactura.Emitida)
         {
             return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.rectificativa_no_anulable",
-                "Una rectificativa no se anula: emite otra rectificativa que la corrija."));
+                "Una rectificativa no se puede anular: emite otra que la corrija."));
         }
 
         // Lo que ya se declaró no se quita de su periodo: se corrige en el de ahora.
         if (factura.Estado == EstadoFactura.Emitida && await _control.NoDejaTocarAsync(empresaId, factura.TipoFactura == TipoFactura.Simplificada ? TipoDocumento.Ticket : TipoDocumento.Factura,
                 factura.FechaEmision, "factura", factura.TipoFactura == TipoFactura.Simplificada ? $"El ticket {factura.NumeroCompleto}" : $"La factura {factura.NumeroCompleto}",
-                factura.EsCanje ? "abre el periodo si hay que anularla" : "haz una rectificativa", ct).ConfigureAwait(false) is { } cerrado)
+                factura.EsCanje ? "reabre el periodo para anularla" : "crea una rectificativa", ct).ConfigureAwait(false) is { } cerrado)
         {
             return Resultado.Fallo<FacturaDto>(cerrado);
         }
@@ -135,13 +135,13 @@ public sealed class AnularFactura
             if (await _facturas.ListarDiferenciasAsync(empresaId, [facturaId], ct).ConfigureAwait(false) is [var correccion, ..])
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.corregida",
-                    $"La factura ya está corregida por la {correccion.NumeroCompleto}: para dejarla sin efecto, rectifícala también y quita lo que queda."));
+                    $"La factura ya está corregida por la {correccion.NumeroCompleto}: para dejarla sin efecto, rectifícala por el resto."));
             }
 
             if (await _devoluciones.RecibidasDeFacturasAsync(empresaId, [facturaId], ct).ConfigureAwait(false) is [var devolucion, ..])
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.con_devolucion",
-                    $"El cliente ya ha devuelto algo de la factura con la devolución {devolucion.NumeroCompleto}: abónala desde ella o, si al final no lo devolvió, anúlala."));
+                    $"La factura tiene la devolución {devolucion.NumeroCompleto}: abónala desde ella o, si no se ha realizado, anúlala."));
             }
 
             var cobrado = await _cobros.TotalCobradoFacturaAsync(empresaId, facturaId, ct).ConfigureAwait(false);
@@ -154,13 +154,13 @@ public sealed class AnularFactura
             if (await _cobros.RemesaPendienteFacturaAsync(empresaId, facturaId, ct).ConfigureAwait(false) is { } remesa)
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.en_remesa",
-                    $"La factura va en la remesa de adeudos nº {remesa}, que el banco aún puede cargar. Anula la remesa o devuelve sus adeudos antes de anular la factura."));
+                    $"La factura está en la remesa de adeudos nº {remesa}, en curso en el banco. Anula la remesa o devuelve sus adeudos antes de anular la factura."));
             }
 
             if (await _cartas.DeEntregasAsync(empresaId, [], [facturaId], ct).ConfigureAwait(false) is [var carta, ..])
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.con_carta",
-                    $"Lo que entrega la factura va en la carta de porte {carta.NumeroCompleto}: {(carta.Envios > 1 ? "quítala de la carta antes, o anula la carta" : "anula la carta antes")}."));
+                    $"La mercancía de la factura está en la carta de porte {carta.NumeroCompleto}: {(carta.Envios > 1 ? "retira antes la factura de la carta o anúlala" : "anúlala antes")}."));
             }
         }
 
@@ -281,7 +281,7 @@ public sealed class AnularFactura
         if (factura.Estado == EstadoFactura.Emitida && despues is not null)
         {
             return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.con_otra_despues",
-                $"Lo que se corrigió después de hacer esta factura está en la {despues.CanjeadaEnNumero}: anúlala antes."));
+                $"Las correcciones posteriores a esta factura están en la {despues.CanjeadaEnNumero}: anúlala antes."));
         }
 
         var emisor = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);

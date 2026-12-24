@@ -291,7 +291,7 @@ public static class EndpointsAlmacenes
             var elegidas = todas.Where(u => pedidas?.Contains(u.Id) ?? u.Activa).ToList();
             if (elegidas.Count == 0)
             {
-                return Resultado.Fallo<EtiquetasUbicaciones>(Error.Validacion("etiquetas.sin_ubicaciones", "No hay ubicaciones que etiquetar."));
+                return Resultado.Fallo<EtiquetasUbicaciones>(Error.Validacion("etiquetas.sin_ubicaciones", "Sin ubicaciones para etiquetar."));
             }
 
             var almacen = p.ConAlmacen ? (await almacenes.ListarAsync(contexto.EmpresaId!.Value, ct).ConfigureAwait(false)).FirstOrDefault(a => a.Id == p.AlmacenId)?.Nombre : null;
@@ -309,7 +309,7 @@ public static class EndpointsAlmacenes
                 return Enumerable.Repeat(new EtiquetaArticuloPdf(u.Codigo, null, barras, pie) { Titular = true }, p.Copias);
             }).ToList();
             IReadOnlyList<string> avisos = sinBarras.Count == 0 ? []
-                : [$"{(sinBarras.Count == 1 ? "Sale" : "Salen")} sin código de barras, porque no cabe en este formato o lleva letras que no se pueden codificar: {string.Join(", ", sinBarras.Take(5))}{(sinBarras.Count > 5 ? $" y {sinBarras.Count - 5} más" : "")}."];
+                : [$"{(sinBarras.Count == 1 ? "Sale" : "Salen")} sin código de barras, porque no cabe en este formato o contiene letras que no se pueden codificar: {string.Join(", ", sinBarras.Take(5))}{(sinBarras.Count > 5 ? $" y {sinBarras.Count - 5} más" : "")}."];
             return Resultado.Ok(new EtiquetasUbicaciones(new HojasEtiquetasPdf("Etiquetas de ubicaciones", formato, [], p.Posicion, Articulos: etiquetas), avisos));
         }
 

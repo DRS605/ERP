@@ -41,9 +41,9 @@ export function RecibirTraspaso({ documento: d, onRecibido, onCerrar }: Props) {
   return (
     <Modal titulo={`Recibir ${d.numero} en ${d.almacenDestino}`} ancho={940} textoGuardar="Recibir" onCerrar={onCerrar} onGuardar={recibir}>
       <div className="tabla-desplazable">
-        <table className="tabla-ficha tabla-lineas lineas-almacen" aria-label="Lo que llega">
+        <table className="tabla-ficha tabla-lineas lineas-almacen" aria-label="Cantidades recibidas">
           <thead>
-            <tr><th>Artículo</th><th className="num">Viene</th><th className="num">Llega</th>{ubicaciones.length > 0 && <th>Dónde se deja</th>}{conFaltas && <th>Lo que falta</th>}</tr>
+            <tr><th>Artículo</th><th className="num">Enviado</th><th className="num">Recibido</th>{ubicaciones.length > 0 && <th>Ubicación de destino</th>}{conFaltas && <th>Pendiente</th>}</tr>
           </thead>
           <tbody>
             {f.lineas.map((l, i) => {
@@ -51,29 +51,29 @@ export function RecibirTraspaso({ documento: d, onRecibido, onCerrar }: Props) {
               return (
                 <tr key={l.lineaId}>
                   <td data-titulo="Artículo"><strong>{l.articulo}</strong><span className="dato-menor mono">{[l.codigo, l.lote && `lote ${l.lote}`].filter(Boolean).join(" · ")}</span></td>
-                  <td data-titulo="Viene" className="num">{cantidadCon(l.enCamino, l.unidad)}</td>
-                  <td data-titulo="Llega" className="num">
+                  <td data-titulo="Enviado" className="num">{cantidadCon(l.enCamino, l.unidad)}</td>
+                  <td data-titulo="Recibido" className="num">
                     <span className="cantidad-unidad">
-                      <input className="num" type="number" step="any" min="0" max={l.enCamino} aria-label={`Llega, línea ${i + 1}`} aria-invalid={falta === null || undefined} value={l.llega}
+                      <input className="num" type="number" step="any" min="0" max={l.enCamino} aria-label={`Recibido, línea ${i + 1}`} aria-invalid={falta === null || undefined} value={l.llega}
                         onChange={(e) => cambiar(l.lineaId, { llega: e.target.value })} />
                       <span>{l.unidad && unidadPara(Number(l.llega) || 0, l.unidad)}</span>
                     </span>
                   </td>
                   {ubicaciones.length > 0 && (
-                    <td data-titulo="Dónde se deja">
-                      <select aria-label={`Dónde se deja, línea ${i + 1}`} value={l.ubicacionId} onChange={(e) => cambiar(l.lineaId, { ubicacionId: e.target.value })}>
-                        <option value="">La del artículo</option>
+                    <td data-titulo="Ubicación de destino">
+                      <select aria-label={`Ubicación de destino, línea ${i + 1}`} value={l.ubicacionId} onChange={(e) => cambiar(l.lineaId, { ubicacionId: e.target.value })}>
+                        <option value="">Según artículo</option>
                         {ubicaciones.map((u) => <option key={u.id} value={u.id}>{nombreUbicacion(u)}</option>)}
                       </select>
                     </td>
                   )}
                   {conFaltas && (
-                    <td data-titulo="Lo que falta">
+                    <td data-titulo="Pendiente">
                       {falta !== null && falta > 0 && (
                         <>
-                          <select aria-label={`Lo que falta, línea ${i + 1}`} value={l.falta} onChange={(e) => cambiar(l.lineaId, { falta: e.target.value as LoQueFalta })}>
-                            <option value="SigueEnCamino">Sigue en camino</option>
-                            <option value="SeDaDeBaja">Se da de baja</option>
+                          <select aria-label={`Pendiente, línea ${i + 1}`} value={l.falta} onChange={(e) => cambiar(l.lineaId, { falta: e.target.value as LoQueFalta })}>
+                            <option value="SigueEnCamino">Pendiente de recibir</option>
+                            <option value="SeDaDeBaja">Dar de baja</option>
                             <option value="VuelveAlOrigen">Vuelve a {d.almacen}</option>
                           </select>
                           <span className="dato-menor">{cantidadCon(falta, l.unidad)}</span>
@@ -89,9 +89,9 @@ export function RecibirTraspaso({ documento: d, onRecibido, onCerrar }: Props) {
       </div>
       <div className="rejilla datos-recepcion">
         <Campo etiqueta="Fecha" id="rt_fecha"><input id="rt_fecha" type="date" min={d.fecha} max={hoyIso()} value={f.fecha} onChange={(e) => poner({ fecha: e.target.value })} /></Campo>
-        <Campo etiqueta="Lo recibe" id="rt_persona" ancho={bajas ? 2 : 4}><input id="rt_persona" maxLength={120} value={f.persona} onChange={(e) => poner({ persona: e.target.value })} /></Campo>
+        <Campo etiqueta="Recibido por" id="rt_persona" ancho={bajas ? 2 : 4}><input id="rt_persona" maxLength={120} value={f.persona} onChange={(e) => poner({ persona: e.target.value })} /></Campo>
         {bajas && (
-          <Campo etiqueta="Por qué se da de baja" id="rt_motivo">
+          <Campo etiqueta="Motivo de la baja" id="rt_motivo">
             <select id="rt_motivo" value={f.motivoId} onChange={(e) => poner({ motivoId: e.target.value })}>
               <option value="">Sin elegir</option>
               {deBaja.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}

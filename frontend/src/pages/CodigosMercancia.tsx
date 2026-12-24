@@ -57,7 +57,7 @@ export function CodigosMercancia() {
     },
     { clave: "descripcion", titulo: "Descripción", valor: (c) => c.descripcion ?? "", render: (c) => <DescripcionMercancia texto={c.descripcion} /> },
     { clave: "unidad", titulo: "Unidad suplementaria", filtro: "opciones", valor: (c) => c.unidadSuplementaria ?? "", render: (c) => c.unidadSuplementaria ?? "—" },
-    { clave: "hasta", titulo: "Vale hasta", valor: (c) => c.vigenteHasta ?? "", render: (c) => (c.vigenteHasta ? fecha(c.vigenteHasta) : "—") },
+    { clave: "hasta", titulo: "Válido hasta", valor: (c) => c.vigenteHasta ?? "", render: (c) => (c.vigenteHasta ? fecha(c.vigenteHasta) : "—") },
     { clave: "familias", titulo: "Familias", numerica: true, valor: (c) => c.familias, render: (c) => c.familias || "—" },
     { clave: "articulos", titulo: "Artículos", numerica: true, valor: (c) => c.articulos, render: (c) => c.articulos || "—" },
   ];
@@ -90,7 +90,7 @@ export function CodigosMercancia() {
               {puedeEditar && <button className="btn small" onClick={() => abrir(null)}>+ Nuevo código</button>}
             </div>
           </div>
-          <div className="segmentado separado" role="group" aria-label="Qué se ve">
+          <div className="segmentado separado" role="group" aria-label="Mostrar">
             {VISTAS.map((v) => <button key={v.valor} type="button" className={vista === v.valor ? "activo" : ""} aria-pressed={vista === v.valor} onClick={() => setVista(v.valor)}>{v.nombre}</button>)}
           </div>
 
@@ -100,14 +100,14 @@ export function CodigosMercancia() {
           {vista !== "incompletos" && lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["código", "códigos"]} exportarComo="codigos-mercancia" claveFila={(c) => c.id} onFila={(c) => abrir(c)}
-                vacio={busqueda ? "Ninguno coincide con la búsqueda." : sinNada ? "No hay códigos: importa la nomenclatura o da de alta los que uses." : "Ningún artículo ni ninguna familia lleva código de mercancía."} />
-              {lista.total > lista.codigos.length && <p className="nota-lista">Se muestran los {cantidad(lista.codigos.length)} primeros de {cantidad(lista.total)}. Búscalos por sus cifras o por palabras de la descripción.</p>}
+                vacio={busqueda ? "Sin resultados." : sinNada ? "No hay códigos de mercancía." : "Sin artículos ni familias con código de mercancía."} />
+              {lista.total > lista.codigos.length && <p className="nota-lista">Se muestran los {cantidad(lista.codigos.length)} primeros de {cantidad(lista.total)}. Búsqueda por código o descripción.</p>}
             </div>
           )}
           {vista === "incompletos" && incompletos && (
             <div className="tarjeta-lista">
               <DataTable tabla={tablaFaltan} nombres={["artículo", "artículos"]} exportarComo="articulos-sin-datos-intrastat" claveFila={(a) => a.id} onFila={(a) => ir?.(`/productos/${a.id}?pestana=unidades`)}
-                vacio={busqueda ? "Ninguno coincide con la búsqueda." : "A ningún artículo le falta nada para declararlo."} />
+                vacio={busqueda ? "Sin resultados." : "Todos los artículos tienen los datos necesarios para la declaración."} />
               {incompletos.total > incompletos.articulos.length && <p className="nota-lista">Se muestran los {cantidad(incompletos.articulos.length)} primeros de {cantidad(incompletos.total)}.</p>}
             </div>
           )}
@@ -132,5 +132,5 @@ const COLUMNAS_INCOMPLETOS: Columna<ArticuloMercancia>[] = [
   { clave: "mercancia", titulo: "Código de mercancía", valor: (a) => a.codigoMercancia ?? "", render: (a) => <span className="mono">{codigoConEspacios(a.codigoMercancia) || "—"}</span> },
   { clave: "peso", titulo: "Peso neto (kg)", numerica: true, valor: (a) => a.pesoNeto, render: (a) => (a.pesoNeto === null ? "—" : cantidad(a.pesoNeto)) },
   { clave: "origen", titulo: "Origen", filtro: "opciones", valor: (a) => nombreDePais(a.paisOrigen), render: (a) => nombreDePais(a.paisOrigen) || "—" },
-  { clave: "faltan", titulo: "Le falta", valor: (a) => a.faltan.join(", "), render: (a) => a.faltan.join(", ") },
+  { clave: "faltan", titulo: "Pendiente", valor: (a) => a.faltan.join(", "), render: (a) => a.faltan.join(", ") },
 ];

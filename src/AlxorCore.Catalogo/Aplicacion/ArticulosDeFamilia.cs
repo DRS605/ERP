@@ -24,7 +24,7 @@ public static class ResolverFamilia
         var familia = await familias.ObtenerAsync(id, ct).ConfigureAwait(false);
         return familia is null ? Resultado.Fallo<FamiliaDto?>(Error.Validacion("producto.familia_no_valida", "La familia indicada no existe."))
             : !familia.Activo && actual?.FamiliaId != id
-                ? Resultado.Fallo<FamiliaDto?>(Error.Validacion("producto.familia_no_valida", $"La familia «{familia.Nombre}» está de baja: reactívala o elige otra."))
+                ? Resultado.Fallo<FamiliaDto?>(Error.Validacion("producto.familia_no_valida", $"La familia «{familia.Nombre}» está de baja: reactívala o selecciona otra."))
                 : Resultado.Ok<FamiliaDto?>(familia);
     }
 
@@ -150,7 +150,7 @@ public sealed class ArticulosDeFamilia
         var cuales = (datos.Valores ?? []).Distinct().ToList();
         if (cuales.Count == 0 || cuales.Exists(v => !Enum.IsDefined(v)))
         {
-            return Resultado.Fallo<AplicacionFamiliaDto>(Error.Validacion("familia.sin_valores", "Elige qué valores de la familia se ponen en los artículos."));
+            return Resultado.Fallo<AplicacionFamiliaDto>(Error.Validacion("familia.sin_valores", "Selecciona los valores de la familia a aplicar."));
         }
 
         var todas = await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false);
@@ -186,7 +186,7 @@ public sealed class ArticulosDeFamilia
                 finales = articulo.CambiosDeFamilia(valores[articulo.FamiliaId!.Value],
                     cuales.Where(v => v is not (ValorDeFamilia.Clase or ValorDeFamilia.ControlStock or ValorDeFamilia.Trazabilidad)).ToList(), datos.Sobrescribir);
                 omitidos.Add(new ArticuloOmitidoDto(articulo.Id, articulo.Referencia, articulo.Nombre,
-                    "Tiene existencias: no se le cambia si lleva stock, el lote ni la clase."));
+                    "Tiene existencias: no se pueden modificar el control de stock, el lote ni la clase."));
             }
 
             if (finales.Count == 0)
@@ -225,7 +225,7 @@ public sealed class ArticulosDeFamilia
 
         if (!destino.Activo)
         {
-            return Resultado.Fallo<ArticulosPasadosDto>(Error.Validacion("familia.de_baja", $"La familia «{destino.Nombre}» está de baja: reactívala o elige otra."));
+            return Resultado.Fallo<ArticulosPasadosDto>(Error.Validacion("familia.de_baja", $"La familia «{destino.Nombre}» está de baja: reactívala o selecciona otra."));
         }
 
         List<Producto> articulos;
@@ -248,7 +248,7 @@ public sealed class ArticulosDeFamilia
         }
         else
         {
-            return Resultado.Fallo<ArticulosPasadosDto>(Error.Validacion("familia.sin_articulos", "Elige los artículos que cambian de familia."));
+            return Resultado.Fallo<ArticulosPasadosDto>(Error.Validacion("familia.sin_articulos", "Selecciona los artículos a cambiar de familia."));
         }
 
         var cambian = articulos.Where(p => p.FamiliaId != destinoId).ToDictionary(p => p.Id);

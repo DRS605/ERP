@@ -259,7 +259,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         ArgumentNullException.ThrowIfNull(reloj);
         if (limite is < 0m)
         {
-            return Resultado.Fallo(Error.Validacion("cliente.limite_riesgo_negativo", "El límite de riesgo no puede ser negativo. Déjalo vacío para no poner límite."));
+            return Resultado.Fallo(Error.Validacion("cliente.limite_riesgo_negativo", "El límite de riesgo no puede ser negativo. Vacío, sin límite."));
         }
 
         if (limite > LimiteRiesgoMaximo)
@@ -295,7 +295,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         ArgumentNullException.ThrowIfNull(reloj);
         if (avales.Count > MaximoAvales)
         {
-            return Resultado.Fallo(Error.Validacion("cliente.demasiados_avales", $"Un cliente puede tener como mucho {MaximoAvales} avales."));
+            return Resultado.Fallo(Error.Validacion("cliente.demasiados_avales", $"Un cliente admite {MaximoAvales} avales como máximo."));
         }
 
         var nuevos = new List<AvalCliente>(avales.Count);
@@ -445,7 +445,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     {
         if (!Enum.IsDefined(agrupacion))
         {
-            return Resultado.Fallo(Error.Validacion("cliente.agrupacion_albaran", "Elige cómo quiere los albaranes de sus pedidos: uno por pedido, juntos o le da igual."));
+            return Resultado.Fallo(Error.Validacion("cliente.agrupacion_albaran", "Selecciona el criterio de los albaranes: uno por pedido, juntos o sin preferencia."));
         }
 
         AgrupacionAlbaran = agrupacion;
@@ -462,7 +462,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     {
         if (!Enum.IsDefined(agrupacion) || !Enum.IsDefined(periodicidad))
         {
-            return Resultado.Fallo(Error.Validacion("cliente.facturacion_invalida", "Elige cómo se agrupan sus albaranes al facturar y cada cuánto se le factura."));
+            return Resultado.Fallo(Error.Validacion("cliente.facturacion_invalida", "Selecciona la agrupación de albaranes y la periodicidad de facturación."));
         }
 
         AgrupacionFactura = agrupacion;
@@ -563,7 +563,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             if (NifIva is null || paisOperador == "ES" || !PaisesUe.Contiene(paisOperador))
             {
                 return Resultado.Fallo(Error.Validacion("cliente.regimen_intracomunitario",
-                    "Para venderle como intracomunitario el cliente necesita NIF-IVA y estar en otro país de la UE."));
+                    "La venta intracomunitaria requiere que el cliente tenga NIF-IVA y esté en otro país de la UE."));
             }
         }
 
@@ -636,7 +636,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         if (exencion is not null && declaracion is null)
         {
             return Resultado.Fallo(Error.Validacion("cliente.declaracion_plastico",
-                "Para no repercutirle el impuesto del plástico hace falta su declaración previa: indica la fecha."));
+                "La exención del impuesto del plástico requiere la declaración previa del cliente: indica la fecha."));
         }
 
         InformarPlastico = informar;

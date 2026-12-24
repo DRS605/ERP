@@ -81,9 +81,9 @@ indique** (`comando.X ?? pedido.X`); la factura hereda del pedido la cabecera de
 al `EmitirFacturaComando`, que resuelve los nombres a partir de los IDs). Así el dato se captura una vez en
 el pedido y fluye al resto de documentos, sin volver a teclearlo.
 
-### Cargos y abonos
+### Conceptos adicionales
 
-Portes, seguro, envases, descuentos… del presupuesto, el pedido, el albarán y la factura: ver `cargos-abonos.md`.
+Portes, seguro, envases, descuentos… del presupuesto, el pedido, el albarán y la factura: ver `conceptos-adicionales.md`.
 
 ### Cabecera de gestión y logística del albarán de venta (Inc ALB1)
 

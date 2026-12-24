@@ -295,7 +295,7 @@ public sealed class MovimientosInventario
 
         if (c.AlmacenOrigenId == c.AlmacenDestinoId && tramos.Exists(t => t.UbicacionId == destinoId))
         {
-            return Resultado.Fallo(Error.Validacion("inventario.mismo_sitio", "La mercancía ya está en ese sitio: elige otro almacén u otra ubicación de destino."));
+            return Resultado.Fallo(Error.Validacion("inventario.mismo_sitio", "La mercancía ya está en esa ubicación: selecciona otro almacén u otra ubicación de destino."));
         }
 
         foreach (var lote in tramos.GroupBy(t => t.Lote, StringComparer.Ordinal))

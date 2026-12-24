@@ -87,7 +87,7 @@ describe("Gastos: forma de pago y vencimientos", () => {
     expect(opciones("Forma de pago")).not.toContain("Pagaré 120 (de baja)");
 
     cambiar("Proveedor", "pr1");
-    await waitFor(() => expect(opciones("Forma de pago")[0]).toBe("La del proveedor (Transferencia 30 días, días de pago 5 y 20)"));
+    await waitFor(() => expect(opciones("Forma de pago")[0]).toBe("Según proveedor (Transferencia 30 días, días de pago 5 y 20)"));
 
     cambiar("Concepto", "Abono abril");
     cambiar("Base (€)", "100");
@@ -100,7 +100,7 @@ describe("Gastos: forma de pago y vencimientos", () => {
     montar();
     fireEvent.click(await screen.findByText("+ Nuevo gasto"));
     cambiar("Proveedor", "pr2");
-    await waitFor(() => expect(opciones("Forma de pago")[0]).toBe("La del proveedor (Recibo 30/60/90)"));
+    await waitFor(() => expect(opciones("Forma de pago")[0]).toBe("Según proveedor (Recibo 30/60/90)"));
   });
 
   it("sin forma, las condiciones con días dicen a cuántos días vence", async () => {
@@ -108,7 +108,7 @@ describe("Gastos: forma de pago y vencimientos", () => {
     montar();
     fireEvent.click(await screen.findByText("+ Nuevo gasto"));
     cambiar("Proveedor", "pr2");
-    await waitFor(() => expect(opciones("Forma de pago")[0]).toBe("La del proveedor (A 45 días)"));
+    await waitFor(() => expect(opciones("Forma de pago")[0]).toBe("Según proveedor (A 45 días)"));
   });
 
   it("se puede elegir otra forma de pago al registrar", async () => {
@@ -130,7 +130,7 @@ describe("Gastos: forma de pago y vencimientos", () => {
     fireEvent.click(await screen.findByText("Abono marzo"));
     fireEvent.click(await screen.findByText("Editar"));
     expect((screen.getByLabelText("Forma de pago") as HTMLSelectElement).value).toBe("fp306090");
-    expect(screen.getByText("Al cambiar la fecha o la forma de pago se recalculan los plazos.")).toBeInTheDocument();
+    expect(screen.getByText("Los plazos se recalculan al cambiar la fecha o la forma de pago.")).toBeInTheDocument();
     cambiar("Forma de pago", "fp30");
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/gastos/g1", expect.objectContaining({ formaPagoId: "fp30" })));

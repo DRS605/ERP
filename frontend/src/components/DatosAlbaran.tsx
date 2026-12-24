@@ -53,8 +53,8 @@ export function CamposEnvio({ direcciones, ...suyos }: Props & { direcciones: st
         <input id="av_conductor" maxLength={120} list="av_conductores" value={form.conductor} onChange={(e) => poner({ conductor: e.target.value })} />
         <datalist id="av_conductores">{conductores.map((c) => <option key={c} value={c} />)}</datalist>
       </Campo>
-      <Campo etiqueta="Sale el" id="av_salida"><input id="av_salida" type="date" value={form.fechaSalida} onChange={(e) => poner({ fechaSalida: e.target.value })} /></Campo>
-      <Campo etiqueta="Llega el" id="av_llegada"><input id="av_llegada" type="date" value={form.fechaLlegada} onChange={(e) => poner({ fechaLlegada: e.target.value })} /></Campo>
+      <Campo etiqueta="Salida el" id="av_salida"><input id="av_salida" type="date" value={form.fechaSalida} onChange={(e) => poner({ fechaSalida: e.target.value })} /></Campo>
+      <Campo etiqueta="Llegada" id="av_llegada"><input id="av_llegada" type="date" value={form.fechaLlegada} onChange={(e) => poner({ fechaLlegada: e.target.value })} /></Campo>
       <CampoIncoterm {...suyos} />
       <Campo etiqueta="Bultos" id="av_bultos"><input id="av_bultos" type="number" min={0} step={1} className="num" value={form.bultos} onChange={(e) => poner({ bultos: e.target.value })} /></Campo>
       <Campo etiqueta="Peso en kg" id="av_peso"><input id="av_peso" type="number" min={0} step="any" className="num" value={form.pesoKg} onChange={(e) => poner({ pesoKg: e.target.value })} /></Campo>

@@ -106,7 +106,7 @@ export function FacturacionEnBloque() {
         </div>
       </div>
 
-      <section className="tarjeta-lista tarjeta-seccion filtros-riesgo" aria-label="Qué se factura">
+      <section className="tarjeta-lista tarjeta-seccion filtros-riesgo" aria-label="Albaranes a facturar">
         <div className="rejilla-filtros">
           <div className="campo"><label htmlFor="fb_fecha">Fecha de las facturas</label><input id="fb_fecha" type="date" max={hoyIso()} value={filtros.fechaEmision} onChange={(e) => poner({ fechaEmision: e.target.value })} /></div>
           <div className="campo"><label htmlFor="fb_hasta">Entregas hasta</label><input id="fb_hasta" type="date" max={filtros.fechaEmision || undefined} value={filtros.hasta || filtros.fechaEmision} onChange={(e) => poner({ hasta: e.target.value === filtros.fechaEmision ? "" : e.target.value })} /></div>
@@ -117,7 +117,7 @@ export function FacturacionEnBloque() {
               : <BuscadorCliente id="fb_cliente" onElegir={(c) => { setCliente(c.nombre); poner({ clienteId: c.id }); }} />}
           </div>
           <div className="campo">
-            <label htmlFor="fb_cada">Se les factura</label>
+            <label htmlFor="fb_cada">Facturar a</label>
             <select id="fb_cada" value={filtros.periodicidad} onChange={(e) => poner({ periodicidad: e.target.value as "" | PeriodicidadFactura })}>
               <option value="">Con cualquier periodo</option>
               {PERIODICIDADES_FACTURA.map((p) => <option key={p.valor} value={p.valor}>{p.nombre}</option>)}
@@ -126,7 +126,7 @@ export function FacturacionEnBloque() {
           <div className="campo">
             <label htmlFor="fb_como">Facturas de cada cliente</label>
             <select id="fb_como" value={filtros.agrupacion} onChange={(e) => poner({ agrupacion: e.target.value as "" | AgrupacionFactura })}>
-              <option value="">Como dice su ficha</option>
+              <option value="">Según la ficha del cliente</option>
               {AGRUPACIONES_FACTURA.map((a) => <option key={a.valor} value={a.valor}>{a.nombre}</option>)}
             </select>
           </div>
@@ -137,31 +137,31 @@ export function FacturacionEnBloque() {
               <div className="campo"><label htmlFor="fb_zona">Zona de reparto</label><SelectorMaestro id="fb_zona" valor={filtros.zonaId} opciones={maestros.zonas} onCambio={(v) => poner({ zonaId: v })} vacioTexto="Todas" /></div>
               <div className="campo"><label htmlFor="fb_comercial">Comercial</label><SelectorMaestro id="fb_comercial" valor={filtros.comercialId} opciones={maestros.comerciales} onCambio={(v) => poner({ comercialId: v })} vacioTexto="Todos" /></div>
               {maestros.almacenes.length > 1 && <div className="campo"><label htmlFor="fb_almacen">Almacén</label><SelectorMaestro id="fb_almacen" valor={filtros.almacenId} opciones={maestros.almacenes} onCambio={(v) => poner({ almacenId: v })} vacioTexto="Todos" /></div>}
-              <CampoSerie id="fb_serie" elegibles={elegibles} deVarios="La de cada cliente" valor={filtros.serie} onCambio={(serie) => poner({ serie })} />
-              <div className="campo"><label htmlFor="fb_forma">Forma de pago</label><SelectorMaestro id="fb_forma" valor={filtros.formaPagoId} opciones={maestros.formas} onCambio={(v) => poner({ formaPagoId: v })} vacioTexto="La de cada cliente" /></div>
+              <CampoSerie id="fb_serie" elegibles={elegibles} deVarios="Según cliente" valor={filtros.serie} onCambio={(serie) => poner({ serie })} />
+              <div className="campo"><label htmlFor="fb_forma">Forma de pago</label><SelectorMaestro id="fb_forma" valor={filtros.formaPagoId} opciones={maestros.formas} onCambio={(v) => poner({ formaPagoId: v })} vacioTexto="Según cliente" /></div>
             </>
           )}
         </div>
         <div className="opciones-riesgo">
-          {(porRiesgo > 0 || forzar) && puedeForzar && <label className="casilla"><input type="checkbox" checked={forzar} onChange={(e) => setForzar(e.target.checked)} />Facturar también a quien supera su límite de riesgo</label>}
+          {(porRiesgo > 0 || forzar) && puedeForzar && <label className="casilla"><input type="checkbox" checked={forzar} onChange={(e) => setForzar(e.target.checked)} />Incluir clientes por encima del límite de riesgo</label>}
           <button type="button" className="btn small terciario" aria-expanded={mas} onClick={() => setMas(!mas)}>{mas ? "Menos opciones" : conMas > 0 ? `Más opciones (${conMas})` : "Más opciones"}</button>
         </div>
       </section>
 
       {error && <p className="aviso error" role="alert">{error}</p>}
       {propuesta?.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
-      {propuesta && propuesta.sinPreparar > 0 && <p className="aviso" role="note">Hay {facturas(propuesta.sinPreparar)} más. Se preparan cuando estén emitidas estas {propuestas.length}.</p>}
+      {propuesta && propuesta.sinPreparar > 0 && <p className="aviso" role="note">{facturas(propuesta.sinPreparar)} más sin preparar. Se preparan al emitir estas {propuestas.length}.</p>}
       {propuesta === null && !error && <p className="muted" role="status">Calculando las facturas…</p>}
-      {propuesta && propuestas.length === 0 && <p className="vacio-ficha">{calculando ? "Calculando las facturas…" : "No hay albaranes por facturar con estos datos."}</p>}
+      {propuesta && propuestas.length === 0 && <p className="vacio-ficha">{calculando ? "Calculando las facturas…" : "No hay albaranes pendientes de facturar con estos filtros."}</p>}
 
       {propuestas.length > 0 && (
         <>
           <div className="resumen-bloque" role="status">
             {calculando ? <span>Calculando las facturas…</span> : <span><strong>{seEmiten.length} de {facturas(propuestas.length)}</strong> · {eur(importe)}</span>}
-            {!calculando && enCurso > 0 && <span className="muted">{enCurso === 1 ? "A una le pueden faltar entregas: su periodo no ha terminado. Márcala si quieres emitirla ya." : `A ${enCurso} les pueden faltar entregas: su periodo no ha terminado. Márcalas si quieres emitirlas ya.`}</span>}
+            {!calculando && enCurso > 0 && <span className="muted">{enCurso === 1 ? "1 con periodo sin finalizar y posibles entregas pendientes. Selecciónala para emitirla ahora." : `${enCurso} con periodo sin finalizar y posibles entregas pendientes. Selecciónalas para emitirlas ahora.`}</span>}
           </div>
           <div className={`tarjeta-lista tabla-desplazable${calculando ? " calculando" : ""}`}>
-            <table className="tabla-ficha tabla-bloque" aria-label="Facturas que saldrán">
+            <table className="tabla-ficha tabla-bloque" aria-label="Facturas a emitir">
               <thead>
                 <tr>
                   <th><MarcaFilas claves={propuestas.filter((f) => f.peticion !== null).map((f) => f.clave)} elegidos={marcadas} onMarcar={marcar} etiqueta="Emitir todas" /></th>
@@ -179,11 +179,11 @@ export function FacturacionEnBloque() {
       )}
 
       {propuesta && propuesta.fuera.length > 0 && (
-        <section aria-label="Albaranes que no entran">
-          <h2 className="seccion-ficha">{propuesta.fuera.length === 1 ? "Se queda fuera un albarán" : `Se quedan fuera ${propuesta.fuera.length} albaranes`}</h2>
+        <section aria-label="Albaranes excluidos">
+          <h2 className="seccion-ficha">{propuesta.fuera.length === 1 ? "1 albarán excluido" : `${propuesta.fuera.length} albaranes excluidos`}</h2>
           <div className="tarjeta-lista tabla-desplazable">
             <table className="tabla-ficha">
-              <thead><tr><th>Albarán</th><th>Fecha</th><th>Cliente</th><th>Motivo</th><th aria-label="Qué hacer" /></tr></thead>
+              <thead><tr><th>Albarán</th><th>Fecha</th><th>Cliente</th><th>Motivo</th><th aria-label="Acciones" /></tr></thead>
               <tbody>
                 {propuesta.fuera.map((a) => (
                   <tr key={a.id}>
@@ -203,7 +203,7 @@ export function FacturacionEnBloque() {
       {confirmando && propuesta && (
         <Confirmacion titulo={`Emitir ${facturas(seEmiten.length)}`} textoAceptar={`Emitir ${facturas(seEmiten.length)}`} onAceptar={emitir} onCancelar={() => setConfirmando(false)}>
           <p>Con fecha {fecha(propuesta.fechaEmision)}, por {eur(importe)} en total. Se numeran en el orden de la lista.</p>
-          <p>Una factura emitida no se borra: si algo está mal, se anula o se rectifica.</p>
+          <p>Una factura emitida no se elimina: se anula o se rectifica.</p>
         </Confirmacion>
       )}
     </div>
@@ -238,12 +238,12 @@ function FilaPropuesta({ f, marcada, abierta, onMarcar, onAbrir, onDejar }: { f:
               <tbody>
                 {f.albaranes.map((a) => (
                   <tr key={a.id}>
-                    <td data-titulo="Albarán"><Enlace a={`/albaranes/${a.id}`} className="mono entero">{a.numeroCompleto}</Enlace>{a.parte && <span className="dato-menor">Solo una parte</span>}</td>
+                    <td data-titulo="Albarán"><Enlace a={`/albaranes/${a.id}`} className="mono entero">{a.numeroCompleto}</Enlace>{a.parte && <span className="dato-menor">Parcial</span>}</td>
                     {reciben.length > 0 && <td data-titulo="Entregado a">{a.entregadoA ?? f.clienteNombre}</td>}
                     <td data-titulo="Fecha">{fecha(a.fecha)}</td>
                     <td data-titulo="Referencia">{a.referencia}</td>
                     <td data-titulo="Base" className="num">{eur(a.base)}</td>
-                    <td className="num"><button type="button" className="btn small terciario" onClick={() => onDejar(a.id)} aria-label={`Dejar fuera ${a.numeroCompleto}`}>Dejar fuera</button></td>
+                    <td className="num"><button type="button" className="btn small terciario" onClick={() => onDejar(a.id)} aria-label={`Excluir ${a.numeroCompleto}`}>Excluir</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -262,20 +262,20 @@ function Resultado({ emision, fechaEmision, onParar, onOtraVez }: { emision: Pro
   const total = bien.reduce((t, h) => t + (h.r.total ?? 0), 0);
   return (
     <AvanceBloque proceso={emision} onParar={onParar} onOtraVez={onOtraVez} textos={{
-      haciendo: "Emitiendo las facturas", hecho: `${facturas(bien.length)} ${bien.length === 1 ? "emitida" : "emitidas"}`, cuenta: "Facturas emitidas", otraVez: "Preparar las que falten",
-      corte: "Puede que alguna de las últimas sí se haya emitido. Al preparar las que faltan no se repite ninguna.", faltan: (n) => (n === 1 ? "queda 1 sin emitir" : `quedan ${n} sin emitir`),
+      haciendo: "Emitiendo las facturas", hecho: `${facturas(bien.length)} ${bien.length === 1 ? "emitida" : "emitidas"}`, cuenta: "Facturas emitidas", otraVez: "Preparar las pendientes",
+      corte: "La última factura puede haberse emitido. Al preparar las pendientes no se duplica ninguna.", faltan: (n) => (n === 1 ? "queda 1 sin emitir" : `quedan ${n} sin emitir`),
     }}>
       {mal.length > 0 && (
-        <section aria-label="Las que no se han emitido">
-          <h2 className="seccion-ficha">{mal.length === 1 ? "Una no se ha emitido" : `${mal.length} no se han emitido`}</h2>
+        <section aria-label="Facturas no emitidas">
+          <h2 className="seccion-ficha">{mal.length === 1 ? "1 no emitida" : `${mal.length} no emitidas`}</h2>
           <div className="tarjeta-lista tabla-desplazable">
             <table className="tabla-ficha">
-              <thead><tr><th>Cliente</th><th>Albaranes</th><th>Por qué</th></tr></thead>
+              <thead><tr><th>Cliente</th><th>Albaranes</th><th>Motivo</th></tr></thead>
               <tbody>{mal.map(({ propuesta: p, r }) => (
                 <tr key={p.clave}>
                   <td data-titulo="Cliente"><div><strong>{p.clienteNombre}</strong>{p.detalle && <span className="dato-menor">{p.detalle}</span>}</div></td>
                   <td data-titulo="Albaranes"><div>{p.albaranes.slice(0, 3).map((a, i) => <Fragment key={a.id}>{i > 0 && ", "}<Enlace a={`/albaranes/${a.id}`} className="mono entero">{a.numeroCompleto}</Enlace></Fragment>)}{p.albaranes.length > 3 && ` y ${p.albaranes.length - 3} más`}</div></td>
-                  <td data-titulo="Por qué" className="mal">{r.error}</td>
+                  <td data-titulo="Motivo" className="mal">{r.error}</td>
                 </tr>
               ))}</tbody>
             </table>

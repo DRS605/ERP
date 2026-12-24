@@ -92,9 +92,9 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
         <p className="cifras-existencias" aria-label="Existencias en esta empresa">
           <span><strong>{cantidadCon(hay?.fisicoTotal ?? articulo.stock, unidad)}</strong> en existencias</span>
           {hay && conReservas && <span><strong>{cantidadCon(hay.reservadoTotal, unidad)}</strong> en reservas</span>}
-          {hay && conNoServible && <span className="neg"><strong>{cantidadCon(conStock.reduce((t, a) => t + a.noServible, 0), unidad)}</strong> sin poder servirse</span>}
+          {hay && conNoServible && <span className="neg"><strong>{cantidadCon(conStock.reduce((t, a) => t + a.noServible, 0), unidad)}</strong> no disponibles</span>}
           {hay && <span><strong>{cantidadCon(hay.disponibleTotal, unidad)}</strong> para servir</span>}
-          {prevision && prevision.documentos.length > 0 && <span className={prevision.previsto < 0 ? "neg" : undefined}><strong>{cantidadCon(prevision.previsto, unidad)}</strong> cuando se cierre lo pendiente</span>}
+          {prevision && prevision.documentos.length > 0 && <span className={prevision.previsto < 0 ? "neg" : undefined}><strong>{cantidadCon(prevision.previsto, unidad)}</strong> previsto</span>}
         </p>
         {puede && almacenes.length > 0 && (
           <div className="acciones-lista">
@@ -116,9 +116,9 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
               {conLote && <th>Lote</th>}
               {conCaducidad && <th>Caducidad</th>}
               {conLote && <th>Entró</th>}
-              <th className="num">Hay</th>
+              <th className="num">Existencias</th>
               {conReservas && <th className="num">En reservas</th>}
-              {conNoServible && <th className="num">No se sirve</th>}
+              {conNoServible && <th className="num">No disponible</th>}
               <th className="num">Disponible</th>
             </tr>
           </thead>
@@ -130,9 +130,9 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
                 <Fragment key={a.almacenId}>
                   <tr className="fila-almacen">
                     <td colSpan={1 + apartes}><strong>{a.almacenNombre}</strong></td>
-                    <td className="num" data-titulo="Hay"><strong>{cantidad(a.fisico)}</strong></td>
+                    <td className="num" data-titulo="Existencias"><strong>{cantidad(a.fisico)}</strong></td>
                     {conReservas && <td className="num" data-titulo="En reservas">{cantidad(a.reservado)}</td>}
-                    {conNoServible && <td className="num" data-titulo="No se sirve">{cantidad(a.noServible)}</td>}
+                    {conNoServible && <td className="num" data-titulo="No disponible">{cantidad(a.noServible)}</td>}
                     <td className="num" data-titulo="Disponible"><strong>{cantidad(a.disponible)}</strong></td>
                   </tr>
                   {detalle.map((h) => (
@@ -149,7 +149,7 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
                         </td>
                       )}
                       {conLote && <td data-titulo="Entró">{h.entrada && fecha(h.entrada)}</td>}
-                      <td className={h.cantidad < 0 ? "num neg" : "num"} data-titulo="Hay">{cantidad(h.cantidad)}</td>
+                      <td className={h.cantidad < 0 ? "num neg" : "num"} data-titulo="Existencias">{cantidad(h.cantidad)}</td>
                       {conReservas && <td className="num" data-titulo="En reservas">{h.apartado ? cantidad(h.apartado) : null}</td>}
                       <td colSpan={1 + Number(conNoServible)} className="acciones-fila">
                         {puede && h.estado === "Servible" && (h.lote || h.ubicacionId) && a.disponible > 0 && libreEn(h) > 0 && (
@@ -173,10 +173,10 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
       )}
       {prevision && prevision.documentos.length > 0 && (
         <>
-          <h3 className="seccion-ficha">Lo que va a entrar y a salir</h3>
+          <h3 className="seccion-ficha">Entradas y salidas previstas</h3>
           <p className="nota-campo">{cuentaPrevista(prevision, unidad)}: {prevision.previsto < 0 ? "faltarán" : "quedarán"} {cantidadCon(Math.abs(prevision.previsto), unidad)}.</p>
           <table className="tabla-ficha" aria-label="Documentos pendientes del artículo">
-            <thead><tr><th>Fecha</th><th>Documento</th><th>Tercero</th><th>Almacén</th><th className="num">Cantidad</th><th className="num">Ya reservado</th><th className="num">Quedará</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Documento</th><th>Tercero</th><th>Almacén</th><th className="num">Cantidad</th><th className="num">Reservado</th><th className="num">Previsto</th></tr></thead>
             <tbody>
               {prevision.documentos.map((d) => (
                 <tr key={`${d.clase}|${d.documentoId}|${d.almacen}`}>
@@ -185,8 +185,8 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
                   <td data-titulo="Tercero">{d.tercero}</td>
                   <td data-titulo="Almacén">{d.almacen}</td>
                   <td className={d.cantidad < 0 ? "num neg" : "num"} data-titulo="Cantidad">{d.cantidad > 0 && "+"}{cantidad(d.cantidad)}</td>
-                  <td className="num" data-titulo="Ya reservado">{d.reservado > 0 ? cantidad(d.reservado) : null}</td>
-                  <td className={d.queda < 0 ? "num neg" : "num"} data-titulo="Quedará">{cantidad(d.queda)}</td>
+                  <td className="num" data-titulo="Reservado">{d.reservado > 0 ? cantidad(d.reservado) : null}</td>
+                  <td className={d.queda < 0 ? "num neg" : "num"} data-titulo="Previsto">{cantidad(d.queda)}</td>
                 </tr>
               ))}
             </tbody>

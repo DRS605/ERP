@@ -76,8 +76,8 @@ describe("unidades del artículo", () => {
   it("una cuenta circular o sin cantidad no tiene equivalencia y no se guarda", () => {
     const circular = { ...AGUA, unidades: [{ ...AGUA.unidades[0], en: "palé" }, AGUA.unidades[1]] };
     expect([...factoresUnidades(circular).values()]).toEqual([null, null]);
-    expect(() => cuerpoArticulo(circular)).toThrow("Revisa en qué se cuenta");
-    expect(() => cuerpoArticulo({ ...AGUA, unidades: [{ ...AGUA.unidades[0], cantidad: "" }] })).toThrow("tiene que ser mayor que cero");
+    expect(() => cuerpoArticulo(circular)).toThrow("Revisa la unidad");
+    expect(() => cuerpoArticulo({ ...AGUA, unidades: [{ ...AGUA.unidades[0], cantidad: "" }] })).toThrow("mayor que cero");
     expect(() => cuerpoArticulo({ ...AGUA, unidades: [{ ...AGUA.unidades[0], unidad: "Botella" }] })).toThrow("es la unidad base");
     expect(() => cuerpoArticulo({ ...AGUA, codigosBarras: [AGUA.codigosBarras[0], { ...AGUA.codigosBarras[0], clave: "x", codigo: "8412345 678905" }] })).toThrow("repetido");
   });

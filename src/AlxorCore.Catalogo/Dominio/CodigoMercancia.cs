@@ -103,7 +103,7 @@ public sealed class CodigoMercancia : RaizAgregadoGrupo<Guid>
         var observaciones = Texto(datos.Observaciones);
         if (descripcion is { Length: > LongitudMaximaDescripcion } || observaciones is { Length: > LongitudMaximaObservaciones })
         {
-            return Resultado.Fallo(Error.Validacion("mercancia.texto_largo", $"La descripción y las observaciones tienen como mucho {LongitudMaximaDescripcion} caracteres."));
+            return Resultado.Fallo(Error.Validacion("mercancia.texto_largo", $"La descripción y las observaciones admiten {LongitudMaximaDescripcion} caracteres como máximo."));
         }
 
         var unidad = UnidadesSuplementarias.Buscar(datos.UnidadSuplementaria, out var reconocida);

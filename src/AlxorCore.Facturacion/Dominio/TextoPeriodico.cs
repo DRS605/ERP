@@ -42,17 +42,17 @@ public static partial class TextoPeriodico
             var nombre = marca.Groups[1].Value.Trim().ToLowerInvariant();
             if (!Marcas.Contains(nombre))
             {
-                return Error.Validacion("recurrente.marca_desconocida", $"No se sabe qué poner en «{marca.Value}». Vale {string.Join(", ", Marcas.Select(m => $"{{{m}}}"))}.");
+                return Error.Validacion("recurrente.marca_desconocida", $"El valor de «{marca.Value}» no está disponible. Valores admitidos: {string.Join(", ", Marcas.Select(m => $"{{{m}}}"))}.");
             }
 
             if (nombre is Periodo or Desde or Hasta && factura == PeriodoFacturado.Ninguno)
             {
-                return Error.Validacion("recurrente.marca_sin_periodo", $"Para poner «{marca.Value}» hay que decir qué periodo se factura.");
+                return Error.Validacion("recurrente.marca_sin_periodo", $"«{marca.Value}» requiere el periodo facturado.");
             }
 
             if (nombre == Total && cuantas is null)
             {
-                return Error.Validacion("recurrente.marca_sin_total", $"Para poner «{marca.Value}» hay que decir cuántas facturas son.");
+                return Error.Validacion("recurrente.marca_sin_total", $"«{marca.Value}» requiere el número de facturas.");
             }
         }
 

@@ -175,7 +175,7 @@ public sealed class AlmacenesEndpointsTests : IClassFixture<FabricaApiPruebas>
         hay.PorAlmacen.Single(a => a.AlmacenId == tienda).Should().Be(new PorAlmacenResp(tienda, 6m, 0m, 6m));
         (await c.GetFromJsonAsync<PlanResp>($"/inventario/picking/plan?productoId={zumo}&almacenId={tienda}&cantidad=5"))!.Should().BeEquivalentTo(new { Asignado = 0m, Falta = 5m, Retenido = 6m });
 
-        (await ErrorAsync(EntrarAsync(c, zumo, tienda, 1m))).Should().Be(new ErrorResp("almacen.bloqueado", "El almacén Almacén TIENDA está bloqueado (Inspección): no puede entrar nada en él."));
+        (await ErrorAsync(EntrarAsync(c, zumo, tienda, 1m))).Should().Be(new ErrorResp("almacen.bloqueado", "El almacén Almacén TIENDA está bloqueado (Inspección): no admite entradas."));
         (await ErrorAsync(PostAsync(c, "/inventario/traspaso", new { ProductoId = zumo, Cantidad = 1m, AlmacenOrigenId = central, AlmacenDestinoId = tienda }))).Codigo.Should().Be("almacen.bloqueado");
         await ErrorAsync(PostAsync(c, "/inventario/reservas", new { ProductoId = zumo, AlmacenId = tienda, Cantidad = 1m }));
 

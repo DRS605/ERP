@@ -192,7 +192,7 @@ public sealed class LineaPrecioVenta : RaizAgregadoGrupo<Guid>
         ArgumentNullException.ThrowIfNull(reloj);
         if (articulo.UnidadPropia(unidad) is not { } suya)
         {
-            return Fallo("precio_venta.unidad_desconocida", $"«{articulo.Nombre}» no se maneja en «{unidad?.Trim()}»: añádela a sus unidades o elige otra.");
+            return Fallo("precio_venta.unidad_desconocida", $"«{articulo.Nombre}» no se maneja en «{unidad?.Trim()}»: añádela a sus unidades o selecciona otra.");
         }
 
         var por = Math.Round(precioPor, 6, MidpointRounding.AwayFromZero);
@@ -236,7 +236,7 @@ public sealed class LineaPrecioVenta : RaizAgregadoGrupo<Guid>
 
         if (leidos.GroupBy(p => p.Desde).FirstOrDefault(g => g.Select(p => p.Hasta).Distinct().Count() > 1) is { } desigual)
         {
-            return Fallo("precio_venta.vigencia_distinta", $"Los precios que valen {DesdeEl(desigual.Key)} tienen que terminar todos el mismo día.");
+            return Fallo("precio_venta.vigencia_distinta", $"Los precios vigentes {DesdeEl(desigual.Key)} deben terminar todos el mismo día.");
         }
 
         static bool Mismo(PrecioVenta a, DatosPrecioVenta n) => a.Desde == (n.Desde ?? DateOnly.MinValue) && a.CantidadDesde == n.CantidadDesde;
@@ -304,7 +304,7 @@ public sealed class LineaPrecioVenta : RaizAgregadoGrupo<Guid>
         if (hasta is not null && _precios.Exists(p => p.Desde == inicio && p.Hasta is null))
         {
             // La oferta ocuparía el sitio del precio de siempre, que ya no volvería al acabar.
-            return Resultado.Fallo<DateOnly?>(Error.Validacion("precio_venta.oferta_sobre_precio", $"Su precio empieza el mismo día, el {inicio:dd/MM/yyyy}: pon la oferta desde otro."));
+            return Resultado.Fallo<DateOnly?>(Error.Validacion("precio_venta.oferta_sobre_precio", $"Su precio empieza el mismo día, el {inicio:dd/MM/yyyy}: indica otra fecha de inicio para la oferta."));
         }
 
         var r = EstablecerPrecios([.. _precios.Where(p => p.Desde != inicio).Select(p => p.Datos), .. nuevos], proceso, reloj);
@@ -385,7 +385,7 @@ public sealed class LineaPrecioVenta : RaizAgregadoGrupo<Guid>
         var descuento = Redondeo.Dos(p.Descuento);
         var desde = p.Desde == DateOnly.MinValue ? null : p.Desde;
         return precio < 0m ? No("precio_venta.precio_no_valido", "El precio no puede ser negativo.")
-            : precio is not null && variacion != 0m ? No("precio_venta.precio_y_variacion", "Con un precio fijo no se suma ni se resta nada.")
+            : precio is not null && variacion != 0m ? No("precio_venta.precio_y_variacion", "Un precio fijo no admite incrementos ni descuentos.")
             : precio is not null && descuento is < 0m or > 100m ? No("precio_venta.descuento_no_valido", "El descuento va de 0 a 100.")
             : descuento < -RecargoMaximo ? No("precio_venta.recargo_no_valido", $"El recargo no puede pasar del {RecargoMaximo:0} %.")
             : precio is null && variacion == 0m && descuento == 0m ? No("precio_venta.sin_precio", "Falta el precio o el descuento.")

@@ -169,7 +169,7 @@ public sealed partial class MercanciaPeligrosa : RaizAgregadoGrupo<Guid>
         var designacion = Texto(datos.Designacion);
         if (designacion is null)
         {
-            return Fallo("sin_designacion", "Falta la designación oficial de transporte: es lo que se escribe en la carta de porte.");
+            return Fallo("sin_designacion", "Falta la designación oficial de transporte, que figura en la carta de porte.");
         }
 
         var clase = Texto(datos.Clase)?.Replace(',', '.');
@@ -182,7 +182,7 @@ public sealed partial class MercanciaPeligrosa : RaizAgregadoGrupo<Guid>
         var etiquetas = LeerEtiquetas(datos.Etiquetas, clase, codigo);
         if (etiquetas is null)
         {
-            return Fallo("etiquetas_no_validas", $"«{datos.Etiquetas?.Trim()}» no son modelos de etiqueta: se escriben como «3» o «6.1+3».");
+            return Fallo("etiquetas_no_validas", $"«{datos.Etiquetas?.Trim()}» no son modelos de etiqueta válidos: usa el formato «3» o «6.1+3».");
         }
 
         if (datos.CategoriaTransporte is < 0 or > 4)
@@ -193,13 +193,13 @@ public sealed partial class MercanciaPeligrosa : RaizAgregadoGrupo<Guid>
         var tunel = LeerTunel(datos.CodigoTunel);
         if (tunel is null && !string.IsNullOrWhiteSpace(datos.CodigoTunel))
         {
-            return Fallo("tunel_no_valido", $"«{datos.CodigoTunel.Trim()}» no es un código de restricción en túneles: se escriben como «E», «D/E» o «-».");
+            return Fallo("tunel_no_valido", $"«{datos.CodigoTunel.Trim()}» no es un código de restricción en túneles válido: usa «E», «D/E» o «-».");
         }
 
         var peligro = Texto(datos.NumeroPeligro)?.ToUpperInvariant();
         if (peligro is not null && !FormatoPeligro().IsMatch(peligro))
         {
-            return Fallo("peligro_no_valido", $"«{peligro}» no es un número de identificación de peligro: son dos o tres cifras, con una X delante si no se le puede echar agua.");
+            return Fallo("peligro_no_valido", $"«{peligro}» no es un número de identificación de peligro válido: dos o tres cifras, precedidas de X si reacciona con el agua.");
         }
 
         var limitada = Texto(datos.CantidadLimitada);
@@ -208,7 +208,7 @@ public sealed partial class MercanciaPeligrosa : RaizAgregadoGrupo<Guid>
         if (designacion.Length > LongitudMaximaDesignacion || codigo is { Length: > LongitudMaximaCorta } || limitada is { Length: > LongitudMaximaCorta } || disposiciones is { Length: > LongitudMaximaDisposiciones }
             || observaciones is { Length: > LongitudMaximaObservaciones })
         {
-            return Fallo("texto_largo", $"La designación tiene como mucho {LongitudMaximaDesignacion} caracteres, y las disposiciones especiales, {LongitudMaximaDisposiciones}.");
+            return Fallo("texto_largo", $"La designación admite {LongitudMaximaDesignacion} caracteres como máximo, y las disposiciones especiales, {LongitudMaximaDisposiciones}.");
         }
 
         if (datos.GrupoEmbalaje is { } grupo && !Enum.IsDefined(grupo) || datos.Medida is { } medida && !Enum.IsDefined(medida))

@@ -7,7 +7,7 @@ periódica** (`/facturas-recurrentes`). La periódica no es una factura: es de d
 
 | Pestaña | Qué lleva |
 |---|---|
-| Qué se factura | Cliente, nombre, cada cuánto, primera factura, periodo que se factura, artículos y conceptos con su IVA y descuento, cargos y abonos |
+| Qué se factura | Cliente, nombre, cada cuánto, primera factura, periodo que se factura, artículos y conceptos con su IVA y descuento, conceptos adicionales |
 | Calendario y precios | Cuándo acaba, las próximas facturas con su fecha, periodo e importe, y la revisión de los precios |
 | Emisión y cobro | Si sale sola o a mano, quién responde de ella, forma de pago, comercial, serie, moneda, almacén, centro, transportista y envío |
 | Envío | Si se le manda por correo al emitirla, a qué direcciones y con qué mensaje |
@@ -48,14 +48,14 @@ revisan a mano, una o varias a la vez, desde la lista. Queda apuntado cuándo ca
 
 ## Cómo salen
 
-El servicio `ServicioFacturacionRecurrente` mira **cada hora** las de todas las empresas (sección `FacturacionRecurrente`: `Activo`, `RetardoInicial`, `Intervalo`). La lista tiene además **Emitir las que tocan**, y la ficha,
+El servicio `ServicioFacturacionRecurrente` mira **cada hora** las de todas las empresas (sección `FacturacionRecurrente`: `Activo`, `RetardoInicial`, `Intervalo`). La lista tiene además **Emitir las pendientes**, y la ficha,
 **Emitir la del…**, que también sirve para adelantar la siguiente.
 
 - La factura lleva la fecha del día en que sale. Su periodo es el de la fecha en que tocaba.
 - Emitirla y apuntar que ya ha salido es **una sola cosa**: o las dos, o ninguna. Dos personas a la vez no la emiten dos veces.
 - **Una por pasada.** Si el sistema ha estado parado y tocaban varias, sale la última y las anteriores quedan como **sin facturar**: en la ficha se facturan o se descartan una a una. Ninguna se pierde sin decirlo.
-- **En pausa** no sale nada, y al reanudarla sigue por la siguiente que toque. **Saltar la próxima** deja esa fecha sin factura, sin gastar un número de cuota.
-- Las que son **a mano** no salen solas: se avisa a quien responde de ella de que toca.
+- **En pausa** no sale nada, y al reanudarla sigue por la siguiente que toque. **Omitir la próxima** deja esa fecha sin factura, sin gastar un número de cuota.
+- Las que son **manual** no salen solas: se avisa a quien responde de ella de que toca.
 - **Si no puede salir** (cliente bloqueado, periodo cerrado, sobre su límite de riesgo, forma de pago de baja…) se queda como estaba, dice por qué en la lista y en la ficha, y se avisa a quien responde de ella. Se vuelve a intentar.
 - No pasan por aprobación: se aprueba al darlas de alta quien puede facturar.
 - Si se manda por correo y el correo falla, la factura vale igual, y se avisa.

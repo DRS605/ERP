@@ -48,7 +48,7 @@ export function UnidadesMedida() {
       render: (u) => (
         <>
           {u.nombre}
-          {u.porDefecto && <span className="pill marca-baja">De los artículos nuevos</span>}
+          {u.porDefecto && <span className="pill marca-baja">Artículos nuevos</span>}
           {!u.activa && <span className="pill err marca-baja">De baja</span>}
           {u.cambiadaRespectoDeLaLista && <span className="pill warn marca-baja">Cambiada</span>}
         </>
@@ -110,7 +110,7 @@ export function UnidadesMedida() {
                 exportarComo="unidades-medida"
                 claveFila={(u) => u.id}
                 onFila={(u) => abrir(u)}
-                vacio={busqueda ? "Ninguna coincide con la búsqueda." : "No hay unidades de medida."}
+                vacio={busqueda ? "Sin resultados." : "No hay unidades de medida."}
               />
             </div>
           )}

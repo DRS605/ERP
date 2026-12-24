@@ -93,7 +93,7 @@ public sealed class FacturacionPorEntregasTests : IClassFixture<FabricaApiPrueba
         // Sin nuevo albarán no hay nada que facturar.
         var otra = await c.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/facturar", new { });
         otra.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await otra.Content.ReadAsStringAsync()).Should().Contain("Entrega con un albarán");
+        (await otra.Content.ReadAsStringAsync()).Should().Contain("Entrega el resto con un albarán");
 
         await EntregarAsync(c, pedido, 6m);
         (await PedidoAsync(c, pedido.Id))!.HayQueFacturar.Should().BeTrue();

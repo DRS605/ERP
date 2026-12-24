@@ -158,7 +158,7 @@ public sealed class TarifasDeCompra
             var despues = antes.Select(p => Cambiar(p, c)).ToList();
             var fechas = AvisosDeFechas(suyas, c.Desde, inicio, c.Hasta);
             var puesta = antes.Count == 0
-                ? Resultado.Fallo<DateOnly?>(Error.Validacion("proveedores.sin_precio", "No tiene ningún precio que cambiar."))
+                ? Resultado.Fallo<DateOnly?>(Error.Validacion("proveedores.sin_precio", "Sin precios que modificar."))
                 : suyas.PonerLista(c.Desde, c.Hasta, despues, OrigenPrecioCompra.Modificacion, null, _reloj);
             if (puesta is { EsCorrecto: true, Valor: not null })
             {
@@ -252,14 +252,14 @@ public sealed class TarifasDeCompra
     }
 
     private static Error? Comprobar(ModificarPreciosComando c) =>
-        c.Condiciones is not { Count: > 0 } ? Error.Validacion("precios.sin_articulos", "Elige al menos un artículo.")
+        c.Condiciones is not { Count: > 0 } ? Error.Validacion("precios.sin_articulos", "Selecciona al menos un artículo.")
         : c.Hasta < c.Desde ? FechasAlReves()
         : c.Redondeo < 0m ? Error.Validacion("precios.redondeo_no_valido", "El redondeo no puede ser negativo.")
         : c.Modo == ModoCambioPrecio.Descuentos ? (c.Valor is < 0m or >= 100m || c.Valor2 is < 0m or >= 100m
             ? Error.Validacion("proveedores.descuento_no_valido", "Los descuentos del proveedor van de 0 a menos de 100.") : null)
-        : c.Valor == 0m && c.Redondeo == 0m ? Error.Validacion("precios.sin_cambio", "Indica cuánto cambian los precios.")
+        : c.Valor == 0m && c.Redondeo == 0m ? Error.Validacion("precios.sin_cambio", "Indica la variación de los precios.")
         : c.Modo == ModoCambioPrecio.Porcentaje && c.Valor <= -100m ? Error.Validacion("precios.porcentaje_no_valido", "Un precio no puede bajar un 100 % o más.")
-        : Enum.IsDefined(c.Modo) ? null : Error.Validacion("precios.modo_no_valido", "Indica cómo cambian los precios.");
+        : Enum.IsDefined(c.Modo) ? null : Error.Validacion("precios.modo_no_valido", "Indica la variación de los precios.");
 
     private static Error FechasAlReves() => Error.Validacion("proveedores.vigencia_no_valida", "La fecha de fin es anterior a la de inicio.");
 
@@ -289,7 +289,7 @@ public sealed class TarifasDeCompra
 
         if (hasta is null && suyas.SiguienteLista(inicio) is { } otra)
         {
-            avisos.Add($"Ya tiene puesto otro precio desde el {otra:dd/MM/yyyy}.");
+            avisos.Add($"Ya tiene otro precio desde el {otra:dd/MM/yyyy}.");
         }
 
         return avisos;
@@ -320,7 +320,7 @@ public sealed class TarifasDeCompra
         List<LineaTarifaDto> Todas(EstadoFilaTarifa estado, string motivo) => filas.Select(x => LineaTarifaDto.SinPoner(x.Fila, estado, articulo, motivo)).ToList();
         if (suyas is null && (!articulo.Activo || !o.AnadirNuevos))
         {
-            return (Todas(EstadoFilaTarifa.Omitida, articulo.Activo ? "No se le compra a este proveedor." : "El artículo está de baja."), null);
+            return (Todas(EstadoFilaTarifa.Omitida, articulo.Activo ? "El artículo no se compra a este proveedor." : "El artículo está de baja."), null);
         }
 
         var lineas = new List<LineaTarifaDto>();
@@ -333,7 +333,7 @@ public sealed class TarifasDeCompra
                 : f.PrecioPor <= 0m ? "El precio tiene que ser por una cantidad mayor que cero."
                 : f.CantidadMinima < 0m || f.Multiplo < 0m || f.PlazoEntregaDias < 0 ? "El plazo, el mínimo y el múltiplo no pueden ser negativos."
                 : f.Referencia?.Trim().Length > ProveedorArticulo.LongitudMaximaReferencia ? $"La referencia tiene más de {ProveedorArticulo.LongitudMaximaReferencia} caracteres."
-                : leidas.Find(x => (x.Fila.CantidadDesde ?? 0m) == (f.CantidadDesde ?? 0m)).Fila is { } repetida ? $"El artículo ya sale en la fila {repetida.Numero}."
+                : leidas.Find(x => (x.Fila.CantidadDesde ?? 0m) == (f.CantidadDesde ?? 0m)).Fila is { } repetida ? $"El artículo ya está en la fila {repetida.Numero}."
                 : null;
             if (motivo is not null)
             {
@@ -423,7 +423,7 @@ public sealed class TarifasDeCompra
             var suyos = i == 0 ? avisos : [];
             lineas.Add(new LineaTarifaDto(f.Numero, BuscadorArticulos.CodigoDe(f), f.Descripcion, viejo is null ? EstadoFilaTarifa.Nuevo : nuevo > viejo ? EstadoFilaTarifa.Sube : nuevo < viejo ? EstadoFilaTarifa.Baja : EstadoFilaTarifa.Igual,
                 articulo.Id, articulo.Referencia, articulo.Nombre, suyas.UnidadPrecio, suyas.PrecioPor, suyas.Divisa, tramos[i].CantidadDesde, viejo, nuevo, variacion, puesta.Valor,
-                Math.Abs(variacion ?? 0m) > VariacionLlamativa ? [.. suyos, "Cambia mucho: comprueba a qué unidad se refiere el precio."] : suyos));
+                Math.Abs(variacion ?? 0m) > VariacionLlamativa ? [.. suyos, "Variación elevada: comprueba la unidad a la que se refiere el precio."] : suyos));
         }
 
         return (lineas, puesta.Valor is null ? null : suyas);

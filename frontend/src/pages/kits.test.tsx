@@ -47,7 +47,7 @@ beforeEach(() => {
 describe("kits", () => {
   it("se compone un kit con su precio y su coste, y su composición se guarda antes que la ficha", async () => {
     abrir();
-    fireEvent.click(await screen.findByRole("button", { name: "Componer un kit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Composición del kit" }));
     await waitFor(() => expect(within(screen.getByLabelText("Componente 1")).getByRole("option", { name: "ACE · Aceite 1 l" })).toBeInTheDocument());
     poner("Componente 1", "a1");
     poner("Cantidad del componente 1", "2");
@@ -63,7 +63,7 @@ describe("kits", () => {
     await waitFor(() => expect([valor("ar_venta"), valor("ar_coste")]).toEqual(["36", "21"]));
     expect(document.getElementById("ar_venta")).toHaveAttribute("readonly");
     pestana("Almacén");
-    expect(screen.getByText(/no tiene existencias propias/)).toBeInTheDocument();
+    expect(screen.getByText(/Kit sin existencias propias/)).toBeInTheDocument();
     expect(document.getElementById("ar_stock")).toBeNull();
     boton("Guardar");
     await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/a3", expect.objectContaining({ controlarStock: false, pesoNeto: 2.59, pesoBruto: 3.8 })));
@@ -83,7 +83,7 @@ describe("kits", () => {
     boton("Abrir Cesta de Navidad");
     expect(onAbrir).toHaveBeenCalledWith("a9");
     boton("Bajar el componente 1");
-    expect(cifras.getByText("Se sabrá al guardar")).toBeInTheDocument();
+    expect(cifras.getByText("Se calcula al guardar")).toBeInTheDocument();
     boton("Guardar");
     await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/a3/composicion", expect.objectContaining({ componentes: [expect.objectContaining({ componenteId: "a2" }), expect.objectContaining({ componenteId: "a1" })] })));
   });

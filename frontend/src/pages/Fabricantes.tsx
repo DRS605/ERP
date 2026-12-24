@@ -50,7 +50,7 @@ export function Fabricantes() {
     { clave: "poblacion", titulo: "Población", valor: (f) => f.poblacion ?? "", render: (f) => f.poblacion ?? "" },
     { clave: "pais", titulo: "País", filtro: "opciones", valor: (f) => nombreDePais(f.pais), render: (f) => nombreDePais(f.pais) },
     { clave: "contacto", titulo: "Contacto", valor: (f) => f.email ?? f.web ?? f.telefono ?? "", render: (f) => f.email ?? f.web ?? f.telefono ?? "" },
-    { clave: "faltan", titulo: "Datos que faltan", valor: (f) => f.datosPendientes.join(", "), render: (f) => f.datosPendientes.join(", ") },
+    { clave: "faltan", titulo: "Datos pendientes", valor: (f) => f.datosPendientes.join(", "), render: (f) => f.datosPendientes.join(", ") },
     { clave: "articulos", titulo: "Artículos", numerica: true, valor: (f) => f.articulos, render: (f) => f.articulos || "—" },
   ];
   const tabla = useTabla(columnas, filas);
@@ -99,7 +99,7 @@ export function Fabricantes() {
                 exportarComo="fabricantes"
                 claveFila={(x) => x.id}
                 onFila={(x) => abrir(x)}
-                vacio={busqueda ? "Ninguno coincide con la búsqueda." : "No hay fabricantes."}
+                vacio={busqueda ? "Sin resultados." : "No hay fabricantes."}
               />
             </div>
           )}

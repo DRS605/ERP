@@ -55,13 +55,13 @@ public sealed class CatalogoIva
     /// </summary>
     public Resultado<string> ParaVenta(string codigo, string? actual = null) =>
         Comprobar(codigo, actual, clase => clase == ClaseIva.Importacion
-            ? Error.Validacion("impuesto.solo_compra", $"El tipo de IVA «{codigo}» es de importación: solo vale para las compras.")
+            ? Error.Validacion("impuesto.solo_compra", $"El tipo de IVA «{codigo}» es de importación: solo es válido para compras.")
             : null);
 
     /// <summary>Código de compra de un artículo o familia: existe en la empresa, está activo y no es solo de venta.</summary>
     public Resultado<string> ParaCompra(string codigo, string? actual = null) =>
         Comprobar(codigo, actual, clase => clase is ClaseIva.Exportacion or ClaseIva.Viajeros or ClaseIva.VentanillaUnicaOSS
-            ? Error.Validacion("impuesto.solo_venta", $"El tipo de IVA «{codigo}» solo vale para las ventas.")
+            ? Error.Validacion("impuesto.solo_venta", $"El tipo de IVA «{codigo}» solo es válido para ventas.")
             : null);
 
     /// <summary>
@@ -119,12 +119,12 @@ public sealed class CatalogoIva
         if (Buscar(limpio) is not { } tipo)
         {
             return Resultado.Fallo<string>(Error.Validacion("impuesto.desconocido",
-                $"El tipo de IVA «{limpio}» no existe en la empresa: créalo en Tipos de IVA o elige otro."));
+                $"El tipo de IVA «{limpio}» no existe en la empresa: créalo en Tipos de IVA o selecciona otro."));
         }
 
         if (!tipo.Activo)
         {
-            return Resultado.Fallo<string>(Error.Validacion("impuesto.inactivo", $"El tipo de IVA «{tipo.Codigo}» está desactivado: elige otro o actívalo en Tipos de IVA."));
+            return Resultado.Fallo<string>(Error.Validacion("impuesto.inactivo", $"El tipo de IVA «{tipo.Codigo}» está desactivado: selecciona otro o actívalo en Tipos de IVA."));
         }
 
         return uso(tipo.Clase) is { } error ? Resultado.Fallo<string>(error) : Resultado.Ok(tipo.Codigo);

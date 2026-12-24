@@ -207,7 +207,7 @@ public sealed class GestionRecuentos
         ArgumentNullException.ThrowIfNull(c);
         if ((await _articulos.PorIdsAsync([c.ProductoId], ct).ConfigureAwait(false)).GetValueOrDefault(c.ProductoId) is not { } articulo)
         {
-            return Error.Validacion("recuento.sin_articulo", "Elige el artículo.");
+            return Error.Validacion("recuento.sin_articulo", "Selecciona el artículo.");
         }
 
         var lote = string.IsNullOrWhiteSpace(c.Lote) ? null : c.Lote.Trim();
@@ -258,7 +258,7 @@ public sealed class GestionRecuentos
 
         if (!sinContarACero && !r.Lineas.Any(l => l.Contada))
         {
-            return Error.Validacion("recuento.nada_contado", "Todavía no se ha contado nada.");
+            return Error.Validacion("recuento.nada_contado", "Sin líneas contadas.");
         }
 
         var costes = await _valoracion.CostesDeSalidaAsync(r.EmpresaId, r.Lineas.Select(l => l.ProductoId).Distinct().ToDictionary(p => p, _ => 0m), ct).ConfigureAwait(false);
@@ -269,7 +269,7 @@ public sealed class GestionRecuentos
                 .OrderBy(m => m.Codigo == MotivoInventario ? 0 : m.Clase == ClaseMotivoAlmacen.Inventario ? 1 : 2).FirstOrDefault();
             if (motivo is null)
             {
-                return Error.Validacion("recuento.sin_motivo", "No hay ningún motivo de almacén para regularizar: da de alta uno o reactiva «Diferencia de inventario».");
+                return Error.Validacion("recuento.sin_motivo", "Sin motivos de almacén para regularizar: crea uno o reactiva «Diferencia de inventario».");
             }
 
             var hecha = await _registro.RegularizarRecuentoAsync(r, correcciones.Valor, motivo, r.AlmacenEnMarcha ? _reloj.Hoy : r.Fecha, usuarioId, ct).ConfigureAwait(false);
@@ -317,7 +317,7 @@ public sealed class GestionRecuentos
 
         if (c.Cuantos is < 1)
         {
-            return Resultado.Fallo<Eleccion>(Error.Validacion("recuento.cuantos", "Di cuántos artículos quieres contar."));
+            return Resultado.Fallo<Eleccion>(Error.Validacion("recuento.cuantos", "Indica el número de artículos del recuento."));
         }
 
         var hoy = _reloj.Hoy;
@@ -383,7 +383,7 @@ public sealed class GestionRecuentos
             // Primero los que no se han contado nunca y, de los demás, los que hace más.
             var toca = lista.GroupBy(x => x.Sitio.ProductoId).Select(g => (Producto: g.Key, Ultimo: g.Min(x => Contado(x.Sitio) ?? DateTimeOffset.MinValue)))
                 .OrderBy(x => x.Ultimo).ThenBy(x => Codigo(x.Producto), StringComparer.OrdinalIgnoreCase).Take(cuantos).Select(x => x.Producto).ToHashSet();
-            partes.Add(toca.Count == 1 ? "El artículo que hace más que no se cuenta" : $"Los {toca.Count} artículos que hace más que no se cuentan");
+            partes.Add(toca.Count == 1 ? "Artículo con el recuento más antiguo" : $"Los {toca.Count} artículos con el recuento más antiguo");
             lista = lista.Where(x => toca.Contains(x.Sitio.ProductoId)).ToList();
         }
 
@@ -429,7 +429,7 @@ public sealed class GestionRecuentos
             var otro = (await _existencias.CargarPorProductoAsync(empresaId, linea.ProductoId, null, ct).ConfigureAwait(false)).Where(e => e.Cantidad > 0m && string.Equals(e.Lote, linea.Lote, StringComparison.Ordinal)).Skip(1).Any();
             if (otro)
             {
-                return Error.Conflicto("recuento.serie_repetida", $"Línea {linea.Orden}: el número de serie «{linea.Lote}» de «{articulo.Nombre}» consta también en otro sitio. Cuéntalo allí a cero o haz un traspaso.");
+                return Error.Conflicto("recuento.serie_repetida", $"Línea {linea.Orden}: el número de serie «{linea.Lote}» de «{articulo.Nombre}» consta también en otra ubicación. Cuéntalo allí a cero o crea un traspaso.");
             }
         }
 

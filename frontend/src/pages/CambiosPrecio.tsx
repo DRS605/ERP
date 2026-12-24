@@ -113,7 +113,7 @@ export function CambiosPrecio() {
 
       <section className="tarjeta-lista tarjeta-seccion filtros-riesgo" aria-label="Filtros de los cambios">
         <div className="rejilla-filtros">
-          <Filtro id="cp_desde" titulo="Cambiados desde"><input id="cp_desde" type="date" value={f.desde} max={f.hasta || undefined} onChange={(e) => cambiar({ desde: e.target.value })} /></Filtro>
+          <Filtro id="cp_desde" titulo="Modificados desde"><input id="cp_desde" type="date" value={f.desde} max={f.hasta || undefined} onChange={(e) => cambiar({ desde: e.target.value })} /></Filtro>
           <Filtro id="cp_hasta" titulo="Hasta"><input id="cp_hasta" type="date" value={f.hasta} min={f.desde || undefined} onChange={(e) => cambiar({ hasta: e.target.value })} /></Filtro>
           <Filtro id="cp_de" titulo="Precios de">
             <select id="cp_de" value={f.de} onChange={(e) => cambiar({ de: e.target.value as OrigenCambio | "", id: "" })}>
@@ -151,15 +151,15 @@ export function CambiosPrecio() {
               </select>
             </Filtro>
           )}
-          <Filtro id="cp_usuario" titulo="Quién">
+          <Filtro id="cp_usuario" titulo="Usuario">
             <select id="cp_usuario" value={f.usuario} onChange={(e) => cambiar({ usuario: e.target.value })}>
               <option value="">Todos</option>
               {[...new Set([...(datos?.usuarios ?? []), f.usuario])].filter(Boolean).map((u) => <option key={u} value={u}>{u}</option>)}
             </select>
           </Filtro>
-          <Filtro id="cp_proceso" titulo="Cómo">
+          <Filtro id="cp_proceso" titulo="Reposición">
             <select id="cp_proceso" value={f.proceso} onChange={(e) => cambiar({ proceso: e.target.value as ProcesoPrecio | "" })}>
-              <option value="">De cualquier forma</option>
+              <option value="">Todos los orígenes</option>
               {(Object.keys(PROCESOS) as ProcesoPrecio[]).map((p) => <option key={p} value={p}>{PROCESOS[p]}</option>)}
             </select>
           </Filtro>
@@ -171,7 +171,7 @@ export function CambiosPrecio() {
         </div>
         <div className="clase-listado segunda-fila">
           <div className="campo campo-busqueda"><input id="cp_texto" type="search" aria-label="Buscar" placeholder="Buscar" value={f.texto} onChange={(e) => cambiar({ texto: e.target.value })} /></div>
-          <div className="segmentado situaciones-precio" role="group" aria-label="Qué ha pasado">
+          <div className="segmentado situaciones-precio" role="group" aria-label="Descripción">
             {SITUACIONES_CAMBIO.map((s) => (
               <button key={s.valor} type="button" className={f.situacion === s.valor ? "activo" : ""} aria-pressed={f.situacion === s.valor} onClick={() => cambiar({ situacion: s.valor })}>
                 {s.nombre}{datos && <> <span className="cuenta">{datos.resumen[s.cuenta].toLocaleString("es-ES")}</span></>}
@@ -186,11 +186,11 @@ export function CambiosPrecio() {
       {!datos && !error && <p className="vacio-ficha">Cargando…</p>}
       {datos && (
         <section className="tarjeta-lista tarjeta-seccion">
-          {mostrados === 0 ? <p className="vacio-ficha">{hayFiltrosCambios(f) ? "Ningún cambio cumple los filtros." : "No ha cambiado ningún precio en esos días."}</p>
+          {mostrados === 0 ? <p className="vacio-ficha">{hayFiltrosCambios(f) ? "Sin resultados." : "Sin cambios de precio en esas fechas."}</p>
             : <Tabla datos={datos} onAbrir={(r) => navegar(r)} />}
           {datos.total > mostrados && (
             <p className="nota-campo pie-cambios">
-              Se ven {mostrados.toLocaleString("es-ES")} de {cuantosCambios(datos.total)}. <button type="button" className="btn small secondary" onClick={() => setLimite((n) => n + DE_UNA_VEZ)}>Ver más</button>
+              Mostrando {mostrados.toLocaleString("es-ES")} de {cuantosCambios(datos.total)}. <button type="button" className="btn small secondary" onClick={() => setLimite((n) => n + DE_UNA_VEZ)}>Ver más</button>
             </p>
           )}
         </section>
@@ -213,14 +213,14 @@ function Tabla({ datos, onAbrir }: { datos: CambiosDePrecio; onAbrir: (ruta: str
       <table className="tabla-ficha tabla-riesgo tabla-precios tabla-cambios" aria-label="Cambios de precio">
         <thead>
           <tr>
-            <th>Cuándo</th>
+            <th>Fecha</th>
             {conArticulo && <th>Artículo</th>}
             {conDe && <th>Precio de</th>}
-            <th>Vale</th>
-            <th className="num">Antes</th>
-            <th className="num">Ahora</th>
+            <th>Vigencia</th>
+            <th className="num">Precio anterior</th>
+            <th className="num">Precio nuevo</th>
             <th className="num">Variación</th>
-            <th>Cómo</th>
+            <th>Reposición</th>
           </tr>
         </thead>
         {datos.grupos.map((g) => (
@@ -243,7 +243,7 @@ function Fila({ c, agrupacion, conArticulo, conDe, onAbrir }: { c: CambioLista; 
   const base = FICHA_DE[c.de];
   return (
     <tr>
-      <td data-titulo="Cuándo">
+      <td data-titulo="Fecha">
         {agrupacion === "Dia" ? cuando.slice(-5) : cuando}
         {agrupacion !== "Usuario" && cambio.usuario && <span className="detalle-cliente">{cambio.usuario}</span>}
       </td>
@@ -259,15 +259,15 @@ function Fila({ c, agrupacion, conArticulo, conDe, onAbrir }: { c: CambioLista; 
           {base ? <button type="button" className="enlace" onClick={() => onAbrir(`${base}/${c.deId}?pestana=precios`)}>{c.deNombre}</button> : c.deNombre}
         </td>
       )}
-      <td data-titulo="Vale">
+      <td data-titulo="Vigencia">
         {cambio.desde ? `Desde ${fecha(cambio.desde)}` : cambio.hasta ? "" : "Siempre"}
         {cambio.hasta && <span className={cambio.desde ? "detalle-cliente" : undefined}>{cambio.desde ? "hasta" : "Hasta"} {fecha(cambio.hasta)}</span>}
         {cambio.cantidadDesde > 0 && <span className="detalle-cliente">A partir de {cantidad(cambio.cantidadDesde)}</span>}
       </td>
-      <td className="num" data-titulo="Antes">{precioEnPalabras(cambio.anterior, c.divisa, partida) || "No lo había"}</td>
-      <td className="num" data-titulo="Ahora"><strong>{precioEnPalabras(cambio.nuevo, c.divisa, partida) || "Quitado"}</strong></td>
+      <td className="num" data-titulo="Precio anterior">{precioEnPalabras(cambio.anterior, c.divisa, partida) || "Sin precio"}</td>
+      <td className="num" data-titulo="Precio nuevo"><strong>{precioEnPalabras(cambio.nuevo, c.divisa, partida) || "Quitado"}</strong></td>
       <td className="num" data-titulo="Variación">{cambio.variacion === null ? "" : cambio.variacion === 0 ? "Igual" : porcentaje(cambio.variacion)}</td>
-      <td className="origen-precio" data-titulo="Cómo">
+      <td className="origen-precio" data-titulo="Reposición">
         {c.de === "Ficha" && cambio.proceso === "Manual" ? "En su ficha" : PROCESOS[cambio.proceso]}
         {cambio.detalle && <span className="detalle-cliente">{cambio.detalle}</span>}
       </td>

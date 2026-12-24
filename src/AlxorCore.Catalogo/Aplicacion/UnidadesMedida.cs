@@ -180,13 +180,13 @@ public sealed class MaestroUnidades
         if (!activa && Es(u, await PorDefectoAsync(u.GrupoId, await UnidadesAsync(u.GrupoId, ct).ConfigureAwait(false), ct).ConfigureAwait(false)))
         {
             return Resultado.Fallo<UnidadMedidaDto>(Error.Conflicto("unidad.por_defecto",
-                $"«{u.Codigo}» es la unidad de los artículos nuevos: elige otra en Ajustes antes de darla de baja."));
+                $"«{u.Codigo}» es la unidad de los artículos nuevos: selecciona otra en Ajustes antes de darla de baja."));
         }
 
         if (!activa && await _repositorio.FamiliasConAsync(u.Codigo, ct).ConfigureAwait(false) is { Count: > 0 } familias)
         {
             return Resultado.Fallo<UnidadMedidaDto>(Error.Conflicto("unidad.de_familias",
-                $"«{u.Codigo}» es la unidad de los artículos nuevos de {EnFamilias(familias)}: ponles otra antes de darla de baja."));
+                $"«{u.Codigo}» es la unidad de los artículos nuevos de {EnFamilias(familias)}: asigna otra antes de darla de baja."));
         }
 
         u.CambiarEstado(activa, _reloj);
@@ -204,14 +204,14 @@ public sealed class MaestroUnidades
 
         if (u.Estandar)
         {
-            return Resultado.Fallo(Error.Conflicto("unidad.estandar", $"«{u.Codigo}» es de la lista estándar y no se elimina: dala de baja para que no se ofrezca."));
+            return Resultado.Fallo(Error.Conflicto("unidad.estandar", $"«{u.Codigo}» es de la lista estándar y no se puede eliminar: dala de baja."));
         }
 
         var uso = Contar(await _repositorio.EnUsoAsync(ct).ConfigureAwait(false)).GetValueOrDefault(u.Codigo);
         if (uso > 0)
         {
             return Resultado.Fallo(Error.Conflicto("unidad.en_uso",
-                $"«{u.Codigo}» la {(uso == 1 ? "usa 1 artículo" : $"usan {uso} artículos")}: unifícala con otra o dala de baja para que no se ofrezca."));
+                $"«{u.Codigo}» la {(uso == 1 ? "usa 1 artículo" : $"usan {uso} artículos")}: unifícala con otra o dala de baja."));
         }
 
         if (await _repositorio.FamiliasConAsync(u.Codigo, ct).ConfigureAwait(false) is { Count: > 0 } familias)
@@ -257,7 +257,7 @@ public sealed class MaestroUnidades
 
         if (origen.Id == destino.Id)
         {
-            return Resultado.Fallo<UnidadMedidaDto>(Error.Validacion("unidad.unificar_misma", "Elige otra unidad con la que unificarla."));
+            return Resultado.Fallo<UnidadMedidaDto>(Error.Validacion("unidad.unificar_misma", "Selecciona la unidad de destino."));
         }
 
         if (origen.Estandar)
@@ -310,7 +310,7 @@ public sealed class MaestroUnidades
             }
             else if (!u.Activa && actual?.FactorDe(u.Codigo) is null)
             {
-                error = Error.Validacion("unidad.de_baja", $"La unidad «{u.Codigo}» está de baja: reactívala en Unidades de medida o elige otra.");
+                error = Error.Validacion("unidad.de_baja", $"La unidad «{u.Codigo}» está de baja: reactívala en Unidades de medida o selecciona otra.");
             }
 
             return u.Codigo;
@@ -467,7 +467,7 @@ public sealed class MaestroUnidades
         var u = UnidadMedida.Buscar(await UnidadesAsync(grupoId, ct).ConfigureAwait(false), texto);
         return u is null ? Resultado.Fallo<string?>(Error.Validacion("familia.unidad_no_valida", $"La unidad «{texto.Trim()}» no está en Unidades de medida."))
             : u.Activa ? Resultado.Ok<string?>(u.Codigo)
-            : Resultado.Fallo<string?>(Error.Validacion("unidad.de_baja", $"La unidad «{u.Codigo}» está de baja: reactívala en Unidades de medida o elige otra."));
+            : Resultado.Fallo<string?>(Error.Validacion("unidad.de_baja", $"La unidad «{u.Codigo}» está de baja: reactívala en Unidades de medida o selecciona otra."));
     }
 
     // Dos unidades no pueden escribirse igual: al leer «cj» no se sabría cuál es. El código EDI sí se comparte.

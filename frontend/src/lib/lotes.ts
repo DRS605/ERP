@@ -48,7 +48,7 @@ export function avisoCaducidad(caducidad: string | null, reglas: ReglasLotes, di
   const quedan = diasEntre(dia, caducidad);
   if (quedan < 0) return "Está caducado.";
   const minimos = reglas.diasMinimosVida ?? 0;
-  return quedan < minimos ? `Le ${quedan === 1 ? "queda 1 día" : `quedan ${quedan} días`} y para servirlo hacen falta ${minimos}.` : null;
+  return quedan < minimos ? `Le ${quedan === 1 ? "queda 1 día" : `quedan ${quedan} días`} y para servirlo se necesitan ${minimos}.` : null;
 }
 
 export interface LoteCuerpo { codigo: string; cantidad: number | null; caducidad: string | null; fechaFabricacion: string | null; loteProveedor: string | null }
@@ -61,18 +61,18 @@ export function cuerpoLotes(filas: FilaLote[], entra: number, reglas: ReglasLote
   if (reglas.trazabilidad === "Serie") {
     const series = seriesDe(filas[0]?.codigo ?? "");
     if (series.length !== entra) {
-      throw new Error(`Entran ${conMiles(entra)} de «${articulo}» y hay ${series.length} ${series.length === 1 ? "número" : "números"} de serie: cada unidad lleva el suyo.`);
+      throw new Error(`Entran ${conMiles(entra)} de «${articulo}» y hay ${series.length} ${series.length === 1 ? "número" : "números"} de serie: se requiere uno por unidad.`);
     }
     return series.map((codigo) => ({ codigo, cantidad: null, ...datosDe(filas[0]) }));
   }
   if (puestos.length === 0) {
-    if (reglas.trazabilidad === "Lote") throw new Error(`«${articulo}» va por lotes: indica el lote que entra.`);
+    if (reglas.trazabilidad === "Lote") throw new Error(`«${articulo}» se gestiona por lotes: indica el lote de entrada.`);
     return [];
   }
   if (puestos.length === 1) return [{ codigo: puestos[0].codigo.trim(), cantidad: null, ...datosDe(puestos[0]) }];
   const lotes = puestos.map((f) => {
     const cantidad = numeroDeTexto(f.cantidad);
-    if (!cantidad || cantidad <= 0) throw new Error(`Indica cuánto entra del lote «${f.codigo.trim()}» de «${articulo}».`);
+    if (!cantidad || cantidad <= 0) throw new Error(`Indica la cantidad del lote «${f.codigo.trim()}» de «${articulo}».`);
     return { codigo: f.codigo.trim(), cantidad, ...datosDe(f) };
   });
   const suma = Math.round(lotes.reduce((t, l) => t + l.cantidad, 0) * 1e6) / 1e6;

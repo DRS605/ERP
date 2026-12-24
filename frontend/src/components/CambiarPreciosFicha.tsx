@@ -62,11 +62,11 @@ export function CambiarPreciosFicha({ elegidos, visibles, familias, familiaId = 
   }, [cuerpo]);
 
   async function guardar() {
-    if (!cuerpo) throw new Error(motivo || "Indica cómo se calculan los precios.");
+    if (!cuerpo) throw new Error(motivo || "Indica el método de cálculo.");
     if (error) throw new Error(error);
-    if (previo && previo.cambian === 0) throw new Error("Con estos datos no cambia ningún precio.");
+    if (previo && previo.cambian === 0) throw new Error("Sin precios modificados.");
     const r = await api.post<PreciosCambiados>("/productos/precios", { ...JSON.parse(cuerpo), previsualizar: false });
-    onAplicados(`${r.cambian === 1 ? "Cambiado" : "Cambiados"} ${cuantosPrecios(r.cambian)}.${r.conError > 0 ? ` ${r.conError} no se ${r.conError === 1 ? "ha podido calcular y se queda como estaba" : "han podido calcular y se quedan como estaban"}.` : ""}`);
+    onAplicados(`${r.cambian === 1 ? "Cambiado" : "Cambiados"} ${cuantosPrecios(r.cambian)}.${r.conError > 0 ? ` ${r.conError} no se ${r.conError === 1 ? "ha podido calcular y no cambia" : "han podido calcular y no cambian"}.` : ""}`);
   }
 
   const conValor = f.modo !== "MargenFamilia";
@@ -75,7 +75,7 @@ export function CambiarPreciosFicha({ elegidos, visibles, familias, familiaId = 
   return (
     <Modal titulo="Cambiar precios" ancho={960} onGuardar={guardar} onCerrar={onCerrar} textoGuardar={previo && previo.cambian > 0 ? `Cambiar ${cuantosPrecios(previo.cambian)}` : "Cambiar precios"}>
       <div className="modo-precios">
-        <div className="segmentado" role="group" aria-label="Qué precio">
+        <div className="segmentado" role="group" aria-label="Precio">
           {([["Venta", "Precio de venta"], ["Compra", "Precio de compra"]] as const).map(([valor, nombre]) => (
             <button key={valor} type="button" className={f.precio === valor ? "activo" : ""} aria-pressed={f.precio === valor}
               onClick={() => partirDe(valor, partidasDe(valor).some((p) => p.valor === f.partida) ? f.partida : "UltimaCompra")}>{nombre}</button>
@@ -84,11 +84,11 @@ export function CambiarPreciosFicha({ elegidos, visibles, familias, familiaId = 
       </div>
       <div className="cabecera-pedido">
         <div className="ancha">
-          <label htmlFor="pf_alcance">Qué artículos</label>
+          <label htmlFor="pf_alcance">Artículos</label>
           <select id="pf_alcance" value={f.alcance} onChange={(e) => poner({ alcance: e.target.value as FormularioPreciosFicha["alcance"] })}>
-            {elegidos.length > 0 && <option value="elegidos">{elegidos.length === 1 ? "El elegido" : `Los ${elegidos.length} elegidos`}</option>}
-            {visibles.length > 0 && <option value="visibles">{visibles.length === 1 ? "El que se ve en la lista" : `Los ${visibles.length} que se ven en la lista`}</option>}
-            <option value="todos">{venta ? "Todos los que se venden" : "Todos los que se compran"}</option>
+            {elegidos.length > 0 && <option value="elegidos">{elegidos.length === 1 ? "Seleccionado" : `Los ${elegidos.length} seleccionados`}</option>}
+            {visibles.length > 0 && <option value="visibles">{`Mostrados en la lista (${visibles.length})`}</option>}
+            <option value="todos">{venta ? "Todos los artículos de venta" : "Todos los artículos de compra"}</option>
           </select>
         </div>
         {f.alcance === "todos" && (
@@ -117,7 +117,7 @@ export function CambiarPreciosFicha({ elegidos, visibles, familias, familiaId = 
         </div>
       </div>
       <div className="modo-precios">
-        <div className="segmentado" role="group" aria-label="Cómo se calculan">
+        <div className="segmentado" role="group" aria-label="Método de cálculo">
           {modosFicha(f.precio, f.partida).map((m) => (
             <button key={m.valor} type="button" className={f.modo === m.valor ? "activo" : ""} aria-pressed={f.modo === m.valor} onClick={() => poner({ modo: m.valor, valor: "" })}>{m.nombre}</button>
           ))}
@@ -127,7 +127,7 @@ export function CambiarPreciosFicha({ elegidos, visibles, familias, familiaId = 
         {conValor && (
           <div>
             <label htmlFor="pf_valor">{nombreValor(f.modo)}</label>
-            <input id="pf_valor" inputMode="decimal" value={f.valor} aria-invalid={motivo === "Escribe un número."} onChange={(e) => poner({ valor: e.target.value })} />
+            <input id="pf_valor" inputMode="decimal" value={f.valor} aria-invalid={motivo === "Indica un número."} onChange={(e) => poner({ valor: e.target.value })} />
           </div>
         )}
         <div>
@@ -146,17 +146,17 @@ export function CambiarPreciosFicha({ elegidos, visibles, familias, familiaId = 
       {venta && (redondea || f.modo === "Importe") && (
         <label className="casilla">
           <input type="checkbox" checked={f.conIva} onChange={(e) => poner({ conIva: e.target.checked })} />
-          {redondea && f.modo === "Importe" ? "El importe y el redondeo, sobre el precio con IVA" : redondea ? "Redondear el precio con IVA" : "El importe, sobre el precio con IVA"}
+          {redondea && f.modo === "Importe" ? "Importe y redondeo sobre el precio con IVA" : redondea ? "Redondear el precio con IVA" : "Importe sobre el precio con IVA"}
         </label>
       )}
       <label className="casilla">
         <input type="checkbox" checked={f.soloSubir} onChange={(e) => poner({ soloSubir: e.target.checked })} />
-        No bajar ninguno
+        No reducir ningún precio
       </label>
       <p className="nota-precios">
         {[
-          (f.modo === "Porcentaje" || f.modo === "Importe") && "Para bajarlos, pon el valor en negativo.",
-          f.modo === "MargenFamilia" && "Cada artículo, con el margen objetivo de su familia.",
+          (f.modo === "Porcentaje" || f.modo === "Importe") && "Los valores negativos reducen el precio.",
+          f.modo === "MargenFamilia" && "Según el margen objetivo de la familia de cada artículo.",
           "Los precios anteriores quedan en el histórico de cada artículo.",
         ].filter(Boolean).join(" ")}
       </p>
@@ -176,11 +176,11 @@ function PreciosQueQuedan({ previo }: { previo: PreciosCambiados }) {
   const visibles = todas ? elegidas : elegidas.slice(0, FILAS_VISIBLES);
   const venta = previo.precio === "Venta";
   const conMargen = previo.articulos.some((a) => a.margen !== null);
-  if (previo.articulos.length === 0) return <p className="vacio-ficha">No hay artículos que calcular.</p>;
+  if (previo.articulos.length === 0) return <p className="vacio-ficha">Sin artículos que calcular.</p>;
   const importe = (sin: number, con: number) => <>{eurPrecio(sin)}{venta && <span className="detalle-cliente">{eurPrecio(con)} con IVA</span>}</>;
   return (
     <>
-      <h3 className="seccion-ficha">{previo.cambian === 0 ? "No cambia ningún precio" : previo.cambian === 1 ? "Cómo queda el precio" : `Cómo quedan los ${previo.cambian.toLocaleString("es-ES")} precios`}</h3>
+      <h3 className="seccion-ficha">{previo.cambian === 0 ? "No cambia ningún precio" : previo.cambian === 1 ? "Precio resultante" : `Precios resultantes (${previo.cambian.toLocaleString("es-ES")})`}</h3>
       <div className="segmentado separado" role="group" aria-label="Precios calculados">
         <button type="button" className={grupo === null ? "activo" : ""} aria-pressed={grupo === null} onClick={() => setGrupo(null)}>Todos <span className="cuenta">{previo.articulos.length}</span></button>
         {GRUPOS_CAMBIADOS.map((g) => ({ ...g, cuantas: previo.articulos.filter(g.es).length })).filter((g) => g.cuantas > 0).map((g) => (
@@ -188,9 +188,9 @@ function PreciosQueQuedan({ previo }: { previo: PreciosCambiados }) {
         ))}
       </div>
       <div className="tabla-desplazable previo-precios">
-        <table className="tabla-ficha tabla-riesgo" aria-label="Cómo quedan los precios">
+        <table className="tabla-ficha tabla-riesgo" aria-label="Precios resultantes">
           <thead>
-            <tr><th>Artículo</th><th className="num">Se parte de</th><th className="num">Ahora</th><th className="num">Queda</th>{conMargen && <th className="num">Margen</th>}</tr>
+            <tr><th>Artículo</th><th className="num">Precio base</th><th className="num">Actual</th><th className="num">Nuevo</th>{conMargen && <th className="num">Margen</th>}</tr>
           </thead>
           <tbody>
             {visibles.map((a) => (
@@ -200,9 +200,9 @@ function PreciosQueQuedan({ previo }: { previo: PreciosCambiados }) {
                   {a.error && <span className="detalle-cliente mal">{a.error}</span>}
                   {a.avisos.map((x) => <span key={x} className="detalle-cliente mal">{x}</span>)}
                 </td>
-                <td className="num" data-titulo="Se parte de">{a.partida === null ? "—" : eurPrecio(a.partida)}</td>
-                <td className="num" data-titulo="Ahora">{importe(a.antes, a.antesConIva)}</td>
-                <td className="num" data-titulo="Queda">{a.error ? "—" : a.cambia ? <strong>{importe(a.despues, a.despuesConIva)}</strong> : "Igual"}</td>
+                <td className="num" data-titulo="Precio base">{a.partida === null ? "—" : eurPrecio(a.partida)}</td>
+                <td className="num" data-titulo="Actual">{importe(a.antes, a.antesConIva)}</td>
+                <td className="num" data-titulo="Nuevo">{a.error ? "—" : a.cambia ? <strong>{importe(a.despues, a.despuesConIva)}</strong> : "Igual"}</td>
                 {conMargen && <td className="num" data-titulo="Margen">{a.margen === null || a.error ? "—" : <span className={a.margen < 0 ? "neg" : undefined}>{tantoPorCiento(a.margen)}</span>}</td>}
               </tr>
             ))}

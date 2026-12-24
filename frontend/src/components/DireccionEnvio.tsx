@@ -42,7 +42,7 @@ export function DireccionEnvio({ id, valor, direcciones, onCambio }: { id: strin
   return (
     <div className="direccion-envio">
       <select id={`${id}_cual`} aria-label="Dirección de envío guardada" value={otra ? OTRA : valor} onChange={(e) => { setEscribe(e.target.value === OTRA); if (e.target.value !== OTRA) onCambio(e.target.value); }}>
-        <option value="">Su domicilio</option>
+        <option value="">Domicilio</option>
         {direcciones.map((d) => <option key={d} value={d}>{d}</option>)}
         <option value={OTRA}>Otra dirección</option>
       </select>

@@ -120,7 +120,7 @@ describe("Zonas de reparto: lista y ficha", () => {
     fireEvent.click(pestana("Clientes"));
     const tabla = await screen.findByRole("table", { name: "Clientes de la zona" });
     const filas = within(tabla).getAllByRole("row").slice(1);
-    expect(within(filas[0]).getByText("Su ficha")).toBeInTheDocument();
+    expect(within(filas[0]).getByText("Ficha del artículo")).toBeInTheDocument();
     expect(within(filas[0]).getByText("Paseo Marítimo 3, 46011 Valencia")).toBeInTheDocument();
     expect(within(filas[1]).getByText("Envío «Nave 3»")).toBeInTheDocument();
     expect(within(filas[1]).getByText("Jefe de almacén · 962 00 01 11")).toBeInTheDocument();

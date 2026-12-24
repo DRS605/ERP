@@ -102,7 +102,7 @@ public sealed class PreciosCompraEndpointsTests : IClassFixture<FabricaApiPrueba
         // Uno solo sigue comparándose con los demás.
         var suyo = await InformeAsync(c, $"?proveedor={caro}&situacion=HayMasBarato");
         suyo.Grupos.Single().Precios.Single().Articulo.Should().Be("Tornillo");
-        suyo.Filtros.Should().Equal("Proveedor: Suministros Caros SL", "Otro proveedor lo da más barato");
+        suyo.Filtros.Should().Equal("Proveedor: Suministros Caros SL", "Otro proveedor con precio inferior");
         (await InformeAsync(c, $"?texto=t-1")).Resumen.Precios.Should().Be(1);
         (await InformeAsync(c, $"?soloHabituales=true")).Resumen.Precios.Should().Be(2);
         (await InformeAsync(c, $"?dia={Hoy.AddDays(-30):yyyy-MM-dd}&proveedor={caro}")).Grupos.Single().Precios.Single(p => p.Articulo == "Tornillo").PrecioBase.Should().Be(2m);
@@ -215,7 +215,7 @@ public sealed class PreciosCompraEndpointsTests : IClassFixture<FabricaApiPrueba
         var fichero = Convert.ToBase64String(Encoding.Latin1.GetBytes("Clave;Artículo;Base;Condición\nTOR;Tornillo;1.250,50;40+5\nTUE;Tuerca;0,35;\n"));
 
         var sinPrecio = await ImportarAsync(c, proveedor, fichero);
-        sinPrecio.Falta.Should().Be("Indica en qué columna está el precio.");
+        sinPrecio.Falta.Should().Be("Indica la columna del precio.");
         sinPrecio.Columnas.Select(x => (x.Nombre, x.Ejemplo)).Should().Equal(("Clave", "TOR"), ("Artículo", "Tornillo"), ("Base", "1.250,50"), ("Condición", "40+5"));
         (await CodigoAsync(await c.PostAsJsonAsync("/precios-compra/importar", new { ProveedorId = proveedor, ContenidoBase64 = fichero, Previsualizar = false }))).Should().Be("tarifa.falta_columna");
 

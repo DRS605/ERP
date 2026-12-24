@@ -116,11 +116,11 @@ los valores a la vista. Las **variantes** toman la familia, la logística y el I
 
 Cambiar la familia **no cambia los artículos que ya tiene**. Para eso hay dos procesos, en la pestaña Artículos:
 
-- **Poner los valores de la familia** (`POST /familias/{id}/aplicar`): se eligen los valores y se ve qué cambia antes de
+- **Aplicar valores de la familia** (`POST /familias/{id}/aplicar`): se eligen los valores y se ve qué cambia antes de
   hacerlo. El IVA de compra, el proveedor, el código Intrastat y el país solo rellenan lo vacío, salvo con `sobrescribir`. Un
   artículo con existencias en alguna empresa conserva su clase, su control de stock y su trazabilidad, y sale en la lista de
   omitidos. La unidad no se cambia así: hay existencias, precios y documentos en ella.
-- **Pasar a otra familia** (`POST /familias/{id}/articulos`): los elegidos o todos los de una familia. Conservan sus datos.
+- **Cambiar de familia** (`POST /familias/{id}/articulos`): los elegidos o todos los de una familia. Conservan sus datos.
 
 #### Baja y eliminación
 
@@ -405,10 +405,10 @@ que se venden (o se compran) de una familia y una marca. Se usa desde Márgenes 
 
 - **De dónde se parte**: del precio que tienen o de un coste (el de la ficha, el medio del almacén o el de la última entrada). El precio
   de compra puede partir del que tiene o de lo que ha costado de verdad.
-- **Cómo**: un porcentaje, un importe, un margen sobre la venta o el margen objetivo de la familia de cada uno.
+- **Origen**: un porcentaje, un importe, un margen sobre la venta o el margen objetivo de la familia de cada uno.
 - **Redondeo**: a múltiplos o terminado en ,90, ,95 o ,99, también sobre el precio con el IVA de cada artículo (`conIva`), que es el que
   ve el público.
-- **No bajar ninguno** (`soloSubir`): los que saldrían más baratos se quedan como están.
+- **No reducir ningún precio** (`soloSubir`): los que saldrían más baratos se quedan como están.
 
 Con `previsualizar` (lo normal) solo dice cómo quedan, el margen que dejan y los avisos: queda por debajo del coste, cambia mucho o no ha
 entrado en el almacén y se parte del coste de la ficha. El que no se puede calcular se queda como está y dice por qué: su precio sale de sus

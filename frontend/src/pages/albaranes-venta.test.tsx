@@ -69,14 +69,14 @@ describe("Albaranes de venta", () => {
     expect(total).toHaveTextContent("250,00");
     expect(total).toHaveTextContent("180,00");
     // Lo facturado y lo anulado se elige para imprimirlo o enviarlo, no para facturarlo.
-    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000005"));
-    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000006"));
+    fireEvent.click(screen.getByLabelText("Seleccionar ALB2026/000005"));
+    fireEvent.click(screen.getByLabelText("Seleccionar ALB2026/000006"));
     const barra = screen.getByRole("toolbar");
     expect(within(barra).queryByRole("button", { name: /Facturar/ })).toBeNull();
-    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000001"));
+    fireEvent.click(screen.getByLabelText("Seleccionar ALB2026/000001"));
     expect(within(barra).getByRole("button", { name: "Facturar 1 de los 3" })).toBeEnabled();
     archivo.mockResolvedValue(new Blob());
-    fireEvent.click(within(barra).getByRole("button", { name: "Imprimir juntos" }));
+    fireEvent.click(within(barra).getByRole("button", { name: "Imprimir en un PDF" }));
     await waitFor(() => expect(archivo).toHaveBeenCalledWith("/albaranes-venta/impresion", { ids: expect.arrayContaining([expect.any(String)]) }));
     fireEvent.click(within(fila).getByText("PV2026/000007"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/pedidos-venta/p1"));
@@ -105,11 +105,11 @@ describe("Albaranes de venta", () => {
     post.mockResolvedValue({ id: "f9", numeroCompleto: "FA2026/000009", total: 121 });
     montar("/albaranes");
     await screen.findByText("ALB2026/000001");
-    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000002"));
-    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000001"));
-    expect(screen.getByRole("toolbar")).toHaveTextContent("2 elegidos · 100,00");
+    fireEvent.click(screen.getByLabelText("Seleccionar ALB2026/000002"));
+    fireEvent.click(screen.getByLabelText("Seleccionar ALB2026/000001"));
+    expect(screen.getByRole("toolbar")).toHaveTextContent("2 seleccionados · 100,00");
     fireEvent.click(within(screen.getByRole("toolbar")).getByText("Facturar"));
-    const tabla = await screen.findByRole("table", { name: "Albaranes que se facturan" });
+    const tabla = await screen.findByRole("table", { name: "Albaranes incluidos" });
     expect(within(tabla).getAllByRole("row")[1]).toHaveTextContent("ALB2026/000001");
     expect(screen.queryByText(/meses distintos/)).toBeNull();
     escribir(/Fecha de la factura/, `${new Date().getFullYear()}-12-31`);
@@ -128,7 +128,7 @@ describe("Albaranes de venta", () => {
     responder({ "/albaranes-venta/v1": { ...ALBARAN, estado: "FacturadoParcial", devoluciones: [{ id: "d1", numero: "DV2026/00001", estado: "PorAbonar" }], lineas: [{ ...ALBARAN.lineas[0], cantidadDevuelta: 3 }, ALBARAN.lineas[1]] } });
     const router = montar("/albaranes/v1");
     expect(await screen.findByRole("button", { name: "DV2026/00001" })).toBeInTheDocument();
-    expect(screen.getByText(/Ha devuelto 3 de «Zumo»/)).toBeInTheDocument();
+    expect(screen.getByText(/Devuelto 3 de «Zumo»/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Anular" })).toBeNull();
     fireEvent.click(boton("Devolver"));
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/devoluciones/nuevo?albaran=v1"));
@@ -137,7 +137,7 @@ describe("Albaranes de venta", () => {
   it("el que ha vuelto entero lo dice, y ya no hay nada que devolver", async () => {
     responder({ "/albaranes-venta/v1": { ...ALBARAN, estado: "Devuelto", lineas: ALBARAN.lineas.map((l) => ({ ...l, productoId: "x", cantidadDevuelta: l.cantidad })) } });
     montar("/albaranes/v1");
-    expect(await screen.findByText(/lo ha devuelto entero/)).toBeInTheDocument();
+    expect(await screen.findByText(/Devuelto por completo/)).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Devuelto" })).toBeInTheDocument();
     for (const n of ["Devolver", "Facturar", "Anular"]) expect(screen.queryByRole("button", { name: n })).toBeNull();
   });
@@ -145,8 +145,8 @@ describe("Albaranes de venta", () => {
   it("los elegidos van en una misma carta de porte, cada uno en su envío", async () => {
     const router = montar("/albaranes");
     await screen.findByText("ALB2026/000001");
-    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000002"));
-    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000001"));
+    fireEvent.click(screen.getByLabelText("Seleccionar ALB2026/000002"));
+    fireEvent.click(screen.getByLabelText("Seleccionar ALB2026/000001"));
     fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "Carta de porte" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/cartas-porte/nuevo"));
     expect(new URLSearchParams(router.state.location.search).getAll("albaran").sort()).toEqual(["v1", "v2"]);
@@ -161,9 +161,9 @@ describe("Albaranes de venta", () => {
     post.mockImplementation((r: string) => Promise.resolve(r.endsWith("/propuesta") ? { fechaEmision: "2026-12-31", facturas, fuera: [], sinPreparar: 0, avisos: [] } : resultado));
     montar("/albaranes");
     await screen.findByText("ALB2026/000001");
-    [1, 2].forEach((n) => fireEvent.click(screen.getByLabelText(`Elegir ALB2026/00000${n}`)));
+    [1, 2].forEach((n) => fireEvent.click(screen.getByLabelText(`Seleccionar ALB2026/00000${n}`)));
     fireEvent.click(within(screen.getByRole("toolbar")).getByText("Facturar"));
-    const tabla = await screen.findByRole("table", { name: "Facturas que saldrán" });
+    const tabla = await screen.findByRole("table", { name: "Facturas a emitir" });
     expect(screen.getByLabelText("Facturas")).toHaveValue("PorPedido");
     expect(post.mock.calls[0].slice(0, 2)).toMatchObject(["/albaranes-venta/facturacion/propuesta", { clienteId: "c1", albaranIds: ["v1", "v2"], agrupacion: "PorPedido" }]);
     expect(tabla).toHaveTextContent("Pedido PV/1");
@@ -174,7 +174,7 @@ describe("Albaranes de venta", () => {
     fireEvent.click(boton("Emitir 2 facturas"));
     expect(await screen.findByText(/Factura FA\/1 emitida.*Pedido PV\/2: Ha cambiado un precio\./)).toBeInTheDocument();
     expect(post.mock.calls.find((c) => c[0] === "/albaranes-venta/facturacion")![1]).toEqual([{ n: 1, observaciones: null }, { n: 2, observaciones: null }]);
-    await waitFor(() => expect(screen.getByRole("table", { name: "Facturas que saldrán" })).not.toHaveTextContent("PV/1"));
+    await waitFor(() => expect(screen.getByRole("table", { name: "Facturas a emitir" })).not.toHaveTextContent("PV/1"));
     resultado = [{ facturaId: "f2", numeroCompleto: "FA/2", total: 60.5, error: null }];
     fireEvent.click(boton("Emitir factura"));
     expect(await screen.findByText(/2 facturas emitidas, de la FA\/1 a la FA\/2/)).toBeInTheDocument();
@@ -183,10 +183,10 @@ describe("Albaranes de venta", () => {
   it("no junta clientes distintos ni líneas sin precio, y avisa si las entregas son de varios meses", async () => {
     montar("/albaranes");
     await screen.findByText("ALB2026/000001");
-    const elegir = (n: number) => fireEvent.click(screen.getByLabelText(`Elegir ALB2026/00000${n}`));
+    const elegir = (n: number) => fireEvent.click(screen.getByLabelText(`Seleccionar ALB2026/00000${n}`));
     elegir(1);
     elegir(3);
-    expect(screen.getByText("Se facturan a varios clientes: cada factura va a uno solo.")).toBeInTheDocument();
+    expect(screen.getByText("Los albaranes se facturan a clientes distintos: se necesita una factura por cliente.")).toBeInTheDocument();
     expect(within(screen.getByRole("toolbar")).getByText("Facturar")).toBeDisabled();
     elegir(3);
     elegir(4);
@@ -194,22 +194,22 @@ describe("Albaranes de venta", () => {
     elegir(4);
     elegir(7);
     fireEvent.click(within(screen.getByRole("toolbar")).getByText("Facturar"));
-    expect(await screen.findByText(/Hay entregas de 2 meses distintos/)).toBeInTheDocument();
-    expect(impedimentoFacturar([])).toBe("Elige qué albaranes se facturan.");
+    expect(await screen.findByText(/Entregas de 2 meses distintos/)).toBeInTheDocument();
+    expect(impedimentoFacturar([])).toBe("Selecciona los albaranes a facturar.");
   });
 
   it("se factura una parte de las líneas y nunca más de lo que queda", async () => {
     post.mockResolvedValue({ id: "f9", numeroCompleto: "FA2026/000009", total: 10 });
     montar("/albaranes/v1");
     fireEvent.click(await screen.findByRole("button", { name: "Facturar" }));
-    fireEvent.click(await screen.findByLabelText("Facturar solo una parte"));
-    const zumo = await screen.findByLabelText("Cuánto se factura de Zumo del ALB2026/000001");
+    fireEvent.click(await screen.findByLabelText("Facturación parcial"));
+    const zumo = await screen.findByLabelText("Cantidad a facturar de Zumo del ALB2026/000001");
     fireEvent.change(zumo, { target: { value: "11" } });
     fireEvent.click(boton("Emitir factura"));
-    expect(await screen.findByText("De «Zumo» quedan 10 por facturar en ALB2026/000001.")).toBeInTheDocument();
+    expect(await screen.findByText("«Zumo»: 10 pendientes de facturar en ALB2026/000001.")).toBeInTheDocument();
     fireEvent.change(zumo, { target: { value: "3" } });
-    fireEvent.change(screen.getByLabelText("Cuánto se factura de Agua del ALB2026/000001"), { target: { value: "0" } });
-    expect(screen.getByRole("table", { name: "Lo que se factura" })).toHaveTextContent("15,00");
+    fireEvent.change(screen.getByLabelText("Cantidad a facturar de Agua del ALB2026/000001"), { target: { value: "0" } });
+    expect(screen.getByRole("table", { name: "Líneas a facturar" })).toHaveTextContent("15,00");
     fireEvent.click(boton("Emitir factura"));
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][1]).toMatchObject({ albaranIds: ["v1"], lineas: [{ lineaAlbaranId: "l1", cantidad: 3 }] });
@@ -221,7 +221,7 @@ describe("Albaranes de venta", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Facturar" }));
     fireEvent.click(await screen.findByRole("button", { name: "Emitir factura" }));
     expect(await screen.findByText(/Supera el límite en 40,00 €/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /igualmente|de todos modos/i }));
+    fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
     expect(post.mock.calls[1][2]).toBeTruthy();
   });
@@ -229,8 +229,8 @@ describe("Albaranes de venta", () => {
   it("la ficha enseña lotes, precios y totales; al cambiar un precio se guarda entero y factura con lo escrito", async () => {
     put.mockImplementation((_r: string, c: { lineas: { id: string; precioUnitario: number }[] }) => Promise.resolve({ ...ALBARAN, lineas: ALBARAN.lineas.map((l) => ({ ...l, precioUnitario: c.lineas.find((p) => p.id === l.id)!.precioUnitario })) }));
     montar("/albaranes/v1");
-    const tabla = await screen.findByRole("table", { name: "Lo que se entrega" });
-    expect(tabla).toHaveTextContent("Salió del lote Z-1");
+    const tabla = await screen.findByRole("table", { name: "Líneas" });
+    expect(tabla).toHaveTextContent("Origen Z-1");
     await waitFor(() => expect(document.querySelector(".totales-documento")).toHaveTextContent("82,50"));
     escribir("Precio de Zumo", "4.5");
     escribir("Descuento de Zumo", "10");
@@ -253,13 +253,13 @@ describe("Albaranes de venta", () => {
     responder({ "/albaranes-venta/v1": { ...ALBARAN, estado: "PendienteValorar", facturas: [{ id: "f1", numero: "FA2026/000001", estado: "Emitida" }],
       lineas: [{ ...ALBARAN.lineas[0], cantidadFacturada: 4, pendienteFacturar: 6 }, { ...ALBARAN.lineas[1], precioUnitario: null, base: 0 }] } });
     montar("/albaranes/v1");
-    expect(await screen.findByText(/Hay una línea sin precio: hasta ponerlo no se puede facturar/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 línea sin precio: el albarán no se puede facturar/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Precio de Zumo")).toBeNull();
     expect(screen.getByLabelText("Precio de Agua")).toHaveValue(null);
     // Con algo facturado no se anula: se rectifica antes.
     expect(screen.queryByRole("button", { name: "Anular" })).toBeNull();
     fireEvent.click(boton("Facturar"));
-    expect(await screen.findByText("Pon el precio de todas las líneas antes de facturarlo.")).toBeInTheDocument();
+    expect(await screen.findByText("Indica el precio de todas las líneas antes de facturar.")).toBeInTheDocument();
   });
 
   it("anular y cerrar sin factura piden el motivo; lo cerrado se vuelve a abrir", async () => {
@@ -309,7 +309,7 @@ describe("Albaranes de venta", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Envío" }));
     // Solo los vehículos en uso del transportista.
     await waitFor(() => expect(document.querySelectorAll("#av_matriculas option")).toHaveLength(1));
-    fireEvent.click(boton("Hacer su carta de porte"));
+    fireEvent.click(boton("Crear carta de porte"));
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/cartas-porte/nuevo?albaran=v1"));
   });
 
@@ -317,7 +317,7 @@ describe("Albaranes de venta", () => {
     responder({ "/albaranes-venta/v1": { ...ALBARAN, cartas: [{ id: "cp1", numeroCompleto: "2026/00005", fechaExpedicion: "2026-12-04" }] } });
     const router = montar("/albaranes/v1");
     fireEvent.click(await screen.findByRole("tab", { name: "Envío" }));
-    expect(screen.queryByText("Hacer su carta de porte")).toBeNull();
+    expect(screen.queryByText("Crear carta de porte")).toBeNull();
     fireEvent.click(screen.getByText("2026/00005"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/cartas-porte/cp1"));
   });
@@ -326,14 +326,14 @@ describe("Albaranes de venta", () => {
     permisos.sin = "factura.emitir";
     montar("/albaranes");
     await screen.findByText("ALB2026/000001");
-    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000001"));
+    fireEvent.click(screen.getByLabelText("Seleccionar ALB2026/000001"));
     expect(within(screen.getByRole("toolbar")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Imprimir", "Enviar por correo", "Quitar la selección"]);
     fireEvent.click(screen.getByText("ALB2026/000001"));
     expect(await screen.findByText("PV2026/000007")).toBeInTheDocument();
     for (const nombre of ["Facturar", "Anular", "Cerrar sin factura", "Guardar"]) expect(screen.queryByRole("button", { name: nombre })).toBeNull();
     expect(screen.queryByLabelText("Precio de Zumo")).toBeNull();
     // El impuesto, por su porcentaje.
-    expect(screen.getByRole("table", { name: "Lo que se entregó" })).toHaveTextContent("21%");
+    expect(screen.getByRole("table", { name: "Líneas" })).toHaveTextContent("21%");
     expect(boton("Imprimir")).toBeInTheDocument();
   });
 

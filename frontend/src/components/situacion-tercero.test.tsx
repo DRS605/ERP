@@ -155,8 +155,8 @@ describe("Pestaña Situación del cliente", () => {
     expect(screen.getByText("Sin facturas.")).toBeTruthy();
     expect(document.querySelector(".avisos-situacion")).toBeNull();
     expect(within(cifra("Riesgo")).getByText(eur(0)).className).toBe("cifra-valor pos");
-    expect(within(cifra("Vencido")).getByText("nada vencido")).toBeTruthy();
-    expect(within(cifra("Pedido sin servir")).getByText("no suma al riesgo")).toBeTruthy();
+    expect(within(cifra("Vencido")).getByText("sin importe vencido")).toBeTruthy();
+    expect(within(cifra("Pedido sin servir")).getByText("no computa en el riesgo")).toBeTruthy();
     expect(within(cifra("Ventas")).getByText("—")).toBeTruthy();
     expect(within(seccion("Últimas facturas emitidas")).getByText("Sin facturas.")).toBeTruthy();
   });
@@ -164,7 +164,7 @@ describe("Pestaña Situación del cliente", () => {
   it("avisa de la baja y de un error de lectura", async () => {
     get.mockResolvedValueOnce({ ...CLIENTE, cliente: { ...CABECERA, activo: false }, bloqueos: [] });
     const { unmount } = render(<PestanaSituacionCliente clienteId="c1" />);
-    expect(await screen.findByText("Cliente dado de baja: no se ofrece en los documentos nuevos.")).toBeTruthy();
+    expect(await screen.findByText("Cliente dado de baja: no disponible en documentos nuevos.")).toBeTruthy();
     unmount();
 
     get.mockRejectedValueOnce(new Error("Cliente no encontrado."));

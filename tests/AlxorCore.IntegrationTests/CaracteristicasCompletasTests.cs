@@ -159,7 +159,7 @@ public sealed class CaracteristicasCompletasTests : IClassFixture<FabricaApiPrue
 
         await ErrorAsync(await c.PutAsJsonAsync($"/caracteristicas/{color}", new { Tipo = "Texto" }), HttpStatusCode.Conflict, "caracteristica.tipo_en_uso");
         (await ErrorAsync(await c.PutAsJsonAsync($"/caracteristicas/{color}", new { Valores = new[] { "Verde", "Azul" } }), HttpStatusCode.Conflict, "caracteristica.valor_en_uso"))
-            .Should().Be("«Rjo» no se puede quitar: lo tienen o lo han tenido 2 artículos. Cámbialo por otro valor.");
+            .Should().Be("«Rjo» no se puede eliminar: lo tienen o lo han tenido 2 artículos. Cámbialo por otro valor.");
 
         var cambio = await JsonAsync(await c.PostAsJsonAsync($"/caracteristicas/{color}/valores/cambiar", new { De = "rjo", A = "Rojo" }));
         (Texto(cambio, "valor"), Texto(cambio, "articulos")).Should().Be(("Rojo", "2"));

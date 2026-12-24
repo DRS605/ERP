@@ -54,7 +54,7 @@ export function Almacenes() {
     { clave: "lugar", titulo: "Población", valor: lugar, render: lugar },
     { clave: "responsable", titulo: "Responsable", valor: (a) => a.responsable ?? "", render: (a) => a.responsable && <>{a.responsable}{a.telefono && <span className="dato-menor">{a.telefono}</span>}</> },
     ...(compartidos ? [{
-      clave: "ambito", titulo: "De quién es", filtro: "opciones" as const,
+      clave: "ambito", titulo: "Titular", filtro: "opciones" as const,
       render: (a: AlmacenCompleto) => (!a.esCompartido ? "De la empresa" : a.esPropio ? "Compartido con el grupo" : "De otra empresa del grupo"),
     }] : []),
     { clave: "ventas", titulo: "Sirve ventas", filtro: "opciones", render: (a) => (a.sirveVentas && a.tipo !== "Transito" ? "Sí" : "No") },
@@ -97,7 +97,7 @@ export function Almacenes() {
           {almacenes && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["almacén", "almacenes"]} exportarComo="almacenes" claveFila={(a) => a.id} onFila={(a) => abrir(a)}
-                vacio={busqueda ? "Ninguno coincide con la búsqueda." : "Aún no hay almacenes. Da de alta el primero."} />
+                vacio={busqueda ? "Sin resultados." : "No hay almacenes."} />
             </div>
           )}
         </div>

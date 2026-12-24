@@ -1136,7 +1136,7 @@ public static class EndpointsInformes
 
         if (etiquetas.Valor.Etiquetas.Count == 0)
         {
-            return ResultadosHttp.AProblema(Error.Validacion("etiquetas.sin_terceros", "Ningún tercero del filtro tiene dirección para la etiqueta."));
+            return ResultadosHttp.AProblema(Error.Validacion("etiquetas.sin_terceros", "Sin direcciones para etiquetas con los filtros aplicados."));
         }
 
         var documento = pdf.Ejecutar(ImpresoCorrespondenciaTerceros.Hojas(etiquetas.Valor, reloj.Hoy));

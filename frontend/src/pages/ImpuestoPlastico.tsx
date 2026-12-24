@@ -130,7 +130,7 @@ export function ImpuestoPlastico() {
                 <button type="button" className="btn small secondary" disabled={!p.libro.length || ocupado !== null} onClick={() => void descargar("csv")}>{ocupado === "csv" ? "Descargando…" : "Descargar CSV"}</button>
               </span>
             </div>
-            {p.libro.length === 0 ? <p className="vacio-ficha">{p.actividad === "Devolucion" ? "No se pide nada en este periodo." : "Sin movimientos en este periodo."}</p>
+            {p.libro.length === 0 ? <p className="vacio-ficha">{p.actividad === "Devolucion" ? "Sin devoluciones solicitadas en el periodo." : "Sin movimientos en este periodo."}</p>
               : <Libro asientos={p.libro} actividad={p.actividad} etiqueta={a.libro} onCorregir={editable ? corregir : undefined} onQuitar={editable ? setQuitando : undefined} />}
           </section>
           {p.sinEfecto.length > 0 && (
@@ -151,7 +151,7 @@ export function ImpuestoPlastico() {
       {apunte && <ApuntePlastico apunte={apunte} onCerrar={() => setApunte(null)} onGuardado={(m) => { setApunte(null); refrescar(m); }} />}
       {quitando && (
         <Confirmacion titulo="Quitar el apunte" textoAceptar="Quitar" peligro onCancelar={() => setQuitando(null)}
-          onAceptar={async () => { await api.del(`${RUTA}/apuntes/${quitando.apunteId}`); setQuitando(null); refrescar("Apunte quitado."); }}>
+          onAceptar={async () => { await api.del(`${RUTA}/apuntes/${quitando.apunteId}`); setQuitando(null); refrescar("Apunte eliminado."); }}>
           {CONCEPTOS[quitando.concepto]} de {quitando.articulo}, {kilos(Math.abs(quitando.kg))}.
         </Confirmacion>
       )}
@@ -162,7 +162,7 @@ export function ImpuestoPlastico() {
 function Resumen({ p, destino, onDestino, puede }: { p: PeriodoPlastico; destino: DestinoPlastico; onDestino: (d: DestinoPlastico) => void; puede: boolean }) {
   const a = actividadDe(p.actividad);
   const plazos = [
-    `Del ${fecha(p.desde)} al ${fecha(p.hasta)}`, `se presenta hasta el ${fecha(p.finPlazo)}`, p.finDomiciliacion && `domiciliado, hasta el ${fecha(p.finDomiciliacion)}`,
+    `Del ${fecha(p.desde)} al ${fecha(p.hasta)}`, `presentación hasta el ${fecha(p.finPlazo)}`, p.finDomiciliacion && `domiciliado, hasta el ${fecha(p.finDomiciliacion)}`,
     p.finPlazoLibro && `el libro, hasta el ${fecha(p.finPlazoLibro)}`,
   ].filter(Boolean).join(" · ");
   return (
@@ -178,7 +178,7 @@ function Resumen({ p, destino, onDestino, puede }: { p: PeriodoPlastico; destino
         {p.avisos.map((x) => <p key={x} className="aviso">{x}</p>)}
         {faltaPorContabilizar(p) && (
           <p className="aviso">
-            Las facturas contabilizadas del periodo dejan {eur(p.asiento!.enFacturas)} en la cuenta del impuesto y la declaración da {eur(p.casillas.cuota - p.casillas.deduccion)}. <Link to="/contabilidad">Mira si falta alguna por contabilizar</Link>.
+            Las facturas contabilizadas del periodo dejan {eur(p.asiento!.enFacturas)} en la cuenta del impuesto y la declaración da {eur(p.casillas.cuota - p.casillas.deduccion)}. <Link to="/contabilidad">Comprobar facturas sin contabilizar</Link>.
           </p>
         )}
         <div className="dos-columnas">
@@ -195,15 +195,15 @@ function Resumen({ p, destino, onDestino, puede }: { p: PeriodoPlastico; destino
           </table>
           <div>
             {!p.presentada && p.destinos.length > 1 && (
-              <div className="segmentado separado" role="group" aria-label="Qué se hace con el saldo">
+              <div className="segmentado separado" role="group" aria-label="Destino del saldo">
                 {p.destinos.map((d) => <button key={d} type="button" className={d === destino ? "activo" : ""} aria-pressed={d === destino} disabled={!puede} onClick={() => onDestino(d)}>{DESTINOS[d]}</button>)}
               </div>
             )}
-            {!p.presentada && p.aFavor > 0 && <p className="nota-campo" role="note">Quedan {eur(p.aFavor)} a favor de declaraciones anteriores.</p>}
-            {p.compensaciones.map((c) => <p key={c.liquidacionId} className="nota-campo" role="note">Se compensan {eur(c.importe)} del {c.periodo}.</p>)}
+            {!p.presentada && p.aFavor > 0 && <p className="nota-campo" role="note">Saldo a favor de declaraciones anteriores: {eur(p.aFavor)}.</p>}
+            {p.compensaciones.map((c) => <p key={c.liquidacionId} className="nota-campo" role="note">Compensación del {c.periodo}: {eur(c.importe)}.</p>)}
             {p.asiento?.impedimento && <p className="nota-campo" role="note">{p.asiento.impedimento}</p>}
             {p.asiento && !p.asiento.impedimento && p.asiento.lineas.length > 0 && !faltaPorContabilizar(p) && <><h3 className="seccion-ficha">Asiento al presentarla</h3><AsientoPrevisto lineas={p.asiento.lineas} /></>}
-            {p.actividad === "Fabricante" && p.asiento && !p.asiento.impedimento && p.asiento.lineas.length === 0 && p.casillas.cuota > 0 && <p className="nota-campo" role="note">La cuota ya está en la contabilidad por las facturas: al presentarla no hace falta asiento.</p>}
+            {p.actividad === "Fabricante" && p.asiento && !p.asiento.impedimento && p.asiento.lineas.length === 0 && p.casillas.cuota > 0 && <p className="nota-campo" role="note">Cuota contabilizada con las facturas: la presentación no genera asiento.</p>}
           </div>
         </div>
       </div>
@@ -214,10 +214,10 @@ function Resumen({ p, destino, onDestino, puede }: { p: PeriodoPlastico; destino
 function PorRevisar({ p, puede, onDecidir }: { p: PeriodoPlastico; puede: boolean; onDecidir: (r: RectificacionPlastico, concepto: ConceptoPlastico) => void }) {
   if (p.porRevisar.length === 0) return null;
   return (
-    <section className="tarjeta-lista tarjeta-seccion" aria-label="Por revisar">
+    <section className="tarjeta-lista tarjeta-seccion" aria-label="Pendiente de revisar">
       <div className="cabecera-tarjeta">
-        <h2>Por revisar</h2>
-        <p className="nota-campo" role="note">Estas rectificativas quitan envases ya declarados. Hasta decir qué pasó con ellos, no cambian la cuota.</p>
+        <h2>Pendiente de revisar</h2>
+        <p className="nota-campo" role="note">Rectificativas con envases ya declarados. No afectan a la cuota hasta indicar el destino.</p>
       </div>
       <Tabla etiqueta="Rectificativas por revisar" columnas={["Rectificativa", "Fecha", "Cliente", "Producto", "Kg|num", "No reciclados|num", ""]}>
         {p.porRevisar.map((r) => (
@@ -230,8 +230,8 @@ function PorRevisar({ p, puede, onDecidir }: { p: PeriodoPlastico; puede: boolea
             <td data-titulo="No reciclados" className="num">{num(r.kgNoReciclado)}</td>
             <td className="acciones-fila">
               {puede && (
-                <select className="elegir-decision" aria-label={`Qué pasó con lo de ${r.documento}`} value="" onChange={(e) => onDecidir(r, e.target.value as ConceptoPlastico)}>
-                  <option value="" disabled>¿Qué pasó?</option>
+                <select className="elegir-decision" aria-label={`Resultado de ${r.documento}`} value="" onChange={(e) => onDecidir(r, e.target.value as ConceptoPlastico)}>
+                  <option value="" disabled>Descripción</option>
                   {DECISIONES.map((d) => <option key={d.concepto} value={d.concepto}>{d.nombre}</option>)}
                 </select>
               )}
@@ -246,12 +246,12 @@ function PorRevisar({ p, puede, onDecidir }: { p: PeriodoPlastico; puede: boolea
 function Propuestas({ p, puede, onPedir }: { p: PeriodoPlastico; puede: boolean; onPedir: (o: OperacionPlastico) => void }) {
   if (p.propuestas.length === 0) return null;
   return (
-    <section className="tarjeta-lista tarjeta-seccion" aria-label="Se puede pedir">
+    <section className="tarjeta-lista tarjeta-seccion" aria-label="Devolución que se puede solicitar">
       <div className="cabecera-tarjeta">
-        <h2>Se puede pedir</h2>
-        <p className="nota-campo" role="note">Ventas fuera de España de envases comprados aquí. Hace falta la factura o el certificado del proveedor con el impuesto pagado.</p>
+        <h2>Devolución que se puede solicitar</h2>
+        <p className="nota-campo" role="note">Ventas fuera de España de envases adquiridos en España. Se requiere la factura o el certificado del proveedor con el impuesto pagado.</p>
       </div>
-      <Tabla etiqueta="Ventas por las que se puede pedir" columnas={["Documento", "Fecha", "Cliente", "Producto", "No reciclados|num", "A devolver|num", ""]}>
+      <Tabla etiqueta="Ventas con derecho a devolución" columnas={["Documento", "Fecha", "Cliente", "Producto", "No reciclados|num", "A devolver|num", ""]}>
         {p.propuestas.map((o) => (
           <tr key={`${o.documentoId}|${o.productoId}`}>
             <td data-titulo="Documento" className="mono">{o.documento}</td>
@@ -275,21 +275,21 @@ function Cuadre({ p, puede, onApuntar }: { p: PeriodoPlastico; puede: boolean; o
   return (
     <section className="tarjeta-lista tarjeta-seccion" aria-label="Libro y almacén">
       <div className="cabecera-tarjeta"><h2>Libro y almacén</h2></div>
-      <Tabla etiqueta="Libro y almacén, en kilos" columnas={["Producto", "Al empezar|num", "Fabricado|num", "Entregado|num", "Bajas|num", "Queda|num", "En el almacén|num", "Diferencia|num", ""]}>
+      <Tabla etiqueta="Libro y almacén, en kilos" columnas={["Producto", "Inicial|num", "Fabricado|num", "Entregado|num", "Bajas|num", "Final|num", "En el almacén|num", "Diferencia|num", ""]}>
         {p.cuadre.map((c) => (
           <tr key={c.productoId}>
             <td data-titulo="Producto"><Producto id={c.productoId} nombre={c.articulo} /></td>
-            <td data-titulo="Al empezar" className="num">{num(c.inicial)}</td>
+            <td data-titulo="Inicial" className="num">{num(c.inicial)}</td>
             <td data-titulo="Fabricado" className="num">{num(c.fabricado)}</td>
             <td data-titulo="Entregado" className="num">{num(c.entregado)}</td>
             <td data-titulo="Bajas" className="num">{num(c.bajas)}</td>
-            <td data-titulo="Queda" className="num">{num(c.queda)}</td>
+            <td data-titulo="Existencias" className="num">{num(c.queda)}</td>
             <td data-titulo="En el almacén" className="num">{num(c.almacen)}</td>
             <td data-titulo="Diferencia" className={c.diferencia ? "num neg" : "num"}>{c.diferencia ? <strong>{num(c.diferencia)}</strong> : num(0)}</td>
             <td className="acciones-fila">
               {puede && c.diferencia !== 0 && (pendientes.has(c.productoId)
-                ? <span className="dato-menor">Antes, lo que hay por revisar</span>
-                : <button type="button" className="btn small secondary" onClick={() => onApuntar(c)}>Apuntar la diferencia</button>)}
+                ? <span className="dato-menor">Avisos previos</span>
+                : <button type="button" className="btn small secondary" onClick={() => onApuntar(c)}>Registrar diferencia</button>)}
             </td>
           </tr>
         ))}

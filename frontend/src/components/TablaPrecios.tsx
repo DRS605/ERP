@@ -79,16 +79,16 @@ export function TablaPrecios({ tarifa, lineas, puedeEditar, poner, calcular, imp
           const siguiente = proximo(l);
           return (
             <div className="celda-precio">
-              {v.length > 0 ? textoPrecio(v[0], tarifa.divisa, partida) : "Hoy no tiene"}
+              {v.length > 0 ? textoPrecio(v[0], tarifa.divisa, partida) : "Sin existencias hoy"}
               {v.length > 1 && <span className="dato-menor">{v.length} precios por cantidad</span>}
               {v[0]?.hasta && <span className="dato-menor">Oferta hasta el {fecha(v[0].hasta)}</span>}
-              {siguiente && <span className="dato-menor">Cambia el {fecha(siguiente)}</span>}
+              {siguiente && <span className="dato-menor">Modificación: {fecha(siguiente)}</span>}
             </div>
           );
         },
       },
       { clave: "por", titulo: "Por", filtro: "opciones", valor: (l) => (l.ambito === "Articulo" ? porUnidad(l.unidad, l.precioPor) : ""), render: (l) => (l.ambito === "Articulo" ? porUnidad(l.unidad, l.precioPor) : "") },
-      { clave: "neto", titulo: "Queda", numerica: true, valor: (l) => l.hoy?.neto ?? null, render: (l) => (l.hoy ? enDivisa(l.hoy.neto, tarifa.divisa) : "") },
+      { clave: "neto", titulo: "Precio neto", numerica: true, valor: (l) => l.hoy?.neto ?? null, render: (l) => (l.hoy ? enDivisa(l.hoy.neto, tarifa.divisa) : "") },
       {
         clave: "siniva", titulo: "Sin IVA, ud. base", numerica: true, valor: (l) => l.hoy?.sinIva ?? null,
         render: (l) => (l.hoy?.sinIva != null ? <>{eurPrecio(l.hoy.sinIva)}{l.unidadBase && <span className="dato-menor">por {l.unidadBase}</span>}</> : ""),
@@ -112,7 +112,7 @@ export function TablaPrecios({ tarifa, lineas, puedeEditar, poner, calcular, imp
     <>
       {(puedeEditar || children) && (
         <div className="acciones-lista acciones-pestana">
-          {puedeEditar && <button type="button" className="btn small" onClick={() => { setAviso(""); setAbierta(null); }}>+ Poner precio</button>}
+          {puedeEditar && <button type="button" className="btn small" onClick={() => { setAviso(""); setAbierta(null); }}>+ Añadir precio</button>}
           {puedeEditar && <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setEnBloque("calcular"); }}>Calcular precios</button>}
           {puedeEditar && <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setEnBloque("importar"); }}>Importar de Excel</button>}
           {children}
@@ -122,14 +122,14 @@ export function TablaPrecios({ tarifa, lineas, puedeEditar, poner, calcular, imp
       {fallo && <p className="ayuda-error" role="alert">{fallo}</p>}
       <DataTable tabla={tabla} nombres={["precio", "precios"]} exportarComo={exportarComo} claveFila={(l) => l.id} onFila={(l) => { setAviso(""); setAbierta(l); }}
         vacio={vacio} />
-      <p className="nota-campo" style={{ marginTop: 10 }}>Primero vale el precio del artículo; si no tiene, el de su familia, y si no, el de todos.</p>
+      <p className="nota-campo" style={{ marginTop: 10 }}>Prioridad: precio del artículo, de su familia y general.</p>
       {enBloque === "calcular" && (
         <CalcularPreciosVenta tarifa={tarifa} lineas={lineas} visibles={tabla.hayFiltros && tabla.visibles.length > 0 ? tabla.visibles : null} familias={familias} tarifaBase={sobre?.tarifaId} partida={partida}
           calcular={calcular} onCerrar={() => setEnBloque(null)} onAplicados={hecho} />
       )}
       {enBloque === "importar" && <ImportarPreciosVenta donde={donde} leer={importar} onCerrar={() => setEnBloque(null)} onAplicados={hecho} />}
       {abierta !== undefined && (
-        <DialogoPrecios titulo={abierta ? (abierta.ambito === "Todos" ? "Todos los artículos" : abierta.nombre) : "Poner precio"} tarifa={tarifa} linea={abierta} familias={familias} soloLectura={!puedeEditar} sobre={sobre} textoQuitar={`Quitar de ${donde}`}
+        <DialogoPrecios titulo={abierta ? (abierta.ambito === "Todos" ? "Todos los artículos" : abierta.nombre) : "Asignar precio"} tarifa={tarifa} linea={abierta} familias={familias} soloLectura={!puedeEditar} sobre={sobre} textoQuitar={`Quitar de ${donde}`}
           onCerrar={() => setAbierta(undefined)}
           onAbrirArticulo={abierta?.productoId && onAbrirArticulo ? () => onAbrirArticulo(abierta.productoId!) : undefined}
           onGuardar={async (datos) => {
@@ -141,7 +141,7 @@ export function TablaPrecios({ tarifa, lineas, puedeEditar, poner, calcular, imp
           onQuitar={abierta ? () => {
             const quien = abierta.ambito === "Todos" ? "El precio de todos" : abierta.nombre;
             setAbierta(undefined);
-            api.del(`/tarifas/precios/${abierta.id}`).then(() => { setFallo(""); setAviso(`${quien} ya no está en ${donde}.`); onGuardado(); }).catch((e: Error) => setFallo(e.message));
+            api.del(`/tarifas/precios/${abierta.id}`).then(() => { setFallo(""); setAviso(`${quien} eliminado de ${donde}.`); onGuardado(); }).catch((e: Error) => setFallo(e.message));
           } : undefined} />
       )}
     </>
@@ -170,17 +170,17 @@ export function HistoricoPrecios({ tarifa, partida = "Ficha", exportarComo, info
 
   const enPalabras = (p: CambioPrecio["anterior"]) => precioEnPalabras(p, tarifa.divisa, partida);
   const columnas: Columna<CambioPrecio>[] = [
-    { clave: "cuando", titulo: "Cuándo", valor: (c) => c.registradoEn, render: (c) => fechaHora(c.registradoEn) },
-    { clave: "usuario", titulo: "Quién", filtro: "opciones", valor: (c) => c.usuario ?? "", render: (c) => c.usuario ?? "" },
+    { clave: "cuando", titulo: "Fecha", valor: (c) => c.registradoEn, render: (c) => fechaHora(c.registradoEn) },
+    { clave: "usuario", titulo: "Usuario", filtro: "opciones", valor: (c) => c.usuario ?? "", render: (c) => c.usuario ?? "" },
     { clave: "nombre", titulo: "Para", valor: (c) => (c.ambito === "Todos" ? "Todos los artículos" : c.nombre), render: (c) => <>{c.codigo && <span className="mono">{c.codigo} </span>}{c.ambito === "Todos" ? "Todos los artículos" : c.nombre}{c.ambito === "Familia" && <span className="dato-menor">{AMBITOS.Familia}</span>}</> },
     {
-      clave: "vale", titulo: "Vale", filtro: false, valor: (c) => c.desde ?? "",
+      clave: "vale", titulo: "Vigencia", filtro: false, valor: (c) => c.desde ?? "",
       render: (c) => <>{c.desde ? `Desde ${fecha(c.desde)}` : "Siempre"}{c.hasta && ` hasta ${fecha(c.hasta)}`}{c.cantidadDesde > 0 && <span className="dato-menor">A partir de {cantidad(c.cantidadDesde)}</span>}</>,
     },
-    { clave: "antes", titulo: "Antes", filtro: false, valor: (c) => enPalabras(c.anterior), render: (c) => enPalabras(c.anterior) || "No lo había" },
-    { clave: "ahora", titulo: "Ahora", filtro: false, valor: (c) => enPalabras(c.nuevo), render: (c) => enPalabras(c.nuevo) || "Quitado" },
+    { clave: "antes", titulo: "Precio anterior", filtro: false, valor: (c) => enPalabras(c.anterior), render: (c) => enPalabras(c.anterior) || "Sin precio" },
+    { clave: "ahora", titulo: "Precio nuevo", filtro: false, valor: (c) => enPalabras(c.nuevo), render: (c) => enPalabras(c.nuevo) || "Quitado" },
     { clave: "variacion", titulo: "Variación", numerica: true, filtro: false, valor: (c) => c.variacion ?? 0, render: (c) => (c.variacion ? porcentaje(c.variacion) : "") },
-    { clave: "proceso", titulo: "Cómo", filtro: "opciones", valor: (c) => PROCESOS[c.proceso], render: (c) => <>{PROCESOS[c.proceso]}{c.detalle && <span className="dato-menor">{c.detalle}</span>}</> },
+    { clave: "proceso", titulo: "Reposición", filtro: "opciones", valor: (c) => PROCESOS[c.proceso], render: (c) => <>{PROCESOS[c.proceso]}{c.detalle && <span className="dato-menor">{c.detalle}</span>}</> },
   ];
 
   return (
@@ -198,7 +198,7 @@ export function HistoricoPrecios({ tarifa, partida = "Ficha", exportarComo, info
       )}
       {datos && datos.total > datos.cambios.length && (
         <p className="nota-campo" style={{ marginTop: 10 }}>
-          Se ven los {datos.cambios.length} últimos de {datos.total}. <button type="button" className="btn small secondary" onClick={() => setLimite((l) => l + POR_PAGINA)}>Ver más</button>
+          Mostrando los {datos.cambios.length} últimos de {datos.total}. <button type="button" className="btn small secondary" onClick={() => setLimite((l) => l + POR_PAGINA)}>Ver más</button>
         </p>
       )}
     </>

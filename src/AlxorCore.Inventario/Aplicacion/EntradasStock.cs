@@ -113,8 +113,8 @@ public sealed class EntradasStock
         {
             return articulo.Lotes.Trazabilidad switch
             {
-                TrazabilidadArticulo.Lote => Fallo("inventario.lote_obligatorio", $"«{articulo.Nombre}» va por lotes: indica el lote que entra."),
-                TrazabilidadArticulo.Serie => Fallo("inventario.serie_obligatoria", $"«{articulo.Nombre}» lleva número de serie: indica el de cada unidad que entra."),
+                TrazabilidadArticulo.Lote => Fallo("inventario.lote_obligatorio", $"«{articulo.Nombre}» se gestiona por lotes: indica el lote de entrada."),
+                TrazabilidadArticulo.Serie => Fallo("inventario.serie_obligatoria", $"«{articulo.Nombre}» se gestiona por número de serie: indica el de cada unidad de entrada."),
                 _ => Resultado.Ok<IReadOnlyList<LotePreparado>>([new LotePreparado(null, cantidad)]),
             };
         }
@@ -232,7 +232,7 @@ public sealed class EntradasStock
         var serie = articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Serie;
         return serie && contado > 1m ? Error.Validacion("inventario.series_no_cuadran", $"De un número de serie de «{articulo.Nombre}» solo puede haber una unidad.")
             : string.IsNullOrWhiteSpace(lote) && articulo.Lotes.Trazabilidad != TrazabilidadArticulo.Ninguna
-                ? Error.Validacion("inventario.lote_obligatorio", $"«{articulo.Nombre}» va por {(serie ? "número de serie" : "lotes")}: indica de cuál es lo contado.")
+                ? Error.Validacion("inventario.lote_obligatorio", $"«{articulo.Nombre}» se gestiona por {(serie ? "números de serie" : "lotes")}: indica {(serie ? "el número" : "el lote")} de la cantidad contada.")
             : null;
     }
 
@@ -264,7 +264,7 @@ public sealed class EntradasStock
 
         if (lotes.Find(l => l.Cantidad is null or <= 0m) is { } sin)
         {
-            return Resultado.Fallo<IReadOnlyList<decimal>>(Error.Validacion("inventario.lote_sin_cantidad", $"Indica cuánto entra del lote «{sin.Codigo}» de «{articulo.Nombre}»."));
+            return Resultado.Fallo<IReadOnlyList<decimal>>(Error.Validacion("inventario.lote_sin_cantidad", $"Indica la cantidad de entrada del lote «{sin.Codigo}» de «{articulo.Nombre}»."));
         }
 
         var suyas = lotes.Select(l => ReglaReparto.Redondear(l.Cantidad!.Value)).ToList();
@@ -282,7 +282,7 @@ public sealed class EntradasStock
         if (series.Count != cantidad || series.Exists(s => s.Cantidad is not (null or 1m)))
         {
             return Mal("inventario.series_no_cuadran", $"Entran {cantidad.EnEspanol()} de «{articulo.Nombre}» y hay {series.Count} "
-                + $"{(series.Count == 1 ? "número" : "números")} de serie: cada unidad lleva el suyo.");
+                + $"{(series.Count == 1 ? "número" : "números")} de serie: indica uno por unidad.");
         }
 
         if (vistos is not null && series.Find(s => !vistos.Add((articulo.Id, s.Codigo))) is { } otraLinea)

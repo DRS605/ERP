@@ -110,7 +110,7 @@ public sealed class TarifasDeClientes
     {
         if (ids is null || ids.Count == 0)
         {
-            return Resultado.Fallo<IReadOnlyList<Cliente>>(Error.Validacion("tarifa.sin_clientes", "Elige al menos un cliente."));
+            return Resultado.Fallo<IReadOnlyList<Cliente>>(Error.Validacion("tarifa.sin_clientes", "Selecciona al menos un cliente."));
         }
 
         var clientes = new List<Cliente>();

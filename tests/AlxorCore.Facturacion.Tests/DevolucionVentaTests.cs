@@ -11,7 +11,7 @@ public class DevolucionVentaTests
 {
     private static readonly RelojFijo Reloj = new();
     private static readonly DateOnly Fecha = new(2026, 3, 10);
-    private static readonly MotivoIncidencia NoLoQuiere = MotivoIncidencia.Crear(Guid.NewGuid(), new("NOQUIERE", "Ya no lo quiere")).Valor;
+    private static readonly MotivoIncidencia NoLoQuiere = MotivoIncidencia.Crear(Guid.NewGuid(), new("NOQUIERE", "Desistimiento del cliente")).Valor;
 
     private static AlbaranVenta Albaran(params (decimal Cantidad, decimal? Precio)[] lineas) => AlbaranVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", 7, new DateOnly(2026, 3, 1), null,
         lineas.Select((l, i) => new NuevaLineaAlbaran(Guid.NewGuid(), $"Artículo {i}", l.Cantidad, l.Precio, 0m, "IVA21")).ToList(), Reloj, "AV").Valor;
@@ -174,9 +174,9 @@ public class DevolucionVentaTests
         var d = Devolucion(De(Albaran((10m, 2m)), 0, 1m));
         var otro = MotivoIncidencia.Crear(Guid.NewGuid(), new("OTRO", "Otro motivo", PideExplicacion: true)).Valor;
         Codigo(d.EstablecerMotivo(otro, " ")).Should().Be("devolucion.sin_explicacion");
-        d.MotivoNombre.Should().Be("Ya no lo quiere");
+        d.MotivoNombre.Should().Be("Desistimiento del cliente");
         d.EstablecerMotivo(otro, "Se confundió").EsCorrecto.Should().BeTrue();
-        d.EstablecerMotivo(MotivoIncidencia.Crear(Guid.NewGuid(), new("ENVASES", "Devuelve los envases", EsDeEnvases: true)).Valor, null).EsCorrecto.Should().BeTrue();
+        d.EstablecerMotivo(MotivoIncidencia.Crear(Guid.NewGuid(), new("ENVASES", "Devolución de envases", EsDeEnvases: true)).Valor, null).EsCorrecto.Should().BeTrue();
         (d.EsDeEnvases, d.Explicacion).Should().Be((true, null));
     }
 

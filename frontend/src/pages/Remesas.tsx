@@ -36,10 +36,10 @@ interface GastoPagable {
 /** Medios que no salen en ningún fichero de pago (el gasto no es pagable por ellos). */
 const SIN_FICHERO: MedioPago[] = ["Domiciliacion", "Efectivo", "Tarjeta", "Cheque", "Pagare", "Compensacion"];
 
-/** «se cobra por transferencia (forma de pago «X»), no con recibo domiciliado.» → «Se cobra por transferencia». */
+/** «se cobra por transferencia (forma de pago «X»), no con recibo domiciliado.» → «Cobro por transferencia». */
 function situacionCobro(motivo: string | null): string {
   const m = /^se cobra por ([^(]+?) \(/.exec(motivo ?? "");
-  return m ? `Se cobra por ${m[1]}` : "Sin domiciliación";
+  return m ? `Cobro por ${m[1]}` : "Sin domiciliación";
 }
 interface LineaRemesa {
   id: string; descripcion: string; clienteNombre: string; fechaVencimiento: string; fechaCargo: string; importe: number;
@@ -248,7 +248,7 @@ export function Remesas() {
     tras(res, `Remesa nº ${r.numero} cobrada.`);
   }
   async function anularRemesa(r: Remesa) {
-    if (!window.confirm(`¿Anular la remesa nº ${r.numero}? Sus vencimientos volverán a poder remesarse.`)) return;
+    if (!window.confirm(`¿Anular la remesa nº ${r.numero}? Sus vencimientos se podrán remesar de nuevo.`)) return;
     const res = await api.post<Remesa>(`/tesoreria/remesas/${r.id}/anular`, {}).catch((e: Error) => { toast(e.message, "err"); return null; });
     tras(res, `Remesa nº ${r.numero} anulada.`);
   }
@@ -379,7 +379,7 @@ export function Remesas() {
                         <td style={celda}><strong>{v.referencia}</strong>{v.totalPlazos > 1 && <span className="muted"> · plazo {v.numero}/{v.totalPlazos}</span>}</td>
                         <td style={celda}>
                           {v.clienteNombre}
-                          {v.bancoPropio && <span className="pill" title="Banco propio fijado en sus condiciones de esta empresa"> {v.bancoPropio}</span>}
+                          {v.bancoPropio && <span className="pill" title="Banco propio de las condiciones de esta empresa"> {v.bancoPropio}</span>}
                         </td>
                         <td style={celda}>{fecha(v.fechaVencimiento)}</td>
                         <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(v.pendiente)}</td>
@@ -393,7 +393,7 @@ export function Remesas() {
                         <td style={celda}>
                           {v.remesaNumero != null && <span className="pill wait">En remesa nº {v.remesaNumero}</span>}
                           {v.remesaNumero == null && !v.domiciliable && <span className="pill err" title={v.motivo ?? undefined}>{situacionCobro(v.motivo)}</span>}
-                          {seleccionable(v) && !delEsquema(v, esquemaRemesa) && <span className="pill warn">Va en remesa {v.esquema}</span>}
+                          {seleccionable(v) && !delEsquema(v, esquemaRemesa) && <span className="pill warn">Remesa {v.esquema}</span>}
                         </td>
                       </tr>
                     );
@@ -410,7 +410,7 @@ export function Remesas() {
           {remesas === null && !error && <p className="muted">Cargando…</p>}
           {remesas && (
             <div className="tarjeta-lista">
-              <DataTable nombres={["remesa", "remesas"]} columnas={colsRemesas} filas={remesas} claveFila={(r) => r.id} onFila={(r) => abrirRemesa(r.id)} vacio="Aún no se ha generado ninguna remesa de adeudos." />
+              <DataTable nombres={["remesa", "remesas"]} columnas={colsRemesas} filas={remesas} claveFila={(r) => r.id} onFila={(r) => abrirRemesa(r.id)} vacio="No hay remesas de adeudos." />
             </div>
           )}
           {detalle && (
@@ -518,7 +518,7 @@ export function Remesas() {
                         </td>
                         <td style={celda}>
                           {g.proveedorNombre || "—"}
-                          {g.bancoPago && <span className="pill" title="Banco propio fijado en sus condiciones de esta empresa"> {g.bancoPago}</span>}
+                          {g.bancoPago && <span className="pill" title="Banco propio de las condiciones de esta empresa"> {g.bancoPago}</span>}
                         </td>
                         <td style={celda}>
                           <span style={g.vencido ? { color: "var(--neg)", fontWeight: 600 } : undefined}>{fecha(g.vence)}</span>
@@ -529,7 +529,7 @@ export function Remesas() {
                         <td style={{ ...celda, whiteSpace: "nowrap" }}>
                           {!g.pagable && (
                             <span className={g.bloqueado ? "pill err" : "pill warn"} title={g.motivo ?? undefined}>
-                              {g.bloqueado ? "Pagos bloqueados" : g.medio && SIN_FICHERO.includes(g.medio) ? `Se paga por ${etiquetaMedio(g.medio).toLowerCase()}` : "Otro banco de cargo"}
+                              {g.bloqueado ? "Pagos bloqueados" : g.medio && SIN_FICHERO.includes(g.medio) ? `Pago por ${etiquetaMedio(g.medio).toLowerCase()}` : "Otro banco de cargo"}
                             </span>
                           )}
                           {g.pagable && !g.transferible && (
@@ -565,7 +565,7 @@ export function Remesas() {
           </div>
           {resultado.omitidos.length > 0 && (
             <div style={{ marginTop: 10 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>Fuera de la remesa ({resultado.omitidos.length}):</div>
+              <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>Excluidos de la remesa ({resultado.omitidos.length}):</div>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
                 {resultado.omitidos.map((o, i) => (<li key={i}>{o}</li>))}
               </ul>

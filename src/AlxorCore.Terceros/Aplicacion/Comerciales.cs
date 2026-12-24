@@ -389,7 +389,7 @@ public sealed class FichaComerciales
         {
             if (await _clientes.ObtenerPorIdAsync(cid, ct).ConfigureAwait(false) is null)
             {
-                return Resultado.Fallo(Error.Validacion("comercial.comision_cliente", "Una comisión particular es para un cliente que no existe."));
+                return Resultado.Fallo(Error.Validacion("comercial.comision_cliente", "Una comisión particular corresponde a un cliente que no existe."));
             }
         }
 
@@ -399,7 +399,7 @@ public sealed class FichaComerciales
             var existentes = await _familias.NombresAsync(familias, ct).ConfigureAwait(false);
             if (familias.Any(f => !existentes.ContainsKey(f)))
             {
-                return Resultado.Fallo(Error.Validacion("comercial.comision_familia", "Una comisión particular es para una familia de artículos que no existe."));
+                return Resultado.Fallo(Error.Validacion("comercial.comision_familia", "Una comisión particular corresponde a una familia de artículos que no existe."));
             }
         }
 
@@ -500,7 +500,7 @@ public sealed class ClientesComercial
         {
             if (d == id)
             {
-                return Resultado.Fallo<TraspasoClientesDto>(Error.Validacion("comercial.traspaso_mismo", "Elige otro comercial al que pasar los clientes."));
+                return Resultado.Fallo<TraspasoClientesDto>(Error.Validacion("comercial.traspaso_mismo", "Selecciona el comercial de destino."));
             }
 
             destino = await _repositorio.ObtenerPorIdAsync(d, ct).ConfigureAwait(false);
@@ -511,7 +511,7 @@ public sealed class ClientesComercial
 
             if (!destino.Activo)
             {
-                return Resultado.Fallo<TraspasoClientesDto>(Error.Validacion("comercial.traspaso_de_baja", $"«{destino.Nombre}» está de baja: no se le pueden pasar clientes."));
+                return Resultado.Fallo<TraspasoClientesDto>(Error.Validacion("comercial.traspaso_de_baja", $"«{destino.Nombre}» está de baja: no se le pueden asignar clientes."));
             }
         }
 

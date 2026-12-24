@@ -52,12 +52,12 @@ public sealed class TicketAparcado : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(quien);
         if (lineas.Count is 0 or > LineasMaximas)
         {
-            return Resultado.Fallo<TicketAparcado>(Error.Validacion("ticket.sin_lineas", "El ticket no lleva nada que guardar."));
+            return Resultado.Fallo<TicketAparcado>(Error.Validacion("ticket.sin_lineas", "El ticket no tiene líneas que guardar."));
         }
 
         if (lineas.Any(l => l.Cantidad <= 0m || (l.ProductoId is null && string.IsNullOrWhiteSpace(l.Descripcion))))
         {
-            return Resultado.Fallo<TicketAparcado>(Error.Validacion("ticket.linea_no_valida", "Cada línea necesita qué es y cuánto."));
+            return Resultado.Fallo<TicketAparcado>(Error.Validacion("ticket.linea_no_valida", "Indica el artículo y la cantidad de cada línea."));
         }
 
         var suyo = string.IsNullOrWhiteSpace(nombre) ? cliente?.Nombre ?? $"Ticket de {quien.Nombre}" : nombre.Trim();

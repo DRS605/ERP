@@ -54,7 +54,7 @@ public sealed class DetallesDeCargos
         var cuentas = cargos.Select(c => c.Detalle.Cuenta).OfType<string>().Distinct().ToList();
         if (cuentas.Count > 0 && await _plan.NoAdmitidasAsync(empresaId, cuentas, ct).ConfigureAwait(false) is [var mala, ..])
         {
-            return Fallo("cargo.cuenta_inexistente", $"La cuenta «{mala}» de «{cargos.First(c => c.Detalle.Cuenta == mala).Concepto}» no existe en el plan contable ni cuelga de ninguna de sus cuentas: elige una de la lista o una subcuenta suya.");
+            return Fallo("cargo.cuenta_inexistente", $"La cuenta «{mala}» de «{cargos.First(c => c.Detalle.Cuenta == mala).Concepto}» no existe en el plan contable ni cuelga de ninguna de sus cuentas: selecciona una de la lista o una subcuenta suya.");
         }
 
         var nombres = new Dictionary<Guid, string>();
@@ -62,12 +62,12 @@ public sealed class DetallesDeCargos
         {
             if (await _proveedores.ObtenerAsync(cargo.Detalle.Acreedor!.Id, ct).ConfigureAwait(false) is not { } proveedor)
             {
-                return Fallo("cargo.acreedor_no_existe", $"El acreedor de «{cargo.Concepto}» no existe: elige uno de los proveedores.");
+                return Fallo("cargo.acreedor_no_existe", $"El acreedor de «{cargo.Concepto}» no existe: selecciona uno de los proveedores.");
             }
 
             if (soloDeAlta && !proveedor.Activo)
             {
-                return Fallo("cargo.acreedor_de_baja", $"«{proveedor.Nombre}» está de baja: elige otro acreedor para «{cargo.Concepto}».");
+                return Fallo("cargo.acreedor_de_baja", $"«{proveedor.Nombre}» está de baja: selecciona otro acreedor para «{cargo.Concepto}».");
             }
 
             nombres[proveedor.Id] = proveedor.Nombre;
@@ -252,7 +252,7 @@ public sealed class CargosDeVenta
                     return Resultado.Fallo<RepartoDeCargos>(Error.Validacion("cargo.falta_medida", falta));
                 }
 
-                avisos.Add($"{falta} No se le ha cobrado.");
+                avisos.Add($"{falta} No se ha aplicado.");
             }
         }
 

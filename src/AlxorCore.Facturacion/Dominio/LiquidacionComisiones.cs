@@ -240,7 +240,7 @@ public sealed class LiquidacionComisiones : RaizAgregadoEmpresa<Guid>
 
         if (datos.Hasta < datos.Desde)
         {
-            return Resultado.Fallo<LiquidacionComisiones>(Error.Validacion("liquidacion_comisiones.periodo", "El periodo está al revés: «hasta» es anterior a «desde»."));
+            return Resultado.Fallo<LiquidacionComisiones>(Error.Validacion("liquidacion_comisiones.periodo", "Periodo incorrecto: «hasta» es anterior a «desde»."));
         }
 
         if (datos.Fecha < datos.Desde)
@@ -256,7 +256,7 @@ public sealed class LiquidacionComisiones : RaizAgregadoEmpresa<Guid>
 
         if (con.GroupBy(p => p.FacturaId).Any(g => g.Count() > 1))
         {
-            return Resultado.Fallo<LiquidacionComisiones>(Error.Validacion("liquidacion_comisiones.factura_repetida", "Una factura sale dos veces en la liquidación."));
+            return Resultado.Fallo<LiquidacionComisiones>(Error.Validacion("liquidacion_comisiones.factura_repetida", "Una factura está duplicada en la liquidación."));
         }
 
         var observaciones = Texto(datos.Observaciones);
@@ -311,7 +311,7 @@ public sealed class LiquidacionComisiones : RaizAgregadoEmpresa<Guid>
         if (!Agente)
         {
             return Resultado.Fallo(Error.Validacion("liquidacion_comisiones.no_agente",
-                "Solo un agente externo factura sus comisiones: a un vendedor de la casa se le pagan en nómina."));
+                "Solo un agente externo factura sus comisiones: las de un vendedor de plantilla se pagan en nómina."));
         }
 
         if (GastoId is not null)
@@ -322,7 +322,7 @@ public sealed class LiquidacionComisiones : RaizAgregadoEmpresa<Guid>
         if (Importe <= 0m)
         {
             return Resultado.Fallo(Error.Validacion("liquidacion_comisiones.a_favor_empresa",
-                "La liquidación sale a favor de la empresa: el agente no la factura (se descuenta en la siguiente)."));
+                "La liquidación resulta a favor de la empresa: no se factura (se descuenta en la siguiente)."));
         }
 
         if (Texto(numeroFactura) is { Length: > LongitudMaximaNumeroFactura })
@@ -358,7 +358,7 @@ public sealed class LiquidacionComisiones : RaizAgregadoEmpresa<Guid>
         var texto = Texto(motivo);
         if (texto is null)
         {
-            return Resultado.Fallo(Error.Validacion("liquidacion_comisiones.sin_motivo", "Indica por qué se anula la liquidación."));
+            return Resultado.Fallo(Error.Validacion("liquidacion_comisiones.sin_motivo", "Indica el motivo de la anulación de la liquidación."));
         }
 
         Estado = EstadoLiquidacionComisiones.Anulada;

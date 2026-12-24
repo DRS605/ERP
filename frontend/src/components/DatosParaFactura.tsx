@@ -43,7 +43,7 @@ export function DatosParaFactura({ clienteId, onHecho, onCerrar }: Props) {
   // Se abre encima de otro diálogo: fuera de su formulario, y Escape cierra solo este.
   return createPortal(
     <div onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onCerrar(); } }}>
-      <Modal titulo={clienteId ? "Sus datos para la factura" : "Cliente nuevo"} ancho={620} onCerrar={onCerrar} onGuardar={guardar} textoGuardar={clienteId ? "Guardar" : "Dar de alta"}>
+      <Modal titulo={clienteId ? "Datos de facturación" : "Cliente nuevo"} ancho={620} onCerrar={onCerrar} onGuardar={guardar} textoGuardar={clienteId ? "Guardar" : "Dar de alta"}>
         {error && <p className="aviso error" role="alert">{error}</p>}
         <div className="rejilla">
           <Campo etiqueta="NIF" id="df_nif" ancho={2} error={errorNif}><input id="df_nif" className="mono" autoFocus autoComplete="off" value={form.nifFiscal} aria-invalid={!!errorNif} onChange={(e) => poner({ nifFiscal: e.target.value })} /></Campo>
@@ -51,8 +51,8 @@ export function DatosParaFactura({ clienteId, onHecho, onCerrar }: Props) {
           {yaEs.map((r) => (
             <div key={r.id} className="campo ancho-6">
               <p className="aviso" role="status">
-                <span>Ya es cliente: {r.nombreComercial || r.nombre}{r.codigo && ` (${r.codigo})`}.</span>
-                <button type="button" className="btn small secondary" onClick={() => void api.get<Cliente>(`/clientes/${r.id}`).then(onHecho).catch((e: Error) => setError(e.message))}>Es este</button>
+                <span>Cliente existente: {r.nombreComercial || r.nombre}{r.codigo && ` (${r.codigo})`}.</span>
+                <button type="button" className="btn small secondary" onClick={() => void api.get<Cliente>(`/clientes/${r.id}`).then(onHecho).catch((e: Error) => setError(e.message))}>Seleccionar</button>
               </p>
             </div>
           ))}

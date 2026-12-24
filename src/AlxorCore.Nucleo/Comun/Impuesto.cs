@@ -100,7 +100,7 @@ public sealed class Impuesto
             return Resultado.Ok(impuesto);
         }
 
-        return Resultado.Fallo<Impuesto>(Error.Validacion("impuesto.desconocido", $"El tipo de IVA «{codigo}» no existe en la empresa: créalo en Tipos de IVA o elige otro."));
+        return Resultado.Fallo<Impuesto>(Error.Validacion("impuesto.desconocido", $"El tipo de IVA «{codigo}» no existe en la empresa: créalo en Tipos de IVA o selecciona otro."));
     }
 
     /// <summary>

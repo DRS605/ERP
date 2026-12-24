@@ -9,7 +9,7 @@ export type PeriodicidadFactura = "Mensual" | "Quincenal" | "Semanal" | "Diaria"
 
 /** Qué entregas de un periodo van en la misma factura. */
 export const AGRUPACIONES_FACTURA: { valor: AgrupacionFactura; nombre: string }[] = [
-  { valor: "TodoJunto", nombre: "Todo en una" },
+  { valor: "TodoJunto", nombre: "Factura única" },
   { valor: "PorDireccion", nombre: "Una por dirección de envío" },
   { valor: "PorPedido", nombre: "Una por pedido" },
   { valor: "PorReferencia", nombre: "Una por referencia" },
@@ -17,16 +17,16 @@ export const AGRUPACIONES_FACTURA: { valor: AgrupacionFactura; nombre: string }[
 ];
 /** Cómo quiere el cliente sus albaranes. */
 export const AGRUPACIONES_ALBARAN: { valor: AgrupacionAlbaran; nombre: string }[] = [
-  { valor: "Indiferente", nombre: "Le da igual" },
+  { valor: "Indiferente", nombre: "Sin preferencia" },
   { valor: "UnoPorPedido", nombre: "Uno por pedido" },
-  { valor: "Juntos", nombre: "Todos en uno" },
+  { valor: "Juntos", nombre: "Albarán único" },
 ];
 /** Cada cuánto se le factura. */
 export const PERIODICIDADES_FACTURA: { valor: PeriodicidadFactura; nombre: string }[] = [
-  { valor: "Mensual", nombre: "Cada mes" },
-  { valor: "Quincenal", nombre: "Cada quincena" },
-  { valor: "Semanal", nombre: "Cada semana" },
-  { valor: "Diaria", nombre: "Cada día" },
+  { valor: "Mensual", nombre: "Mensual" },
+  { valor: "Quincenal", nombre: "Quincenal" },
+  { valor: "Semanal", nombre: "Semanal" },
+  { valor: "Diaria", nombre: "Diaria" },
 ];
 
 /** Sus importes son en euros. */

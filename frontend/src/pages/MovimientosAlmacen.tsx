@@ -60,7 +60,7 @@ export function MovimientosAlmacen() {
         clave: "motivo", titulo: "Motivo", valor: (m) => [m.motivo, m.referencia].filter(Boolean).join(" · "),
         render: (m) => { const ruta = rutaOrigen(m); return <>{m.motivo}{m.referencia && <span className="dato-menor">{ruta ? enlace(m.referencia, ruta) : m.referencia}</span>}</>; },
       },
-      { clave: "usuario", titulo: "Lo hizo", filtro: "opciones", render: (m) => m.usuario },
+      { clave: "usuario", titulo: "Usuario", filtro: "opciones", render: (m) => m.usuario },
       { clave: "cantidad", titulo: "Cantidad", numerica: true, valor: (m) => m.cantidad, render: (m) => <span className={m.cantidad < 0 ? "entero neg" : "entero"}>{m.cantidad > 0 && "+"}{cantidadCon(m.cantidad, m.unidad)}</span> },
       { clave: "coste", titulo: "Coste", numerica: true, valor: (m) => m.costeUnitario, render: (m) => m.costeUnitario !== null && eurPrecio(m.costeUnitario) },
       { clave: "importe", titulo: "Valor", numerica: true, valor: (m) => m.importe, render: (m) => m.importe !== null && <span className={m.importe < 0 ? "neg" : undefined}>{eur(m.importe)}</span> },
@@ -93,10 +93,10 @@ export function MovimientosAlmacen() {
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
-      {lista?.hayMas && <p className="aviso" role="note">Hay más movimientos de los que caben. Acorta las fechas o busca algo concreto para verlos.</p>}
+      {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
       {lista && (
         <div className="tarjeta-lista">
-          <DataTable nombres={["movimiento", "movimientos"]} exportarComo="movimientos-almacen" columnas={columnas} filas={movimientos} claveFila={(m) => m.id} vacio="Nada se ha movido con esos filtros." />
+          <DataTable nombres={["movimiento", "movimientos"]} exportarComo="movimientos-almacen" columnas={columnas} filas={movimientos} claveFila={(m) => m.id} vacio="Sin movimientos." />
         </div>
       )}
     </div>

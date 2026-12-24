@@ -99,7 +99,7 @@ describe("Comercial: lógica de la ficha", () => {
 
   it("describe el ámbito de cada regla y lleva los errores del servidor a su pestaña", () => {
     expect(ambitoRegla({ clienteId: "c", familiaId: "f" })).toBe("Cliente en la familia");
-    expect(ambitoRegla({ clienteId: "c", familiaId: "" })).toBe("Todo lo del cliente");
+    expect(ambitoRegla({ clienteId: "c", familiaId: "" })).toBe("Todas las ventas del cliente");
     expect(ambitoRegla({ clienteId: "", familiaId: "f" })).toBe("La familia y sus subfamilias");
     expect(pestanaComercial("Comisión particular 2: ya hay otra para el mismo cliente y familia.")).toBe("comisiones");
     expect(pestanaComercial("El comercial elegido como responsable depende de este.")).toBe("datos");
@@ -165,7 +165,7 @@ describe("Comerciales: lista y ficha", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ Añadir comisión" }));
     fireEvent.click(pestana("Datos"));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(await screen.findByText(/Comisión particular 3: elige el cliente, la familia o los dos/)).toBeInTheDocument();
+    expect(await screen.findByText(/Comisión particular 3: selecciona el cliente, la familia o ambos/)).toBeInTheDocument();
     expect(pestana("Comisiones")).toHaveAttribute("aria-selected", "true");
     expect(put).not.toHaveBeenCalled();
   });
@@ -177,7 +177,7 @@ describe("Comerciales: lista y ficha", () => {
     const tabla = await screen.findByRole("table", { name: "Clientes del comercial" });
     expect(within(tabla).getByText("Turia")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Marcar Frutas Turia SL"));
-    fireEvent.change(screen.getByLabelText("Pasar los 1 marcados a"), { target: { value: "m2" } });
+    fireEvent.change(screen.getByLabelText("Traspasar los 1 seleccionados a"), { target: { value: "m2" } });
     fireEvent.click(screen.getByRole("button", { name: "Traspasar" }));
     const dialogo = await screen.findByRole("alertdialog");
     expect(dialogo.textContent).toContain("1 cliente pasará a Luis Pardo");
@@ -189,21 +189,21 @@ describe("Comerciales: lista y ficha", () => {
   it("un agente sin acreedor puede crear su ficha de acreedor comisionista con la retención propuesta", async () => {
     post.mockResolvedValue({ id: "p7", codigo: "41", nombre: "Luis Pardo" });
     await abrir("Luis Pardo");
-    expect(screen.getByLabelText("Factura sus comisiones como")).toHaveValue("");
+    expect(screen.getByLabelText("Facturación de comisiones como")).toHaveValue("");
     fireEvent.change(screen.getByLabelText("NIF"), { target: { value: "12345678Z" } });
     fireEvent.click(screen.getByRole("button", { name: "Crear su ficha de acreedor" }));
     await waitFor(() => expect(post).toHaveBeenCalled());
     const [ruta, cuerpo] = post.mock.calls[0];
     expect(ruta).toBe("/proveedores");
     expect(cuerpo).toMatchObject({ nombre: "Luis Pardo", nifFiscal: "12345678Z", esAcreedor: true, tipoAcreedor: "Comisionista", porcentajeIrpfDefecto: 15, claveRetencion: "G01" });
-    await waitFor(() => expect(screen.getByLabelText("Factura sus comisiones como")).toHaveValue("p7"));
+    await waitFor(() => expect(screen.getByLabelText("Facturación de comisiones como")).toHaveValue("p7"));
   });
 
   it("un vendedor de la casa no ofrece ficha de acreedor; al pasar a agente sí", async () => {
     await abrir("Marta Gil");
-    expect(screen.queryByLabelText("Factura sus comisiones como")).toBeNull();
+    expect(screen.queryByLabelText("Facturación de comisiones como")).toBeNull();
     fireEvent.change(screen.getByLabelText("Clase"), { target: { value: "Agente" } });
-    expect(screen.getByLabelText("Factura sus comisiones como")).toBeInTheDocument();
+    expect(screen.getByLabelText("Facturación de comisiones como")).toBeInTheDocument();
   });
 
   it("alta nueva propone el siguiente código", async () => {
@@ -219,7 +219,7 @@ describe("Comerciales: lista y ficha", () => {
     await abrir("Marta Gil");
     fireEvent.click(screen.getByRole("button", { name: "Dar de baja" }));
     const dialogo = await screen.findByRole("alertdialog");
-    expect(dialogo.textContent).toContain("los de sus clientes saldrán sin comercial");
+    expect(dialogo.textContent).toContain("Los documentos de sus clientes quedarán sin comercial");
     fireEvent.click(within(dialogo).getByRole("button", { name: "Dar de baja" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/comerciales/m1/baja"));
   });

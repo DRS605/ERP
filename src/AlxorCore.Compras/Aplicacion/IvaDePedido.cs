@@ -105,7 +105,7 @@ public sealed class IvaDePedido
             if (iva.EsFallo)
             {
                 return Resultado.Fallo<IReadOnlyList<GrupoIvaPedido>>(Error.Validacion(iva.Error.Codigo,
-                    $"«{grupo.First().Linea.Linea.Descripcion}»: la empresa no tiene el tipo de IVA «{grupo.Key}». Créalo en Tipos de IVA o elige otro para esta factura."));
+                    $"«{grupo.First().Linea.Linea.Descripcion}»: la empresa no tiene el tipo de IVA «{grupo.Key}». Créalo en Tipos de IVA o selecciona otro para esta factura."));
             }
 
             grupos.Add(new GrupoIvaPedido(iva.Valor.Codigo, catalogo.Buscar(iva.Valor.Codigo)?.Nombre ?? iva.Valor.Codigo, iva.Valor.Porcentaje,

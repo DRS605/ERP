@@ -67,16 +67,16 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   /** Con el cliente llegan lo habitual en él, lo que ya tiene pedido y lo que se le ha presupuestado. */
   async function empezar(c: Cliente, presupuesto?: string) {
     setError("");
-    if (c.esPotencial) return setError(`${c.nombre} es un cliente potencial: solo se le hacen presupuestos.`);
+    if (c.esPotencial) return setError(`${c.nombre} es un cliente potencial: solo admite presupuestos.`);
     try {
       const suyo = await api.get<ParaPedido>(`/pedidos-venta/nuevo?clienteId=${c.id}`);
       const d = presupuesto ? suyo.documentos?.find((x) => x.id === presupuesto) : undefined;
-      if (presupuesto && !d) setError("A ese presupuesto no le queda nada por pedir.");
+      if (presupuesto && !d) setError("El presupuesto no tiene cantidades pendientes de pedir.");
       setPara(suyo);
       setCliente(c);
       if (d) setLineas((antes) => conRecuperadas(antes, d.lineas.map((l) => lineaRecuperada(d, l))));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se ha podido empezar el pedido.");
+      setError(e instanceof Error ? e.message : "No se ha podido abrir el pedido.");
     }
   }
   useEffect(() => {
@@ -115,7 +115,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   }, [propuesta]);
 
   async function guardar(confirmar: boolean) {
-    if (!cliente) throw new ErrorFicha("Elige de quién es el pedido.", "pedido");
+    if (!cliente) throw new ErrorFicha("Selecciona el cliente.", "pedido");
     const falta = faltaEnPedido(form.lineas);
     if (falta) throw new ErrorFicha(falta, "pedido");
     await riesgo.ejecutar((cabeceras) => api.post<PedidoVenta>("/pedidos-venta", { ...cuerpoPedidoNuevo(cliente.id, form, suIva), ...cargos.cuerpo(), serie: numeracion.serie, confirmar }, cabeceras), onHecho);
@@ -126,7 +126,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   const repetido = form.referencia.trim() ? abiertos.find((p) => p.referencia?.trim().toLowerCase() === form.referencia.trim().toLowerCase()) : undefined;
   return (
     <ContextoMoneda.Provider value={moneda}>
-      <Ficha titulo="Nuevo pedido" sigueAbierta textoGuardar="Dejar en borrador" onCerrar={onCerrar} onGuardar={() => guardar(false)} principal={{ texto: "Confirmar pedido", onHacer: () => guardar(true) }}
+      <Ficha titulo="Nuevo pedido" sigueAbierta textoGuardar="Guardar en borrador" onCerrar={onCerrar} onGuardar={() => guardar(false)} principal={{ texto: "Confirmar pedido", onHacer: () => guardar(true) }}
         subtitulo={cliente && <span>{cliente.nombre}</span>}
         pestanas={[
           {
@@ -139,13 +139,13 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
                 )}
                 {cliente && (
                   <>
-                    <EnCurso uno="Ya tiene un pedido por entregar" varios="pedidos por entregar" ruta="/pedidos-venta" documentos={abiertos}
+                    <EnCurso uno="Existe un pedido pendiente de entregar" varios="pedidos por entregar" ruta="/pedidos-venta" documentos={abiertos}
                       detalle={(p) => `${p.fechaEntrega ? `, para el ${fecha(p.fechaEntrega)}` : ""}: ${eur(p.base)}, ${situacionDe(p).nombre.toLowerCase()}`} />
                     <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} serie={numeracion.campo} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
-                    {repetido && <p className="aviso error" role="alert">Su número {repetido.referencia} ya está en el pedido <Enlace a={`/pedidos-venta/${repetido.id}`} className="mono">{repetido.numeroCompleto}</Enlace>: comprueba que no esté repetido.</p>}
-                    <h3 className="seccion-ficha">Lo que se pide</h3>
+                    {repetido && <p className="aviso error" role="alert">El número {repetido.referencia} figura en el pedido <Enlace a={`/pedidos-venta/${repetido.id}`} className="mono">{repetido.numeroCompleto}</Enlace>: posible duplicado.</p>}
+                    <h3 className="seccion-ficha">Líneas</h3>
                     {otrosPagadores && <p className="aviso" role="note">{otrosPagadores}</p>}
-                    {copiado && <p className="aviso" role="note">Es lo mismo que el {copiado.numeroCompleto}, con los precios de hoy.</p>}
+                    {copiado && <p className="aviso" role="note">Copia del {copiado.numeroCompleto}, con precios actuales.</p>}
                     <LineasVenta documento="pedido" lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
                       conRecargo={pagador.conRecargo} cargos={cargos} onRecuperar={documentos.length > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus presupuestos (${documentos.length})`} />
                   </>

@@ -24,7 +24,7 @@ const abrir = () => render(<ProveedorToast><RouterProvider router={(router = cre
 const pedidos = () => get.mock.calls.map(([r]) => r as string).filter((r) => r.startsWith("/informes/"));
 const texto = (e: HTMLElement) => e.textContent!.replace(/\u00a0/g, " ");
 
-describe("Cargos por acreedor", () => {
+describe("Conceptos por acreedor", () => {
   beforeEach(() => {
     informe = INFORME;
     descargar.mockReset().mockResolvedValue(undefined);
@@ -34,10 +34,10 @@ describe("Cargos por acreedor", () => {
   it("junta lo de cada uno, con su total, y lleva a cada documento", async () => {
     abrir();
     const vega = await screen.findByRole("rowgroup", { name: "Transportes Vega" });
-    expect(texto(vega)).toContain("Transportes Vega 2 cargos");
+    expect(texto(vega)).toContain("Transportes Vega 2 conceptos");
     expect(texto(vega)).toContain("Total de Transportes Vega25,00 €");
     expect(within(vega).getByText("Sin facturar")).toBeInTheDocument();
-    expect(within(vega).getByText("No se le cobra")).toBeInTheDocument();
+    expect(within(vega).getByText("Sin repercutir")).toBeInTheDocument();
     expect(texto(screen.getByRole("table"))).toMatch(/Total37,50 €$/);
   });
 
@@ -62,7 +62,7 @@ describe("Cargos por acreedor", () => {
   it("sin nada entre esos días lo dice y no hay qué imprimir", async () => {
     informe = { ...INFORME, total: 0, acreedores: [] };
     abrir();
-    expect(await screen.findByText(/Ningún documento de esos días/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sin conceptos con acreedor en esas fechas/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Imprimir" })).toBeDisabled();
   });
 });

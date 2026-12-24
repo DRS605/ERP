@@ -18,7 +18,7 @@ export function FichasTratadas({ resultado, conFila = false }: { resultado: Resu
   const hay = actual ? ESTADOS_FICHA.find((e) => e.valor === actual)!.cuantos(resultado) : resultado.total;
   return (
     <>
-      <div className="segmentado separado" role="group" aria-label="Qué artículos">
+      <div className="segmentado separado" role="group" aria-label="Artículos">
         <button type="button" className={actual === null ? "activo" : ""} aria-pressed={actual === null} onClick={() => setEstado(null)}>Todos <span className="cuenta">{resultado.total.toLocaleString("es-ES")}</span></button>
         {estados.map((e) => (
           <button key={e.valor} type="button" className={actual === e.valor ? "activo" : ""} aria-pressed={actual === e.valor} onClick={() => setEstado(e.valor)}>
@@ -27,12 +27,12 @@ export function FichasTratadas({ resultado, conFila = false }: { resultado: Resu
         ))}
       </div>
       <div className="tabla-desplazable previo-precios">
-        <table className="tabla-ficha tabla-riesgo" aria-label="Qué pasa con cada artículo">
-          <thead><tr>{conFila && <th>Fila</th>}<th>Artículo</th><th>Qué cambia</th><th>Situación</th></tr></thead>
+        <table className="tabla-ficha tabla-riesgo" aria-label="Detalle por artículo">
+          <thead><tr>{conFila && <th>Fila</th>}<th>Artículo</th><th>Cambios</th><th>Situación</th></tr></thead>
           <tbody>{visibles.map((f) => <FilaTratada key={f.fila} f={f} conFila={conFila} />)}</tbody>
         </table>
         {visibles.length < elegidas.length && <button type="button" className="btn small secondary" onClick={() => setTodas(true)}>Ver {elegidas.length.toLocaleString("es-ES")}</button>}
-        {visibles.length === elegidas.length && elegidas.length < hay && <p className="nota-precios">Se enseñan los {elegidas.length.toLocaleString("es-ES")} primeros.</p>}
+        {visibles.length === elegidas.length && elegidas.length < hay && <p className="nota-precios">Mostrados los {elegidas.length.toLocaleString("es-ES")} primeros.</p>}
       </div>
     </>
   );
@@ -46,7 +46,7 @@ function FilaTratada({ f, conFila }: { f: FichaTratada; conFila: boolean }) {
     <tr>
       {conFila && <td className="num" data-titulo="Fila">{f.fila}</td>}
       <td className="texto" data-titulo="Artículo"><span>{f.codigo && <span className="mono">{f.codigo} </span>}{f.nombre || (f.codigo ? "" : "—")}</span></td>
-      <td className="texto" data-titulo="Qué cambia">
+      <td className="texto" data-titulo="Cambios">
         <span className="cambios-ficha">
           {f.error && <span className="detalle-cliente mal">{f.error}</span>}
           {cambios.map((c) => (

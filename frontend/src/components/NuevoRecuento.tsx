@@ -55,7 +55,7 @@ export function NuevoRecuento({ almacenes, almacenId, onAbierto, onCerrar }: Pro
   }, [pedido, form.almacenId]);
 
   async function abrir() {
-    if (!form.almacenId) throw new Error("Elige un almacén.");
+    if (!form.almacenId) throw new Error("Selecciona un almacén.");
     onAbierto(await api.post<Recuento>("/inventario/recuentos", cuerpoRecuento(form, hoyIso())));
   }
 
@@ -72,9 +72,9 @@ export function NuevoRecuento({ almacenes, almacenId, onAbierto, onCerrar }: Pro
         </Campo>
         <Campo etiqueta="Descripción" id="rc_desc"><input id="rc_desc" maxLength={200} value={form.descripcion} onChange={(e) => poner({ descripcion: e.target.value })} /></Campo>
       </div>
-      {pasado && <p className="nota-campo">Se compara con lo que había al acabar ese día, y la regularización llevará esa fecha.</p>}
+      {pasado && <p className="nota-campo">Se compara con las existencias al cierre de ese día. La regularización llevará esa fecha.</p>}
 
-      <h3 className="seccion-ficha">Qué se cuenta</h3>
+      <h3 className="seccion-ficha">Alcance</h3>
       <div className="rejilla">
         <Campo etiqueta="Zona" id="rc_zona">
           <select id="rc_zona" value={form.zona} onChange={(e) => poner({ zona: e.target.value })} disabled={zonas.length === 0}>
@@ -103,15 +103,15 @@ export function NuevoRecuento({ almacenes, almacenId, onAbierto, onCerrar }: Pro
             </div>
           )}
         </Campo>
-        <Campo etiqueta="Lo que no se ha contado desde" id="rc_desde" ancho={3}><input id="rc_desde" type="date" max={hoyIso()} value={form.sinContarDesde} onChange={(e) => poner({ sinContarDesde: e.target.value })} /></Campo>
-        <Campo etiqueta="Cuántos artículos, los que hace más que no se cuentan" id="rc_cuantos" ancho={3}><input id="rc_cuantos" type="number" min="1" step="1" value={form.cuantos} onChange={(e) => poner({ cuantos: e.target.value })} /></Campo>
+        <Campo etiqueta="Sin recuento desde" id="rc_desde" ancho={3}><input id="rc_desde" type="date" max={hoyIso()} value={form.sinContarDesde} onChange={(e) => poner({ sinContarDesde: e.target.value })} /></Campo>
+        <Campo etiqueta="Artículos con el recuento más antiguo" id="rc_cuantos" ancho={3}><input id="rc_cuantos" type="number" min="1" step="1" value={form.cuantos} onChange={(e) => poner({ cuantos: e.target.value })} /></Campo>
       </div>
       <p className="nota-campo" role="status">{alcance?.sale && textoAlcance(alcance.sale)}{alcance?.error}</p>
 
-      <h3 className="seccion-ficha">Cómo se cuenta</h3>
-      <label className="casilla"><input type="checkbox" checked={form.ciego} onChange={(e) => poner({ ciego: e.target.checked })} /> A ciegas: quien cuenta no ve lo que dice el programa hasta terminar</label>
-      {!pasado && <label className="casilla"><input type="checkbox" checked={form.almacenEnMarcha} onChange={(e) => poner({ almacenEnMarcha: e.target.checked })} /> Con el almacén trabajando: cada línea se compara con lo que hay al anotarla</label>}
-      <label className="casilla"><input type="checkbox" checked={form.incluirSinStock} onChange={(e) => poner({ incluirSinStock: e.target.checked })} /> También donde ha habido algo y ahora no queda nada</label>
+      <h3 className="seccion-ficha">Método de recuento</h3>
+      <label className="casilla"><input type="checkbox" checked={form.ciego} onChange={(e) => poner({ ciego: e.target.checked })} /> Recuento a ciegas: sin mostrar las existencias teóricas hasta terminar</label>
+      {!pasado && <label className="casilla"><input type="checkbox" checked={form.almacenEnMarcha} onChange={(e) => poner({ almacenEnMarcha: e.target.checked })} /> Con el almacén en funcionamiento: cada línea se compara con las existencias al registrarla</label>}
+      <label className="casilla"><input type="checkbox" checked={form.incluirSinStock} onChange={(e) => poner({ incluirSinStock: e.target.checked })} /> Incluir ubicaciones con movimientos y sin existencias</label>
     </Modal>
   );
 }

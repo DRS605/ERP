@@ -43,10 +43,10 @@ function avisos347(d: Resp): string[] {
   const avisos: string[] = [];
   const conRetencion = Number(m.documentosConRetencion ?? 0);
   const extranjero = Number(m.documentosExtranjero ?? 0);
-  if (conRetencion > 0) avisos.push(plural(conRetencion, "documento con retención de IRPF queda fuera: se declara en el 190 o el 180.", "documentos con retención de IRPF quedan fuera: se declaran en el 190 o el 180."));
-  if (extranjero > 0) avisos.push(plural(extranjero, "documento con un tercero de fuera de España queda fuera: va al 349 o es una exportación o importación.", "documentos con terceros de fuera de España quedan fuera: van al 349 o son exportaciones o importaciones."));
+  if (conRetencion > 0) avisos.push(plural(conRetencion, "documento con retención de IRPF excluido: se declara en el 190 o el 180.", "documentos con retención de IRPF excluidos: se declaran en el 190 o el 180."));
+  if (extranjero > 0) avisos.push(plural(extranjero, "documento con un tercero de fuera de España excluido: corresponde al 349, a exportación o a importación.", "documentos con terceros de fuera de España excluidos: corresponden al 349, a exportación o a importación."));
   const excluidosFicha = Number(m.documentosExcluidosFicha ?? 0);
-  if (excluidosFicha > 0) avisos.push(plural(excluidosFicha, "documento de un tercero marcado «Excluir del modelo 347» en su ficha queda fuera.", "documentos de terceros marcados «Excluir del modelo 347» en su ficha quedan fuera."));
+  if (excluidosFicha > 0) avisos.push(plural(excluidosFicha, "documento de un tercero marcado «Excluir del modelo 347».", "documentos de terceros marcados «Excluir del modelo 347»."));
   const sinProvincia = [...lista(m, "clientes"), ...lista(m, "proveedores")].filter((l) => l.codigoProvincia === "99");
   if (sinProvincia.length > 0) avisos.push(`${plural(sinProvincia.length, "tercero sin provincia", "terceros sin provincia")} (${sinProvincia.map((l) => String(l.nombre)).join(", ")}): completa el código postal en su ficha antes de presentar.`);
   const sinNif = [...lista(m, "clientes"), ...lista(m, "proveedores")].filter((l) => !l.nif);
@@ -60,15 +60,15 @@ function avisos303(d: Resp): string[] {
   const deOtraFecha = Number(m.facturasDeOtraFecha ?? 0);
   const deOtroTrimestre = Number(m.facturasDeOtroTrimestre ?? 0);
   const avisos: string[] = [];
-  if (deOtraFecha > 0) avisos.push(`${plural(deOtraFecha, "factura con fecha de otro trimestre cuenta en este, que es cuando se entregó", "facturas con fecha de otro trimestre cuentan en este, que es cuando se entregaron")}: ${eur(Number(m.cuotaDeOtraFecha ?? 0))} de IVA.`);
-  if (deOtroTrimestre > 0) avisos.push(`${plural(deOtroTrimestre, "factura con fecha de este trimestre no cuenta en él: su entrega es de otro", "facturas con fecha de este trimestre no cuentan en él: sus entregas son de otro")} (${eur(Number(m.cuotaDeOtroTrimestre ?? 0))} de IVA).`);
+  if (deOtraFecha > 0) avisos.push(`${plural(deOtraFecha, "factura con fecha de otro trimestre incluida por fecha de entrega", "facturas con fecha de otro trimestre incluidas por fecha de entrega")}: ${eur(Number(m.cuotaDeOtraFecha ?? 0))} de IVA.`);
+  if (deOtroTrimestre > 0) avisos.push(`${plural(deOtroTrimestre, "factura con fecha de este trimestre excluida por fecha de entrega", "facturas con fecha de este trimestre excluidas por fecha de entrega")} (${eur(Number(m.cuotaDeOtroTrimestre ?? 0))} de IVA).`);
   return avisos;
 }
 
 function avisos349(d: Resp): string[] {
   const negativos = lista(d, "negativos");
   return negativos.length > 0
-    ? [`${plural(negativos.length, "operador tiene", "operadores tienen")} base negativa en el trimestre (${negativos.map((o) => `${String(o.nombre)} ${String(o.nifIva)}`).join(", ")}) por abonos que no dicen qué factura corrigen: no van en el fichero.`]
+    ? [`${plural(negativos.length, "operador tiene", "operadores tienen")} base negativa en el trimestre (${negativos.map((o) => `${String(o.nombre)} ${String(o.nifIva)}`).join(", ")}) por abonos sin factura rectificada: no se incluyen en el fichero.`]
     : [];
 }
 const COLUMNAS_349 = [col("clave", "Clave"), col("nifIva", "NIF-IVA"), col("nombre", "Operador"), col("baseImponible", "Base imponible", "moneda")];
@@ -118,7 +118,7 @@ const CATALOGO: DefInforme[] = [
     columnas: [col("ventas", "Ventas", "moneda"), col("diasCobro", "Días cobro (DSO)", "numero"), col("compras", "Compras", "moneda"), col("diasPago", "Días pago (DPO)", "numero"), col("cicloCaja", "Ciclo de caja", "numero")],
     extraer: (d) => [d], totales: false },
   { clave: "rotacion-stock", etiqueta: "Rotación de stock", categoria: "Inventario", ruta: "/informes/rotacion-stock", filtro: "rango",
-    columnas: [col("nombre", "Artículo"), col("unidadesVendidas", "Ha salido", "numero"), col("stockActual", "Hay", "numero"), col("rotacion", "Veces al año", "numero"), col("diasCobertura", "Queda para (días)", "numero")],
+    columnas: [col("nombre", "Artículo"), col("unidadesVendidas", "Salida", "numero"), col("stockActual", "Existencias", "numero"), col("rotacion", "Rotación anual", "numero"), col("diasCobertura", "Días de cobertura", "numero")],
     extraer: (d) => lista(d, "articulos"), totales: false },
   { clave: "aging-cartera", etiqueta: "Aging de cartera", categoria: "Tesorería", ruta: "/informes/aging-cartera", filtro: "ninguno",
     columnas: [col("tramo", "Tramo"), col("numDocumentos", "Documentos", "numero"), col("importe", "Importe", "moneda")],
@@ -191,14 +191,14 @@ const CATALOGO: DefInforme[] = [
   { clave: "modelo-349", etiqueta: "Modelo 349 · Intracomunitarias", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-349", filtro: "trimestre",
     columnas: COLUMNAS_349, extraer: filas349, avisos: avisos349,
     columnasPara: (d) => lista(d, "rectificaciones").length === 0 ? COLUMNAS_349 : [...COLUMNAS_349.map((c) => ({ ...c, enBlanco: true })), { ...col("corrige", "Corrige el"), enBlanco: true },
-      { ...col("baseRectificada", "Base rectificada", "moneda"), enBlanco: true }, { ...col("baseAnterior", "Se declaró", "moneda"), enBlanco: true }],
+      { ...col("baseRectificada", "Base rectificada", "moneda"), enBlanco: true }, { ...col("baseAnterior", "Base declarada", "moneda"), enBlanco: true }],
     fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-349/fichero", nombre: (f) => `modelo-349-${f.anio}-${f.trimestre}T.txt`, aeat: "349" } },
   { clave: "modelo-347", etiqueta: "Modelo 347 · Operaciones +3.005 €", categoria: "Fiscal · AEAT", ruta: "/informes/declaracion-anual", filtro: "anio-solo",
     columnas: [col("nombre", "Tercero"), col("nif", "NIF"), col("claveOperacion", "Clave"), col("codigoProvincia", "Prov."),
       col("t1", "1T", "moneda"), col("t2", "2T", "moneda"), col("t3", "3T", "moneda"), col("t4", "4T", "moneda"), col("importeAnual", "Importe anual", "moneda")],
     extraer: (d) => [...lista(modelo347(d), "clientes"), ...lista(modelo347(d), "proveedores")],
     avisos: avisos347,
-    ayuda: "Terceros con los que las operaciones del año superan 3.005,06 € (IVA incluido). Clave B: ventas · A: compras.",
+    ayuda: "Terceros con operaciones superiores a 3.005,06 € en el año (IVA incluido). Clave B: ventas · A: compras.",
     fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-347/fichero", nombre: (f) => `modelo-347-${f.anio}.txt`, aeat: "347" } },
   { clave: "sii", etiqueta: "SII · Libros registro (XML)", categoria: "Fiscal · AEAT", ruta: "/informes/sii", filtro: "sii", soloFichero: true, columnas: [], extraer: () => [],
     ayuda: "Suministro Inmediato de Información: libro registro de facturas emitidas o recibidas en formato XML (SOAP AEAT) por mes.",

@@ -326,9 +326,9 @@ internal sealed class StockVentasInventario : IStockVentas
             }
 
             var donde = almacenId is { } a && stock.Almacenes.TryGetValue(a, out var nombre) ? $" en {nombre}" : string.Empty;
-            return Error.Validacion("albaranventa.lote", suyos.Count == 0 ? $"No queda nada del lote «{lote}» de «{stock.Articulo.Nombre}»{donde}."
+            return Error.Validacion("albaranventa.lote", suyos.Count == 0 ? $"Sin existencias del lote «{lote}» de «{stock.Articulo.Nombre}»{donde}."
                 : suyos.TrueForAll(h => !criterio.Sale(h)) ? $"El lote «{lote}» de «{stock.Articulo.Nombre}» no se puede servir{donde}: {suyos[0].Retenido ?? "está en un almacén que no sirve ventas"}."
-                : $"Del lote «{lote}» de «{stock.Articulo.Nombre}» se pueden servir {hay.EnEspanol()}{donde}, y el albarán lleva {cantidad.EnEspanol()}.");
+                : $"Del lote «{lote}» de «{stock.Articulo.Nombre}» hay disponibles {hay.EnEspanol()}{donde}, y el albarán incluye {cantidad.EnEspanol()}.");
         }
 
         return null;

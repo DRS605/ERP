@@ -10,9 +10,9 @@ import { sesion } from "../lib/sesion";
 
 type Modo = "Todo" | "Nuevos" | "Existentes";
 const MODOS: { valor: Modo; nombre: string }[] = [
-  { valor: "Todo", nombre: "Dar de alta los nuevos y cambiar los que ya existen" },
+  { valor: "Todo", nombre: "Crear los nuevos y modificar los existentes" },
   { valor: "Nuevos", nombre: "Solo dar de alta los nuevos" },
-  { valor: "Existentes", nombre: "Solo cambiar los que ya existen" },
+  { valor: "Existentes", nombre: "Solo modificar los existentes" },
 ];
 
 /**
@@ -30,7 +30,7 @@ export function ImportarArticulos() {
   const opciones = { siYaExiste: modo === "Nuevos" ? "Omitir" : "Actualizar", soloExistentes: modo === "Existentes", vaciosBorran: vaciosBorran && modo !== "Nuevos" };
   const { lectura, leyendo, error, cambian, elegir, ponerColumnas, aplicar } = useFichero<LecturaArticulos, string>(
     (f: FicheroPrecios<string>) => api.post<LecturaArticulos>("/productos/importar", { ...opciones, ...f }), opciones,
-    { cuantos: (l) => l.nuevos + l.cambian, nada: "El fichero no trae nada nuevo." });
+    { cuantos: (l) => l.nuevos + l.cambian, nada: "El fichero no contiene cambios." });
   const cambia = sesion.tienePermiso("producto.gestionar");
 
   async function importar() {
@@ -63,7 +63,7 @@ export function ImportarArticulos() {
           <button type="button" className="btn secondary" onClick={() => void plantilla()}>Descargar la plantilla</button>
         </div>
       </div>
-      {!cambia && <p className="aviso error" role="alert">No tienes permiso para dar de alta ni cambiar artículos.</p>}
+      {!cambia && <p className="aviso error" role="alert">Sin permiso para crear ni modificar artículos.</p>}
       {hecho ? (
         <section className="tarjeta-lista tarjeta-seccion">
           <p className={`aviso ${hecho.errores.length > 0 ? "error" : "ok"}`} role="status">{resumenFichas(hecho)}</p>
@@ -79,7 +79,7 @@ export function ImportarArticulos() {
             <div className="cabecera-pedido">
               <CampoFichero id="ia_fichero" onElegir={(f) => { setFallo(""); void elegir(f); }} />
               <div className="ancha">
-                <label htmlFor="ia_modo">Qué se hace</label>
+                <label htmlFor="ia_modo">Acción</label>
                 <select id="ia_modo" value={modo} onChange={(e) => setModo(e.target.value as Modo)}>
                   {MODOS.map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}
                 </select>
@@ -89,11 +89,11 @@ export function ImportarArticulos() {
               <div className="opciones-tarifa">
                 <label className="casilla">
                   <input type="checkbox" checked={vaciosBorran} onChange={(e) => setVaciosBorran(e.target.checked)} />
-                  Una celda vacía quita ese dato del artículo
+                  Las celdas vacías borran el dato del artículo
                 </label>
               </div>
             )}
-            <p className="nota-precios">Cada fila es un artículo: el de su código o, si no trae código, el de su código de barras. Las columnas que no traiga el fichero se quedan como están.</p>
+            <p className="nota-precios">Una fila por artículo, identificado por código o, en su defecto, por código de barras. Las columnas ausentes no modifican datos.</p>
             {(error || fallo) && <p className="aviso error" role="alert">{error || fallo}</p>}
             {leyendo && !lectura && <p className="vacio-ficha">Leyendo el fichero…</p>}
           </section>
@@ -102,11 +102,11 @@ export function ImportarArticulos() {
               <ColumnasArticulos lectura={lectura} campos={campos ?? []} onPoner={ponerColumnas} />
               {!lectura.falta && lectura.total > 0 && (
                 <>
-                  <h3 className="seccion-ficha">Qué pasará</h3>
+                  <h3 className="seccion-ficha">Resultado previsto</h3>
                   <FichasTratadas resultado={lectura} conFila />
                   <div className="acciones-lista acciones-importar">
                     <button type="button" className="btn" disabled={importando || leyendo || cambian === 0} onClick={() => void importar()}>
-                      {importando ? "Importando…" : cambian === 0 ? "Nada que importar" : `Importar ${cuantosArticulos(cambian)}`}
+                      {importando ? "Importando…" : cambian === 0 ? "Sin datos que importar" : `Importar ${cuantosArticulos(cambian)}`}
                     </button>
                   </div>
                 </>
@@ -137,12 +137,12 @@ function ColumnasArticulos({ lectura, campos, onPoner }: { lectura: LecturaArtic
     <>
       <h3 className="seccion-ficha">
         Columnas{" "}
-        <button type="button" className="enlace" aria-expanded={verlas} onClick={() => setAbiertas(!abiertas)}>{verlas ? "Ocultar" : "Ver o cambiar"}</button>
+        <button type="button" className="enlace" aria-expanded={verlas} onClick={() => setAbiertas(!abiertas)}>{verlas ? "Ocultar" : "Ver o modificar"}</button>
       </h3>
       {lectura.falta && <p className="aviso error" role="alert">{lectura.falta}</p>}
       {!verlas && (
         <p className="nota-precios">
-          {porColumna.size === lectura.columnas.length ? `Se han reconocido las ${porColumna.size}.` : `Se han reconocido ${porColumna.size} de ${lectura.columnas.length}. No se usan: ${sinUsar.map((c) => c.nombre).join(", ")}.`}
+          {porColumna.size === lectura.columnas.length ? `Columnas reconocidas: ${porColumna.size}.` : `Columnas reconocidas: ${porColumna.size} de ${lectura.columnas.length}. Sin usar: ${sinUsar.map((c) => c.nombre).join(", ")}.`}
         </p>
       )}
       {verlas && (
@@ -151,7 +151,7 @@ function ColumnasArticulos({ lectura, campos, onPoner }: { lectura: LecturaArtic
             <div key={c.indice}>
               <label htmlFor={`ia_col_${c.indice}`}>{c.nombre}{c.ejemplo && <span className="dato-menor"> {c.ejemplo.slice(0, 28)}</span>}</label>
               <select id={`ia_col_${c.indice}`} value={porColumna.get(c.indice) ?? ""} onChange={(e) => poner(c.indice, e.target.value)}>
-                <option value="">No se usa</option>
+                <option value="">No importar</option>
                 {grupos.map((g) => (
                   <optgroup key={g.grupo} label={g.grupo}>
                     {g.campos.map((x) => <option key={x.clave} value={x.clave}>{x.nombre}</option>)}

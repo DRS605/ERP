@@ -229,7 +229,7 @@ public sealed class GestionReservas
         ArgumentNullException.ThrowIfNull(comando);
         if (string.Equals(comando.OrigenTipo, ReservaStock.DePedidoVenta, StringComparison.OrdinalIgnoreCase))
         {
-            return Fallo(Error.Validacion("reserva.de_pedido", "Lo de un pedido se reserva al confirmarlo: aquí se le puede cambiar el lote o el sitio."));
+            return Fallo(Error.Validacion("reserva.de_pedido", "Las reservas de un pedido se crean al confirmarlo: aquí solo se modifican el lote y la ubicación."));
         }
 
         var reserva = ReservaStock.Crear(empresaId, comando.ProductoId, comando.AlmacenId, comando.UbicacionId, comando.Lote, comando.Cantidad, comando.OrigenTipo, comando.OrigenId,
@@ -294,7 +294,7 @@ public sealed class GestionReservas
         ArgumentNullException.ThrowIfNull(ids);
         if (ids.Count is 0 or > MaximoLiberar)
         {
-            return Resultado.Fallo(Error.Validacion("reserva.cuantas", $"Elige entre una y {MaximoLiberar} reservas."));
+            return Resultado.Fallo(Error.Validacion("reserva.cuantas", $"Selecciona entre una y {MaximoLiberar} reservas."));
         }
 
         foreach (var id in ids.Distinct())
@@ -328,7 +328,7 @@ public sealed class GestionReservas
 
         if (reserva.EsDePedido)
         {
-            return Resultado.Fallo<DocumentoAlmacenDto>(Error.Conflicto("reserva.de_pedido", $"Es del pedido {reserva.Referencia}: sale con su albarán."));
+            return Resultado.Fallo<DocumentoAlmacenDto>(Error.Conflicto("reserva.de_pedido", $"Reserva del pedido {reserva.Referencia}: se libera con su albarán."));
         }
 
         var cantidad = datos.Cantidad ?? reserva.Cantidad;
@@ -341,7 +341,7 @@ public sealed class GestionReservas
         var motivo = datos.MotivoId ?? (await _motivos.ListarAsync(ct).ConfigureAwait(false)).FirstOrDefault(m => m is { Codigo: MotivoSinDecir, ParaSalidas: true, Activo: true })?.Id;
         if (motivo is not { } motivoId)
         {
-            return Resultado.Fallo<DocumentoAlmacenDto>(Error.Validacion("reserva.sin_motivo", "Elige el motivo de la salida."));
+            return Resultado.Fallo<DocumentoAlmacenDto>(Error.Validacion("reserva.sin_motivo", "Selecciona el motivo de la salida."));
         }
 
         // El documento se guarda junto con la reserva, o no se guarda ninguno.

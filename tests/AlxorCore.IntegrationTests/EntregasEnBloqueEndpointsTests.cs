@@ -140,7 +140,7 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
         var conMenos = await PrepararAsync(c, new { Cantidades = new[] { new { LineaPedidoId = viejo.Lineas[0].Id, Cantidad = 45m } } });
         conMenos.Entregas.Select(e => (e.Lineas[0].Hay, e.Lineas[0].Cantidad)).Should().Equal((60m, 45m), (55m, 55m));
         (await PrepararAsync(c, new { Cantidades = new[] { new { LineaPedidoId = viejo.Lineas[0].Id, Cantidad = 0m } } })).Fuera
-            .Should().ContainSingle(f => f.Id == viejo.Id && f.Elegido && f.Motivo == "Has puesto a cero todo lo que lleva.");
+            .Should().ContainSingle(f => f.Id == viejo.Id && f.Elegido && f.Motivo == "Todas las cantidades están a cero.");
 
         var hechos = await HacerAsync(c, p.Entregas);
         hechos.Select(h => h.Base).Should().Equal(120m, 82m);
@@ -153,7 +153,7 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
         var despues = await PrepararAsync(c, new { Hasta = Ayudas.Hoy.AddDays(1) });
         despues.Entregas.Should().BeEmpty();
         despues.MasTarde.Should().Be(0);
-        despues.Fuera.Select(f => (f.NumeroCompleto, f.Motivo, f.Elegido)).Should().HaveCount(2).And.Contain((acordado.NumeroCompleto, "No queda nada de «Naranja».", false));
+        despues.Fuera.Select(f => (f.NumeroCompleto, f.Motivo, f.Elegido)).Should().HaveCount(2).And.Contain((acordado.NumeroCompleto, "Sin stock de «Naranja».", false));
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
         (await PrepararAsync(c)).Entregas.Select(e => (e.Pedidos.Single().Id, e.Lineas.Single().Cantidad)).Should().Equal((antiguo.Id, 10m), (conReserva.Id, 40m));
         var sin = await PrepararAsync(c, new { PedidosFuera = new[] { conReserva.Id } });
         sin.Entregas.Should().ContainSingle(e => e.Pedidos.Single().Id == antiguo.Id && e.Lineas.Single().Cantidad == 10m);
-        sin.Fuera.Should().ContainSingle(f => f.Id == conReserva.Id && f.Elegido && f.Motivo == "Lo has dejado fuera.");
+        sin.Fuera.Should().ContainSingle(f => f.Id == conReserva.Id && f.Elegido && f.Motivo == "Excluido manualmente.");
 
         (await HacerAsync(c, sin.Entregas)).Should().OnlyContain(h => h.Error == null);
         (await HayAsync(c, naranja)).Should().Match<DisponibilidadDto>(d => d.FisicoTotal == 40m && d.ReservadoTotal == 40m);
@@ -234,7 +234,7 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
         await LeerAsync<IdDto>(await c.PostAsJsonAsync("/albaranes-venta", new { ClienteId = cliente, Lineas = new[] { new { ProductoId = naranja, Cantidad = 7m } } }));
 
         var hechos = await HacerAsync(c, p.Entregas);
-        hechos[0].Should().Match<HechoDto>(h => h.AlbaranId == null && h.CodigoError == "albaranventa.no_hay_bastante" && h.Error == "De «Naranja» hay 3 para esta entrega y lleva 10.");
+        hechos[0].Should().Match<HechoDto>(h => h.AlbaranId == null && h.CodigoError == "albaranventa.no_hay_bastante" && h.Error == "«Naranja»: hay 3 disponibles para esta entrega y se indican 10.");
         hechos[1].Error.Should().BeNull();
         (await c.GetFromJsonAsync<PedidoDto>($"/pedidos-venta/{deNaranja.Id}"))!.Lineas[0].CantidadServida.Should().Be(0m);
         (await c.GetFromJsonAsync<PedidoDto>($"/pedidos-venta/{deLimon.Id}"))!.Lineas[0].CantidadServida.Should().Be(10m);

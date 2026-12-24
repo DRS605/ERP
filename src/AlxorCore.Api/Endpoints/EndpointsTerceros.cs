@@ -955,7 +955,7 @@ public static class EndpointsTerceros
                 Idioma: fila.Campo("idioma", "lengua", "idioma documentos"),
                 EsParticular: ImportacionCsv.Si(fila.Campo("particular", "es particular", "consumidor final")),
                 EsVinculado: ImportacionCsv.Si(fila.Campo("vinculado", "empresa vinculada", "parte vinculada")));
-            filas.Add(new FilaImportacionCliente(fila.Numero, datos, fila.Campo("se factura a", "facturar a", "cliente factura", "codigo cliente factura")));
+            filas.Add(new FilaImportacionCliente(fila.Numero, datos, fila.Campo("se factura a", "cliente de facturacion", "cliente de facturación", "facturar a", "cliente factura", "codigo cliente factura")));
         }
 
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, filas, peticion.Previsualizar, ct).ConfigureAwait(false);

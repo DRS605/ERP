@@ -57,7 +57,7 @@ export function ImportarPeligrosas({ onCerrar, onImportadas }: Props) {
 
   const cambia = previa ? previa.nuevas + previa.cambian + previa.deBaja : 0;
   async function importar() {
-    if (!fichero) throw new Error("Elige el fichero.");
+    if (!fichero) throw new Error("Selecciona el fichero.");
     if (leyendo || !previa) throw new Error(error || "Espera a que se lea el fichero.");
     if (cambia === 0) throw new Error("El fichero no cambia ninguna mercancía.");
     const r = await leer(false);
@@ -74,17 +74,17 @@ export function ImportarPeligrosas({ onCerrar, onImportadas }: Props) {
       <div className="opciones-tarifa">
         <label className="casilla">
           <input type="checkbox" checked={anadirNuevas} onChange={(e) => setAnadirNuevas(e.target.checked)} />
-          Dar de alta las que no están
+          Crear las que no existen
         </label>
         <label className="casilla">
           <input type="checkbox" checked={listaCompleta} onChange={(e) => setListaCompleta(e.target.checked)} />
-          Es la lista completa del ADR: las que no vienen se dan de baja
+          Lista ADR completa: se dan de baja las ausentes
         </label>
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {leyendo && !previa && <p className="vacio-ficha">Leyendo el fichero…</p>}
       {!previa && !leyendo && !error && (
-        <p className="nota-precios">Vale la Tabla A del ADR en Excel, que publica el Ministerio de Transportes, o una lista propia con el número ONU, la designación, la clase y las demás columnas que tenga.</p>
+        <p className="nota-precios">Admite la Tabla A del ADR en Excel del Ministerio de Transportes o una lista propia con número ONU, designación, clase y resto de columnas.</p>
       )}
       {previa && <Previa previa={previa} leyendo={leyendo} />}
     </Modal>
@@ -93,8 +93,8 @@ export function ImportarPeligrosas({ onCerrar, onImportadas }: Props) {
 
 function Previa({ previa: p, leyendo }: { previa: ImportacionPeligrosas; leyendo: boolean }) {
   const cifras = [
-    { nombre: "En el fichero", n: p.leidas }, { nombre: "Nuevas", n: p.nuevas }, { nombre: "Cambian", n: p.cambian }, { nombre: "Siguen igual", n: p.iguales },
-    ...(p.noEstan > 0 ? [{ nombre: "No se añaden", n: p.noEstan }] : []), { nombre: "Se dan de baja", n: p.deBaja },
+    { nombre: "En el fichero", n: p.leidas }, { nombre: "Nuevas", n: p.nuevas }, { nombre: "Cambian", n: p.cambian }, { nombre: "Sin cambios", n: p.iguales },
+    ...(p.noEstan > 0 ? [{ nombre: "No incluidos", n: p.noEstan }] : []), { nombre: "Se dan de baja", n: p.deBaja },
     ...(p.noTransportables > 0 ? [{ nombre: "Prohibidas o fuera del ADR", n: p.noTransportables }] : []),
   ];
   return (
@@ -104,8 +104,8 @@ function Previa({ previa: p, leyendo }: { previa: ImportacionPeligrosas; leyendo
       </dl>
       {p.sinRelevo.length > 0 && (
         <>
-          <h3 className="seccion-ficha">En uso y ya no vienen</h3>
-          <p className="nota-precios">Al importar quedan de baja. Sus artículos las conservan: pon en la ficha de cada uno la que le corresponda.</p>
+          <h3 className="seccion-ficha">En uso y ausentes</h3>
+          <p className="nota-precios">Quedarán de baja al importar. Sus artículos las conservan hasta asignarles la vigente.</p>
           <div className="tabla-desplazable previo-precios">
             <table className="tabla-ficha tabla-riesgo" aria-label="Mercancías en uso que se dan de baja">
               <thead><tr><th>Nº ONU</th><th>Designación</th><th className="num">Artículos</th></tr></thead>
@@ -124,9 +124,9 @@ function Previa({ previa: p, leyendo }: { previa: ImportacionPeligrosas; leyendo
       )}
       {p.cambios.length > 0 && (
         <>
-          <h3 className="seccion-ficha">Qué cambia</h3>
+          <h3 className="seccion-ficha">Cambios</h3>
           <div className="tabla-desplazable previo-precios">
-            <table className="tabla-ficha tabla-riesgo" aria-label="Mercancías que cambian">
+            <table className="tabla-ficha tabla-riesgo" aria-label="Mercancías modificadas">
               <thead><tr><th>Nº ONU</th><th>Designación</th><th>Clase</th><th className="num">Artículos</th><th>Situación</th></tr></thead>
               <tbody>
                 {p.cambios.map((m, i) => (

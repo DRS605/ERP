@@ -55,7 +55,7 @@ export const AREAS: Area[] = [
         entradas: [
           e("/clientes", "Clientes"),
           e("/tarifas", "Tarifas"),
-          e("/cargos-abonos", "Cargos y abonos"),
+          e("/cargos-abonos", "Conceptos adicionales"),
           e("/motivos-incidencia", "Motivos de devolución y reclamación"),
           e("/comerciales", "Comerciales"),
           e("/zonas-reparto", "Zonas de reparto"),
@@ -72,7 +72,7 @@ export const AREAS: Area[] = [
           e("/cambios-precio", "Cambios de precio"),
           e("/margenes", "Márgenes"),
           e("/comisiones", "Comisiones"),
-          e("/cargos-acreedor", "Cargos por acreedor"),
+          e("/cargos-acreedor", "Conceptos por acreedor"),
           e("/objetivos-venta", "Objetivos de venta"),
         ],
       },

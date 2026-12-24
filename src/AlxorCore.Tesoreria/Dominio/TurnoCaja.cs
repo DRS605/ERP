@@ -189,7 +189,7 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
         var puesto = SiAbierto(() => PonerFondo(fondo));
         if (puesto.EsCorrecto && antes != Fondo)
         {
-            Recordar(quien, ahora, $"El fondo con el que se abrió pasa de {Redondeo.Formatear(antes)} € a {Redondeo.Formatear(Fondo)} €.");
+            Recordar(quien, ahora, $"El fondo de apertura pasa de {Redondeo.Formatear(antes)} € a {Redondeo.Formatear(Fondo)} €.");
         }
 
         return puesto;
@@ -210,12 +210,12 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
 
         if (!Enum.IsDefined(tipo) || !Enum.IsDefined(motivo))
         {
-            return Fallo("caja.apunte_no_valido", "Di si el dinero entra o sale, y por qué.");
+            return Fallo("caja.apunte_no_valido", "Indica si es una entrada o una salida y su motivo.");
         }
 
         if (suyo is <= 0m or > Caja.ImporteMaximo)
         {
-            return Fallo("caja.importe_no_valido", "El importe tiene que ser más de cero.");
+            return Fallo("caja.importe_no_valido", "El importe debe ser mayor que cero.");
         }
 
         if (texto?.Length > LongitudMaximaConcepto)
@@ -227,9 +227,9 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
         {
             return Fallo("caja.sin_concepto", motivo switch
             {
-                MotivoApunteCaja.Compra => "Di qué se ha comprado.",
-                MotivoApunteCaja.Anticipo => "Di para quién es el anticipo.",
-                _ => "Di para qué es.",
+                MotivoApunteCaja.Compra => "Indica el concepto de la compra.",
+                MotivoApunteCaja.Anticipo => "Indica el destinatario del anticipo.",
+                _ => "Indica el destino.",
             });
         }
 
@@ -257,11 +257,11 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
 
         if (_apuntes.Find(a => a.Id == apunteId) is not { } suyo)
         {
-            return Resultado.Fallo(Error.NoEncontrado("caja.apunte_no_encontrado", "Ese apunte ya no está."));
+            return Resultado.Fallo(Error.NoEncontrado("caja.apunte_no_encontrado", "El apunte ya no existe."));
         }
 
         _apuntes.Remove(suyo);
-        Recordar(quien, ahora, $"Se quita una {(suyo.Tipo == TipoApunteCaja.Entrada ? "entrada" : "salida")} de {Redondeo.Formatear(suyo.Importe)} €{(suyo.Concepto is null ? string.Empty : $" ({suyo.Concepto})")} que había apuntado {suyo.Quien}.");
+        Recordar(quien, ahora, $"Se quita una {(suyo.Tipo == TipoApunteCaja.Entrada ? "entrada" : "salida")} de {Redondeo.Formatear(suyo.Importe)} €{(suyo.Concepto is null ? string.Empty : $" ({suyo.Concepto})")} registrado por {suyo.Quien}.");
         return Resultado.Ok();
     }
 
@@ -291,7 +291,7 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
                     continue;
                 }
 
-                return Fallo("caja.falta_contar", metodo == Efectivo ? "Di cuánto efectivo hay en el cajón." : $"Di cuánto se ha cobrado con {CobroMostrador.EnFrase(metodo)}.");
+                return Fallo("caja.falta_contar", metodo == Efectivo ? "Indica el efectivo contado." : $"Indica el importe cobrado con {CobroMostrador.EnFrase(metodo)}.");
             }
 
             recuento.Add(new RecuentoCaja(metodo, esperado, hay));
@@ -301,19 +301,19 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
         var efectivo = recuento.Find(r => r.Metodo == Efectivo)?.Contado ?? 0m;
         if (efectivo < 0m || recuento.Exists(r => Math.Abs(r.Contado) > Caja.ImporteMaximo))
         {
-            return Fallo("caja.importe_no_valido", "Lo contado no puede ser negativo ni tan alto.");
+            return Fallo("caja.importe_no_valido", "El importe contado no es válido.");
         }
 
         var piezas = (desglose ?? []).Where(p => p.Cuantas != 0).ToList();
         if (piezas.Exists(p => p.Cuantas < 0 || !Piezas.Contains(p.Valor)) || piezas.DistinctBy(p => p.Valor).Count() != piezas.Count || (piezas.Count > 0 && piezas.Sum(p => p.Valor * p.Cuantas) != efectivo))
         {
-            return Fallo("caja.desglose_no_cuadra", "Los billetes y las monedas no suman el efectivo que se ha contado.");
+            return Fallo("caja.desglose_no_cuadra", "El desglose de billetes y monedas no coincide con el efectivo contado.");
         }
 
         var queda = Redondeo.Dos(fondoFinal);
         if (queda < 0m || queda > efectivo)
         {
-            return Fallo("caja.fondo_no_valido", $"No se pueden dejar {Redondeo.Formatear(queda)} € en el cajón: se han contado {Redondeo.Formatear(efectivo)} €.");
+            return Fallo("caja.fondo_no_valido", $"No se pueden dejar {Redondeo.Formatear(queda)} € en caja: se han contado {Redondeo.Formatear(efectivo)} €.");
         }
 
         var anotada = Anotar(nota);
@@ -349,7 +349,7 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
 
         if (string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length > LongitudMaximaConcepto)
         {
-            return Fallo("caja.sin_motivo", $"Di por qué se vuelve a abrir, en {LongitudMaximaConcepto} caracteres como mucho.");
+            return Fallo("caja.sin_motivo", $"Indica el motivo de la reapertura, con un máximo de {LongitudMaximaConcepto} caracteres.");
         }
 
         Recordar(quien, ahora, $"Se vuelve a abrir. La había cerrado {CerradoPor} con {Redondeo.Formatear(Diferencia)} € de diferencia. {motivo.Trim()}");
@@ -387,7 +387,7 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
         var suyo = Redondeo.Dos(fondo);
         if (suyo is < 0m or > Caja.ImporteMaximo)
         {
-            return Fallo("caja.importe_no_valido", "El dinero con el que se abre no puede ser negativo ni tan alto.");
+            return Fallo("caja.importe_no_valido", "El fondo de apertura no es válido.");
         }
 
         Fondo = suyo;

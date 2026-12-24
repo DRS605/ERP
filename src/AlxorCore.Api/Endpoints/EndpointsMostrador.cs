@@ -72,7 +72,7 @@ public static class EndpointsMostrador
                 }
 
                 return !string.IsNullOrWhiteSpace(comando.Metodo) && !permisos.Tiene(Permisos.CobroRegistrar)
-                    ? ResultadosHttp.AProblema(Error.Prohibido("ticket.sin_permiso_de_cobro", "No tienes permiso para devolver dinero: pídeselo a quien lleva los usuarios."))
+                    ? ResultadosHttp.AProblema(Error.Prohibido("ticket.sin_permiso_de_cobro", "No tienes permiso para devolver importes. Solicítalo al administrador."))
                     : (await caso.EjecutarAsync(e, comando, ct).ConfigureAwait(false)).AOk();
             })
             .WithSummary("Devuelve algo en el mostrador: entra en el almacén, se abona en su ticket y se le da el dinero al cliente.").RequierePermiso(Permisos.FacturaEmitir);
@@ -110,7 +110,7 @@ public static class EndpointsMostrador
 
         if (comando.Cobros is { Count: > 0 } && !permisos.Tiene(Permisos.CobroRegistrar))
         {
-            return ResultadosHttp.AProblema(Error.Prohibido("ticket.sin_permiso_de_cobro", "No tienes permiso para cobrar: pídeselo a quien lleva los usuarios."));
+            return ResultadosHttp.AProblema(Error.Prohibido("ticket.sin_permiso_de_cobro", "No tienes permiso para cobrar. Solicítalo al administrador."));
         }
 
         var resultado = await caso.EjecutarAsync(empresaId, comando, ct).ConfigureAwait(false);

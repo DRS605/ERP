@@ -113,7 +113,7 @@ public static class IdentificadorAcreedorSepa
             return "en España tiene 16 caracteres: ES + 2 dígitos de control + sufijo de 3 + NIF.";
         }
 
-        return Digitos(pais, id[7..]) == id[2..4] ? null : "los dígitos de control no cuadran con el NIF. Revisa que esté bien copiado.";
+        return Digitos(pais, id[7..]) == id[2..4] ? null : "los dígitos de control no corresponden al NIF. Revísalo.";
     }
 
     private static string Digitos(string pais, string nacional)

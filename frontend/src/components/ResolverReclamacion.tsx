@@ -19,21 +19,21 @@ export function ResolverReclamacion({ reclamacion: r, motivos, onCerrar, onHecho
   const { dinero } = dineroEn(r.divisa);
 
   async function contestar() {
-    if (acepta === null) throw new Error("Di si se le da la razón o no.");
-    if (!respuesta.trim()) throw new Error("Escribe lo que se le contesta: es lo que sale en la carta para el cliente.");
+    if (acepta === null) throw new Error("Selecciona la resolución.");
+    if (!respuesta.trim()) throw new Error("Indica la respuesta. Se imprime en la carta al cliente.");
     onHecho(await api.post<ReclamacionVenta>(`/reclamaciones-venta/${r.id}/resolver`, cuerpoRespuesta(acepta, respuesta, decisiones)));
   }
 
   return (
     <Modal titulo={`Contestar ${r.numeroCompleto}`} ancho={r.lineas.length > 0 ? 860 : 620} textoGuardar="Contestar" onCerrar={onCerrar} onGuardar={contestar}>
-      <div className="grupo-casillas" role="radiogroup" aria-label="Qué se decide">
-        <label className="casilla"><input type="radio" name="rr_acepta" checked={acepta === true} onChange={() => setAcepta(true)} /> <strong>Se le da la razón</strong></label>
-        <label className="casilla"><input type="radio" name="rr_acepta" checked={acepta === false} onChange={() => setAcepta(false)} /> <strong>No se le da la razón</strong></label>
+      <div className="grupo-casillas" role="radiogroup" aria-label="Resolución">
+        <label className="casilla"><input type="radio" name="rr_acepta" checked={acepta === true} onChange={() => setAcepta(true)} /> <strong>Aceptar la reclamación</strong></label>
+        <label className="casilla"><input type="radio" name="rr_acepta" checked={acepta === false} onChange={() => setAcepta(false)} /> <strong>Rechazar la reclamación</strong></label>
       </div>
       {acepta && r.lineas.length > 0 && (
         <div className="tabla-desplazable">
-          <table className="tabla-ficha tabla-lineas" aria-label="Cómo se le compensa">
-            <thead><tr><th>Artículo</th><th className="num">Reclama</th><th>Cómo se le compensa</th><th className="num">Cuánto</th></tr></thead>
+          <table className="tabla-ficha tabla-lineas" aria-label="Compensación">
+            <thead><tr><th>Artículo</th><th className="num">Reclama</th><th>Compensación</th><th className="num">Cantidad o importe</th></tr></thead>
             <tbody>
               {r.lineas.map((l) => {
                 const d = decisiones[l.id];
@@ -41,13 +41,13 @@ export function ResolverReclamacion({ reclamacion: r, motivos, onCerrar, onHecho
                   <tr key={l.id}>
                     <td data-titulo="Artículo"><div>{l.descripcion}<span className="dato-menor"><span className="mono">{l.albaranNumero ?? l.facturaNumero}</span>{l.motivoNombre && ` · ${l.motivoNombre}`}</span></div></td>
                     <td data-titulo="Reclama" className="num"><div>{cantidad(l.cantidad)}<span className="dato-menor">{l.precioUnitario === null ? "Sin precio" : dinero(l.importeReclamado)}</span></div></td>
-                    <td data-titulo="Cómo se le compensa">
-                      <select aria-label={`Cómo se compensa ${l.descripcion}`} value={d.compensacion} onChange={(e) => poner(l.id, { compensacion: e.target.value as Compensacion })}>
+                    <td data-titulo="Compensación">
+                      <select aria-label={`Compensación de ${l.descripcion}`} value={d.compensacion} onChange={(e) => poner(l.id, { compensacion: e.target.value as Compensacion })}>
                         {compensacionesDe(l, conCliente).map((c) => <option key={c.valor} value={c.valor} title={c.detalle}>{c.nombre}</option>)}
                       </select>
                     </td>
-                    <td data-titulo="Cuánto" className="num">
-                      {porUnidades(d.compensacion) ? <input type="number" step="any" min={0} max={l.cantidad} className="num" aria-label={`Cuánto de ${l.descripcion}`} value={d.cantidad} onChange={(e) => poner(l.id, { cantidad: e.target.value })} />
+                    <td data-titulo="Cantidad o importe" className="num">
+                      {porUnidades(d.compensacion) ? <input type="number" step="any" min={0} max={l.cantidad} className="num" aria-label={`Cantidad de ${l.descripcion}`} value={d.cantidad} onChange={(e) => poner(l.id, { cantidad: e.target.value })} />
                         : d.compensacion === "Abono" && (
                           <div>
                             <input type="number" step="0.01" min={0} max={l.baseVendida} className="num" aria-label={`Importe que se abona de ${l.descripcion}`} value={d.importe} onChange={(e) => poner(l.id, { importe: e.target.value })} />
@@ -62,7 +62,7 @@ export function ResolverReclamacion({ reclamacion: r, motivos, onCerrar, onHecho
           </table>
         </div>
       )}
-      <div className="rejilla"><Campo etiqueta="Lo que se le contesta" id="rr_respuesta" ancho={6} obligatorio><textarea id="rr_respuesta" rows={5} maxLength={2000} value={respuesta} onChange={(e) => setRespuesta(e.target.value)} /></Campo></div>
+      <div className="rejilla"><Campo etiqueta="Respuesta al cliente" id="rr_respuesta" ancho={6} obligatorio><textarea id="rr_respuesta" rows={5} maxLength={2000} value={respuesta} onChange={(e) => setRespuesta(e.target.value)} /></Campo></div>
     </Modal>
   );
 }

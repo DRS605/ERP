@@ -248,7 +248,7 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
         if (DocumentoExpedido is { } expedido && !string.Equals(numero, NumeroFacturaProveedor, StringComparison.Ordinal))
         {
             return Resultado.Fallo(Error.Conflicto("gasto.numero_documento_expedido",
-                $"El nº {NumeroFacturaProveedor} es el {De(expedido)} que expidió la empresa con su serie: no se cambia."));
+                $"El nº {NumeroFacturaProveedor} es el {De(expedido)} expedido por la empresa con su serie: no se puede modificar."));
         }
 
         if (numero is not null && numero.Length > LongitudMaximaNumeroFactura)
@@ -477,7 +477,7 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
         if (DocumentoExpedido is { } expedido && (proveedorId != ProveedorId || fecha != Fecha))
         {
             return Resultado.Fallo(Error.Conflicto("gasto.documento_expedido_fijo",
-                $"Este gasto lleva {Nombre(expedido)} {NumeroFacturaProveedor}: no se cambia su proveedor ni su fecha. Anúlalo y regístralo de nuevo."));
+                $"Este gasto tiene {Nombre(expedido)} {NumeroFacturaProveedor}: su proveedor y su fecha no se pueden modificar. Anúlalo y regístralo de nuevo."));
         }
 
         Concepto = concepto.Trim();

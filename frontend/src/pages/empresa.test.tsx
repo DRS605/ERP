@@ -54,7 +54,7 @@ describe("Configuración de empresa", () => {
     montar(Empresa);
     expect((await screen.findByLabelText("Color de la empresa") as HTMLInputElement).value).toBe("#2f5d3a");
     fireEvent.click(screen.getByLabelText("Imprimir con el color de la empresa"));
-    expect(screen.getByText("Los documentos salen en negro y grises.")).toBeInTheDocument();
+    expect(screen.getByText("Los documentos se imprimen en negro y grises.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Guardar datos"));
     await waitFor(() => expect(put).toHaveBeenLastCalledWith("/empresas/actual/plantilla", expect.objectContaining({ colorPrincipal: null })));
   });
@@ -68,7 +68,7 @@ describe("Configuración de empresa", () => {
 
     const archivo = screen.getByLabelText("Archivo del logotipo");
     fireEvent.change(archivo, { target: { files: [new File(["x"], "logo.jpg", { type: "image/jpeg" })] } });
-    expect(await screen.findByText("El logotipo tiene que ser una imagen PNG.")).toBeInTheDocument();
+    expect(await screen.findByText("El logotipo debe ser una imagen PNG.")).toBeInTheDocument();
     expect(imagen().src).toBe("data:image/png;base64,QUJD");
 
     fireEvent.change(archivo, { target: { files: [new File(["png"], "logo.png", { type: "image/png" })] } });
@@ -97,7 +97,7 @@ describe("Configuración de empresa", () => {
     expect(screen.getByText(/sin la leyenda VERI\*FACTU/)).toBeInTheDocument();
     fireEvent.change(sel, { target: { value: "Sii" } });
     await waitFor(() => expect(put).toHaveBeenCalledWith("/empresas/actual/modalidad-facturacion", { modalidadFacturacion: "Sii" }));
-    expect(screen.getByText(/no lleva QR ni leyenda/)).toBeInTheDocument();
+    expect(screen.getByText(/no incluye QR ni leyenda/)).toBeInTheDocument();
   });
 
   it("Parámetros guarda la codificación editada", async () => {

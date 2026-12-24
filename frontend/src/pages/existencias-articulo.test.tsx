@@ -74,12 +74,12 @@ describe("Existencias del artículo", () => {
       "A-01 | L0 | 30/11/2026Caducado | 01/12/2026 | 5 | Etiquetas",
       "Tienda | 7 | 0 | 0 | 7",
     ]);
-    expect(texto(screen.getByLabelText("Existencias en esta empresa"))).toBe("27 ud en existencias3 ud en reservas5 ud sin poder servirse19 ud para servir−3 ud cuando se cierre lo pendiente");
+    expect(texto(screen.getByLabelText("Existencias en esta empresa"))).toBe("27 ud en existencias3 ud en reservas5 ud no disponibles19 ud para servir−3 ud previsto");
     expect(filas(await screen.findByRole("table", { name: "Reservas del artículo" }))).toEqual(["20/12/2026 | Central | L2 | PV2026/7Bar Paco | 3 ud | Vigente | CambiarLiberar"]);
     expect(filas(screen.getByRole("table", { name: "Documentos pendientes del artículo" }))).toEqual([
       "18/12/2026 | PC2026/1Pedido de compra | Lácteos del Norte | Central | +5 | 27", "20/12/2026 | PV2026/7Pedido de venta | Bar Paco | −30 | 3 | −3",
     ]);
-    expect(texto(screen.getByText(/faltarán/))).toBe("22 ud para servir + 5 por recibir − 30 pedidos por clientes: faltarán 3 ud.");
+    expect(texto(screen.getByText(/faltarán/))).toBe("22 ud para servir + 5 pendientes de recibir − 30 pedidos por clientes: faltarán 3 ud.");
     expect(await screen.findByText("Factura · F2026/9")).toBeInTheDocument();
     expect(screen.getByText("Traspaso (entrada)")).toBeInTheDocument();
     expect(screen.getByText("Central · A-01")).toBeInTheDocument();
@@ -90,12 +90,12 @@ describe("Existencias del artículo", () => {
     montar("existencias");
     fireEvent.click(await screen.findByRole("button", { name: "Salida" }));
     const d = within(await screen.findByRole("dialog", { name: "Salida · Yogur" }));
-    const origen = await d.findByLabelText("Sale de");
+    const origen = await d.findByLabelText("Origen");
     await waitFor(() => expect(within(origen).getAllByRole("option").map(texto)).toEqual([
-      "De donde haya, primero lo que antes caduca", "A-01 · lote L1, caduca 10/02/2027: 4 ud", "A-02 · lote L1, caduca 10/02/2027: 2 ud", "A-01 · lote L2, caduca 10/02/2027: 9 ud, 3 en reservas", "A-01 · lote L0, caducó 30/11/2026: 5 ud",
+      "Automático, por caducidad más próxima", "A-01 · lote L1, caduca 10/02/2027: 4 ud", "A-02 · lote L1, caduca 10/02/2027: 2 ud", "A-01 · lote L2, caduca 10/02/2027: 9 ud, 3 en reservas", "A-01 · lote L0, caducó 30/11/2026: 5 ud",
     ]));
     // Lo caducado no sale solo: hay que elegirlo.
-    expect(texto(d.getByText(/^Hay/))).toBe("Hay 15 ud; en reservas, 3 ud.");
+    expect(texto(d.getByText(/^Existencias: /))).toBe("Existencias: 15 ud; en reservas, 3 ud.");
     fireEvent.change(d.getByLabelText("Cantidad (ud)"), { target: { value: "2" } });
     fireEvent.click(d.getByText("Registrar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/salida", expect.objectContaining({ productoId: "y", almacenId: "a1", cantidad: 2, repartir: true, lote: null, ubicacionId: null })));
@@ -104,9 +104,9 @@ describe("Existencias del artículo", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Salida" }));
     const otra = within(await screen.findByRole("dialog", { name: "Salida · Yogur" }));
-    await waitFor(() => expect(within(otra.getByLabelText("Sale de")).getAllByRole("option")).toHaveLength(5));
-    fireEvent.change(otra.getByLabelText("Sale de"), { target: { value: "u1|L0" } });
-    expect(texto(otra.getByText(/^Hay/))).toMatch(/^Hay 5 ud/);
+    await waitFor(() => expect(within(otra.getByLabelText("Origen")).getAllByRole("option")).toHaveLength(5));
+    fireEvent.change(otra.getByLabelText("Origen"), { target: { value: "u1|L0" } });
+    expect(texto(otra.getByText(/^Existencias: /))).toMatch(/^Existencias: 5 ud/);
     fireEvent.change(otra.getByLabelText("Cantidad (ud)"), { target: { value: "5" } });
     fireEvent.change(otra.getByLabelText("Motivo"), { target: { value: "Caducado" } });
     fireEvent.click(otra.getByText("Registrar"));
@@ -117,17 +117,17 @@ describe("Existencias del artículo", () => {
     montar("existencias");
     fireEvent.click(await screen.findByRole("button", { name: "Ajuste" }));
     const d = within(await screen.findByRole("dialog", { name: "Ajuste por recuento · Yogur" }));
-    await waitFor(() => expect(d.getByLabelText("Lo que se cuenta")).toHaveValue("u1|L1"));
-    fireEvent.change(d.getByLabelText("Lo que se cuenta"), { target: { value: "u1|L2" } });
+    await waitFor(() => expect(d.getByLabelText("Cantidad contada")).toHaveValue("u1|L1"));
+    fireEvent.change(d.getByLabelText("Cantidad contada"), { target: { value: "u1|L2" } });
     fireEvent.change(d.getByLabelText("Cantidad contada (ud)"), { target: { value: "7" } });
-    expect(texto(d.getByText(/^Faltan/))).toBe("Faltan 2 ud.");
+    expect(texto(d.getByText(/^Diferencia: /))).toBe("Diferencia: −2 ud");
     fireEvent.click(d.getByText("Registrar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/ajuste", expect.objectContaining({ lote: "L2", ubicacionId: "u1", cantidad: 7 })));
 
     fireEvent.click(await screen.findByRole("button", { name: "Ajuste" }));
     const otro = within(await screen.findByRole("dialog", { name: "Ajuste por recuento · Yogur" }));
-    await waitFor(() => expect(otro.getByLabelText("Lo que se cuenta")).toHaveValue("u1|L1"));
-    fireEvent.change(otro.getByLabelText("Lo que se cuenta"), { target: { value: "otro" } });
+    await waitFor(() => expect(otro.getByLabelText("Cantidad contada")).toHaveValue("u1|L1"));
+    fireEvent.change(otro.getByLabelText("Cantidad contada"), { target: { value: "otro" } });
     fireEvent.change(otro.getByLabelText("Lote"), { target: { value: "L9" } });
     fireEvent.change(otro.getByLabelText("Ubicación"), { target: { value: "u2" } });
     fireEvent.change(otro.getByLabelText("Cantidad contada (ud)"), { target: { value: "1" } });
@@ -140,11 +140,11 @@ describe("Existencias del artículo", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Traspaso" }));
     const d = within(await screen.findByRole("dialog", { name: "Traspaso · Yogur" }));
     expect(d.getByLabelText("Almacén destino")).toHaveValue("a2");
-    await waitFor(() => expect(d.getByLabelText("A la ubicación")).toHaveDisplayValue("La habitual: LINEAL"));
+    await waitFor(() => expect(d.getByLabelText("A la ubicación")).toHaveDisplayValue("Habitual: LINEAL"));
     fireEvent.change(d.getByLabelText("Almacén destino"), { target: { value: "a1" } });
     expect(d.getByLabelText("A la ubicación")).toHaveDisplayValue("Sin ubicación");
     fireEvent.change(d.getByLabelText("A la ubicación"), { target: { value: "u2" } });
-    fireEvent.change(d.getByLabelText("Sale de"), { target: { value: "u1|L2" } });
+    fireEvent.change(d.getByLabelText("Origen"), { target: { value: "u1|L2" } });
     fireEvent.change(d.getByLabelText("Cantidad (ud)"), { target: { value: "3" } });
     fireEvent.click(d.getByText("Registrar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/traspaso", expect.objectContaining({
@@ -160,10 +160,10 @@ describe("Existencias del artículo", () => {
         ? { ...DISPONIBILIDAD, porAlmacen: [{ ...DISPONIBILIDAD.porAlmacen[0], disponible: 0, noServible: 20, huecos: [{ ...hueco("u1", "A-01", "L1", 20, "Retenido"), retenido: motivo }] }] }
         : RUTAS[r.split("?")[0]] ?? []));
     montar("existencias");
-    expect(await screen.findByTitle(motivo)).toHaveTextContent("No se sirve");
+    expect(await screen.findByTitle(motivo)).toHaveTextContent("Bloqueado");
     fireEvent.click(await screen.findByRole("button", { name: "Traspaso" }));
     const d = within(await screen.findByRole("dialog", { name: "Traspaso · Yogur" }));
-    await waitFor(() => expect(d.getByLabelText("Sale de")).toHaveValue("u1|L1"));
+    await waitFor(() => expect(d.getByLabelText("Origen")).toHaveValue("u1|L1"));
     expect(within(d.getByLabelText("Desde el almacén")).getAllByRole("option").map(texto)).toEqual(["Central (bloqueado)", "Tienda"]);
     fireEvent.click(d.getByRole("button", { name: "Cancelar" }));
     // Una entrada empieza en el principal: en el bloqueado no se puede.
@@ -198,13 +198,13 @@ describe("Dónde se guarda por defecto", () => {
     expect(screen.getByLabelText("Almacén de la ubicación 2")).toHaveValue("a2");
     expect(tabla).not.toHaveTextContent("De la familia");
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(await screen.findByText("Elige la ubicación de Tienda, o quita la línea.")).toBeInTheDocument();
+    expect(await screen.findByText("Selecciona la ubicación de Tienda, o quita la línea.")).toBeInTheDocument();
     expect(put).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("Almacén de la ubicación 2"), { target: { value: "a1" } });
     fireEvent.change(screen.getByLabelText("Ubicación 2"), { target: { value: "u2" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(await screen.findByText("Hay dos ubicaciones para Central: deja solo una.")).toBeInTheDocument();
+    expect(await screen.findByText("Ubicación duplicada para Central. Elimina una.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Proveedor de la ubicación 2"), { target: { value: "v1" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/inventario/ubicaciones-defecto/productos/y", {
@@ -237,7 +237,7 @@ describe("Dónde se guarda por defecto", () => {
   it("si no se han podido leer, no se guardan encima", async () => {
     get.mockImplementation((r: string) => (r.startsWith("/inventario/ubicaciones-defecto/") ? Promise.reject(new Error("sin red")) : Promise.resolve(RUTAS[r.split("?")[0]] ?? [])));
     montar("almacen");
-    expect(await screen.findByText(/No se han podido leer sus ubicaciones/)).toBeInTheDocument();
+    expect(await screen.findByText(/No se han podido leer las ubicaciones/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(alGuardar).toHaveBeenCalled());
     expect(put.mock.calls.some(([r]) => String(r).startsWith("/inventario/"))).toBe(false);

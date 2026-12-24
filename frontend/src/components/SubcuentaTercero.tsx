@@ -116,7 +116,7 @@ export function useSubcuentaTercero(tipo: TipoTerceroContable, terceroId: string
     if (!editable) return null;
     const v = valor.trim();
     if (v !== "" && !/^\d+$/.test(v)) return { mensaje: "La subcuenta contable solo lleva dígitos.", pestana };
-    if (v.length > 12) return { mensaje: "La subcuenta contable tiene como mucho 12 dígitos.", pestana };
+    if (v.length > 12) return { mensaje: "La subcuenta contable tiene un máximo de 12 dígitos.", pestana };
     return null;
   }
 
@@ -153,10 +153,10 @@ export function CampoSubcuenta({ subcuenta, prefijo, error }: { subcuenta: Estad
   const { completo, editable, asignada, valor, tipo } = subcuenta;
   const v = valor.trim();
   let nota: string | null = null;
-  if (!completo) nota = `Contabilidad simple: todos los ${NOMBRE_PLURAL[tipo]} van a la ${valor}.`;
-  else if (!asignada) nota = editable ? "Se le asigna al guardar." : "Aún no tiene subcuenta propia.";
-  else if (v !== "" && v !== asignada) nota = `Pasa de la ${asignada} a la ${v} al guardar; la ${asignada} se queda en el plan con sus apuntes.`;
-  else if (!editable) nota = "Solo quien gestiona la contabilidad puede cambiarla.";
+  if (!completo) nota = `Contabilidad simple: todos los ${NOMBRE_PLURAL[tipo]} usan la ${valor}.`;
+  else if (!asignada) nota = editable ? "Se asigna al guardar." : "Sin subcuenta propia.";
+  else if (v !== "" && v !== asignada) nota = `Cambia de la ${asignada} a la ${v} al guardar. La ${asignada} conserva sus apuntes.`;
+  else if (!editable) nota = "Requiere permiso de contabilidad.";
   const id = `${prefijo}_subcuenta`;
   return (
     <>

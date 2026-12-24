@@ -93,7 +93,7 @@ public sealed class RectificativasPorDiferenciasTests : IClassFixture<FabricaApi
         L(rect, "lineas").Select(l => (T(l, "descripcion"), N(l, "cantidad"), N(l, "precioUnitario"), N(l, "base"), N(l, "costeUnitario"))).Should().Equal(("Aceite", -3m, 10m, -30m, 4m));
         var r = rect.GetProperty("rectificacion");
         (T(r, "metodo"), N(r.GetProperty("importe"), "total"), N(L(r, "facturas").Single().GetProperty("cambia"), "base")).Should().Be(("Diferencias", -36.30m, -30m));
-        Avisos(resp).Should().ContainSingle(a => a.Contains("36,30", StringComparison.Ordinal) && a.Contains("falta por cobrar", StringComparison.Ordinal));
+        Avisos(resp).Should().ContainSingle(a => a.Contains("36,30", StringComparison.Ordinal) && a.Contains("importe pendiente de cobro", StringComparison.Ordinal));
 
         // La original sigue valiendo, corregida, y nadie debe lo devuelto.
         var hoy = await LeerAsync(c, $"/facturas/{Id(original)}");
@@ -193,7 +193,7 @@ public sealed class RectificativasPorDiferenciasTests : IClassFixture<FabricaApi
 
         using var pdf = PdfDocument.Open(await c.GetByteArrayAsync($"/facturas/{Id(rect)}/pdf"));
         var texto = string.Concat(pdf.GetPages().Select(p => p.Text));
-        texto.Should().Contain("Rectifica a las facturas:").And.Contain($"Factura {numeros[0]} de 20/01/2026: -24,20").And.Contain($"Factura {numeros[1]} de 20/04/2026: -72,60").And.Contain("siguen valiendo");
+        texto.Should().Contain("Rectifica a las facturas:").And.Contain($"Factura {numeros[0]} de 20/01/2026: -24,20").And.Contain($"Factura {numeros[1]} de 20/04/2026: -72,60").And.Contain("siguen vigentes");
 
         // La traza las une.
         var traza = (await LeerAsync(c, $"/ventas/traza?tipo=Factura&id={Id(enero)}")).EnumerateArray().ToList();

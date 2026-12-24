@@ -38,9 +38,9 @@ export interface CambiosDePrecio {
 
 export const ORIGENES: { valor: OrigenCambio | ""; nombre: string }[] = [
   { valor: "", nombre: "Todos" },
-  { valor: "Tarifa", nombre: "Las tarifas" },
-  { valor: "Cliente", nombre: "Los clientes" },
-  { valor: "TipoCliente", nombre: "Los tipos de cliente" },
+  { valor: "Tarifa", nombre: "Tarifas" },
+  { valor: "Cliente", nombre: "Clientes" },
+  { valor: "TipoCliente", nombre: "Tipos de cliente" },
   { valor: "Ficha", nombre: "La ficha del artículo" },
 ];
 
@@ -49,7 +49,7 @@ export const AGRUPACIONES: { valor: AgrupacionCambios; nombre: string }[] = [
   { valor: "Origen", nombre: "Tarifa o cliente" },
   { valor: "Articulo", nombre: "Artículo" },
   { valor: "Familia", nombre: "Familia" },
-  { valor: "Usuario", nombre: "Quién los cambió" },
+  { valor: "Usuario", nombre: "Usuario" },
   { valor: "Ninguna", nombre: "Sin agrupar" },
 ];
 

@@ -91,7 +91,7 @@ public class TiposBancoCentralTests
         avisos.Avisos.Should().HaveCount(avisa ? 1 : 0);
         if (avisa && porEuro == 0.9217)
         {
-            avisos.Avisos[0].Should().Be("El 02/03/2026 un euro eran 1,085 USD y ahora son 0,9217: revisa que el cambio no esté puesto al revés.");
+            avisos.Avisos[0].Should().Be("El 02/03/2026 un euro equivalía a 1,085 USD y ahora a 0,9217: comprueba que el cambio no esté invertido.");
         }
     }
 

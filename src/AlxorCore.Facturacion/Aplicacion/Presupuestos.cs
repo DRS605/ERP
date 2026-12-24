@@ -428,7 +428,7 @@ public sealed class DecidirPresupuesto
 
         if (await _presupuestos.TieneDocumentosAsync(id, ct).ConfigureAwait(false))
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrable", $"Del presupuesto {presupuesto.NumeroCompleto} ya salió otro documento, y ha de seguir en su traza: si ya no interesa, recházalo."));
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrable", $"El presupuesto {presupuesto.NumeroCompleto} ha generado otros documentos y se conserva en su trazabilidad: si no procede, recházalo."));
         }
 
         if (presupuesto.OriginalId is { } original)

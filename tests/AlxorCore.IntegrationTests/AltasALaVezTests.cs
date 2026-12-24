@@ -157,7 +157,7 @@ public sealed class AltasALaVezTests : IClassFixture<FabricaApiPruebas>
         var mal = await c.PostAsync(new Uri("/clientes", UriKind.Relative), roto);
         mal.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         mal.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
-        (await mal.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString().Should().StartWith("Los datos enviados no se entienden");
+        (await mal.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString().Should().StartWith("Los datos enviados no son válidos");
 
         MiddlewareErrores.Explicar(Repetido("ux_pedido_venta_empresa_ejercicio_numero"), "R1").Should().Be((StatusCodes.Status409Conflict, "registro.repetido", "Otra persona acaba de usar ese número. Vuelve a guardar."));
         MiddlewareErrores.Explicar(new InvalidOperationException("fuera", Repetido("ux_cliente_grupo_codigo")), "R1").Mensaje.Should().Contain("código");

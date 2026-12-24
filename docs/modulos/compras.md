@@ -72,7 +72,7 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 
    El pedido queda `Facturado` cuando todo está facturado; mientras tanto sigue `Confirmado` o `Recibido`.
    Cada gasto queda anotado en el pedido (tabla `facturacion_pedido_compra`) y `GastoIds` los devuelve en
-   orden. `HayQueFacturar` le dice a la UI si mostrar **Facturar** («Facturar lo recibido» si hay
+   orden. `HayQueFacturar` le dice a la UI si mostrar **Facturar** («Facturar recepciones» si hay
    recepciones).
 
    **Anular el gasto** (`POST /gastos/{id}/anular`) **libera el pedido**: lo que facturó vuelve a estar
@@ -161,17 +161,17 @@ ha llegado a sus niveles de stock. Antes eran dos listas que no se conocían y p
 - **Previsto** = lo que hay y se puede servir + lo pedido a proveedores sin recibir + lo que viene en un traspaso + lo que se está fabricando − lo comprometido: pedidos de
   venta pendientes de servir (`IDemandaVentas`), componentes de las órdenes de fabricación abiertas (`IDemandaProduccion`) y reservas a mano. Los
   lotes que hoy no se pueden servir (`IStockParaReponer`) no cuentan.
-- **Cuándo**: si el previsto es negativo (**falta para servir**), o si llega al **umbral**, que es el mayor entre el mínimo y el punto de pedido.
+- **Fecha y hora**: si el previsto es negativo (**falta para servir**), o si llega al **umbral**, que es el mayor entre el mínimo y el punto de pedido.
   Este es el puesto a mano o, si no lo hay, `consumo diario × plazo + seguridad`, con el consumo de los últimos 90 días (en un almacén, también lo
   que otros se llevan de él). Sin plazo en el nivel ni en la ficha vale el del proveedor.
-- **Cuánto**: hasta el máximo o, sin él, hasta el umbral, en los múltiplos del nivel.
-- **Dónde**: primero cada almacén con [niveles propios](inventario.md#niveles-de-stock-por-almacén-y-temporada) y después toda la empresa. El que da a
+- **Cantidad o importe**: hasta el máximo o, sin él, hasta el umbral, en los múltiplos del nivel.
+- **Ámbito**: primero cada almacén con [niveles propios](inventario.md#niveles-de-stock-por-almacén-y-temporada) y después toda la empresa. El que da a
   otro cuenta lo que le van a pedir; lo que ya se propone comprar para un almacén cuenta en el total.
-- **Cómo**: comprando, o con un traspaso si el nivel lo dice (hasta donde llegue lo que el origen tiene libre).
+- **Origen**: comprando, o con un traspaso si el nivel lo dice (hasta donde llegue lo que el origen tiene libre).
 - Lo que está en **pedidos en borrador** o en **traspasos sin enviar** se avisa y se descuenta de lo que se pide; si ya está todo, no se vuelve a pedir solo.
 - Los artículos sin control de existencias o de baja salen solo por lo que falte para servir; un servicio, si se compra a un proveedor.
 
-**A quién** se propone pedir cada artículo lo dice el criterio: el proveedor **habitual** (por defecto: el del nivel de stock o, si no dice, el del
+**Persona** se propone pedir cada artículo lo dice el criterio: el proveedor **habitual** (por defecto: el del nivel de stock o, si no dice, el del
 artículo; si no lo hay o no se le puede pedir, el más barato), el **más barato** o el que **antes lo sirve**. De cada proveedor se da lo que habría
 que pedirle, en su unidad y con su mínimo y sus múltiplos, y el precio de esa cantidad. No se propone a los que están de baja o bloqueados para
 pedidos de compra (`ProveedoresParaPedir`); si es el que tocaba, se dice por qué.

@@ -51,29 +51,29 @@ export function ReclamacionesVenta() {
   const columnas = useMemo<Columna<ResumenReclamacion>[]>(() => [
     { clave: "fecha", titulo: "Fecha", valor: (r) => r.fecha, render: (r) => fecha(r.fecha) },
     { clave: "numero", titulo: "Número", valor: (r) => r.numeroCompleto, render: (r) => <><strong className="mono entero">{r.numeroCompleto}</strong>{r.referencia && <span className="dato-menor">{r.referencia}</span>}</> },
-    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (r) => r.clienteNombre, render: (r) => <>{r.clienteNombre}{r.facturarANombre && <span className="dato-menor">Se factura a {r.facturarANombre}</span>}</> },
+    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (r) => r.clienteNombre, render: (r) => <>{r.clienteNombre}{r.facturarANombre && <span className="dato-menor">Facturar a {r.facturarANombre}</span>}</> },
     { clave: "motivo", titulo: "Motivo", minimo: 190, filtro: "opciones", valor: (r) => r.motivoNombre, render: (r) => <span title={r.descripcion}>{r.motivoNombre}<span className="dato-menor dos-lineas">{r.articulos || r.descripcion}</span></span> },
     { clave: "articulos", titulo: "Artículos", soloExportar: true, valor: (r) => r.articulos, render: () => null },
-    { clave: "descripcion", titulo: "Lo que cuenta", soloExportar: true, valor: (r) => r.descripcion, render: () => null },
+    { clave: "descripcion", titulo: "Descripción", soloExportar: true, valor: (r) => r.descripcion, render: () => null },
     {
-      clave: "de", titulo: "Salió con", valor: (r) => [...r.albaranes, ...r.facturas].map((x) => x.numero).join(", "),
+      clave: "de", titulo: "Entregado con", valor: (r) => [...r.albaranes, ...r.facturas].map((x) => x.numero).join(", "),
       render: (r) => <><DocumentosEnlazados documentos={r.albaranes} base="/albaranes" />{r.albaranes.length > 0 && r.facturas.length > 0 && ", "}<DocumentosEnlazados documentos={r.facturas} base="/facturas" /></>,
     },
-    { clave: "canal", titulo: "Cómo llegó", soloExportar: true, valor: (r) => nombreCanal(r.canal), render: () => null },
-    { clave: "responsable", titulo: "La lleva", soloExportar: true, valor: (r) => r.responsableNombre ?? "", render: () => null },
+    { clave: "canal", titulo: "Vía de recepción", soloExportar: true, valor: (r) => nombreCanal(r.canal), render: () => null },
+    { clave: "responsable", titulo: "Asignada a", soloExportar: true, valor: (r) => r.responsableNombre ?? "", render: () => null },
     { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (r) => ESTADOS_RECLAMACION[r.estado].nombre, render: (r) => (
       <>
         <span className={`pill ${ESTADOS_RECLAMACION[r.estado].clase}`}>{ESTADOS_RECLAMACION[r.estado].nombre}</span>
-        {r.responsableNombre && <span className="dato-menor">La lleva {r.responsableNombre}</span>}
-        {sinContestar(r) && r.contestarAntesDe && <span className={`dato-menor ${r.vencida ? "mal" : ""}`}>{r.vencida ? "Fuera de plazo desde el" : "Contestar antes del"} {fecha(r.contestarAntesDe)}</span>}
+        {r.responsableNombre && <span className="dato-menor">Asignada a {r.responsableNombre}</span>}
+        {sinContestar(r) && r.contestarAntesDe && <span className={`dato-menor ${r.vencida ? "mal" : ""}`}>{r.vencida ? "Fuera de plazo desde el" : "Límite de respuesta"} {fecha(r.contestarAntesDe)}</span>}
       </>
     ) },
-    { clave: "plazo", titulo: "Contestar antes del", soloExportar: true, valor: (r) => (sinContestar(r) ? r.contestarAntesDe ?? "" : ""), render: () => null },
+    { clave: "plazo", titulo: "Límite de respuesta", soloExportar: true, valor: (r) => (sinContestar(r) ? r.contestarAntesDe ?? "" : ""), render: () => null },
     { clave: "contestada", titulo: "Contestada el", soloExportar: true, valor: (r) => r.fechaResolucion ?? "", render: () => null },
     { clave: "compensada", titulo: "Compensada con", soloExportar: true, valor: (r) => r.compensaciones.map((c) => c.numero).join(", "), render: () => null },
     // Lo anulado no suma.
     { clave: "reclamado", titulo: "Reclama", numerica: true, valor: (r) => (r.estado === "Anulada" ? 0 : r.reclamado), suma: (t) => eur(t), render: (r) => (r.estado === "Anulada" ? <s className="muted">{eur(r.reclamado)}</s> : r.reclamado ? eur(r.reclamado) : "") },
-    { clave: "reconocido", titulo: "Se le reconoce", numerica: true, valor: (r) => r.reconocido, suma: (t) => eur(t), render: (r) => (
+    { clave: "reconocido", titulo: "Importe reconocido", numerica: true, valor: (r) => r.reconocido, suma: (t) => eur(t), render: (r) => (
       <>
         {r.reconocido ? eur(r.reconocido) : ""}
         {r.compensaciones.length > 0 && (
@@ -81,7 +81,7 @@ export function ReclamacionesVenta() {
         )}
       </>
     ) },
-    { clave: "pendiente", titulo: "Por compensar", numerica: true, valor: (r) => r.porCompensar, suma: (t) => eur(t), render: (r) => (r.porCompensar ? <strong>{eur(r.porCompensar)}</strong> : "") },
+    { clave: "pendiente", titulo: "Pendiente de compensar", numerica: true, valor: (r) => r.porCompensar, suma: (t) => eur(t), render: (r) => (r.porCompensar ? <strong>{eur(r.porCompensar)}</strong> : "") },
   ], []);
   const tabla = useTabla(columnas, reclamaciones);
 
@@ -94,7 +94,7 @@ export function ReclamacionesVenta() {
         </FichaEnPagina>
       ) : ficha ? (
         <FichaEnPagina>
-          <NuevaReclamacionVenta key={ficha.apertura} consulta={ficha.consulta} onCerrar={cerrar} onHecha={(r) => { toast(`Reclamación ${r.numeroCompleto} apuntada.`, "ok"); cargar(); abrir({ id: r.id }); }} />
+          <NuevaReclamacionVenta key={ficha.apertura} consulta={ficha.consulta} onCerrar={cerrar} onHecha={(r) => { toast(`Reclamación ${r.numeroCompleto} registrada.`, "ok"); cargar(); abrir({ id: r.id }); }} />
         </FichaEnPagina>
       ) : (
         <div>
@@ -117,23 +117,23 @@ export function ReclamacionesVenta() {
               {motivos.filter((m) => m.paraReclamaciones).map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
             </select>
             {(opciones?.responsables.length ?? 0) > 1 && (
-              <select aria-label="Quién la lleva" value={filtros.responsableId} onChange={(e) => poner({ responsableId: e.target.value })}>
-                <option value="">La lleve quien la lleve</option>
+              <select aria-label="Responsable" value={filtros.responsableId} onChange={(e) => poner({ responsableId: e.target.value })}>
+                <option value="">Todos los responsables</option>
                 {opciones?.responsables.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
               </select>
             )}
             <label className="entre-fechas">Desde <input type="date" value={filtros.desde} onChange={(e) => poner({ desde: e.target.value })} /></label>
             <label className="entre-fechas">Hasta <input type="date" value={filtros.hasta} onChange={(e) => poner({ hasta: e.target.value })} /></label>
-            <label className="casilla"><input type="checkbox" checked={filtros.pendientes} onChange={(e) => poner({ pendientes: e.target.checked })} /> Con algo por hacer</label>
+            <label className="casilla"><input type="checkbox" checked={filtros.pendientes} onChange={(e) => poner({ pendientes: e.target.checked })} /> Pendientes</label>
             <label className="casilla"><input type="checkbox" checked={filtros.vencidas} onChange={(e) => poner({ vencidas: e.target.checked })} /> Fuera de plazo</label>
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {lista === null && !error && <p className="muted">Cargando…</p>}
-          {lista?.hayMas && <p className="aviso" role="note">Hay más reclamaciones de las que caben. Acorta las fechas o busca algo concreto para verlas.</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
           {lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["reclamación", "reclamaciones"]} exportarComo="reclamaciones-venta" claveFila={(r) => r.id} onFila={(r) => abrir(r)}
-                vacio={Object.values(filtros).some(Boolean) ? "Ninguna coincide con la búsqueda." : "Aún no ha reclamado ningún cliente."} />
+                vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "No hay reclamaciones."} />
             </div>
           )}
         </div>

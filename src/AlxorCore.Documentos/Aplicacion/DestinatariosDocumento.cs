@@ -94,7 +94,7 @@ public sealed class DestinatariosDocumento
         var suyos = reclamacion.Valor.ClienteId is { } cliente ? await _destinatarios.DeClienteAsync(cliente, UsoCorreo.General, ct).ConfigureAwait(false) : [];
         var escrito = reclamacion.Valor.Contacto?.Split(Separadores, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(CorreoElectronico.EsValido);
         return Resultado.Ok<IReadOnlyList<DestinatarioCorreo>>(escrito is null ? suyos
-            : [new DestinatarioCorreo(CorreoElectronico.Normalizar(escrito)!, null, "Quien reclama", true), .. suyos.Where(d => d.Email != CorreoElectronico.Normalizar(escrito)).Select(d => d with { Recomendado = false })]);
+            : [new DestinatarioCorreo(CorreoElectronico.Normalizar(escrito)!, null, "Reclamante", true), .. suyos.Where(d => d.Email != CorreoElectronico.Normalizar(escrito)).Select(d => d with { Recomendado = false })]);
     }
 
     /// <summary>La rectificativa con la que se recupera el IVA por un concurso hay que mandársela también a su administrador (Reglamento del IVA art. 24.1). Null en lo demás.</summary>
@@ -131,7 +131,7 @@ public sealed class DestinatariosDocumento
         var recomendados = candidatos.Valor.Where(d => d.Recomendado).Select(d => d.Email).ToList();
         return recomendados.Count == 0
             ? Resultado.Fallo<string>(Error.Validacion("correo.destinatario",
-                "El cliente no tiene email para enviarle este documento: añádelo en su ficha (pestaña Contacto) o escríbelo al enviar."))
+                "El cliente no tiene email para enviarle este documento: añádelo en su ficha (pestaña Contacto) o indícalo al enviar."))
             : Resultado.Ok(string.Join(", ", recomendados));
     }
 

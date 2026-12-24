@@ -283,7 +283,7 @@ public sealed class AsignarSubcuentaTercero
         if (enObjetivo?.TerceroId is Guid otro && otro != comando.TerceroId)
         {
             return Resultado.Fallo<SubcuentaTerceroDto>(Error.Conflicto("subcuenta.de_otro_tercero",
-                $"La subcuenta {objetivo} ya es de otro tercero ({enObjetivo.Nombre}). Indica otra o deja la que se propone."));
+                $"La subcuenta {objetivo} ya es de otro tercero ({enObjetivo.Nombre}). Indica otra o usa la propuesta."));
         }
 
         // Suelta la subcuenta anterior del tercero si cambia de código.

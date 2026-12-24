@@ -28,7 +28,7 @@ interface Caducidad {
   valor?: number;
 }
 
-const estadoLote = (c: Caducidad) => (c.caducado ? "Caducado" : c.servible === false ? "No se sirve" : "Se sirve");
+const estadoLote = (c: Caducidad) => (c.caducado ? "Caducado" : c.servible === false ? "No disponible" : "Disponible");
 
 function pill(c: Caducidad) {
   if (c.caducado) return <span className="pill err">Caducado</span>;
@@ -62,9 +62,9 @@ export function Caducidades() {
     { clave: "codigo", titulo: "Código", render: (c) => <span className="mono">{nombreProd.get(c.productoId)?.referencia ?? ""}</span> },
     { clave: "articulo", titulo: "Artículo", render: (c) => <strong>{nombreProd.get(c.productoId)?.nombre ?? "Artículo"}</strong> },
     { clave: "lote", titulo: "Lote", render: (c) => <span className="mono entero">{c.lote}</span> },
-    { clave: "origen", titulo: "Procedencia", render: (c) => <div>{c.origen ?? ""}{c.loteProveedor && <span className="dato-menor">Su lote <span className="mono">{c.loteProveedor}</span></span>}</div> },
+    { clave: "origen", titulo: "Procedencia", render: (c) => <div>{c.origen ?? ""}{c.loteProveedor && <span className="dato-menor">Lote <span className="mono">{c.loteProveedor}</span></span>}</div> },
     { clave: "caducidad", titulo: "Caducidad", render: (c) => (c.caducidad ? fecha(c.caducidad) : "") },
-    { clave: "dias", titulo: "Le quedan", numerica: true, valor: (c) => c.diasParaCaducar, render: pill },
+    { clave: "dias", titulo: "Saldo", numerica: true, valor: (c) => c.diasParaCaducar, render: pill },
     { clave: "minimos", titulo: "Mínimo al servir", numerica: true, valor: (c) => c.diasMinimosVida ?? null, render: (c) => (c.diasMinimosVida ? `${c.diasMinimosVida} d` : "") },
     { clave: "estado", titulo: "Estado", filtro: "opciones", valor: estadoLote, render: (c) => <><span className={`pill ${c.caducado || c.servible === false ? "err" : "ok"}`}>{estadoLote(c)}</span>{c.retenido && <span className="dato-menor">{c.retenido.charAt(0).toUpperCase() + c.retenido.slice(1)}</span>}</> },
     { clave: "stock", titulo: "Stock", numerica: true, valor: (c) => c.stock, render: (c) => cantidad(c.stock) },
@@ -78,15 +78,15 @@ export function Caducidades() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
         <Kpi titulo="Lotes en aviso" valor={String(lotes?.length ?? "—")} />
-        <Kpi titulo="Ya caducados" valor={String(caducados)} tono={caducados > 0 ? "neg" : undefined} />
-        <Kpi titulo="No se pueden servir" valor={String(cortos)} tono={cortos > 0 ? "neg" : undefined} />
+        <Kpi titulo="Caducados" valor={String(caducados)} tono={caducados > 0 ? "neg" : undefined} />
+        <Kpi titulo="No disponibles" valor={String(cortos)} tono={cortos > 0 ? "neg" : undefined} />
         <Kpi titulo="Valor de esos lotes" valor={lotes ? eur(lotes.reduce((t, c) => t + (c.valor ?? 0), 0)) : "—"} />
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 12, flexWrap: "wrap" }}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Lotes que caducan o no se pueden servir</h2>
+        <h2 style={{ fontSize: 16, margin: 0 }}>Lotes próximos a caducar o no disponibles</h2>
         <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
-          {caducados > 0 && sesion.tienePermiso("inventario.gestionar") && <button type="button" className="btn small secondary" onClick={() => setBaja(true)}>Dar de baja lo caducado</button>}
+          {caducados > 0 && sesion.tienePermiso("inventario.gestionar") && <button type="button" className="btn small secondary" onClick={() => setBaja(true)}>Dar de baja lotes caducados</button>}
           <div>
             <label htmlFor="cd_dias">Horizonte (días)</label>
             <input id="cd_dias" type="number" min="1" style={{ width: 100 }} value={dias} onChange={(e) => setDias(e.target.value)} />
@@ -97,7 +97,7 @@ export function Caducidades() {
       {lotes && (
         <div className="tarjeta-lista" style={{ marginBottom: 24 }}>
           <DataTable nombres={["lote", "lotes"]} exportarComo="caducidades" columnas={columnas} filas={lotes} claveFila={(c) => `${c.productoId}|${c.lote}`}
-            onFila={ir && ((c) => (c.loteId ? ir(`/lotes/${c.loteId}`) : toast("Este lote entró sin ficha.", "err")))} vacio={`Ningún lote caduca en los próximos ${dias} días.`} />
+            onFila={ir && ((c) => (c.loteId ? ir(`/lotes/${c.loteId}`) : toast("Lote sin ficha.", "err")))} vacio={`Sin caducidades en los próximos ${dias} días.`} />
         </div>
       )}
 

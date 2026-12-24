@@ -182,8 +182,8 @@ public sealed class ReferenciasDeCliente
         if (suyas.Any(r => r.Id != referencia.Id && r.ProductoId == referencia.ProductoId && r.Desde == referencia.Desde))
         {
             return Resultado.Fallo<ReferenciaClienteDto>(Error.Conflicto("referencia_cliente.misma_fecha", referencia.Desde is { } dia
-                ? $"Ya hay otra referencia de este artículo que empieza el {dia:dd/MM/yyyy}: cámbiala o pon otra fecha."
-                : "Este artículo ya tiene referencia: cámbiala o, si tiene otra nueva, pon desde qué día."));
+                ? $"Ya hay otra referencia de este artículo que empieza el {dia:dd/MM/yyyy}: modifícala o indica otra fecha."
+                : "El artículo ya tiene referencia: modifícala o indica la fecha de inicio de la nueva."));
         }
 
         if (id is null)
@@ -224,7 +224,7 @@ public sealed class ReferenciasDeCliente
 
         if (origen == destino)
         {
-            return Resultado.Fallo<CopiaReferenciasDto>(Error.Validacion("referencia_cliente.mismo_origen", "Elige otro cliente u otro tipo del que copiar las referencias."));
+            return Resultado.Fallo<CopiaReferenciasDto>(Error.Validacion("referencia_cliente.mismo_origen", "Selecciona otro cliente u otro tipo de origen."));
         }
 
         var tiene = (await _referencias.DeDuenoAsync(destino, ct).ConfigureAwait(false)).Select(r => r.ProductoId).ToHashSet();

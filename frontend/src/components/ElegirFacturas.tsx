@@ -39,19 +39,19 @@ export function ElegirFacturas({ clienteId, divisa, puestas, onElegir, onCerrar 
 
   return (
     <Modal titulo="Corregir también otras facturas" ancho={640} textoGuardar={elegidas.size > 1 ? `Añadir ${elegidas.size} facturas` : "Añadir"} onCerrar={onCerrar}
-      onGuardar={() => { if (elegidas.size === 0) throw new Error("Elige alguna factura."); onElegir([...elegidas]); }}>
+      onGuardar={() => { if (elegidas.size === 0) throw new Error("Selecciona alguna factura."); onElegir([...elegidas]); }}>
       <div className="acciones-lista filtros-lista"><input className="buscador" type="search" autoFocus aria-label="Buscar facturas del cliente" placeholder="Buscar" value={texto} onChange={(e) => setTexto(e.target.value)} /></div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
-      {lista && sirven.length === 0 && <p className="vacio-ficha">{texto ? "Ninguna coincide con la búsqueda." : "No tiene otras facturas que se puedan corregir."}</p>}
+      {lista && sirven.length === 0 && <p className="vacio-ficha">{texto ? "Sin resultados." : "Sin otras facturas rectificables."}</p>}
       {sirven.length > 0 && (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Facturas del cliente">
-            <thead><tr><th><MarcaFilas claves={sirven.map((f) => f.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Elegir todas" /></th><th>Factura</th><th>Emisión</th><th className="num">Total</th></tr></thead>
+            <thead><tr><th><MarcaFilas claves={sirven.map((f) => f.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Seleccionar todas" /></th><th>Factura</th><th>Emisión</th><th className="num">Total</th></tr></thead>
             <tbody>
               {sirven.map((f) => (
                 <tr key={f.id}>
-                  <td><MarcaFilas claves={[f.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${f.numeroCompleto}`} /></td>
+                  <td><MarcaFilas claves={[f.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${f.numeroCompleto}`} /></td>
                   <td data-titulo="Factura"><strong className="mono">{f.numeroCompleto}</strong>{!!f.corregidaPor?.length && <span className="dato-menor">Corregida por {f.corregidaPor.join(", ")}</span>}</td>
                   <td data-titulo="Emisión">{fecha(f.fechaEmision)}</td>
                   <td data-titulo="Total" className="num">{suya(f)}</td>
@@ -61,7 +61,7 @@ export function ElegirFacturas({ clienteId, divisa, puestas, onElegir, onCerrar 
           </table>
         </div>
       )}
-      {lista?.hayMas && <p className="nota-totales" role="note">Hay más: busca la que falte por su número.</p>}
+      {lista?.hayMas && <p className="nota-totales" role="note">Más resultados: busca por número.</p>}
     </Modal>
   );
 }

@@ -155,7 +155,7 @@ export function cuerpoEntidad(f: FormularioEntidad) {
   const codigo = sinEspacios(f.codigo);
   const p = paisBancario(paisCodigo);
   if (p) {
-    if (!codigo) throw new Error(`Falta el código de la entidad: en ${p.nombre} son ${formatoCodigo(paisCodigo)}.`);
+    if (!codigo) throw new Error(`Código de entidad obligatorio: ${formatoCodigo(paisCodigo)} en ${p.nombre}.`);
     const valido = p.letras ? new RegExp(`^[A-Z]{${p.longitud}}$`) : new RegExp(`^[0-9]{${p.longitud}}$`);
     if (!valido.test(codigo)) throw new Error(`En ${p.nombre} el código de la entidad son ${formatoCodigo(paisCodigo)}.`);
   } else if (codigo && !/^[A-Z0-9]{1,11}$/.test(codigo)) {

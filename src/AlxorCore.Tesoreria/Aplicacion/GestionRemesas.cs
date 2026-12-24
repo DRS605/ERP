@@ -127,7 +127,7 @@ public sealed class GestionRemesas
             pendiente[grupo.Key] = Redondeo.Dos(total.Total - liquidado);
             if (grupo.Sum(l => l.Importe) > pendiente[grupo.Key])
             {
-                problemas.Add($"{primera.Referencia}: le quedan {pendiente[grupo.Key]:F2} € por cobrar y la remesa carga {grupo.Sum(l => l.Importe):F2} € (¿se cobró a mano?)");
+                problemas.Add($"{primera.Referencia}: pendiente {pendiente[grupo.Key]:F2} € y la remesa carga {grupo.Sum(l => l.Importe):F2} €. Comprueba si se cobró manualmente");
             }
         }
 

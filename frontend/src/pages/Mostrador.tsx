@@ -128,7 +128,7 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
     if (await leer(codigo)) { if (!pareceCodigo(codigo)) setTexto(""); return; }
     const unico = !pareceCodigo(codigo) && articulos?.length === 1 ? articulos[0] : null;
     if (unico) { poner(unico); setTexto(""); return; }
-    if (pareceCodigo(codigo)) { setTexto((t) => t || codigo); toast(`Ningún artículo tiene el código ${codigo}.`, "err"); }
+    if (pareceCodigo(codigo)) { setTexto((t) => t || codigo); toast(`Sin artículos con el código ${codigo}.`, "err"); }
   }
 
   async function guardarAMedias(nombre?: string) {
@@ -144,7 +144,7 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
     // Lo que hubiera en el mostrador no se pierde: pasa a estar a medias.
     if (ticket.lineas.length > 0) {
       await guardarAMedias();
-      toast("El ticket que tenías queda a medias.", "ok");
+      toast("El ticket actual queda aparcado.", "ok");
     }
     setTicket(deAparcado(aparcado));
     setHecha(null);
@@ -208,9 +208,9 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
           {onSalir && <button type="button" className="btn small ghost" onClick={onSalir}>Salir</button>}
         </div>
         {abierta?.turno?.convieneRetirar && (
-          <p className="aviso aviso-caja" role="note">Hay más de {eur(abierta.efectivoMaximo ?? 0)} en el cajón.<button type="button" className="btn small secondary" onClick={() => setDialogo("sacar")}>Sacar dinero</button></p>
+          <p className="aviso aviso-caja" role="note">Más de {eur(abierta.efectivoMaximo ?? 0)} en caja.<button type="button" className="btn small secondary" onClick={() => setDialogo("sacar")}>Retirar efectivo</button></p>
         )}
-        {camara && <LectorCamara onCerrar={() => setCamara(false)} onCodigo={(c) => void leer(c).then((si) => { if (!si) toast(`Ningún artículo tiene el código ${c}.`, "err"); })} />}
+        {camara && <LectorCamara onCerrar={() => setCamara(false)} onCodigo={(c) => void leer(c).then((si) => { if (!si) toast(`Sin artículos con el código ${c}.`, "err"); })} />}
         {familias.length > 0 && niveles.map((fila, nivel) => (
           <div key={nivel} className="mostrador-familias" role="group" aria-label={nivel === 0 ? "Familias" : "Subfamilias"}>
             <button type="button" className={familia[nivel] ? "" : "activo"} aria-pressed={!familia[nivel]} onClick={() => setFamilia(familia.slice(0, nivel))}>{nivel === 0 ? "Más vendidos" : "Todo"}</button>
@@ -219,7 +219,7 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
         ))}
         <div className="mostrador-rejilla">
           {errorArticulos && <p className="aviso error" role="alert">{errorArticulos}</p>}
-          {articulos?.length === 0 && !errorArticulos && <p className="vacio-ficha">{buscado ? `Ningún artículo coincide con «${buscado}».` : "No hay artículos a la venta."}</p>}
+          {articulos?.length === 0 && !errorArticulos && <p className="vacio-ficha">{buscado ? `Sin resultados para «${buscado}».` : "No hay artículos a la venta."}</p>}
           {articulos?.map((a) => (
             <button key={a.id} type="button" className="mostrador-articulo" onClick={() => poner(a)}>
               <span className="nombre">{a.nombre}</span>
@@ -235,8 +235,8 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
         <header>
           <h1>{ticket.conFactura ? "Factura" : "Ticket"}</h1>
           <span className="acciones">
-            {ticket.lineas.length > 0 && <button type="button" className="btn small secondary" onClick={() => setDialogo("aparcar")}>Dejar a medias</button>}
-            {aMedias > 0 && <button type="button" className="btn small secondary" onClick={() => setDialogo("medias")}>A medias <span className="cuenta">{aMedias}</span></button>}
+            {ticket.lineas.length > 0 && <button type="button" className="btn small secondary" onClick={() => setDialogo("aparcar")}>Aparcar</button>}
+            {aMedias > 0 && <button type="button" className="btn small secondary" onClick={() => setDialogo("medias")}>En curso <span className="cuenta">{aMedias}</span></button>}
           </span>
         </header>
         <div className="mostrador-cliente">
@@ -251,21 +251,21 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
               <button type="button" className="enlace" onClick={() => setBuscaCliente(true)}>Cambiar</button>
               <button type="button" className="enlace" onClick={() => cambiar((t) => ({ ...t, cliente: null, conFactura: false }))}>Quitar</button>
             </>
-          ) : <button type="button" className="enlace" onClick={() => setBuscaCliente(true)}>Decir quién es el cliente</button>}
+          ) : <button type="button" className="enlace" onClick={() => setBuscaCliente(true)}>Identificar cliente</button>}
         </div>
 
-        <ol className="mostrador-lineas" aria-label="Lo que lleva">
+        <ol className="mostrador-lineas" aria-label="Líneas del ticket">
           {ticket.lineas.map((l, i) => {
             const p = suya(i);
             return (
               <li key={l.clave}>
                 <button type="button" className="que" title="Cambiar la línea" onClick={() => setEditada(l.clave)}>
                   <span>{l.descripcion}</span>
-                  {p && <small>{eur(p.precio)}{p.descuento > 0 && ` −${tantoPorCiento(p.descuento)}`}{p.deDonde && ` · ${p.deDonde}`}{(l.precioConIva !== null || l.descuento !== null) && l.productoId && " · a mano"}</small>}
-                  {p && p.hay !== null && p.hay < l.cantidad && <small className="mal">{p.hay > 0 ? `Quedan ${cantidad(p.hay)}` : "No queda"}</small>}
+                  {p && <small>{eur(p.precio)}{p.descuento > 0 && ` −${tantoPorCiento(p.descuento)}`}{p.deDonde && ` · ${p.deDonde}`}{(l.precioConIva !== null || l.descuento !== null) && l.productoId && " · manual"}</small>}
+                  {p && p.hay !== null && p.hay < l.cantidad && <small className="mal">{p.hay > 0 ? `Existencias: ${cantidad(p.hay)}` : "Sin existencias"}</small>}
                 </button>
                 <span className="cuantas">
-                  <button type="button" aria-label={`Quitar una de ${l.descripcion}`} onClick={() => { cambiar((t) => cambiarLinea(t, l.clave, { cantidad: redondear(l.cantidad - 1, 3) })); alBuscador(); }}>−</button>
+                  <button type="button" aria-label={`Restar una unidad de ${l.descripcion}`} onClick={() => { cambiar((t) => cambiarLinea(t, l.clave, { cantidad: redondear(l.cantidad - 1, 3) })); alBuscador(); }}>−</button>
                   <span>{cantidad(l.cantidad)}</span>
                   <button type="button" aria-label={`Añadir una de ${l.descripcion}`} onClick={() => { cambiar((t) => cambiarLinea(t, l.clave, { cantidad: redondear(l.cantidad + 1, 3) })); alBuscador(); }}>+</button>
                 </span>
@@ -273,14 +273,14 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
               </li>
             );
           })}
-          {ticket.lineas.length === 0 && !hecha && <li className="vacio">Lee un código o toca un artículo.</li>}
+          {ticket.lineas.length === 0 && !hecha && <li className="vacio">Lee un código o selecciona un artículo.</li>}
         </ol>
 
         {hecha && ticket.lineas.length === 0 && (
           <div className="mostrador-hecha" role="status">
             <p>{hecha.numero} · {eur(hecha.total)}{hecha.metodos && ` · ${hecha.metodos}`}</p>
             {hecha.cambio !== null && <p className="cambio">Cambio <strong>{eur(hecha.cambio)}</strong></p>}
-            {hecha.pendiente > 0 && <p>Queda a deber {eur(hecha.pendiente)}</p>}
+            {hecha.pendiente > 0 && <p>Pendiente de cobro {eur(hecha.pendiente)}</p>}
             <button type="button" className="btn small secondary" onClick={() => void imprimirRollo(hecha.id).catch((e: Error) => toast(e.message, "err"))}>{imprimir ? "Volver a imprimir" : "Imprimir"}</button>
           </div>
         )}
@@ -335,11 +335,11 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
 function Aparcar({ nombre: suyo, onGuardar, onCerrar }: { nombre: string; onGuardar: (nombre: string) => Promise<void>; onCerrar: () => void }) {
   const [nombre, setNombre] = useState(suyo);
   return (
-    <Modal conEscape titulo="Dejar el ticket a medias" onCerrar={onCerrar} onGuardar={() => onGuardar(nombre)}>
+    <Modal conEscape titulo="Aparcar ticket" onCerrar={onCerrar} onGuardar={() => onGuardar(nombre)}>
       <div className="rejilla">
         <Campo etiqueta="Nombre" id="mt_nombre" ancho={6}><input id="mt_nombre" autoFocus maxLength={80} value={nombre} onChange={(e) => setNombre(e.target.value)} /></Campo>
       </div>
-      <p className="nota-campo" role="note">Lo puede seguir cualquiera, desde cualquier puesto. No lleva número ni saca nada del almacén.</p>
+      <p className="nota-campo" role="note">Disponible en todos los puestos. No numera ni mueve existencias.</p>
     </Modal>
   );
 }
@@ -355,8 +355,8 @@ function Descuento({ fijas, onGuardar, onCerrar }: { fijas: number; onGuardar: (
       <div className="rejilla">
         <Campo etiqueta="Descuento %" id="md_descuento"><input id="md_descuento" type="number" step="0.01" min="0" max="100" autoFocus value={descuento} onChange={(e) => setDescuento(e.target.value)} /></Campo>
       </div>
-      <p className="nota-campo" role="note">En lugar del que tenga cada artículo en su tarifa.{fijas > 0 && ` ${fijas === 1 ? "Uno no lo admite" : `${fijas} no lo admiten`} y se queda${fijas === 1 ? "" : "n"} como está${fijas === 1 ? "" : "n"}.`}</p>
-      <p><button type="button" className="enlace" onClick={() => onGuardar(null)}>Volver a los descuentos de la tarifa</button></p>
+      <p className="nota-campo" role="note">Sustituye al descuento de la tarifa de cada artículo.{fijas > 0 && ` ${fijas === 1 ? "1 no compatible: no cambia" : `${fijas} no compatibles: no cambian`}.`}</p>
+      <p><button type="button" className="enlace" onClick={() => onGuardar(null)}>Aplicar descuentos de tarifa</button></p>
     </Modal>
   );
 }

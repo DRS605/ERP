@@ -85,7 +85,7 @@ describe("Entidades bancarias: lógica", () => {
       web: null, notas: "Gestor: Ana", activa: true,
     });
     expect(() => cuerpoEntidad({ ...formularioEntidadVacio(), codigo: "3001" })).toThrow("necesita un nombre");
-    expect(() => cuerpoEntidad({ ...formularioEntidadVacio(), nombre: "X" })).toThrow("Falta el código de la entidad: en España son 4 cifras, posiciones 5 a 8 del IBAN.");
+    expect(() => cuerpoEntidad({ ...formularioEntidadVacio(), nombre: "X" })).toThrow("Código de entidad obligatorio: 4 cifras, posiciones 5 a 8 del IBAN en España.");
     expect(() => cuerpoEntidad({ ...formularioEntidadVacio(), nombre: "X", codigo: "30011" })).toThrow("son 4 cifras");
     expect(() => cuerpoEntidad({ ...formularioEntidadVacio(), pais: "DE", nombre: "X", codigo: "3704" })).toThrow("8 cifras");
     expect(() => cuerpoEntidad({ ...formularioEntidadVacio(), pais: "DE", nombre: "X", codigo: "37040044", bic: "CAIXESBBXXX" }))
@@ -201,7 +201,7 @@ describe("Entidades bancarias: lista y ficha", () => {
     await screen.findByRole("tab", { name: "Cuentas (2)" });
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
     const bloqueo = await screen.findByRole("alertdialog");
-    expect(bloqueo.textContent).toContain("Tiene 2 cuentas de terceros. Dala de baja");
+    expect(bloqueo.textContent).toContain("En uso: 2 cuentas de terceros.");
     fireEvent.click(within(bloqueo).getByRole("button", { name: "Entendido" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Dar de baja" }));
@@ -218,7 +218,7 @@ describe("Entidades bancarias: lista y ficha", () => {
     await waitFor(() => expect(get).toHaveBeenCalledWith("/entidades-bancarias/b3/uso"));
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
     const dialogo = await screen.findByRole("alertdialog");
-    expect(dialogo.textContent).toContain("Se elimina del todo");
+    expect(dialogo.textContent).toContain("se elimina definitivamente");
     fireEvent.click(within(dialogo).getByRole("button", { name: "Eliminar" }));
     await waitFor(() => expect(del).toHaveBeenCalledWith("/entidades-bancarias/b3"));
     expect(await screen.findByText("Entidad «Commerzbank Köln» eliminada.")).toBeInTheDocument();

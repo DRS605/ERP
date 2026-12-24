@@ -84,11 +84,11 @@ const mandados = (ruta: string) => post.mock.calls.filter((c) => c[0] === ruta).
 const consultas = () => get.mock.calls.map((c) => c[0] as string).filter((r) => r.startsWith("/tickets/articulos"));
 const buscador = () => screen.getByLabelText("Artículo o código de barras") as HTMLInputElement;
 const papel = () => within(screen.getByRole("region", { name: "Ticket" }));
-const lineas = () => within(screen.getByRole("list", { name: "Lo que lleva" })).getAllByRole("listitem").map((l) => l.textContent!.replace(/\u00a0/g, " "));
+const lineas = () => within(screen.getByRole("list", { name: "Líneas del ticket" })).getAllByRole("listitem").map((l) => l.textContent!.replace(/\u00a0/g, " "));
 const cobrarDe = (importe: string) => papel().findByRole("button", { name: new RegExp(`^Cobrar ${importe}`) });
 async function anadir(nombre: RegExp) { fireEvent.click(await within(screen.getByRole("region", { name: "Artículos" })).findByRole("button", { name: nombre })); }
 async function conCliente() {
-  pulsar("Decir quién es el cliente");
+  pulsar("Identificar cliente");
   fireEvent.change(document.getElementById("mostrador-cliente")!, { target: { value: "bar" } });
   fireEvent.mouseDown(await screen.findByRole("option", { name: /Bar La Plaza/ }));
 }
@@ -116,11 +116,11 @@ describe("Las cuentas del cobro", () => {
     expect(cambioDe([pago("12.45", "20"), pago("30", "", "Tarjeta")])).toBe(7.55);
     expect(cambioDe([pago("12.45", "12.45")])).toBeNull();
     const cliente = { id: "c1", nombre: "Bar", nif: null };
-    expect(errorDePago(10, [pago("10", "5")], false, null)).toBe("Lo entregado en efectivo no llega.");
-    expect(errorDePago(10, [pago("4")], false, cliente)).toBe("Falta dinero por cobrar.");
-    expect(errorDePago(10, [pago("4")], true, null)).toBe("Falta dinero por cobrar.");
+    expect(errorDePago(10, [pago("10", "5")], false, null)).toBe("El importe entregado en efectivo no cubre el total.");
+    expect(errorDePago(10, [pago("4")], false, cliente)).toBe("El importe cobrado no cubre el total.");
+    expect(errorDePago(10, [pago("4")], true, null)).toBe("El importe cobrado no cubre el total.");
     expect(errorDePago(10, [pago("4")], true, cliente)).toBe("");
-    expect(errorDePago(10, [pago("11")], false, cliente)).toBe("Se cobra de más.");
+    expect(errorDePago(10, [pago("11")], false, cliente)).toBe("El importe cobrado supera el total.");
   });
 
   it("hace identificadores que el servidor entiende aunque se entre por http", () => {
@@ -139,15 +139,15 @@ describe("Poner artículos", () => {
     await anadir(/Pan de molde/);
     await cobrarDe("3,52");
     expect(lineas()[0]).toMatch(/Agua 1,5 l0,66 €.*2.*1,32 €/);
-    expect(lineas()[1]).toContain("No queda");
-    pulsar("Quitar una de Pan de molde");
+    expect(lineas()[1]).toContain("Sin existencias");
+    pulsar("Restar una unidad de Pan de molde");
     pulsar("Añadir una de Agua 1,5 l");
     await cobrarDe("1,98");
     expect(lineas()).toHaveLength(1);
     // Sin precio: el de su tarifa lo pone el servidor.
     expect(mandados("/tickets/prever").pop()).toEqual({ clienteId: null, completa: false, lineas: [{ productoId: "p1", descripcion: null, cantidad: 3, precioConIva: null, porcentajeDescuento: null, codigoIva: null }] });
     pulsar("Vaciar");
-    expect(screen.getByText("Lee un código o toca un artículo.")).toBeInTheDocument();
+    expect(screen.getByText("Lee un código o selecciona un artículo.")).toBeInTheDocument();
     expect(papel().getByRole("button", { name: /^Cobrar/ })).toBeDisabled();
   });
 
@@ -158,7 +158,7 @@ describe("Poner artículos", () => {
     await leer("18410000000014");
     await waitFor(() => expect(lineas()[0]).toContain("7"));
     await leer("4006381333931");
-    expect(await screen.findByText("Ningún artículo tiene el código 4006381333931.")).toBeInTheDocument();
+    expect(await screen.findByText("Sin artículos con el código 4006381333931.")).toBeInTheDocument();
     expect(buscador().value).toBe("4006381333931");
     expect(lineas()).toHaveLength(1);
   });
@@ -220,16 +220,16 @@ describe("Cambiar una línea", () => {
     d = within(await screen.findByRole("dialog", { name: "Miel" }));
     fireEvent.change(d.getByLabelText("Precio con IVA"), { target: { value: "9" } });
     fireEvent.change(d.getByLabelText("Descuento %"), { target: { value: "50" } });
-    expect(d.getByText(/Quedaría en/)).toHaveTextContent("Quedaría en 9,00 € con el 50 % de descuento.");
+    expect(d.getByText(/Resultado/)).toHaveTextContent("Resultado 9,00 € con el 50 % de descuento.");
     pulsar("Cambiar", d);
     await cobrarDe("9,00");
-    expect(lineas()[0]).toContain("a mano");
+    expect(lineas()[0]).toContain("manual");
 
     fireEvent.click(screen.getByTitle("Cambiar la línea"));
-    pulsar("Volver al precio de su tarifa", within(await screen.findByRole("dialog", { name: "Miel" })));
+    pulsar("Aplicar precio de tarifa", within(await screen.findByRole("dialog", { name: "Miel" })));
     await cobrarDe("20,00");
     fireEvent.click(screen.getByTitle("Cambiar la línea"));
-    pulsar("Quitar del ticket", within(await screen.findByRole("dialog", { name: "Miel" })));
+    pulsar("Eliminar línea", within(await screen.findByRole("dialog", { name: "Miel" })));
     expect(screen.queryByTitle("Cambiar la línea")).toBeNull();
   });
 
@@ -241,11 +241,11 @@ describe("Cambiar una línea", () => {
     fireEvent.click(screen.getByTitle("Cambiar la línea"));
     const d = within(await screen.findByRole("dialog", { name: "Miel" }));
     expect(d.getByLabelText("Precio con IVA")).toBeDisabled();
-    expect(d.getByText("Su tarifa no deja cambiar el precio.")).toBeInTheDocument();
+    expect(d.getByText("La tarifa no permite cambiar el precio.")).toBeInTheDocument();
     pulsar("Cancelar", d);
     pulsar("Descuento");
     const todo = within(await screen.findByRole("dialog", { name: "Descuento en todo el ticket" }));
-    expect(todo.getByRole("note")).toHaveTextContent("Uno no lo admite y se queda como está.");
+    expect(todo.getByRole("note")).toHaveTextContent("1 no compatible: no cambia.");
     fireEvent.change(todo.getByLabelText("Descuento %"), { target: { value: "10" } });
     pulsar("Aplicar", todo);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -258,10 +258,10 @@ describe("Cambiar una línea", () => {
     pulsar("Otro concepto");
     const d = within(await screen.findByRole("dialog", { name: "Otro concepto" }));
     pulsar("Añadir", d);
-    expect(await d.findByRole("alert")).toHaveTextContent("Escribe qué es.");
+    expect(await d.findByRole("alert")).toHaveTextContent("Indica el concepto.");
     fireEvent.change(d.getByLabelText("Descripción"), { target: { value: "Arreglo" } });
     pulsar("Añadir", d);
-    await waitFor(() => expect(d.getByRole("alert")).toHaveTextContent("Escribe su precio."));
+    await waitFor(() => expect(d.getByRole("alert")).toHaveTextContent("Indica su precio."));
     fireEvent.change(d.getByLabelText("Precio con IVA"), { target: { value: "5.5" } });
     pulsar("Añadir", d);
     await cobrarDe("15,50");
@@ -312,7 +312,7 @@ describe("Cobrar", () => {
     pulsar("Tarjeta", d);
     expect(d.queryByLabelText("Entregado")).toBeNull();
     fireEvent.change(d.getByLabelText("Importe en tarjeta"), { target: { value: "6" } });
-    expect(d.getByText(/Faltan 4,00 €/)).toHaveTextContent("Para dejarlos a deber, di qué cliente es.");
+    expect(d.getByText(/Faltan 4,00 €/)).toHaveTextContent("Para dejar importe pendiente, identifica al cliente.");
     expect(d.getByRole("button", { name: /^Cobrar 10/ })).toBeDisabled();
     pulsar("Efectivo", d);
     expect(d.getByLabelText("Importe en efectivo")).toHaveValue(4);
@@ -330,9 +330,9 @@ describe("Cobrar", () => {
     await conCliente();
     const d = await abrirCobro("5,00");
     fireEvent.change(d.getByLabelText("Importe en efectivo"), { target: { value: "2" } });
-    fireEvent.click(d.getByLabelText("Bar La Plaza SL queda a deber 3,00 €"));
+    fireEvent.click(d.getByLabelText("Bar La Plaza SL queda pendiente 3,00 €"));
     pulsar("Cobrar 2,00 € y emitir ticket", d);
-    expect(await papel().findByText("Queda a deber 3,00 €")).toBeInTheDocument();
+    expect(await papel().findByText("Pendiente de cobro 3,00 €")).toBeInTheDocument();
     expect(mandados("/tickets")[0]).toMatchObject({ clienteId: "c1", cobros: [{ metodo: "Efectivo", importe: 2 }] });
   });
 
@@ -344,7 +344,7 @@ describe("Cobrar", () => {
     expect(d.getByText("Un ticket no puede pasar de 3.000,00 €.")).toBeInTheDocument();
     expect(d.getByRole("button", { name: /^Cobrar 10/ })).toBeDisabled();
     mas = {};
-    pulsar("Hacer factura", d);
+    pulsar("Crear factura", d);
     fireEvent.change(await d.findByLabelText("Cliente"), { target: { value: "bar" } });
     fireEvent.mouseDown(await d.findByRole("option", { name: /Bar La Plaza/ }));
     fireEvent.click(await d.findByRole("button", { name: boton("Cobrar 5,00 €") }));
@@ -373,9 +373,9 @@ describe("Cobrar", () => {
     montar();
     await anadir(/Miel/);
     const d = await abrirCobro("10,00");
-    expect(d.queryByRole("group", { name: "Con qué paga" })).toBeNull();
+    expect(d.queryByRole("group", { name: "Forma de pago" })).toBeNull();
     pulsar("Emitir ticket", d);
-    expect(await papel().findByText("Queda a deber 10,00 €")).toBeInTheDocument();
+    expect(await papel().findByText("Pendiente de cobro 10,00 €")).toBeInTheDocument();
     expect(mandados("/tickets")[0]).toMatchObject({ cobros: null });
   });
 
@@ -412,16 +412,16 @@ describe("Los tickets a medias", () => {
     await anadir(/Miel/);
     await cobrarDe("10,00");
     fireEvent.keyDown(window, { key: "F8" });
-    const nombre = within(await screen.findByRole("dialog", { name: "Dejar el ticket a medias" }));
+    const nombre = within(await screen.findByRole("dialog", { name: "Aparcar ticket" }));
     fireEvent.change(nombre.getByLabelText("Nombre"), { target: { value: "Señora del perro" } });
     pulsar("Guardar", nombre);
-    await waitFor(() => expect(papel().getByRole("button", { name: "A medias 2" })).toBeInTheDocument());
+    await waitFor(() => expect(papel().getByRole("button", { name: "En curso 2" })).toBeInTheDocument());
     expect(mandados("/tickets/aparcados")[0]).toEqual({ nombre: "Señora del perro", clienteId: null, conFactura: false, total: 10, lineas: [{ productoId: "p3", descripcion: "Miel", cantidad: 1, precioConIva: null, descuento: null, codigoIva: null }] });
 
     await anadir(/Agua/);
     await cobrarDe("0,66");
-    pulsar("A medias 2");
-    const lista = within(await screen.findByRole("dialog", { name: "Tickets a medias" }));
+    pulsar("En curso 2");
+    const lista = within(await screen.findByRole("dialog", { name: "Tickets aparcados" }));
     expect((await lista.findByText("Mesa 4")).closest("li")).toHaveTextContent("1 línea");
     pulsar("Seguir", lista);
     await cobrarDe("2,20");
@@ -432,13 +432,13 @@ describe("Los tickets a medias", () => {
   it("si otro se ha adelantado, lo dice y no toca lo que hay", async () => {
     datos["/tickets/aparcados"] = [MESA];
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "A medias 1" }));
-    const lista = within(await screen.findByRole("dialog", { name: "Tickets a medias" }));
+    fireEvent.click(await screen.findByRole("button", { name: "En curso 1" }));
+    const lista = within(await screen.findByRole("dialog", { name: "Tickets aparcados" }));
     post.mockRejectedValueOnce(new ApiError("Ese ticket ya no está a medias.", 404));
     fireEvent.click(await lista.findByRole("button", { name: "Seguir" }));
     expect(await screen.findByText("Ese ticket ya no está a medias.")).toBeInTheDocument();
     pulsar("Borrar Mesa 4", lista);
-    expect(await lista.findByText("No hay ninguno.")).toBeInTheDocument();
+    expect(await lista.findByText("No hay tickets.")).toBeInTheDocument();
     expect(del).toHaveBeenCalledWith("/tickets/aparcados/a1");
   });
 });

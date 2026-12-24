@@ -82,21 +82,21 @@ const buscar = async (etiqueta: string, texto: string, cual: RegExp) => {
   fireEvent.mouseDown(await screen.findByRole("option", { name: cual }));
 };
 const mandado = (ruta: string) => post.mock.calls.filter((c) => c[0] === ruta).pop()?.[1];
-const seFacturaA = () => screen.queryByText("Se factura a", { selector: ".elegido-documento span" })?.closest("p")?.querySelector("strong")?.textContent;
+const seFacturaA = () => screen.queryByText("Facturar a", { selector: ".elegido-documento span" })?.closest("p")?.querySelector("strong")?.textContent;
 
 describe("El documento de un cliente que paga otro", () => {
   it("el pedido sale con quien lo paga, con su forma de pago y su recargo, y se puede dejar en el que lo recibe", async () => {
     montar("/pedidos-venta/nuevo", "/pedidos-venta", <PedidosVenta />);
     await buscar("Cliente", "tie", /Tienda Uno/);
     await waitFor(() => expect(seFacturaA()).toBe("Central SA"));
-    expect(screen.getByRole("option", { name: "La de quien lo paga · Giro 60 días" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Según cliente de facturación · Giro 60 días" })).toBeInTheDocument();
     await buscar("Añadir un artículo", "nar", /Naranja/);
     await screen.findByLabelText("Cantidad de Naranja");
     // El precio sale de su tarifa; el impuesto de los envases, de quien lo paga.
     await waitFor(() => expect(post).toHaveBeenCalledWith("/precios-venta", expect.objectContaining({ clienteId: "c1", facturarAId: "p" })));
 
-    pulsar("Facturar al que lo recibe");
-    expect(await screen.findByRole("option", { name: "La del cliente · Contado" })).toBeInTheDocument();
+    pulsar("Facturar al receptor");
+    expect(await screen.findByRole("option", { name: "Según cliente · Contado" })).toBeInTheDocument();
     expect(seFacturaA()).toBeUndefined();
     pulsar("Confirmar pedido");
     await waitFor(() => expect(mandado("/pedidos-venta")).toMatchObject({ clienteId: "c1", facturarAId: NINGUNO }));
@@ -108,9 +108,9 @@ describe("El documento de un cliente que paga otro", () => {
     montar("/pedidos-venta/nuevo", "/pedidos-venta", <PedidosVenta />);
     await buscar("Cliente", "tie", /Tienda Uno/);
     await buscar("Añadir un artículo", "nar", /Naranja/);
-    expect(await screen.findByText(/En la factura se añade además Gestión de la central/)).toBeInTheDocument();
-    pulsar("Facturar al que lo recibe");
-    expect(await screen.findByText(/En la factura se añade además Reparto a tienda/)).toBeInTheDocument();
+    expect(await screen.findByText(/Se añade al facturar: Gestión de la central/)).toBeInTheDocument();
+    pulsar("Facturar al receptor");
+    expect(await screen.findByText(/Se añade al facturar: Reparto a tienda/)).toBeInTheDocument();
   });
 
   it("a quien no le va igual el IVA se le pone otra vez a las líneas, y al volver recuperan el de su artículo", async () => {
@@ -119,16 +119,16 @@ describe("El documento de un cliente que paga otro", () => {
     await waitFor(() => expect(seFacturaA()).toBe("Central SA"));
     await buscar("Añadir un artículo", "nar", /Naranja/);
     expect(await screen.findByLabelText("Impuesto de Naranja")).toHaveValue("IVA4");
-    pulsar("Cambiar a quién se factura");
-    await buscar("Se factura a", "lyon", /Lyon Fruits/);
+    pulsar("Cambiar cliente de facturación");
+    await buscar("Facturar a", "lyon", /Lyon Fruits/);
     await waitFor(() => expect(seFacturaA()).toBe("Lyon Fruits"));
     // Con el del régimen del que paga no hay nada que elegir.
     await waitFor(() => expect(screen.queryByLabelText("Impuesto de Naranja")).toBeNull());
     expect(screen.getByTitle("Intracomunitaria")).toBeInTheDocument();
-    pulsar("Facturar al que lo recibe");
+    pulsar("Facturar al receptor");
     await waitFor(() => expect(screen.getByLabelText("Impuesto de Naranja")).toHaveValue("IVA4"));
     pulsar("Facturar a otro cliente");
-    pulsar("Dejarlo como estaba");
+    pulsar("Restaurar");
     expect(boton("Facturar a otro cliente")).toBeInTheDocument();
   });
 
@@ -137,15 +137,15 @@ describe("El documento de un cliente que paga otro", () => {
     await buscar("Cliente", "tie", /Tienda Uno/);
     await waitFor(() => expect(seFacturaA()).toBe("Central SA"));
     // Elegir al que lo recibe es dejarlo en él.
-    pulsar("Cambiar a quién se factura");
-    await buscar("Se factura a", "tie", /Tienda Uno/);
+    pulsar("Cambiar cliente de facturación");
+    await buscar("Facturar a", "tie", /Tienda Uno/);
     await waitFor(() => expect(seFacturaA()).toBeUndefined());
   });
 
   it("en el pedido guardado se cambia mientras no se haya entregado nada", async () => {
     montar("/pedidos-venta/o1", "/pedidos-venta", <PedidosVenta />);
     await waitFor(() => expect(seFacturaA()).toBe("Central SA"));
-    pulsar("Facturar al que lo recibe");
+    pulsar("Facturar al receptor");
     await waitFor(() => expect(seFacturaA()).toBeUndefined());
     pulsar(/^Guardar/);
     await waitFor(() => expect(put).toHaveBeenCalledWith("/pedidos-venta/o1", expect.objectContaining({ facturarAId: NINGUNO }), undefined));
@@ -155,8 +155,8 @@ describe("El documento de un cliente que paga otro", () => {
     datos["/pedidos-venta/o1"] = pedido({ conMovimiento: true, estado: "Servido", situacion: "ServidoParcial" });
     montar("/pedidos-venta/o1", "/pedidos-venta", <PedidosVenta />);
     expect((await screen.findAllByText("Central SA")).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Cambiar a quién se factura" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Facturar al que lo recibe" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cambiar cliente de facturación" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Facturar al receptor" })).toBeNull();
   });
 
   it("lo que ya está movido conserva su IVA, y se avisa de los documentos que iban a otro", () => {
@@ -177,10 +177,10 @@ describe("Facturar a quien lo paga", () => {
   it("albaranes de varios clientes que paga el mismo van en una factura, y se ve de quién es cada uno", async () => {
     datos["/albaranes-venta"] = { albaranes: [albaran(1), albaran(2), albaran(3, { facturarAId: null, facturarANombre: null })], hayMas: false };
     montar("/albaranes", "/albaranes", <AlbaranesVenta />);
-    expect((await screen.findByText("ALB-1")).closest("tr")).toHaveTextContent("Se factura a Central SA");
-    [1, 2, 3].forEach((n) => fireEvent.click(screen.getByLabelText(`Elegir ALB-${n}`)));
-    expect(screen.getByText("Se facturan a varios clientes: cada factura va a uno solo.")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Elegir ALB-3"));
+    expect((await screen.findByText("ALB-1")).closest("tr")).toHaveTextContent("Facturar a Central SA");
+    [1, 2, 3].forEach((n) => fireEvent.click(screen.getByLabelText(`Seleccionar ALB-${n}`)));
+    expect(screen.getByText("Los albaranes se facturan a clientes distintos: se necesita una factura por cliente.")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Seleccionar ALB-3"));
     fireEvent.click(within(screen.getByRole("toolbar")).getByText("Facturar"));
     const dialogo = await screen.findByRole("dialog");
     expect(await within(dialogo).findByText("Central SA")).toBeInTheDocument();
@@ -197,15 +197,15 @@ describe("Facturar a quien lo paga", () => {
       r.startsWith("/facturas/nueva") ? (r.includes("clienteId=p") ? { ...PARA, facturarA: null, documentos: [documento("v1", "Albarán", "ALB-1", TIENDA, CENTRAL), documento("v2", "Albarán", "ALB-2", { id: "c2", nombre: "Tienda Dos" }, CENTRAL)] } : { ...PARA, facturarA: CENTRAL, documentos: [] })
         : r.startsWith("/facturas/lista") ? { facturas: [], hayMas: false } : datos[r.split("?")[0]] ?? []));
     montar("/facturas/nuevo?cliente=c1", "/facturas", <Facturas />);
-    expect(await screen.findByText("Lo que se entrega a Tienda Uno se factura a Central SA.")).toBeInTheDocument();
+    expect(await screen.findByText("Las entregas a Tienda Uno se facturan a Central SA.")).toBeInTheDocument();
     pulsar("Facturar a Central SA");
     fireEvent.click(await screen.findByRole("button", { name: /^Recuperar de sus albaranes, pedidos y presupuestos/ }));
     const dialogo = await screen.findByRole("dialog");
     expect(within(dialogo).getByLabelText("Entregado a")).toHaveValue("c1");
-    expect(within(dialogo).getByLabelText("Elegir todo lo del albarán ALB-1")).toBeInTheDocument();
-    expect(within(dialogo).queryByLabelText("Elegir todo lo del albarán ALB-2")).toBeNull();
+    expect(within(dialogo).getByLabelText("Seleccionar todas las líneas del albarán ALB-1")).toBeInTheDocument();
+    expect(within(dialogo).queryByLabelText("Seleccionar todas las líneas del albarán ALB-2")).toBeNull();
     fireEvent.change(within(dialogo).getByLabelText("Entregado a"), { target: { value: "" } });
-    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del albarán ALB-2"));
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar todas las líneas del albarán ALB-2"));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir a la factura" }));
     expect(await screen.findByText(/ALB-2/, { selector: ".mono" })).toBeInTheDocument();
     expect(document.body.textContent).toContain("de Tienda Dos");
@@ -248,9 +248,9 @@ describe("La ficha del cliente", () => {
     montar("/clientes/c1", "/clientes", <Clientes />);
     await enComercial();
     expect(screen.getByText("Al mismo cliente")).toBeInTheDocument();
-    pulsar("Elegir a quién se factura");
-    await buscar("Se factura a", "cen", /Central SA/);
-    expect(await screen.findByText(/La factura, el IVA, la forma de pago y el riesgo son de Central SA/)).toBeInTheDocument();
+    pulsar("Seleccionar cliente de facturación");
+    await buscar("Facturar a", "cen", /Central SA/);
+    expect(await screen.findByText(/La factura, el IVA, la forma de pago y el riesgo corresponden a Central SA/)).toBeInTheDocument();
     pulsar(/^Guardar/);
     await waitFor(() => expect(put).toHaveBeenCalledWith("/clientes/c1", expect.objectContaining({ facturarAId: "p" })));
   });
@@ -259,7 +259,7 @@ describe("La ficha del cliente", () => {
     datos["/clientes/c1/facturados"] = [{ id: "c2", codigo: "C-2", nombre: "Tienda Dos", poblacion: "Alzira", activo: false }];
     const router = montar("/clientes/c1", "/clientes", <Clientes />);
     await enComercial();
-    const suyos = await screen.findByRole("region", { name: "Se le factura lo de otros clientes" });
+    const suyos = await screen.findByRole("region", { name: "Clientes facturados a este cliente" });
     expect(suyos).toHaveTextContent("Tienda Dos C-2 · Alzira · De baja");
     expect(screen.queryByText("Al mismo cliente")).toBeNull();
     fireEvent.click(within(suyos).getByText("Tienda Dos"));

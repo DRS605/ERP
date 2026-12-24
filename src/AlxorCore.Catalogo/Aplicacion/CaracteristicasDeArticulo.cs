@@ -174,7 +174,7 @@ public sealed class CaracteristicasDeArticulo
         if (valores.Zip(valores.Skip(1)).FirstOrDefault(p => p.First.Desde == p.Second.Desde) is { First: { } repetido })
         {
             return Resultado.Fallo<IReadOnlyList<CaracteristicaArticuloDto>>(Error.Validacion("caracteristica.fecha_repetida",
-                $"Hay dos valores desde el {repetido.Desde:dd/MM/yyyy}: deja uno."));
+                $"Dos valores desde el {repetido.Desde:dd/MM/yyyy}: elimina uno."));
         }
 
         var leidos = new List<(DateOnly Desde, ValorCaracteristica? Valor)>();
@@ -209,7 +209,7 @@ public sealed class CaracteristicasDeArticulo
         if (Falta(contexto, ReglasCaracteristica.Hoy(_reloj)) is { } falta && falta.Id == caracteristicaId)
         {
             return Resultado.Fallo<IReadOnlyList<CaracteristicaArticuloDto>>(Error.Validacion("caracteristica.obligatoria",
-                $"«{falta.Nombre}» es obligatoria en su familia: tiene que tener un valor hoy."));
+                $"«{falta.Nombre}» es obligatoria en su familia: indica un valor vigente hoy."));
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -380,7 +380,7 @@ public sealed class CaracteristicasDeArticulo
                 return Resultado.Fallo<Caracteristica>(ReglasCaracteristica.NoEncontrada);
             }
 
-            return EsAtributo(c.Id) ? Resultado.Fallo<Caracteristica>(Error.Validacion("caracteristica.de_variante", $"«{c.Nombre}» es lo que distingue a esta variante: no se cambia aquí."))
+            return EsAtributo(c.Id) ? Resultado.Fallo<Caracteristica>(Error.Validacion("caracteristica.de_variante", $"«{c.Nombre}» es la característica diferenciadora de esta variante: no se modifica aquí."))
                 : Ejes.Contains(c.Id) ? Resultado.Fallo<Caracteristica>(Error.Validacion("caracteristica.de_variantes", $"«{c.Nombre}» la tiene cada variante: no se pone en el artículo."))
                 : !c.Activa && !De(c.Id).Any() ? Resultado.Fallo<Caracteristica>(Error.Validacion("caracteristica.de_baja", $"La característica «{c.Nombre}» está de baja: reactívala para usarla."))
                 : Resultado.Ok(c);

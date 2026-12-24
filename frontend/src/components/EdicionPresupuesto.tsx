@@ -76,7 +76,7 @@ export function useEdicionPresupuesto(activo: boolean, inicial: () => Formulario
       setCliente(c);
       setEligiendo(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se ha podido empezar el presupuesto.");
+      setError(e instanceof Error ? e.message : "No se ha podido abrir el presupuesto.");
     }
   }, []);
   /** Los artículos se quedan, con los precios del otro cliente. */
@@ -90,7 +90,7 @@ export function useEdicionPresupuesto(activo: boolean, inicial: () => Formulario
 
   /** Lo que se manda al guardar; se queja de lo que falta. */
   function cuerpo() {
-    if (!cliente) throw new ErrorFicha("Elige para quién es el presupuesto.", "presupuesto");
+    if (!cliente) throw new ErrorFicha("Selecciona el cliente.", "presupuesto");
     const falta = faltaEnPresupuesto(form.lineas);
     if (falta) throw new ErrorFicha(falta, "presupuesto");
     return { ...cuerpoPresupuesto(cliente.id, form, suIva), ...cargos.cuerpo() };
@@ -121,10 +121,10 @@ export function pestanasEditables(e: EdicionDePresupuesto, { aviso, suAlmacen, s
           ) : cliente && <ClienteDocumento cliente={cliente} onOtroCliente={e.otroCliente} pagador={pagador} onPagador={e.cambiarPagador} />}
           {cliente && (
             <>
-              <EnCurso uno="Ya tiene un presupuesto sin contestar" varios="presupuestos sin contestar" ruta="/presupuestos" documentos={otros}
+              <EnCurso uno="Existe un presupuesto sin contestar" varios="presupuestos sin contestar" ruta="/presupuestos" documentos={otros}
                 detalle={(p) => `: ${eur(p.base)}, ${situacionPresupuesto(p).nombre.toLowerCase()}`} />
               <CamposPresupuesto form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={e.personas} suAlmacen={suAlmacen} serie={serie} divisa={{ moneda: e.moneda, cambiar: e.cambiarDivisa }} />
-              <h3 className="seccion-ficha">Lo que se ofrece</h3>
+              <h3 className="seccion-ficha">Líneas</h3>
               {aviso && <p className="aviso" role="note">{aviso}</p>}
               <LineasVenta documento="presupuesto" lineas={form.lineas} onCambio={e.setLineas} clienteId={cliente.id} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={e.impuestos} ivaRegimen={pagador.ivaRegimen}
                 conRecargo={pagador.conRecargo} cargos={e.cargos} />
@@ -134,6 +134,6 @@ export function pestanasEditables(e: EdicionDePresupuesto, { aviso, suAlmacen, s
       ),
     },
     envio: { id: "envio", titulo: "Envío", contenido: <CamposEnvio form={form} poner={poner} maestros={maestros} direcciones={e.direcciones ?? []} /> },
-    notas: { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en el presupuesto y en lo que salga de él" /> },
+    notas: { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en el presupuesto y sus documentos posteriores" /> },
   };
 }

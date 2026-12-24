@@ -176,11 +176,11 @@ public static class ReglasRectificacion
         {
             { Estado: not EstadoFactura.Emitida } => Error.Conflicto("factura.no_rectificable", "Solo una factura emitida puede rectificarse."),
             { EsCanje: true } => Error.Conflicto("rectificativa.de_canje",
-                $"La {factura.NumeroCompleto} se hizo a cambio de {(factura.Canjeados.Count == 1 ? $"{factura.Canjeados[0].Numero}: corrige ese ticket" : "varios tickets: corrige el que esté mal")} y saldrá también la factura con lo que cambia. Si lo que está mal son los datos del cliente, anúlala y haz otra."),
+                $"La {factura.NumeroCompleto} se hizo a cambio de {(factura.Canjeados.Count == 1 ? $"{factura.Canjeados[0].Numero}: corrige ese ticket" : "varios tickets: corrige el que esté mal")} y se emitirá también la factura rectificativa. Si el error está en los datos del cliente, anúlala y crea otra."),
             { EsDeImpago: true } => Error.Conflicto("rectificativa.de_impago",
                 $"La {factura.NumeroCompleto} no corrige la venta, solo recupera su IVA: si ya no procede, vuelve a repercutirlo desde «IVA de impagados»."),
             { MetodoRectificacion: MetodoRectificacion.Diferencias } => Error.Conflicto("rectificativa.es_diferencia",
-                $"La {factura.NumeroCompleto} solo lleva lo que cambia de {(factura.Rectificadas.Count == 1 ? $"la {factura.Rectificadas[0].Numero}: corrige esa" : "otras: corrige esas")}."),
+                $"La {factura.NumeroCompleto} solo incluye los cambios de {(factura.Rectificadas.Count == 1 ? $"la {factura.Rectificadas[0].Numero}: corrige esa" : "otras: corrige esas")}."),
             _ => null,
         };
     }
@@ -191,7 +191,7 @@ public static class ReglasRectificacion
         ArgumentNullException.ThrowIfNull(facturas);
         if (facturas.Count == 0)
         {
-            return Error.Validacion("rectificativa.sin_facturas", "Di qué factura se corrige.");
+            return Error.Validacion("rectificativa.sin_facturas", "Indica la factura a rectificar.");
         }
 
         if (facturas.Select(SePuedeCorregir).FirstOrDefault(e => e is not null) is { } noSePuede)
@@ -217,7 +217,7 @@ public static class ReglasRectificacion
 
         if (facturas.Any(f => f.PorcentajeIrpf != primera.PorcentajeIrpf))
         {
-            return Error.Validacion("rectificativa.varias_retenciones", "Las facturas llevan retenciones distintas: corrígelas por separado.");
+            return Error.Validacion("rectificativa.varias_retenciones", "Las facturas tienen retenciones distintas: rectifícalas por separado.");
         }
 
         return facturas.Any(f => EsDeTicket(f) != EsDeTicket(primera))
@@ -235,12 +235,12 @@ public static class ReglasRectificacion
 
         if (EsDeImpago(datos.Causa))
         {
-            return Error.Validacion("rectificativa.de_impago", "El IVA de lo que el cliente no paga se recupera desde «IVA de impagados»: la venta no cambia.");
+            return Error.Validacion("rectificativa.de_impago", "El IVA de los impagos se recupera desde «IVA de impagados»: la venta no cambia.");
         }
 
         if (datos.Causa == CausaRectificacion.Otra && string.IsNullOrWhiteSpace(datos.Motivo))
         {
-            return Error.Validacion("rectificativa.sin_motivo", "Di por qué se rectifica la factura.");
+            return Error.Validacion("rectificativa.sin_motivo", "Indica la causa de la rectificación.");
         }
 
         if (MotivoLargo(datos.Motivo) is { } largo)
@@ -254,7 +254,7 @@ public static class ReglasRectificacion
             TipoRectificativa.R5 when !deTicket => Error.Validacion("rectificativa.tipo_no_valido", "La clave R5 es solo para corregir facturas simplificadas."),
             not TipoRectificativa.R5 when deTicket => Error.Validacion("rectificativa.tipo_no_valido", "Una factura simplificada se corrige siempre con la clave R5."),
             TipoRectificativa.R2 or TipoRectificativa.R3 => Error.Validacion("rectificativa.tipo_no_valido",
-                "Las claves R2 y R3 son para recuperar el IVA de lo que el cliente no paga, y no corrigen la venta."),
+                "Las claves R2 y R3 son para recuperar el IVA de los impagos y no corrigen la venta."),
             { } tipo when !Enum.IsDefined(tipo) => Error.Validacion("rectificativa.tipo_no_valido", "La clave de la rectificativa no es válida."),
             _ => null,
         };

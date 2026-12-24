@@ -277,9 +277,9 @@ public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
         (await LeerAsync(k.Api, $"/ventas/traza?tipo=CartaPorte&id={Id(carta)}")).EnumerateArray().Select(d => Id(d)).Should().Contain([Id(uno), Id(dos), Id(factura), Id(carta)]);
         var numero = Texto(carta, "numeroCompleto");
         (await ErrorAsync(k.Api.PostAsJsonAsync($"/albaranes-venta/{Id(dos)}/anular", new { Motivo = "Error" }), HttpStatusCode.Conflict)).Should()
-            .Be(("albaranventa.con_carta", $"El albarán va en la carta de porte {numero}: quítalo de la carta antes, o anúlala."));
+            .Be(("albaranventa.con_carta", $"El albarán va en la carta de porte {numero}: retira antes el albarán de la carta o anúlala."));
         (await ErrorAsync(k.Api.PostAsJsonAsync($"/facturas/{Id(factura)}/anular", new { Motivo = "Error" }), HttpStatusCode.Conflict)).Should()
-            .Be(("factura.con_carta", $"Lo que entrega la factura va en la carta de porte {numero}: quítala de la carta antes, o anula la carta."));
+            .Be(("factura.con_carta", $"La mercancía de la factura está en la carta de porte {numero}: retira antes la factura de la carta o anúlala."));
 
         // Corregir algo de la carta conserva sus envíos; un destino sin decir de cuál no se admite.
         var ruta = $"/cartas-porte/{Id(carta)}";
@@ -304,13 +304,13 @@ public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
         var servicios = await ServirAsync(k, [(k.Montaje, "Montaje", 1m)]);
 
         var vehiculos = await LeerAsync(k.Api, $"/cartas-porte/propuesta?albaranId={Id(uno)}&albaranId={Id(dos)}&albaranId={Id(servicios)}");
-        Textos(vehiculos, "avisos").Should().Equal($"El albarán {Texto(servicios, "numeroCompleto")} solo lleva servicios: no va en la carta.", "Los documentos llevan vehículos distintos (4521KBD, 9999ZZZ): elige el de este transporte.");
+        Textos(vehiculos, "avisos").Should().Equal($"El albarán {Texto(servicios, "numeroCompleto")} solo contiene servicios: no va en la carta.", "Los documentos tienen vehículos distintos (4521KBD, 9999ZZZ): selecciona el de este transporte.");
         var carta = vehiculos.GetProperty("carta");
         (Lista(carta, "envios").Count, Texto(carta, "transportistaNombre"), Texto(carta, "matricula")).Should().Be((2, "Transportes Bajo Aragón SL", null));
 
         var r = await k.Api.PostAsJsonAsync("/cartas-porte", new { Envios = new[] { new { AlbaranId = Id(uno) }, new { AlbaranId = Id(tres) } } });
         var guardada = await JsonAsync(r, HttpStatusCode.Created);
-        JsonSerializer.Deserialize<List<string>>(Uri.UnescapeDataString(r.Headers.GetValues("X-Avisos").Single())).Should().Equal("Los documentos llevan transportistas distintos (Transportes Bajo Aragón SL, Frío Teruel SL): elige el que hace este transporte.");
+        JsonSerializer.Deserialize<List<string>>(Uri.UnescapeDataString(r.Headers.GetValues("X-Avisos").Single())).Should().Equal("Los documentos tienen transportistas distintos (Transportes Bajo Aragón SL, Frío Teruel SL): selecciona el de este transporte.");
         (guardada.GetProperty("transportistaId").ValueKind, Texto(guardada, "matricula")).Should().Be((JsonValueKind.Null, null), "no se elige uno por su cuenta");
 
         // De una factura sin almacén se sabe de cuál salió. Lo que dicen todos igual va en la carta, no en cada envío.
@@ -337,7 +337,7 @@ public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
         var albaran = await ServirAsync(k, [(k.Pintura, "Esmalte", 4m)]);
         var facturado = await JsonDeAsync(k.Api.PostAsJsonAsync("/albaranes-venta/facturar", new { AlbaranIds = new[] { Id(albaran) } }));
         (await IntentarAsync(Id(facturado))).Should()
-            .Be(("cartaporte.factura_con_albaran", $"Lo de la factura {Texto(facturado, "numeroCompleto")} se entregó con el albarán {Texto(albaran, "numeroCompleto")}: haz la carta con él."));
+            .Be(("cartaporte.factura_con_albaran", $"La factura {Texto(facturado, "numeroCompleto")} se entregó con el albarán {Texto(albaran, "numeroCompleto")}: crea la carta con él."));
 
         var directa = await FacturarAsync(k.Api, k.Cliente, Vendida(k.Pintura, "Esmalte", 2m));
         var abono = await JsonDeAsync(k.Api.PostAsJsonAsync($"/facturas/{Id(directa)}/rectificar", new { Motivo = "Precio", Lineas = new[] { Vendida(k.Pintura, "Esmalte", 1m) } }));

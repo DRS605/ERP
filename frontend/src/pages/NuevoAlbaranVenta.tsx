@@ -57,16 +57,16 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   /** Con el cliente llegan su cabecera habitual y lo que tiene por servir. */
   async function empezar(c: Cliente, documento?: string) {
     setError("");
-    if (c.esPotencial) return setError(`${c.nombre} es un cliente potencial: solo se le hacen presupuestos.`);
+    if (c.esPotencial) return setError(`${c.nombre} es un cliente potencial: solo admite presupuestos.`);
     try {
       const suyo = await api.get<ParaAlbaran>(`/albaranes-venta/nuevo?clienteId=${c.id}`);
       const d = documento ? suyo.documentos.find((x) => x.id === documento) : undefined;
-      if (documento && !d) setError("A ese documento no le queda nada por entregar.");
+      if (documento && !d) setError("El documento no tiene cantidades pendientes de entregar.");
       setCliente(c);
       setPara(suyo);
       if (d) setLineas((antes) => conRecuperadas(antes, d.lineas.map((l) => lineaRecuperada(d, l))));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se ha podido empezar el albarán.");
+      setError(e instanceof Error ? e.message : "No se ha podido abrir el albarán.");
     }
   }
   useEffect(() => {
@@ -94,7 +94,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   }, [propuesta]);
 
   async function guardar() {
-    if (!cliente) throw new ErrorFicha("Elige a quién se le entrega.", "albaran");
+    if (!cliente) throw new ErrorFicha("Selecciona el cliente.", "albaran");
     const falta = faltaEnLineas(form.lineas);
     if (falta) throw new ErrorFicha(falta, "albaran");
     try {
@@ -112,7 +112,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   const otros = para?.albaranes === "Juntos" && form.lineas.some((l) => l.origen?.tipo === "Pedido") ? para.documentos.filter((d) => d.tipo === "Pedido" && !puestos.has(d.id)) : [];
   return (
     <ContextoMoneda.Provider value={moneda}>
-      <Ficha titulo="Nuevo albarán" sigueAbierta textoGuardar="Hacer el albarán" onCerrar={onCerrar} onGuardar={guardar} subtitulo={cliente && <span>{cliente.nombre}</span>}
+      <Ficha titulo="Nuevo albarán" sigueAbierta textoGuardar="Crear albarán" onCerrar={onCerrar} onGuardar={guardar} subtitulo={cliente && <span>{cliente.nombre}</span>}
         pestanas={[
           {
             id: "albaran", titulo: "Albarán",
@@ -125,11 +125,11 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
                 {cliente && (
                   <>
                     <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} serie={numeracion.campo} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
-                    <h3 className="seccion-ficha">Lo que se entrega</h3>
+                    <h3 className="seccion-ficha">Líneas</h3>
                     {[varios, otrosPagadores].filter(Boolean).map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
                     {otros.length > 0 && (
                       <p className="aviso" role="note">
-                        Este cliente quiere sus pedidos en un solo albarán, y {otros.length === 1 ? `le falta el ${otros[0].numeroCompleto}` : `le faltan otros ${otros.length}`}.{" "}
+                        Cliente con albarán único por entrega. {otros.length === 1 ? `Pedido pendiente: ${otros[0].numeroCompleto}` : `Pedidos pendientes: ${otros.length}`}.{" "}
                         <button type="button" className="enlace" onClick={() => setLineas((antes) => otros.reduce((ls, d) => conRecuperadas(ls, d.lineas.map((l) => lineaRecuperada(d, l))), antes))}>{otros.length === 1 ? "Añadirlo" : "Añadirlos"}</button>
                       </p>
                     )}

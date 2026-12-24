@@ -21,9 +21,9 @@ export function CambiarDatosArticulos({ alcances, onCerrar, onAplicados }: Props
   const { previo, error } = usePrevioFichas("/productos/modificar", cuerpo);
 
   async function guardar() {
-    if (!cuerpo) throw new Error("motivo" in pedido ? pedido.motivo : "Elige qué dato se cambia.");
+    if (!cuerpo) throw new Error("motivo" in pedido ? pedido.motivo : "Selecciona el dato a modificar.");
     if (error) throw new Error(error);
-    if (previo && previo.cambian === 0) throw new Error("Con estos datos no cambia ningún artículo.");
+    if (previo && previo.cambian === 0) throw new Error("Sin artículos modificados.");
     onAplicados(resumenFichas(await api.post<ResultadoFichas>("/productos/modificar", { ...cuerpo, previsualizar: false }), "cambiar"));
   }
 

@@ -157,12 +157,12 @@ public sealed class UnidadMedida : RaizAgregadoGrupo<Guid>
 
         if (codigo.Length > LongitudMaximaCodigo)
         {
-            return Fallo("unidad.codigo_largo", $"El código de la unidad tiene como mucho {LongitudMaximaCodigo} caracteres.");
+            return Fallo("unidad.codigo_largo", $"El código de la unidad admite {LongitudMaximaCodigo} caracteres como máximo.");
         }
 
         if (codigo.Any(c => char.IsControl(c) || c is ',' or ';'))
         {
-            return Fallo("unidad.codigo_invalido", "El código de la unidad no puede llevar comas, puntos y comas ni saltos de línea.");
+            return Fallo("unidad.codigo_invalido", "El código de la unidad no admite comas, puntos y comas ni saltos de línea.");
         }
 
         if (nombre is null)
@@ -172,13 +172,13 @@ public sealed class UnidadMedida : RaizAgregadoGrupo<Guid>
 
         if (nombre.Length > LongitudMaximaNombre || plural is { Length: > LongitudMaximaNombre })
         {
-            return Fallo("unidad.nombre_largo", $"El nombre y el plural tienen como mucho {LongitudMaximaNombre} caracteres.");
+            return Fallo("unidad.nombre_largo", $"El nombre y el plural admiten {LongitudMaximaNombre} caracteres como máximo.");
         }
 
         var sinonimos = NormalizarSinonimos(datos.Sinonimos, codigo);
         if (sinonimos is { Length: > LongitudMaximaSinonimos })
         {
-            return Fallo("unidad.sinonimos_largos", $"Las otras formas de escribirla ocupan como mucho {LongitudMaximaSinonimos} caracteres.");
+            return Fallo("unidad.sinonimos_largos", $"Los sinónimos admiten {LongitudMaximaSinonimos} caracteres como máximo.");
         }
 
         if (edi is not null && (edi.Length is < 2 or > LongitudMaximaCodigoEdi || !edi.All(char.IsAsciiLetterOrDigit)))
@@ -221,7 +221,7 @@ public sealed class UnidadMedida : RaizAgregadoGrupo<Guid>
         var origen = ListaEstandar.FirstOrDefault(u => u.Codigo == CodigoEstandar);
         if (origen is null)
         {
-            return Resultado.Fallo(Error.Conflicto("unidad.no_estandar", $"«{Codigo}» es una unidad propia: no tiene datos de origen a los que volver."));
+            return Resultado.Fallo(Error.Conflicto("unidad.no_estandar", $"«{Codigo}» es una unidad propia: no tiene valores estándar que restablecer."));
         }
 
         var propios = Sinonimos;

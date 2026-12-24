@@ -105,7 +105,7 @@ describe("Compras: pedidos, solicitudes, reposición", () => {
     expect(screen.getByLabelText("Total del pedido")).toHaveTextContent("153,90");
 
     fireEvent.change(screen.getByLabelText("Precio línea 1"), { target: { value: "17" } });
-    expect(screen.getByText(/Su precio es 18,00 € −10\+5 %/)).toBeInTheDocument();
+    expect(screen.getByText(/Precio del proveedor/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Descuento línea 1"), { target: { value: "40+" } });
     fireEvent.click(screen.getByText("Crear pedido"));
     expect(await screen.findByText(/Línea 1: «40\+» no es un descuento/)).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe("Compras: pedidos, solicitudes, reposición", () => {
     fireEvent.click(await screen.findByText("Recibir"));
     expect(await screen.findByText("Un precio ha cambiado")).toBeInTheDocument();
     expect(screen.getByText("+21 %")).toBeInTheDocument();
-    const guardar = screen.getByLabelText(/Guardarlos como precios del proveedor/);
+    const guardar = screen.getByLabelText(/Guardar como precios del proveedor/);
     expect(guardar).toBeChecked();
     fireEvent.click(guardar);
     fireEvent.click(screen.getByText("Registrar recepción"));
@@ -148,13 +148,13 @@ describe("Compras: pedidos, solicitudes, reposición", () => {
       : r.startsWith("/compras/precio?") ? { ...TARIFA, precioNeto: 13 } : []));
     post.mockResolvedValue({ pedidos: [{ id: "pc9", numeroCompleto: "PC2026/000009" }], sinProveedor: [], errores: [] });
     montar(Reposicion);
-    expect(await screen.findByText("Se creará un pedido")).toBeInTheDocument();
+    expect(await screen.findByText("Pedido a crear")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Crear pedido"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/reposicion/generar", { criterio: "Habitual", encargos: [{ productoId: "p1", almacenId: null, proveedorId: "prov1", cantidad: 3 }] }));
 
-    fireEvent.change(await screen.findByLabelText("Cómo se repone Papel A4"), { target: { value: "compra:prov2" } });
+    fireEvent.change(await screen.findByLabelText("Reposición de Papel A4"), { target: { value: "compra:prov2" } });
     expect(screen.getByLabelText("Cantidad de Papel A4")).toHaveValue(10);
-    expect(screen.getByText(/Su pedido mínimo es de 200,00/)).toBeInTheDocument();
+    expect(screen.getByText(/Pedido mínimo: 200,00/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Cantidad de Papel A4"), { target: { value: "20" } });
     // Otra cantidad, otro precio: 20 cajas a 13 €.
     await waitFor(() => expect(screen.getAllByText(/260,00/).length).toBeGreaterThan(0));
@@ -169,7 +169,7 @@ describe("Compras: pedidos, solicitudes, reposición", () => {
     montar(Reposicion);
     expect(await screen.findByText(/está bloqueado para pedidos: calidad/)).toBeInTheDocument();
     expect(screen.getByText("Crear pedido")).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Cómo se repone Papel A4"), { target: { value: "compra:prov3" } });
+    fireEvent.change(screen.getByLabelText("Reposición de Papel A4"), { target: { value: "compra:prov3" } });
     fireEvent.click(screen.getByText("Crear pedido"));
     expect(await screen.findByText("Otro SL está de baja.")).toBeInTheDocument();
   });

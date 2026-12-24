@@ -215,7 +215,7 @@ public sealed class CrearProducto
         if (producto.Seguimiento == SeguimientoArticulo.Serie && datos.StockInicial != 1m)
         {
             return Resultado.Fallo(Error.Validacion("producto.stock_inicial_serie",
-                "Cada unidad entra con su número de serie: da de alta el artículo sin stock inicial y registra después la entrada con sus números."));
+                "Cada unidad requiere su número de serie: da de alta el artículo sin stock inicial y registra después la entrada con sus números."));
         }
 
         if (datos.LoteInicial?.Trim().Length > LoteMovimiento.LongitudMaxima)
@@ -225,8 +225,8 @@ public sealed class CrearProducto
 
         return string.IsNullOrWhiteSpace(datos.LoteInicial)
             ? Resultado.Fallo(Error.Validacion("producto.stock_inicial_sin_lote", producto.Seguimiento == SeguimientoArticulo.Serie
-                ? "Indica el número de serie de la unidad con la que empieza."
-                : "Indica el lote del stock inicial: el artículo va por lotes."))
+                ? "Indica el número de serie de la unidad inicial."
+                : "Indica el lote del stock inicial: el artículo se gestiona por lotes."))
             : Resultado.Ok();
     }
 }
@@ -383,7 +383,7 @@ public sealed class RegistrarMovimientoStock
 
         if (!producto.ControlarStock)
         {
-            return Resultado.Fallo<ProductoDto>(Error.Conflicto("producto.sin_control_stock", "Este artículo no lleva control de stock."));
+            return Resultado.Fallo<ProductoDto>(Error.Conflicto("producto.sin_control_stock", "El artículo no tiene control de stock."));
         }
 
         var total = await _existencias.RegistrarAsync(empresaId, productoId, datos.Tipo, datos.Cantidad, datos.Motivo,

@@ -77,7 +77,7 @@ public static class Traducciones
 
             if (idioma.Valor is not { } otro)
             {
-                return Resultado.Fallo<IReadOnlyDictionary<string, string>>(Error.Validacion("idioma.espanol_no_se_traduce", "En español ya está escrito: pon su nombre en los otros idiomas."));
+                return Resultado.Fallo<IReadOnlyDictionary<string, string>>(Error.Validacion("idioma.espanol_no_se_traduce", "El nombre en español ya está indicado: indica los de los otros idiomas."));
             }
 
             var limpio = texto.Trim();

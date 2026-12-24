@@ -147,7 +147,7 @@ export function Familias() {
           <span className="fam-chips">
             {f.codigoIvaDefecto && <span className="fam-chip" title="IVA de venta">{f.codigoIvaDefecto}</span>}
             {f.codigoIvaCompraDefecto && <span className="fam-chip" title="IVA de compra">Compra {f.codigoIvaCompraDefecto}</span>}
-            {f.clase && <span className="fam-chip" title="Clase de sus artículos">{nombreClase(f.clase)}</span>}
+            {f.clase && <span className="fam-chip" title="Clase de los artículos">{nombreClase(f.clase)}</span>}
             {f.seguimiento && f.seguimiento !== "Ninguno" && <span className="fam-chip" title="Trazabilidad">{SEGUIMIENTOS.find((s) => s.valor === f.seguimiento)?.nombre}</span>}
             {f.margenObjetivo !== null && f.margenObjetivo !== undefined && <span className="fam-chip" title="Margen objetivo">{f.margenObjetivo.toLocaleString("es-ES")} %</span>}
             {USOS_CUENTA.filter((u) => !u.siNo).map((u) => {
@@ -220,7 +220,7 @@ export function Familias() {
 
       {familias && (
         <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          {raices.length === 0 ? <p className="muted" style={{ padding: 16, margin: 0 }}>{encontradas ? "Ninguna coincide con la búsqueda." : "Sin familias."}</p> : raices.map((f) => <Nodo key={f.id} f={f} />)}
+          {raices.length === 0 ? <p className="muted" style={{ padding: 16, margin: 0 }}>{encontradas ? "Sin resultados." : "Sin familias."}</p> : raices.map((f) => <Nodo key={f.id} f={f} />)}
         </div>
       )}
 
@@ -231,7 +231,7 @@ export function Familias() {
       </div>
       <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
         {reglas === null ? <p className="muted" style={{ padding: 16, margin: 0 }}>Cargando…</p> : reglas.length === 0 ? (
-          <p className="muted" style={{ padding: 16, margin: 0 }}>Sin reglas: lo que no tiene cuenta en su artículo, su familia o su proveedor va a la general (705 en ventas, 629 en compras).</p>
+          <p className="muted" style={{ padding: 16, margin: 0 }}>Sin reglas: los importes sin cuenta en artículo, familia o proveedor usan la general (705 en ventas, 629 en compras).</p>
         ) : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>

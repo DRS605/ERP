@@ -259,7 +259,7 @@ public sealed record StockFuera(decimal Caducado, decimal ConPocaVida, int? Dias
 
             if (ConPocaVida > 0m)
             {
-                partes.Add($"{ConPocaVida.EnEspanol()} en lotes a los que les quedan menos de {DiasMinimosVida} días");
+                partes.Add($"{ConPocaVida.EnEspanol()} en lotes con menos de {DiasMinimosVida} días de vida útil");
             }
 
             if (Retenido > 0m)
@@ -269,10 +269,10 @@ public sealed record StockFuera(decimal Caducado, decimal ConPocaVida, int? Dias
 
             if (FueraDeVentas > 0m)
             {
-                partes.Add($"{FueraDeVentas.EnEspanol()} en almacenes que no sirven ventas");
+                partes.Add($"{FueraDeVentas.EnEspanol()} en almacenes no habilitados para ventas");
             }
 
-            return $"; hay {string.Join(" y ", partes)}, que no se sirven";
+            return $"; hay {string.Join(" y ", partes)}, no disponibles";
         }
     }
 }

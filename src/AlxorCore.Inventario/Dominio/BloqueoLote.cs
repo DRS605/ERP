@@ -81,9 +81,9 @@ public sealed class BloqueoLote
 
     /// <summary>Por qué no vale un bloqueo, o null si vale.</summary>
     internal static Error? Revisar(TipoBloqueoLote tipo, string? motivo, DateOnly hoy, DateOnly? hasta) =>
-        !Enum.IsDefined(tipo) ? Error.Validacion("lote.bloqueo_tipo", "Elige si queda en cuarentena, bloqueado o retirado del mercado.")
-        : string.IsNullOrWhiteSpace(motivo) ? Error.Validacion("lote.bloqueo_motivo", "Escribe por qué se bloquea.")
+        !Enum.IsDefined(tipo) ? Error.Validacion("lote.bloqueo_tipo", "Selecciona si queda en cuarentena, bloqueado o retirado del mercado.")
+        : string.IsNullOrWhiteSpace(motivo) ? Error.Validacion("lote.bloqueo_motivo", "Indica el motivo del bloqueo.")
         : motivo.Trim().Length > LongitudMaximaMotivo ? Error.Validacion("lote.bloqueo_motivo", $"El motivo no puede pasar de {LongitudMaximaMotivo} caracteres.")
-        : hasta < hoy ? Error.Validacion("lote.bloqueo_hasta", "La fecha en que acaba no puede ser anterior a hoy.")
+        : hasta < hoy ? Error.Validacion("lote.bloqueo_hasta", "La fecha de fin no puede ser anterior a hoy.")
         : null;
 }

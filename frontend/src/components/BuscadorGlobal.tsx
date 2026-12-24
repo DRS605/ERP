@@ -131,7 +131,7 @@ export function BuscadorGlobal({ onCerrar }: { onCerrar: () => void }) {
           <kbd>Esc</kbd>
         </div>
         <ul id="buscador-resultados" role="listbox" aria-label="Resultados">
-          {resultados.length === 0 && <li className="sin-resultados">Nada coincide con «{texto}».</li>}
+          {resultados.length === 0 && <li className="sin-resultados">Sin resultados para «{texto}».</li>}
           {resultados.map((r, i) => {
             const cabecera = r.grupo !== grupoAnterior ? r.grupo : null;
             grupoAnterior = r.grupo;

@@ -187,7 +187,7 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             if (FiscalAgricultor.ExcluidoDelReagp(NifFiscal))
             {
                 return Resultado.Fallo(Error.Validacion("agricultor.reagp_excluido",
-                    "Las sociedades mercantiles, las cooperativas y las SAT no pueden estar en el REAGP: pon al agricultor en régimen general."));
+                    "Las sociedades mercantiles, las cooperativas y las SAT no pueden estar en el REAGP: indica el régimen general para el agricultor."));
             }
 
             var pais = PaisesUe.Normalizar(Direccion.Pais);

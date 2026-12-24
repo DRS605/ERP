@@ -137,11 +137,11 @@ public static class ContenidoLegalFactura
         ArgumentNullException.ThrowIfNull(factura);
         return !EsRectificativa(factura) ? null
             : factura.Rectificacion is { DeImpago: true } de ? de.VuelveARepercutirId is null
-                ? "La base imponible y el impuesto de la factura rectificada se modifican solo ante Hacienda: el importe sin impuestos se sigue debiendo entero."
+                ? "La base imponible y el impuesto de la factura rectificada se modifican solo a efectos fiscales: el importe sin impuestos sigue pendiente de pago íntegramente."
                 : "Se vuelve a repercutir el impuesto que se había recuperado. El importe sin impuestos ya se debía en la factura rectificada."
             : factura.Rectificacion is not { Metodo: MetodoRectificacion.Diferencias } r ? "Rectificación por sustitución: estos importes sustituyen a los de la factura rectificada."
-            : r.Facturas.Count == 1 ? "Rectificación por diferencias: estos importes se suman a los de la factura rectificada, que sigue valiendo."
-            : "Rectificación por diferencias: estos importes se suman a los de las facturas rectificadas, que siguen valiendo.";
+            : r.Facturas.Count == 1 ? "Rectificación por diferencias: estos importes se suman a los de la factura rectificada, que sigue vigente."
+            : "Rectificación por diferencias: estos importes se suman a los de las facturas rectificadas, que siguen vigentes.";
     }
 
     /// <summary>

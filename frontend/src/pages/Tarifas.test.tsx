@@ -101,13 +101,13 @@ describe("ficha de tarifa", () => {
     await waitFor(() => expect(screen.getByRole("option", { name: "USD · Dólar" })).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Divisa"), { target: { value: "USD" } });
     fireEvent.change(screen.getByLabelText("IVA"), { target: { value: "con" } });
-    fireEvent.change(screen.getByLabelText("La usan"), { target: { value: "una" } });
-    fireEvent.click(screen.getByLabelText("Se puede cambiar el precio en el documento"));
+    fireEvent.change(screen.getByLabelText("Ámbito"), { target: { value: "una" } });
+    fireEvent.click(screen.getByLabelText("Precio modificable en el documento"));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/tarifas", {
       nombre: "Exportación", codigo: null, descripcion: null, esDefecto: false, fechaInicio: "2026-01-01", fechaFin: null, divisa: "USD", preciosConIva: true, permiteCambiarPrecio: false, empresaId: "e1", activa: true,
     }));
-    expect(await screen.findByRole("button", { name: "+ Poner precio" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "+ Añadir precio" })).toBeTruthy();
   });
 
   it("avisa de que los precios no se convierten al cambiar la divisa", async () => {
@@ -124,8 +124,8 @@ describe("ficha de tarifa", () => {
     expect(within(agua).getByText("40 %")).toBeTruthy();
     expect(screen.getByText("Ficha −5 %")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "+ Poner precio" }));
-    const dialogo = within(screen.getByRole("dialog", { name: "Poner precio" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Añadir precio" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Asignar precio" }));
     fireEvent.change(dialogo.getByLabelText("Artículo"), { target: { value: "zumo" } });
     fireEvent.mouseDown(await dialogo.findByRole("option", { name: /Zumo 1L/ }));
     fireEvent.change(dialogo.getByLabelText("Valor, precio 1"), { target: { value: "2" } });
@@ -139,8 +139,8 @@ describe("ficha de tarifa", () => {
 
   it("a una familia le propone un descuento, sin unidad", async () => {
     montar("/tarifas/t1?pestana=precios");
-    fireEvent.click(await screen.findByRole("button", { name: "+ Poner precio" }));
-    const dialogo = within(screen.getByRole("dialog", { name: "Poner precio" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ Añadir precio" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Asignar precio" }));
     fireEvent.change(dialogo.getByLabelText("Para"), { target: { value: "Familia" } });
     fireEvent.change(await dialogo.findByLabelText("Familia y sus subfamilias"), { target: { value: "f1" } });
     expect(dialogo.queryByLabelText("Unidad")).toBeNull();
@@ -154,7 +154,7 @@ describe("ficha de tarifa", () => {
     fireEvent.click(await screen.findByText("Agua 1L"));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Agua 1L" })).getByRole("button", { name: "Quitar de la tarifa" }));
     await waitFor(() => expect(del).toHaveBeenCalledWith("/tarifas/precios/l1"));
-    expect(await screen.findByText("Agua 1L ya no está en la tarifa.")).toBeTruthy();
+    expect(await screen.findByText("Agua 1L eliminado de la tarifa.")).toBeTruthy();
   });
 
   const calculada = (c: object) => ({
@@ -173,7 +173,7 @@ describe("ficha de tarifa", () => {
     // Con precios puestos, lo primero es cambiar los que hay.
     expect((d.getByLabelText("Partir de") as HTMLSelectElement).value).toBe("Suyo");
     expect(d.getAllByRole("button", { pressed: false }).map((b) => b.textContent)).toEqual(["Importe", "Descuento"]);
-    fireEvent.change(d.getByLabelText("Qué artículos"), { target: { value: "todos" } });
+    fireEvent.change(d.getByLabelText("Artículos"), { target: { value: "todos" } });
     expect((d.getByLabelText("Partir de") as HTMLSelectElement).value).toBe("Coste");
     fireEvent.change(d.getByLabelText("Partir de"), { target: { value: "CosteMedio" } });
     fireEvent.change(d.getByLabelText("Margen sobre la venta (%)"), { target: { value: "100" } });
@@ -183,16 +183,16 @@ describe("ficha de tarifa", () => {
     fireEvent.click(d.getByLabelText("Redondear siempre hacia arriba"));
     fireEvent.change(d.getByLabelText("Desde"), { target: { value: "2027-01-01" } });
 
-    const tabla = await d.findByRole("table", { name: "Cómo quedan los precios" });
+    const tabla = await d.findByRole("table", { name: "Precios resultantes" });
     const agua = within(tabla).getByText("Agua 1L").closest("tr")!.textContent!.replace(/\u00a0/g, " ");
     ["7,20 €", "12,00 € −5 %", "11,40 €", "12,99 €", "por caja", "44,57 %"].forEach((t) => expect(agua).toContain(t));
-    expect(d.getByRole("heading", { name: "Cómo quedan los 2 precios · 1 no tenía" })).toBeTruthy();
+    expect(d.getByRole("heading", { name: "Precios resultantes (2) · 1 nuevo" })).toBeTruthy();
     fireEvent.click(d.getByRole("button", { name: "No se pueden 1" }));
     expect(within(tabla).queryByText("Agua 1L")).toBeNull();
     expect(within(tabla).getByText("No tiene coste.")).toBeTruthy();
 
-    fireEvent.click(d.getByRole("button", { name: "Poner 2 precios" }));
-    expect(await screen.findByText("Puestos 2 precios. 1 no se ha podido calcular y se queda como estaba.")).toBeTruthy();
+    fireEvent.click(d.getByRole("button", { name: "Asignar 2 precios" }));
+    expect(await screen.findByText("Actualizados 2 precios. 1 no se ha podido calcular y no cambia.")).toBeTruthy();
     expect(post).toHaveBeenLastCalledWith("/tarifas/t1/calcular", {
       partida: "CosteMedio", modo: "Margen", valor: 40, desde: "2027-01-01", hasta: null, tarifaBaseId: null, lineaIds: null, familiaId: null, marcaId: null, anadirNuevos: true, multiplo: 1, menos: 0.01, haciaArriba: true, previsualizar: false,
     });
@@ -207,11 +207,11 @@ describe("ficha de tarifa", () => {
     await waitFor(() => expect(screen.queryByText("Ficha −5 %")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Calcular precios" }));
     const d = within(screen.getByRole("dialog", { name: "Calcular precios" }));
-    expect(d.getByRole("option", { name: "Los 1 que se ven en la lista" })).toBeTruthy();
+    expect(d.getByRole("option", { name: "Mostrados en la lista (1)" })).toBeTruthy();
     fireEvent.click(d.getByRole("button", { name: "Descuento" }));
     fireEvent.change(d.getByLabelText("Descuento (%)"), { target: { value: "0" } });
     await waitFor(() => expect(post).toHaveBeenCalledWith("/tarifas/t1/calcular", expect.objectContaining({ lineaIds: ["l1"], familiaId: null, modo: "Descuento", valor: 0, multiplo: 0, previsualizar: true })));
-    expect(await d.findByText("No hay artículos que calcular.")).toBeTruthy();
+    expect(await d.findByText("Sin artículos para calcular.")).toBeTruthy();
   });
 
   it("lee los precios de un fichero, enseña qué cambia y los pone", async () => {
@@ -221,14 +221,14 @@ describe("ficha de tarifa", () => {
     montar("/tarifas/t1?pestana=precios");
     fireEvent.click(await screen.findByRole("button", { name: "Importar de Excel" }));
     const d = within(screen.getByRole("dialog", { name: "Importar precios" }));
-    fireEvent.click(d.getByRole("button", { name: "Poner precios" }));
-    expect(await screen.findByText("Elige el fichero.")).toBeTruthy();
+    fireEvent.click(d.getByRole("button", { name: "Asignar precios" }));
+    expect(await screen.findByText("Selecciona el fichero.")).toBeTruthy();
     fireEvent.change(d.getByLabelText("Fichero de Excel o CSV"), { target: { files: [new File(["Ref;PVP\nA1;13\n"], "precios.csv", { type: "text/csv" })] } });
     expect(await d.findByText("Código del artículo: Ref · Precio: PVP")).toBeTruthy();
-    fireEvent.click(d.getByRole("button", { name: /No vienen 1/ }));
-    expect(d.getByText("Tienen precio en la tarifa y no están en el fichero. Se quedan como están.")).toBeTruthy();
-    fireEvent.click(d.getByRole("button", { name: "Poner precio a 1 artículo" }));
-    expect(await screen.findByText("Precios puestos en 1 artículo.")).toBeTruthy();
+    fireEvent.click(d.getByRole("button", { name: /No incluidos 1/ }));
+    expect(d.getByText("Con precio en la tarifa y ausentes del fichero. No cambian.")).toBeTruthy();
+    fireEvent.click(d.getByRole("button", { name: "Asignar precio a 1 artículo" }));
+    expect(await screen.findByText("Precios asignados en 1 artículo.")).toBeTruthy();
     expect(post).toHaveBeenLastCalledWith("/tarifas/t1/importar", expect.objectContaining({ nombre: "precios.csv", contenidoBase64: btoa("Ref;PVP\nA1;13\n"), mapa: { Codigo: 0, Precio: 1 }, anadirNuevos: true, hasta: null, previsualizar: false }));
   });
 
@@ -249,22 +249,22 @@ describe("ficha de tarifa", () => {
   it("se pone a varios clientes a la vez, a los que se ven con un filtro", async () => {
     post.mockResolvedValue({ clientes: 1 });
     montar("/tarifas/t1?pestana=clientes");
-    fireEvent.click(await screen.findByRole("button", { name: "+ Poner a clientes" }));
-    const dialogo = within(screen.getByRole("dialog", { name: "Poner «General» a clientes" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ Asignar a clientes" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Asignar «General» a clientes" }));
     await dialogo.findByText("Hotel Mar");
     fireEvent.click(dialogo.getByRole("button", { name: "Filtrar" }));
     fireEvent.change(dialogo.getByLabelText("Filtrar Tipo"), { target: { value: "Horeca" } });
-    fireEvent.click(dialogo.getByRole("button", { name: "Elegir los que se ven (2)" }));
-    fireEvent.change(dialogo.getByLabelText("Ponerla en"), { target: { value: "una" } });
-    fireEvent.click(dialogo.getByRole("button", { name: "Poner a 2 clientes" }));
+    fireEvent.click(dialogo.getByRole("button", { name: "Seleccionar los mostrados (2)" }));
+    fireEvent.change(dialogo.getByLabelText("Asignar a"), { target: { value: "una" } });
+    fireEvent.click(dialogo.getByRole("button", { name: "Asignar a 2 clientes" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/tarifas/t1/clientes", { clienteIds: ["c1", "c2"], soloEmpresa: true }));
-    expect(await screen.findByText("Puesta a 1 cliente. Otro ya la tenía.")).toBeTruthy();
+    expect(await screen.findByText("Asignada a 1 cliente. Otro ya la tenía.")).toBeTruthy();
   });
 
   it("se quita a los clientes elegidos", async () => {
     post.mockResolvedValue({ clientes: 1 });
     montar("/tarifas/t1?pestana=clientes");
-    fireEvent.click(await screen.findByLabelText("Elegir Bar Pepe"));
+    fireEvent.click(await screen.findByLabelText("Seleccionar Bar Pepe"));
     fireEvent.click(screen.getByRole("button", { name: "Quitar a 1 cliente" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Quitar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/tarifas/t1/clientes/quitar", { clienteIds: ["c1"] }));

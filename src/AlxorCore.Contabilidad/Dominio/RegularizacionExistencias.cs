@@ -118,7 +118,7 @@ public sealed class RegularizacionExistencias : RaizAgregadoEmpresa<Guid>
     }
 
     public static Error SinExistencias(DateOnly fecha) => Error.Validacion("existencias.sin_existencias",
-        $"No hay existencias que regularizar a {fecha:dd/MM/yyyy}: ni en el almacén ni en las cuentas del grupo 3.");
+        $"Sin existencias que regularizar a {fecha:dd/MM/yyyy}: ni en el almacén ni en las cuentas del grupo 3.");
 
     /// <summary>La anula con su contrasiento, a su misma fecha.</summary>
     public void Anular(Asiento contrasiento)

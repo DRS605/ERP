@@ -64,7 +64,7 @@ export interface DisponibilidadAlmacen {
 /** Respuesta de GET /inventario/disponibilidad/{id}. */
 export interface DisponibilidadArticulo { fisicoTotal: number; reservadoTotal: number; disponibleTotal: number; porAlmacen: DisponibilidadAlmacen[] }
 
-export const ESTADO_HUECO: Record<Hueco["estado"], string> = { Servible: "", PocaVida: "Poca vida", Caducado: "Caducado", Retenido: "No se sirve", FueraDeVentas: "No se vende de aquí" };
+export const ESTADO_HUECO: Record<Hueco["estado"], string> = { Servible: "", PocaVida: "Vida útil baja", Caducado: "Caducado", Retenido: "Bloqueado", FueraDeVentas: "Sin venta a clientes" };
 export const claveHueco = (h: Pick<Hueco, "ubicacionId" | "lote">) => `${h.ubicacionId ?? ""}|${h.lote ?? ""}`;
 /** Un hueco para elegirlo: «A-01 · lote L-22, caduca 03/01/2027: 40 kg». */
 export const describirHueco = (h: Hueco, unidad?: string | null) =>

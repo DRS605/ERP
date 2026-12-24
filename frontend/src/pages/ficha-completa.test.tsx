@@ -101,7 +101,7 @@ describe("Ficha: subcuenta contable", () => {
     expect(subcuenta().readOnly).toBe(false);
 
     cambiar("Subcuenta contable", "43000099");
-    expect(screen.getByText("Pasa de la 43000012 a la 43000099 al guardar; la 43000012 se queda en el plan con sus apuntes.")).toBeInTheDocument();
+    expect(screen.getByText("Cambia de la 43000012 a la 43000099 al guardar. La 43000012 conserva sus apuntes.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Guardar"));
 
     await waitFor(() => expect(guardado).toHaveBeenCalledWith(expect.anything(), "Cliente guardado."));
@@ -135,7 +135,7 @@ describe("Ficha: subcuenta contable", () => {
     cambiar("Razón social o nombre y apellidos", "Frutas Albufera SL");
     fireEvent.click(pestana("Fiscal"));
     await waitFor(() => expect(subcuenta().value).toBe("43000015"));
-    expect(screen.getByText("Se le asigna al guardar.")).toBeInTheDocument();
+    expect(screen.getByText("Se asigna al guardar.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Guardar"));
 
     await waitFor(() => expect(guardado).toHaveBeenCalledWith(expect.anything(), "Cliente dado de alta."));
@@ -148,7 +148,7 @@ describe("Ficha: subcuenta contable", () => {
     fireEvent.click(pestana("Fiscal"));
     await waitFor(() => expect(subcuenta().value).toBe("430"));
     expect(subcuenta().readOnly).toBe(true);
-    expect(screen.getByText("Contabilidad simple: todos los clientes van a la 430.")).toBeInTheDocument();
+    expect(screen.getByText("Contabilidad simple: todos los clientes usan la 430.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(guardado).toHaveBeenCalled());
     expect(llamadas(put, "/contabilidad/subcuenta")).toEqual([]);
@@ -161,7 +161,7 @@ describe("Ficha: subcuenta contable", () => {
     fireEvent.click(pestana("Fiscal"));
     await waitFor(() => expect(subcuenta().value).toBe("43000012"));
     expect(subcuenta().readOnly).toBe(true);
-    expect(screen.getByText("Solo quien gestiona la contabilidad puede cambiarla.")).toBeInTheDocument();
+    expect(screen.getByText("Requiere permiso de contabilidad.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(guardado).toHaveBeenCalled());
     expect(llamadas(put, "/contabilidad/subcuenta")).toEqual([]);
@@ -219,7 +219,7 @@ describe("Ficha: subcuenta contable", () => {
     fireEvent.click(screen.getByLabelText("Acreedor (servicios y gastos)"));
     fireEvent.click(pestana("Fiscal"));
     await waitFor(() => expect(subcuenta().value).toBe("41000002"));
-    expect(screen.getByText("Pasa de la 40000003 a la 41000002 al guardar; la 40000003 se queda en el plan con sus apuntes.")).toBeInTheDocument();
+    expect(screen.getByText("Cambia de la 40000003 a la 41000002 al guardar. La 40000003 conserva sus apuntes.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Guardar"));
 
     await waitFor(() => expect(guardado).toHaveBeenCalledWith(expect.anything(), "Acreedor guardado."));

@@ -198,7 +198,7 @@ public sealed class PosterDocumento
             }
 
             suplidos.Add(new Apunte(new LineaAsiento(cuenta, 0m, s.Importe, $"Suplido: {s.Concepto}"),
-                s.Cuenta is null ? "Lo pagado por cuenta del cliente" : "La cuenta que se le puso al suplido", alta.Valor));
+                s.Cuenta is null ? "Suplidos pagados por cuenta del cliente" : "Cuenta indicada en el suplido", alta.Valor));
         }
 
         var cuentaTercero = await CuentaTerceroAsync(doc, ct).ConfigureAwait(false);
@@ -314,8 +314,8 @@ public sealed class PosterDocumento
         }
 
         return apuntes.Count > 0 ? Resultado.Ok(apuntes) : Resultado.Fallo<List<Apunte>>(Error.Validacion("contabilizacion.sin_cuenta_consumo", lineas.Count == 1
-            ? $"«{doc.TerceroNombre}» no tiene cuenta de consumo, ni él ni su familia: ponle una o indícala en este documento."
-            : "Ninguno de los artículos de este consumo tiene cuenta de consumo, ni ellos ni sus familias: ponles una o indícala en este documento."));
+            ? $"«{doc.TerceroNombre}» no tiene cuenta de consumo, ni propia ni de su familia: asígnala o indícala en este documento."
+            : "Ningún artículo del consumo tiene cuenta de consumo, ni propia ni de su familia: asígnala o indícala en este documento."));
     }
 
     // Cuenta del tercero: su subcuenta individual si la tiene asignada; si no, la raíz genérica
@@ -379,7 +379,7 @@ public sealed class PosterDocumento
         var partes = new List<Parte>();
         foreach (var linea in propias)
         {
-            var cuenta = linea.Cuenta is { } suya ? new CuentaResuelta(suya, OrigenCuenta.Cargo, "Puesta en el cargo o abono")
+            var cuenta = linea.Cuenta is { } suya ? new CuentaResuelta(suya, OrigenCuenta.Cargo, "Indicada en el concepto adicional")
                 : await _resolver.ResolverAsync(await PeticionAsync(doc, linea, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
             var parte = partes.Find(p => p.Cuenta.Cuenta == cuenta.Cuenta);
             if (parte is null)

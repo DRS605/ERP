@@ -121,7 +121,7 @@ public sealed class EnviarReclamacionPorEmail
 
         var t = TextosImpreso.De(pdf.Valor.Idioma);
         await _compositor.EnviarAsync(empresaId, para.Valor, pdf.Valor.Titulo!,
-            GenerarPdfReclamacion.Contestada(reclamacion.Valor) ? t["Adjuntamos la respuesta a su reclamación."] : t["Hemos recibido su reclamación. Adjuntamos un resumen de lo que nos ha indicado."],
+            GenerarPdfReclamacion.Contestada(reclamacion.Valor) ? t["Adjuntamos la respuesta a su reclamación."] : t["Hemos recibido su reclamación. Adjuntamos un resumen."],
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
 
         // El correo ya ha salido: aunque quien lo pidió se haya ido, queda dicho en el seguimiento.

@@ -452,7 +452,7 @@ public sealed class LiquidacionesComisiones
     private DateOnly Hoy() => _reloj.Hoy;
 
     private static Error PeriodoAlReves() =>
-        Error.Validacion("liquidacion_comisiones.periodo", "El periodo está al revés: «hasta» es anterior a «desde».");
+        Error.Validacion("liquidacion_comisiones.periodo", "Periodo incorrecto: «hasta» es anterior a «desde».");
 
     private static Error ComercialNoEncontrado() => Error.NoEncontrado("comercial.no_encontrado", "El comercial no existe.");
 

@@ -40,7 +40,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
         {
             if (libro.Fichas.Count == 0)
             {
-                col.Item().Text(string.IsNullOrWhiteSpace(libro.SinDatos) ? "No hay nada que imprimir." : libro.SinDatos).FontColor(PlantillaImpreso.Gris);
+                col.Item().Text(string.IsNullOrWhiteSpace(libro.SinDatos) ? "Sin datos que imprimir." : libro.SinDatos).FontColor(PlantillaImpreso.Gris);
                 return;
             }
 
@@ -189,7 +189,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
             var filas = s.Filas ?? [];
             if (filas.Count == 0)
             {
-                col.Item().Text(string.IsNullOrWhiteSpace(s.SinDatos) ? "Nada pendiente." : s.SinDatos).FontColor(PlantillaImpreso.Gris);
+                col.Item().Text(string.IsNullOrWhiteSpace(s.SinDatos) ? "Sin importes pendientes." : s.SinDatos).FontColor(PlantillaImpreso.Gris);
             }
             else
             {

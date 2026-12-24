@@ -70,7 +70,7 @@ export function Agricultores() {
     { clave: "irpf", titulo: "IRPF", numerica: true, render: (a) => (a.porcentajeIrpfDefecto ? `${a.porcentajeIrpfDefecto}% · ${a.claveRetencion ?? "H01"}` : "—") },
     {
       clave: "proveedor",
-      titulo: "Se le compra con",
+      titulo: "Ficha de proveedor",
       valor: (a) => a.proveedorCodigo ?? null,
       render: (a) => (a.proveedorId ? <span className="mono">{a.proveedorCodigo ?? "Proveedor"}</span> : "—"),
     },
@@ -120,7 +120,7 @@ export function Agricultores() {
                 claveFila={(a) => a.id}
                 onFila={(a) => abrir(a)}
                 etiquetaFila={(a) => a.nombreComercial || a.nombre}
-                vacio={busqueda ? "Ningún agricultor coincide con la búsqueda." : "Aún no hay agricultores ni socios. Da de alta el primero."}
+                vacio={busqueda ? "Sin resultados." : "No hay agricultores ni socios."}
               />
             </div>
           )}

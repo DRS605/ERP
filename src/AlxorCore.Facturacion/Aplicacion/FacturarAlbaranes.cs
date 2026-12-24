@@ -62,7 +62,7 @@ public sealed class FacturarAlbaranesVenta
         var ids = (comando.AlbaranIds ?? []).Where(id => id != Guid.Empty).Distinct().ToList();
         if (ids.Count == 0)
         {
-            return Resultado.Fallo<FacturaDto>(Error.Validacion("albaranventa.sin_albaranes", "Elige qué albaranes se facturan."));
+            return Resultado.Fallo<FacturaDto>(Error.Validacion("albaranventa.sin_albaranes", "Selecciona los albaranes a facturar."));
         }
 
         await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
@@ -175,7 +175,7 @@ public sealed class FacturarAlbaranesVenta
         var cantidades = pedidas.Where(p => p.Cantidad != 0m).GroupBy(p => p.LineaAlbaranId).ToDictionary(g => g.Key, g => g.Sum(p => p.Cantidad));
         if (cantidades.Count == 0)
         {
-            return Resultado.Fallo<List<EntregaAFacturar>>(Error.Validacion("albaranventa.nada_que_facturar", "Indica qué se factura."));
+            return Resultado.Fallo<List<EntregaAFacturar>>(Error.Validacion("albaranventa.nada_que_facturar", "Indica las líneas a facturar."));
         }
 
         var elegidas = new List<EntregaAFacturar>();
@@ -186,7 +186,7 @@ public sealed class FacturarAlbaranesVenta
                 if (cantidad < 0m || cantidad > p.Cantidad)
                 {
                     return Resultado.Fallo<List<EntregaAFacturar>>(Error.Validacion("albaranventa.cantidad_factura",
-                        $"De «{p.Linea.Descripcion}» quedan {p.Cantidad.EnEspanol()} por facturar en el albarán {p.Albaran.NumeroCompleto}."));
+                        $"«{p.Linea.Descripcion}»: quedan {p.Cantidad.EnEspanol()} pendientes de facturar en el albarán {p.Albaran.NumeroCompleto}."));
                 }
 
                 elegidas.Add(p with { Cantidad = cantidad });

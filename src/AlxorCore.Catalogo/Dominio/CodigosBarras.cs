@@ -92,7 +92,7 @@ public static class CodigosBarras
 
         if (limpio.Length > LongitudMaxima)
         {
-            return Fallo("producto.codigo_barras_largo", $"El código de barras tiene como mucho {LongitudMaxima} caracteres.");
+            return Fallo("producto.codigo_barras_largo", $"El código de barras admite {LongitudMaxima} caracteres como máximo.");
         }
 
         if (limpio.Any(char.IsControl))
@@ -111,12 +111,12 @@ public static class CodigosBarras
             if (tipo != TipoCodigoBarras.Interno)
             {
                 return Fallo("producto.codigo_barras_control",
-                    $"El dígito de control de {limpio} no es correcto: sería {limpio[..^1]}{esperado}. Si es un código propio, elige el tipo «Interno».");
+                    $"El dígito de control de {limpio} no es correcto: sería {limpio[..^1]}{esperado}. Si es un código propio, selecciona el tipo «Interno».");
             }
         }
         else if (tipo is { } t && t != TipoCodigoBarras.Interno)
         {
-            return Fallo("producto.codigo_barras_tipo", $"«{limpio}» no es un código {Nombre(t)}: tiene que llevar {Cifras(t)} cifras.");
+            return Fallo("producto.codigo_barras_tipo", $"«{limpio}» no es un código {Nombre(t)} válido: requiere {Cifras(t)} cifras.");
         }
 
         return Resultado.Ok(new CodigoBarrasValido(limpio, limpio.ToUpperInvariant(), TipoCodigoBarras.Interno));

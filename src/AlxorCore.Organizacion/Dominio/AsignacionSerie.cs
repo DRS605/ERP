@@ -55,7 +55,7 @@ public sealed class AsignacionSerie : RaizAgregadoEmpresa<Guid>
         else if (terceroId is null || terceroId == Guid.Empty)
         {
             return Resultado.Fallo<AsignacionSerie>(Error.Validacion("serie.tercero_obligatorio",
-                $"Di de qué {(ambito switch { AmbitoSerie.Cliente => "cliente", AmbitoSerie.Proveedor => "proveedor", _ => "centro" })} es la serie."));
+                $"Indica de qué {(ambito switch { AmbitoSerie.Cliente => "cliente", AmbitoSerie.Proveedor => "proveedor", _ => "centro" })} es la serie."));
         }
 
         return Resultado.Ok(new AsignacionSerie(Guid.NewGuid(), serie.EmpresaId, serie.TipoDocumento, ambito, terceroId ?? Guid.Empty, serie.Prefijo, reloj.AhoraUtc));

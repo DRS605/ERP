@@ -69,12 +69,12 @@ public sealed class RegistroAlmacen
 
         if (motivo?.Vale(d.Tipo) != true)
         {
-            return Error.Validacion("documento_almacen.motivo_no_vale", $"El motivo «{d.Motivo}» no se usa en {Plural(d.Tipo)}: elige otro.");
+            return Error.Validacion("documento_almacen.motivo_no_vale", $"El motivo «{d.Motivo}» no se usa en {Plural(d.Tipo)}: selecciona otro.");
         }
 
         if (motivo.PideExplicacion && d.Observaciones is null)
         {
-            return Error.Validacion("documento_almacen.sin_explicacion", $"Con el motivo «{d.Motivo}» hay que explicar en las observaciones qué ha pasado.");
+            return Error.Validacion("documento_almacen.sin_explicacion", $"El motivo «{d.Motivo}» requiere una explicación en las observaciones.");
         }
 
         var numero = await _documentos.SiguienteNumeroAsync(d.EmpresaId, d.Tipo, d.Fecha.Year, ct).ConfigureAwait(false);
@@ -128,7 +128,7 @@ public sealed class RegistroAlmacen
                 if (e is null || e.Disminuir(-vuelta.Cantidad).EsFallo)
                 {
                     var falta = await _stock.FaltaAsync(d.EmpresaId, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Lote, e, ct).ConfigureAwait(false);
-                    return Error.Conflicto("documento_almacen.ya_no_esta", $"No se puede anular: lo que {(d.Tipo == TipoDocumentoAlmacen.Traspaso ? "llegó" : "entró")} ya no está todo en su sitio. {falta.Mensaje}");
+                    return Error.Conflicto("documento_almacen.ya_no_esta", $"No se puede anular: parte de la mercancía {(d.Tipo == TipoDocumentoAlmacen.Traspaso ? "recibida" : "de entrada")} ya no está en su ubicación. {falta.Mensaje}");
                 }
             }
             else
@@ -301,7 +301,7 @@ public sealed class RegistroAlmacen
         var movimientos = hechas.Where(h => h.Ajuste.Movimiento is not null).Select(h => h.Ajuste.Movimiento!).ToList();
         if (movimientos.Count == 0)
         {
-            return Resultado.Fallo<List<LineaMovida>>(Error.Validacion("documento_almacen.sin_diferencias", "Lo que has puesto es lo que ya había: no hay nada que regularizar."));
+            return Resultado.Fallo<List<LineaMovida>>(Error.Validacion("documento_almacen.sin_diferencias", "Las cantidades coinciden con las existencias: no hay nada que regularizar."));
         }
 
         await _comun.ValorarAsync(d.EmpresaId, movimientos, ct).ConfigureAwait(false);

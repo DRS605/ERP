@@ -103,12 +103,12 @@ export function revisarCuentas(filas: FilaCuentaContable[]): string | null {
   for (const f of filas) {
     const cuenta = f.cuenta.trim();
     const que = usoContable(f.uso).nombre.toLowerCase();
-    if (f.excepcion && !f.tipoTercero && cuenta) return `Elige para qué tipo es la cuenta ${cuenta} de ${que}, o quítala.`;
+    if (f.excepcion && !f.tipoTercero && cuenta) return `Selecciona el tipo de la cuenta ${cuenta} de ${que}, o quítala.`;
     if (f.excepcion && f.tipoTercero && !cuenta) return `Indica la cuenta de ${que} para «${f.tipoTercero}», o quita la fila.`;
     if (!cuenta) continue;
-    if (!/^\d{3,12}$/.test(cuenta)) return `La cuenta de ${que} «${cuenta}» no es válida: han de ser de 3 a 12 dígitos.`;
+    if (!/^\d{3,12}$/.test(cuenta)) return `La cuenta de ${que} «${cuenta}» no es válida: debe tener de 3 a 12 dígitos.`;
     const clave = `${f.uso}|${f.tipoTercero.toLowerCase()}`;
-    if (vistas.has(clave)) return `Hay dos cuentas de ${que} para «${f.tipoTercero}»: deja solo una.`;
+    if (vistas.has(clave)) return `Cuenta de ${que} duplicada para «${f.tipoTercero}». Elimina una.`;
     vistas.add(clave);
   }
   return null;

@@ -55,10 +55,10 @@ export const paraQue = (r: Pick<Reserva, "referencia" | "origenTipo">) => r.refe
 export const dondeEsta = (r: Pick<Reserva, "almacenNombre" | "ubicacion">) => [r.almacenNombre, r.ubicacion].filter(Boolean).join(" · ");
 
 export function estadoReserva(r: Reserva): { nombre: string; clase: string; detalle?: string } {
-  if (r.estado === "Vencida") return { nombre: "Vencida", clase: "err", detalle: "Ya no aparta nada" };
+  if (r.estado === "Vencida") return { nombre: "Vencida", clase: "err", detalle: "Sin cantidad reservada" };
   if (r.estado === "Servida") return { nombre: "Entregada", clase: "ok" };
   if (r.estado === "Liberada") return { nombre: "Liberada", clase: "" };
-  if (r.sinCubrir > 0) return { nombre: r.sinCubrir >= r.cantidad ? "Sin mercancía" : `Faltan ${cantidad(r.sinCubrir)}`, clase: "warn", detalle: "Lo que se reservó ha salido por otro lado" };
+  if (r.sinCubrir > 0) return { nombre: r.sinCubrir >= r.cantidad ? "Sin mercancía" : `Faltan ${cantidad(r.sinCubrir)}`, clase: "warn", detalle: "Las existencias reservadas han salido en otro documento" };
   return { nombre: "Vigente", clase: "info" };
 }
 
@@ -73,7 +73,7 @@ export const libreEn = (h: Pick<Hueco, "cantidad" | "apartado">, suyo = 0) => Ma
 export type DetalleExistencias = "Articulo" | "Almacen" | "Sitio";
 export type CualesExistencias = "ConExistencias" | "Todas" | "SinExistencias" | "SinDisponible" | "Negativas" | "BajoMinimo" | "Faltara";
 export const CUALES: { valor: CualesExistencias; nombre: string }[] = [
-  { valor: "ConExistencias", nombre: "Lo que hay" }, { valor: "Todas", nombre: "Todos los artículos" }, { valor: "SinExistencias", nombre: "Agotados" }, { valor: "SinDisponible", nombre: "Sin nada disponible" },
+  { valor: "ConExistencias", nombre: "Existencias" }, { valor: "Todas", nombre: "Todos los artículos" }, { valor: "SinExistencias", nombre: "Agotados" }, { valor: "SinDisponible", nombre: "Sin nada disponible" },
   { valor: "BajoMinimo", nombre: "Por debajo del mínimo" }, { valor: "Faltara", nombre: "Faltará para lo pedido" }, { valor: "Negativas", nombre: "En negativo" },
 ];
 
@@ -111,7 +111,7 @@ export interface Existencias { fecha: string; detalle: DetalleExistencias; filtr
 
 export type ClasePrevision = "PedidoCompra" | "PedidoVenta" | "Fabricacion" | "ComponenteFabricacion" | "Traspaso";
 export const CLASES_PREVISION: Record<ClasePrevision, string> = {
-  PedidoCompra: "Pedido de compra", PedidoVenta: "Pedido de venta", Fabricacion: "Se fabrica", ComponenteFabricacion: "Para fabricar", Traspaso: "Traspaso",
+  PedidoCompra: "Pedido de compra", PedidoVenta: "Pedido de venta", Fabricacion: "Fabricación", ComponenteFabricacion: "Para fabricar", Traspaso: "Traspaso",
 };
 /** Respuesta de GET /inventario/prevision/{id}. */
 export interface PrevisionArticulo {
@@ -129,7 +129,7 @@ export interface PrevisionArticulo {
 /** De dónde sale el previsto: «hay 12; llegan 5; salen 20». */
 export function cuentaPrevista(p: Pick<PrevisionArticulo, "servible" | "reservadoAMano" | "porServir" | "paraFabricar" | "porRecibir" | "enFabricacion" | "enTraspaso">, unidad?: string | null): string {
   const partes: [number, string][] = [
-    [p.porRecibir, "por recibir"], [p.enFabricacion, "en fabricación"], [p.enTraspaso, "de camino"], [-p.porServir, "pedidos por clientes"], [-p.paraFabricar, "para fabricar"], [-p.reservadoAMano, "en otras reservas"],
+    [p.porRecibir, "pendientes de recibir"], [p.enFabricacion, "en fabricación"], [p.enTraspaso, "en traspaso"], [-p.porServir, "pedidos por clientes"], [-p.paraFabricar, "para fabricar"], [-p.reservadoAMano, "en otras reservas"],
   ];
   return [`${cantidadCon(p.servible, unidad)} para servir`, ...partes.filter(([n]) => n !== 0).map(([n, que]) => `${n > 0 ? "+" : "−"} ${cantidad(Math.abs(n))} ${que}`)].join(" ");
 }

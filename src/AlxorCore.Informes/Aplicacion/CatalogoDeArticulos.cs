@@ -43,7 +43,7 @@ public sealed class PrepararCatalogo(IConsultaProductos productos, IFotosArticul
         var candidatas = salen.SelectMany(a => QuienDaLaFoto(a, variantes)).Distinct().ToList();
         if (await fotos.ObtenerAsync(candidatas, MaximoFotos, ct).ConfigureAwait(false) is not { } imagenes)
         {
-            return Resultado.Fallo<CatalogoPdf>(Error.Validacion("catalogo.fotos_demasiado_grandes", $"Las fotos ocupan más de {MaximoFotos / 1024 / 1024} MB: haz un catálogo por familia."));
+            return Resultado.Fallo<CatalogoPdf>(Error.Validacion("catalogo.fotos_demasiado_grandes", $"Las fotos ocupan más de {MaximoFotos / 1024 / 1024} MB: crea un catálogo por familia."));
         }
 
         var todas = o.Caracteristicas ? await caracteristicas.DeMuchosAsync(grupoId, articulos.Values, ct).ConfigureAwait(false) : null;

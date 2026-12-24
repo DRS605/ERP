@@ -61,7 +61,7 @@ public sealed partial class LineaCartaPorte
 
         var texto = adr.Texto?.Trim();
         return !Enum.IsDefined(adr.Regimen) || !Enum.IsDefined(adr.Medida) ? Fallo("adr_no_valido", "la forma de transporte o la medida de la mercancía peligrosa no son válidas.")
-            : string.IsNullOrEmpty(texto) ? Fallo("adr_sin_texto", "escribe la mercancía peligrosa como tiene que ir en la carta de porte: «UN 1263 PINTURA, 3, II, (D/E)».")
+            : string.IsNullOrEmpty(texto) ? Fallo("adr_sin_texto", "indica la mercancía peligrosa con el formato de la carta de porte: «UN 1263 PINTURA, 3, II, (D/E)».")
             : texto.Length > LongitudMaximaAdr ? Fallo("adr_largo", $"la descripción de la mercancía peligrosa no puede pasar de {LongitudMaximaAdr} caracteres.")
             : adr.Categoria is < 0 or > 4 ? Fallo("adr_categoria", "la categoría de transporte va de 0 a 4.")
             : adr.Cantidad is < 0 or >= 100_000_000m ? Fallo("adr_cantidad", "la cantidad de mercancía peligrosa no es válida.")

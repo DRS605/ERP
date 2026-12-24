@@ -14,7 +14,7 @@ const SIN_PLEGAR = 6;
 
 /** De dónde le viene: suyo, del artículo del que es variante, de su familia o de todos. */
 const deDonde = (l: LineaPrecios, productoId: string) =>
-  l.ambito === "Articulo" ? (l.productoId === productoId ? "Suyo" : "Del artículo del que es variante") : l.ambito === "Familia" ? `Por su familia, ${l.nombre}` : "Para todos los artículos";
+  l.ambito === "Articulo" ? (l.productoId === productoId ? "Del artículo" : "Del artículo principal") : l.ambito === "Familia" ? `De la familia ${l.nombre}` : "Todos los artículos";
 
 interface Abierta { dueno: DuenoPrecios; soloEmpresa: boolean; nombre: string; tarifaId: string | null; hoja: HojaPrecios | null; linea: LineaPrecios | null }
 
@@ -49,10 +49,10 @@ export function EspecialesArticulo({ productoId, nombre, unidad, soloLectura }: 
   return (
     <>
       {error && <p className="ayuda-error" role="alert">{error}</p>}
-      {filas.length === 0 ? <p className="vacio-ficha">Ningún cliente tiene un precio especial para este artículo.</p> : visibles.length > 0 && (
+      {filas.length === 0 ? <p className="vacio-ficha">Sin precios especiales para este artículo.</p> : visibles.length > 0 && (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Precios especiales">
-            <thead><tr><th>Para</th><th>Precio</th><th className="num">Neto sin IVA por {unidad}</th><th className="num">Margen</th><th>De dónde sale</th><th aria-label="Acciones" /></tr></thead>
+            <thead><tr><th>Para</th><th>Precio</th><th className="num">Neto sin IVA por {unidad}</th><th className="num">Margen</th><th>Origen</th><th aria-label="Acciones" /></tr></thead>
             <tbody>
               {visibles.map((f) => {
                 const hoy = f.linea.precios.filter((p) => p.vigente);
@@ -63,19 +63,19 @@ export function EspecialesArticulo({ productoId, nombre, unidad, soloLectura }: 
                       {f.codigo && <span className="mono">{f.codigo} </span>}{f.nombre}
                       {f.tipoClienteId && <span className="pill info">Tipo de cliente</span>}
                       {f.soloEmpresa && <span className="pill">Solo {sesion.empresa?.razonSocial ?? "esta empresa"}</span>}
-                      {!f.vigente && <span className="pill">No vale hoy</span>}
+                      {!f.vigente && <span className="pill">No vigente</span>}
                     </td>
                     <td data-titulo="Precio">
-                      {hoy.length > 0 ? <>{textoPrecio(hoy[0], f.divisa, "Tarifa")}{f.linea.unidad && hoy[0].precio !== null && ` por ${porUnidad(f.linea.unidad, f.linea.precioPor)}`}</> : "Hoy no tiene"}
+                      {hoy.length > 0 ? <>{textoPrecio(hoy[0], f.divisa, "Tarifa")}{f.linea.unidad && hoy[0].precio !== null && ` por ${porUnidad(f.linea.unidad, f.linea.precioPor)}`}</> : "Sin existencias hoy"}
                       {hoy.length > 1 && <span className="dato-menor">{hoy.length} precios por cantidad</span>}
                     </td>
                     <td data-titulo="Neto sin IVA" className="num">{f.linea.hoy?.sinIva != null ? eurPrecio(f.linea.hoy.sinIva) : ""}</td>
                     <td data-titulo="Margen" className="num">{f.linea.hoy?.margen != null && <span className={f.linea.hoy.margen < 0 ? "neg" : undefined}>{f.linea.hoy.margen.toLocaleString("es-ES")} %</span>}</td>
-                    <td data-titulo="De dónde sale">{deDonde(f.linea, productoId)}</td>
+                    <td data-titulo="Origen">{deDonde(f.linea, productoId)}</td>
                     <td className="acciones-fila">
                       {(suyo || !soloLectura) && (
                         <button type="button" className="btn small secondary" aria-label={`${!suyo ? "Poner" : soloLectura ? "Ver" : "Editar"} el precio de ${f.nombre}`}
-                          onClick={() => void abrir(f.clienteId ? { clienteId: f.clienteId } : { tipoClienteId: f.tipoClienteId! }, f.soloEmpresa)}>{!suyo ? "Poner precio" : soloLectura ? "Ver" : "Editar"}</button>
+                          onClick={() => void abrir(f.clienteId ? { clienteId: f.clienteId } : { tipoClienteId: f.tipoClienteId! }, f.soloEmpresa)}>{!suyo ? "Asignar precio" : soloLectura ? "Ver" : "Editar"}</button>
                       )}
                     </td>
                   </tr>
@@ -91,10 +91,10 @@ export function EspecialesArticulo({ productoId, nombre, unidad, soloLectura }: 
         </p>
       )}
       {!soloLectura && (
-        <div className="pie-lista"><button type="button" className="btn small secondary" onClick={() => setEligiendo(true)}>+ Poner precio a un cliente</button></div>
+        <div className="pie-lista"><button type="button" className="btn small secondary" onClick={() => setEligiendo(true)}>+ Añadir precio de cliente</button></div>
       )}
       {eligiendo && (
-        <Modal titulo="¿A qué cliente?" onCerrar={() => setEligiendo(false)}>
+        <Modal titulo="Cliente" onCerrar={() => setEligiendo(false)}>
           <Campo etiqueta="Cliente" id="ea_cliente" ancho={6}>
             <BuscadorCliente id="ea_cliente" autoFocus onElegir={(c) => { setEligiendo(false); void abrir({ clienteId: c.id }, false); }} />
           </Campo>

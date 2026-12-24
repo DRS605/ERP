@@ -32,10 +32,10 @@ export function DatosPlastico({ puede, onGuardado, onCerrar }: { puede: boolean;
             <input id="dp_adq" readOnly={!puede} className="mono" maxLength={13} value={d.cipAdquirente ?? ""} onChange={(e) => set({ cipAdquirente: e.target.value, oficinaAdquirente: null })} />
             {d.oficinaAdquirente && <p className="nota-campo" role="note">Oficina de {d.oficinaAdquirente}.</p>}
           </Campo>
-          <Campo etiqueta="Cada cuánto se declara" id="dp_mensual" ancho={3}>
+          <Campo etiqueta="Periodicidad de la declaración" id="dp_mensual" ancho={3}>
             <select id="dp_mensual" disabled={!puede} value={d.mensual ? "mes" : "trimestre"} onChange={(e) => set({ mensual: e.target.value === "mes" })}>
-              <option value="trimestre">Cada trimestre</option>
-              <option value="mes">Cada mes, como el IVA</option>
+              <option value="trimestre">Trimestral</option>
+              <option value="mes">Mensual, como el IVA</option>
             </select>
           </Campo>
           <h3 className="seccion-ficha">Persona de contacto</h3>

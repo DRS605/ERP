@@ -118,7 +118,7 @@ public static class EndpointsAvisos
 
         if (peticion.ParaUsuarioId is null || peticion.ParaUsuarioId == Guid.Empty)
         {
-            return ResultadosHttp.AProblema(Error.Validacion("aviso.destinatario_requerido", "Elige un destinatario o un rol."));
+            return ResultadosHttp.AProblema(Error.Validacion("aviso.destinatario_requerido", "Selecciona un destinatario o un rol."));
         }
 
         var r = await caso.EnviarAsync(contexto.GrupoId.Value, contexto.EmpresaId.Value, usuarioId.Value, comando, ct).ConfigureAwait(false);

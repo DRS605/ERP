@@ -11,16 +11,16 @@ import { Modal } from "./Modal";
 /** Un albarán entrega lo que falta de los pedidos y de los presupuestos, y una factura cobra lo entregado o lo que se entrega con ella, y no más; un pedido pide lo que se presupuestó, y si el cliente quiere más, también. */
 const TEXTOS = {
   albaran: {
-    titulo: "Recuperar de pedidos y presupuestos", anadir: "Añadir al albarán", columna: "Se entrega", tabla: "Por entregar del", nada: "Este cliente no tiene nada más por entregar.", elige: "Elige qué se entrega.",
-    cuanto: "Cuánto se entrega de", indica: "Indica cuánto se entrega de", quedan: "por entregar",
+    titulo: "Recuperar de pedidos y presupuestos", anadir: "Añadir al albarán", columna: "A entregar", tabla: "Pendiente del", nada: "Sin cantidades pendientes de entregar.", elige: "Selecciona las líneas a entregar.",
+    cuanto: "Cantidad a entregar de", indica: "Indica la cantidad de", quedan: "por entregar",
   },
   pedido: {
-    titulo: "Recuperar de presupuestos", anadir: "Añadir al pedido", columna: "Se pide", tabla: "Por pedir del", nada: "No queda nada más por pedir de sus presupuestos.", elige: "Elige qué se pide.",
-    cuanto: "Cuánto se pide de", indica: "Indica cuánto se pide de", quedan: "por pedir",
+    titulo: "Recuperar de presupuestos", anadir: "Añadir al pedido", columna: "A pedir", tabla: "Pendiente del", nada: "Sin cantidades pendientes en sus presupuestos.", elige: "Selecciona las líneas a pedir.",
+    cuanto: "Cantidad a pedir de", indica: "Indica la cantidad de", quedan: "por pedir",
   },
   factura: {
-    titulo: "Recuperar de albaranes, pedidos y presupuestos", anadir: "Añadir a la factura", columna: "Se factura", tabla: "Por facturar del", nada: "Este cliente no tiene nada más por facturar.", elige: "Elige qué se factura.",
-    cuanto: "Cuánto se factura de", indica: "Indica cuánto se factura de", quedan: "por facturar",
+    titulo: "Recuperar de albaranes, pedidos y presupuestos", anadir: "Añadir a la factura", columna: "A facturar", tabla: "Pendiente del", nada: "Sin cantidades pendientes de facturar.", elige: "Selecciona las líneas a facturar.",
+    cuanto: "Cantidad a facturar de", indica: "Indica la cantidad de", quedan: "pendiente de facturar",
   },
 };
 /** Cómo se llama en cada documento lo que decía al principio. */
@@ -63,12 +63,12 @@ export function RecuperarLineas({ para = "albaran", documentos, puestas, guardad
   function recuperar() {
     const nuevas: LineaEnAlbaran[] = [];
     const monedas = [...new Set(quedan.filter(({ lineas }) => lineas.some((x) => elegidas.has(x.l.id))).map(({ d }) => enPalabras(d.divisa)))];
-    if (monedas.length > 1) throw new Error(`Has elegido documentos en ${monedas.join(" y en ")}: no se pueden juntar.`);
+    if (monedas.length > 1) throw new Error(`Los documentos seleccionados en ${monedas.join(" y en ")} no se pueden combinar.`);
     for (const { d, lineas } of quedan) {
       for (const { l, queda } of lineas.filter((x) => elegidas.has(x.l.id))) {
         const cuanto = escritas[l.id] === undefined ? queda : Number(escritas[l.id]);
         if (!(cuanto > 0)) throw new Error(`${textos.indica} «${l.descripcion}».`);
-        if (cuanto > queda && !deMas) throw new Error(`De «${l.descripcion}» solo quedan ${cantidad(queda)} ${textos.quedan}.`);
+        if (cuanto > queda && !deMas) throw new Error(`«${l.descripcion}»: quedan ${cantidad(queda)} ${textos.quedan}.`);
         nuevas.push(lineaRecuperada(d, l, cuanto));
       }
     }
@@ -82,7 +82,7 @@ export function RecuperarLineas({ para = "albaran", documentos, puestas, guardad
         <div className="rejilla">
           <Campo etiqueta="Entregado a" id="rl_recibe" ancho={3}>
             <select id="rl_recibe" value={reciben.some(([id]) => id === deQuien) ? deQuien : ""} onChange={(e) => { setDeQuien(e.target.value); setElegidas(new Set()); }}>
-              <option value="">Todos los que paga</option>
+              <option value="">Todos los clientes de</option>
               {reciben.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
             </select>
           </Campo>
@@ -98,30 +98,30 @@ export function RecuperarLineas({ para = "albaran", documentos, puestas, guardad
         return (
           <section key={d.id} className="documento-recuperable">
             <h3>
-              {!impedimento && <MarcaFilas claves={claves} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir todo lo del ${d.tipo.toLowerCase()} ${d.numeroCompleto}`} />}
+              {!impedimento && <MarcaFilas claves={claves} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar todas las líneas del ${d.tipo.toLowerCase()} ${d.numeroCompleto}`} />}
               <span>{d.tipo} <span className="mono">{d.numeroCompleto}</span></span>
-              {d.facturarA && <span className="dato">{para === "factura" ? d.cliente?.nombre : `Se factura a ${d.facturarA.nombre}`}</span>}
-              {d.referencia && <span className="dato">Su ref. {d.referencia}</span>}
+              {d.facturarA && <span className="dato">{para === "factura" ? d.cliente?.nombre : `Facturar a ${d.facturarA.nombre}`}</span>}
+              {d.referencia && <span className="dato">Ref. cliente {d.referencia}</span>}
               <span className="dato">{fecha(d.fecha)}</span>
               {d.fechaEntrega && <span className={d.fechaEntrega < hoyIso() ? "dato mal" : "dato"}>Para el {fecha(d.fechaEntrega)}</span>}
-              {d.validez && <span className={caducado ? "dato mal" : "dato"}>{caducado ? "Caducó" : "Vale hasta"} el {fecha(d.validez)}</span>}
+              {d.validez && <span className={caducado ? "dato mal" : "dato"}>{caducado ? "Caducó" : "Válido hasta"} el {fecha(d.validez)}</span>}
               <span className="dato">{dinero(d.total)}</span>
             </h3>
             {impedimento && <p className="aviso" role="note">{impedimento}</p>}
             <table className="tabla-ficha tabla-lineas" aria-label={`${textos.tabla} ${d.numeroCompleto}`}>
-              <thead><tr><th aria-label="Elegir" /><th>Artículo</th><th className="num">{decia}</th><th className="num">Falta</th><th className="num">{textos.columna}</th><th className="num">Precio</th></tr></thead>
+              <thead><tr><th aria-label="Seleccionar" /><th>Artículo</th><th className="num">{decia}</th><th className="num">Pendiente</th><th className="num">{textos.columna}</th><th className="num">Precio</th></tr></thead>
               <tbody>
                 {lineas.map(({ l, queda }) => (
                   <tr key={l.id}>
-                    <td>{!impedimento && <MarcaFilas claves={[l.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${l.descripcion}`} />}</td>
+                    <td>{!impedimento && <MarcaFilas claves={[l.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${l.descripcion}`} />}</td>
                     <td data-titulo="Artículo">
                       <div>
-                        {l.descripcion}{l.referenciaCliente && <span className="dato-menor">Su ref. {l.referenciaCliente}</span>}
+                        {l.descripcion}{l.referenciaCliente && <span className="dato-menor">Ref. cliente {l.referenciaCliente}</span>}
                         {l.pedidoNumero && <span className="dato-menor">Del pedido <span className="mono">{l.pedidoNumero}</span>{l.suReferencia && `, su ref. ${l.suReferencia}`}</span>}
                       </div>
                     </td>
                     <td data-titulo={decia} className="num">{cantidad(l.cantidad)}</td>
-                    <td data-titulo="Falta" className="num">{cantidad(queda)}</td>
+                    <td data-titulo="Pendiente" className="num">{cantidad(queda)}</td>
                     <td data-titulo={textos.columna} className="num">
                       <input type="number" step="any" min={0} max={deMas ? undefined : queda} disabled={!!impedimento} className="num" aria-label={`${textos.cuanto} ${l.descripcion}`} value={escritas[l.id] ?? String(queda)}
                         onChange={(e) => { setEscritas((x) => ({ ...x, [l.id]: e.target.value })); marcar([l.id], Number(e.target.value) > 0); }} />

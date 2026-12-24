@@ -36,7 +36,7 @@ export const SITUACIONES_CODIGOS: { valor: SituacionCodigos; nombre: string; cua
   { valor: "Cajas", nombre: "De cajas y palés", cuantos: (r) => r.cajas },
   { valor: "CajasSinCodigo", nombre: "Cajas sin código", cuantos: (r) => r.cajasSinCodigo },
   { valor: "Propios", nombre: "Propios", cuantos: (r) => r.propios },
-  { valor: "Revisar", nombre: "Por revisar", cuantos: (r) => r.revisar },
+  { valor: "Revisar", nombre: "Pendiente de revisar", cuantos: (r) => r.revisar },
 ];
 
 export function consultaCodigos(f: FiltrosCodigos): string {

@@ -20,7 +20,7 @@ export function EnviarCorreo({ titulo, asunto, cuerpo = "", emails = [], onEnvia
   return (
     <Modal titulo={titulo} ancho={600} textoGuardar="Enviar" onCerrar={onCerrar}
       onGuardar={async () => {
-        if (!/^\S+@\S+\.\S+$/.test(correo.email.trim())) throw new Error("Escribe el email de quien lo recibe.");
+        if (!/^\S+@\S+\.\S+$/.test(correo.email.trim())) throw new Error("Indica el email del destinatario.");
         await onEnviar({ email: correo.email.trim(), asunto: correo.asunto.trim(), cuerpo: correo.cuerpo.trim() });
       }}>
       <label htmlFor="ec_para">Para</label>

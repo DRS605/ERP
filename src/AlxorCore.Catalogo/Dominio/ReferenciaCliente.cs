@@ -120,24 +120,24 @@ public sealed class ReferenciaCliente : RaizAgregadoGrupo<Guid>
         var codigo = Limpio(ficha.Codigo);
         if (codigo is null)
         {
-            return Fallo("codigo_vacio", "Falta el código que le da el cliente.");
+            return Fallo("codigo_vacio", "Falta el código del cliente.");
         }
 
         if (codigo.Length > LongitudMaximaCodigo)
         {
-            return Fallo("codigo_largo", $"El código del cliente tiene como mucho {LongitudMaximaCodigo} caracteres.");
+            return Fallo("codigo_largo", $"El código del cliente admite {LongitudMaximaCodigo} caracteres como máximo.");
         }
 
         var nombre = Limpio(ficha.Nombre);
         if (nombre is { Length: > LongitudMaximaNombre })
         {
-            return Fallo("nombre_largo", $"El nombre que le da el cliente tiene como mucho {LongitudMaximaNombre} caracteres.");
+            return Fallo("nombre_largo", $"El nombre del cliente para el artículo admite {LongitudMaximaNombre} caracteres como máximo.");
         }
 
         var notas = Limpio(ficha.Notas);
         if (notas is { Length: > LongitudMaximaNotas })
         {
-            return Fallo("notas_largas", $"Las notas tienen como mucho {LongitudMaximaNotas} caracteres.");
+            return Fallo("notas_largas", $"Las notas admiten {LongitudMaximaNotas} caracteres como máximo.");
         }
 
         if (ficha.Hasta < ficha.Desde)

@@ -28,11 +28,11 @@ export function Series() {
     { clave: "documento", titulo: "Documento", filtro: "opciones", valor: (s) => nombreDeDocumentos(s.tipoDocumento), render: (s) => nombreDeDocumentos(s.tipoDocumento) },
     { clave: "prefijo", titulo: "Prefijo", valor: (s) => s.prefijo, render: (s) => <strong className="mono">{s.prefijo}</strong> },
     { clave: "nombre", titulo: "Serie", valor: (s) => s.nombre, render: (s) => <>{s.nombre}{!s.activa && <span className="pill err marca-baja">De baja</span>}</> },
-    { clave: "quien", titulo: "De quién es", valor: deQuien, render: (s) => (s.general ? <><span className="pill ok">General</span>{s.asignaciones > 0 && <span className="dato-menor">{deQuien({ ...s, general: false })}</span>}</> : deQuien(s)) },
+    { clave: "quien", titulo: "Titular", valor: deQuien, render: (s) => (s.general ? <><span className="pill ok">General</span>{s.asignaciones > 0 && <span className="dato-menor">{deQuien({ ...s, general: false })}</span>}</> : deQuien(s)) },
     { clave: "siguiente", titulo: "El próximo", valor: (s) => s.siguiente, render: (s) => <span className="mono">{s.siguiente}</span> },
     { clave: "documentos", titulo: "Este año", numerica: true, valor: (s) => s.documentos, render: (s) => (s.documentos > 0 ? cantidad(s.documentos) : "") },
     { clave: "ultima", titulo: "El último es del", valor: (s) => s.ultimaFecha ?? "", render: (s) => (s.ultimaFecha ? fecha(s.ultimaFecha) : "") },
-    { clave: "faltan", titulo: "Le faltan", numerica: true, valor: (s) => s.faltan, render: (s) => (s.faltan > 0 ? <span className="pill err">{cantidad(s.faltan)}</span> : "") },
+    { clave: "faltan", titulo: "Pendientes", numerica: true, valor: (s) => s.faltan, render: (s) => (s.faltan > 0 ? <span className="pill err">{cantidad(s.faltan)}</span> : "") },
   ];
   const tabla = useTabla(columnas, filas);
 

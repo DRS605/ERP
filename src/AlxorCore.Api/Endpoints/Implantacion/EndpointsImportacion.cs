@@ -85,7 +85,7 @@ public static class EndpointsImportacion
         {
             if (sumaDebe != sumaHaber)
             {
-                mensajes.Add("El asiento no cuadra: la suma del debe debe igualar la del haber.");
+                mensajes.Add("Asiento descuadrado: la suma del debe y la del haber no coinciden.");
             }
 
             return Results.Ok(new ResultadoImportacionExcel(lineas.Count, lineas.Count, sumaDebe == sumaHaber ? 0 : 1, false, mensajes));
@@ -192,7 +192,7 @@ public static class EndpointsImportacion
             var prod = leido.Producto;
             if (!prod.ControlarStock)
             {
-                mensajes.Add($"Fila {f.Numero}: «{prod.Nombre}» no lleva control de stock.");
+                mensajes.Add($"Fila {f.Numero}: «{prod.Nombre}» no tiene control de stock.");
                 continue;
             }
 

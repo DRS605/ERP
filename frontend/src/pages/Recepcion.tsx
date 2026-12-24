@@ -120,7 +120,7 @@ export function Recepcion() {
   const columnas: Columna<Recibida>[] = [
     { clave: "fecha", titulo: "Recibida", render: (r) => fecha(r.fechaRecepcion.slice(0, 10)) },
     { clave: "archivo", titulo: "Documento", render: (r) => (<span><strong>{r.nombreArchivo}</strong>{r.asuntoCorreo && <div className="muted" style={{ fontSize: 12 }}>{r.asuntoCorreo}</div>}</span>) },
-    { clave: "prov", titulo: "Proveedor", render: (r) => r.proveedorTexto ?? <span className="muted">Por revisar</span> },
+    { clave: "prov", titulo: "Proveedor", render: (r) => r.proveedorTexto ?? <span className="muted">Pendiente de revisar</span> },
     { clave: "num", titulo: "Nº factura", render: (r) => r.numeroFactura ?? <span className="muted">—</span> },
     { clave: "base", titulo: "Base", suma: (t) => eur(t), numerica: true, render: (r) => (r.baseImponible != null ? eur(r.baseImponible) : <span className="muted">—</span>) },
     { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => estadoPill(r.estado) },
@@ -137,7 +137,7 @@ export function Recepcion() {
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
         <div className="tarjeta-lista">
-          <DataTable nombres={["documento", "documentos"]} exportarComo="facturas-recibidas" columnas={columnas} filas={lista} claveFila={(r) => r.id} onFila={abrir} vacio="El buzón está vacío. Las facturas de proveedor llegan por correo o subida." />
+          <DataTable nombres={["documento", "documentos"]} exportarComo="facturas-recibidas" columnas={columnas} filas={lista} claveFila={(r) => r.id} onFila={abrir} vacio="Buzón vacío. Las facturas de proveedor llegan por correo o por carga manual." />
         </div>
       )}
 

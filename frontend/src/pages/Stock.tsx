@@ -114,18 +114,18 @@ export function Stock() {
           render: (e: RenglonExistencias) => <>{e.caducidad && fecha(e.caducidad)}{e.estado && e.estado !== "Servible" && <span className={`pill bajo-dato ${e.estado === "Caducado" ? "err" : "warn"}`} title={e.retenido ?? undefined}>{ESTADO_HUECO[e.estado]}</span>}</>,
         },
       ] : []),
-      { clave: "fisico", titulo: "Hay", numerica: true, valor: (e) => e.fisico, render: (e) => <strong className={e.fisico < 0 ? "neg entero" : "entero"}>{cantidadCon(e.fisico, e.unidad)}</strong> },
+      { clave: "fisico", titulo: "Existencias", numerica: true, valor: (e) => e.fisico, render: (e) => <strong className={e.fisico < 0 ? "neg entero" : "entero"}>{cantidadCon(e.fisico, e.unidad)}</strong> },
       ...(hay("reservado") ? [numero("reservado", "En reservas")] : []),
-      ...(!porSitio && hay("noServible") ? [numero("noServible", "No se sirve")] : []),
+      ...(!porSitio && hay("noServible") ? [numero("noServible", "No disponible")] : []),
       { clave: "disponible", titulo: "Disponible", numerica: true, valor: (e) => e.disponible, render: (e) => <strong className={e.disponible < 0 ? "neg" : undefined}>{cantidad(e.disponible)}</strong> },
       ...(porSitio ? [] : [
-        ...(hay("porRecibir") ? [numero("porRecibir", "Por recibir")] : []),
+        ...(hay("porRecibir") ? [numero("porRecibir", "Pendiente de recibir")] : []),
         ...(hay("enFabricacion") ? [numero("enFabricacion", "En fabricación")] : []),
-        ...(hay("enTraspaso") ? [numero("enTraspaso", "De camino")] : []),
-        ...(hay("porServir") ? [numero("porServir", "Por servir")] : []),
+        ...(hay("enTraspaso") ? [numero("enTraspaso", "En traspaso")] : []),
+        ...(hay("porServir") ? [numero("porServir", "Pendiente de servir")] : []),
         ...(hay("paraFabricar") ? [numero("paraFabricar", "Para fabricar")] : []),
         {
-          clave: "previsto", titulo: "Quedará", numerica: true, valor: (e: RenglonExistencias) => e.previsto,
+          clave: "previsto", titulo: "Previsto", numerica: true, valor: (e: RenglonExistencias) => e.previsto,
           render: (e: RenglonExistencias) => <><span className={e.previsto < 0 ? "neg" : undefined}>{cantidad(e.previsto)}</span>{e.minimo !== null && e.fisico < e.minimo && <span className="dato-menor mal entero">Mínimo {cantidad(e.minimo)}</span>}</>,
         },
       ]),
@@ -168,7 +168,7 @@ export function Stock() {
       </div>
 
       <div className="acciones-lista filtros-lista">
-        <div className="segmentado" role="group" aria-label="Qué ver">
+        <div className="segmentado" role="group" aria-label="Mostrar">
           {VISTAS.map(([valor, nombre]) => (
             <button key={valor} type="button" className={vista === valor ? "activo" : ""} aria-pressed={vista === valor} onClick={() => setVista(valor)}>{nombre}</button>
           ))}
@@ -177,7 +177,7 @@ export function Stock() {
       {detalle && (
         <div className="acciones-lista filtros-lista">
           <input className="buscador" type="search" aria-label="Buscar existencias" placeholder="Buscar" value={filtros.texto} onChange={(e) => poner({ texto: e.target.value })} />
-          <select aria-label="Qué existencias" value={filtros.cuales} onChange={(e) => poner({ cuales: e.target.value as CualesExistencias })}>
+          <select aria-label="Existencias" value={filtros.cuales} onChange={(e) => poner({ cuales: e.target.value as CualesExistencias })}>
             {CUALES.map((x) => <option key={x.valor} value={x.valor}>{x.nombre}</option>)}
           </select>
           {almacenes.length > 1 && (
@@ -193,18 +193,18 @@ export function Stock() {
               <option value={SIN_FAMILIA}>Sin familia</option>
             </select>
           )}
-          {puede && filtros.cuales === "Negativas" && filas.length > 0 && <button type="button" className="btn small secondary" onClick={() => setDejarACero(true)}>Dejar a cero</button>}
+          {puede && filtros.cuales === "Negativas" && filas.length > 0 && <button type="button" className="btn small secondary" onClick={() => setDejarACero(true)}>Poner a cero</button>}
         </div>
       )}
       {error && <p className="aviso error" role="alert">{error}</p>}
-      {detalle && existencias?.hayMas && <p className="aviso" role="note">Hay más existencias de las que caben. Busca por el artículo o elige una familia o un almacén.</p>}
+      {detalle && existencias?.hayMas && <p className="aviso" role="note">Demasiados resultados. Afina la búsqueda.</p>}
 
       {!detalle ? <ConsumosInternos version={version} onAnulado={cargar} /> : existencias === null ? !error && <p className="muted">Cargando…</p> : (
         <div className="tarjeta-lista">
           <DataTable key={vistas} nombres={vistas === "Articulo" ? ["artículo", "artículos"] : ["línea", "líneas"]} exportarComo="stock" columnas={columnas} filas={filas}
             claveFila={(e) => `${e.productoId}|${e.almacenId ?? ""}|${e.ubicacionId ?? ""}|${e.lote ?? ""}`}
             onFila={ir && ((e) => ir(`/productos/${e.productoId}?pestana=existencias`))}
-            vacio={filtros.cuales === "ConExistencias" && !filtros.texto && !filtros.familiaId ? "No hay existencias." : "Ninguna coincide con lo elegido."} />
+            vacio={filtros.cuales === "ConExistencias" && !filtros.texto && !filtros.familiaId ? "No hay existencias." : "Sin resultados."} />
         </div>
       )}
 

@@ -13,17 +13,17 @@ export function Arqueo({ turno: t }: { turno: TurnoCaja }) {
   const total = (de: (f: TurnoCaja["formas"][number]) => number | null) => redondear(t.formas.reduce((s, f) => s + (de(f) ?? 0), 0));
   return (
     <table className="tabla-ficha" aria-label="Arqueo">
-      <thead><tr><th>Forma de pago</th>{!t.aCiegas && <th className="num">{contado ? "Debía haber" : "Tiene que haber"}</th>}{contado && <><th className="num">Contado</th><th className="num">Diferencia</th></>}</tr></thead>
+      <thead><tr><th>Forma de pago</th>{!t.aCiegas && <th className="num">{contado ? "Efectivo teórico" : "Efectivo teórico"}</th>}{contado && <><th className="num">Contado</th><th className="num">Diferencia</th></>}</tr></thead>
       <tbody>
         {t.formas.map((f) => (
           <tr key={f.metodo}>
             <td>{f.metodo}{f.operaciones > 0 && <span className="dato-menor">{f.operaciones === 1 ? "1 cobro" : `${f.operaciones} cobros`}</span>}</td>
-            {!t.aCiegas && <td className="num" data-titulo={contado ? "Debía haber" : "Tiene que haber"}>{eur(f.esperado ?? 0)}</td>}
+            {!t.aCiegas && <td className="num" data-titulo={contado ? "Efectivo teórico" : "Efectivo teórico"}>{eur(f.esperado ?? 0)}</td>}
             {contado && <><td className="num" data-titulo="Contado">{eur(f.contado ?? 0)}</td><td data-titulo="Diferencia" className={`num${f.diferencia ? " mal" : ""}`}>{f.diferencia ? conSigno(f.diferencia) : ""}</td></>}
           </tr>
         ))}
         {contado && t.formas.length > 1 && (
-          <tr><td><strong>Total</strong></td><td className="num" data-titulo="Debía haber"><strong>{eur(total((f) => f.esperado))}</strong></td><td className="num" data-titulo="Contado"><strong>{eur(total((f) => f.contado))}</strong></td><td data-titulo="Diferencia" className={`num${t.diferencia ? " mal" : ""}`}><strong>{t.diferencia ? conSigno(t.diferencia) : ""}</strong></td></tr>
+          <tr><td><strong>Total</strong></td><td className="num" data-titulo="Efectivo teórico"><strong>{eur(total((f) => f.esperado))}</strong></td><td className="num" data-titulo="Contado"><strong>{eur(total((f) => f.contado))}</strong></td><td data-titulo="Diferencia" className={`num${t.diferencia ? " mal" : ""}`}><strong>{t.diferencia ? conSigno(t.diferencia) : ""}</strong></td></tr>
         )}
       </tbody>
     </table>
@@ -38,20 +38,20 @@ export function Cajon({ turno: t, onQuitar }: { turno: TurnoCaja; onQuitar?: (id
     <tr key={clave}><td>{fuerte ? <strong>{que}</strong> : que}</td><td className="num">{fuerte ? <strong>{eur(importe)}</strong> : eur(importe)}</td>{conQuitar && <td className="acciones-fila">{quitar}</td>}</tr>
   );
   return (
-    <table className="tabla-ficha tabla-cifras" aria-label="Cajón">
+    <table className="tabla-ficha tabla-cifras" aria-label="Efectivo de caja">
       <tbody>
-        {fila("fondo", <>Al abrir{t.diferenciaAlAbrir !== 0 && <span className="dato-menor mal">{textoDiferencia(t.diferenciaAlAbrir, eur)} de los {eur(t.fondoAnterior ?? 0)} que se dejaron</span>}</>, t.fondo)}
+        {fila("fondo", <>Apertura{t.diferenciaAlAbrir !== 0 && <span className="dato-menor mal">{textoDiferencia(t.diferenciaAlAbrir, eur)} sobre {eur(t.fondoAnterior ?? 0)} del cierre anterior</span>}</>, t.fondo)}
         {efectivo?.cobrado != null && efectivo.operaciones > 0 && fila("cobrado", "Cobrado en efectivo", efectivo.cobrado)}
         {t.apuntes.map((a) => fila(a.id,
           <>{nombreMotivo(a.tipo, a.motivo)}{a.concepto && `: ${a.concepto}`}<span className="dato-menor">{hora(a.en)} · {a.quien}</span></>,
           a.tipo === "Entrada" ? a.importe : -a.importe,
           <button type="button" className="btn small terciario peligro" aria-label={`Quitar ${nombreMotivo(a.tipo, a.motivo)} de ${eur(a.importe)}`} onClick={() => onQuitar?.(a.id)}>Quitar</button>))}
-        {efectivo?.esperado != null && fila("esperado", t.cerradoEn ? "Debía haber" : "Tiene que haber", efectivo.esperado, null, true)}
+        {efectivo?.esperado != null && fila("esperado", "Efectivo teórico", efectivo.esperado, null, true)}
         {t.cerradoEn && efectivo && (
           <>
-            {fila("contado", "Había", efectivo.contado ?? 0, null, true)}
-            {t.retirado > 0 && fila("retirado", "Se llevó quien la cerró", -t.retirado)}
-            {fila("queda", "Se dejó en el cajón", t.fondoFinal)}
+            {fila("contado", "Efectivo contado", efectivo.contado ?? 0, null, true)}
+            {t.retirado > 0 && fila("retirado", "Retirado al cierre", -t.retirado)}
+            {fila("queda", "Efectivo en caja", t.fondoFinal)}
           </>
         )}
       </tbody>
@@ -72,20 +72,20 @@ export function Desglose({ turno: t }: { turno: TurnoCaja }) {
 
 /** Lo que se ha vendido mientras ha estado abierta. */
 export function VentasDeCaja({ turno: t }: { turno: TurnoCaja }) {
-  if (!t.ventas) return <p className="vacio-ficha">Se ven cuando se cierre la caja.</p>;
+  if (!t.ventas) return <p className="vacio-ficha">Disponible al cerrar la caja.</p>;
   const { tickets, facturas, anuladas, pendiente, impuestos, personas } = t.ventas;
-  if (tickets.cuantas + facturas.cuantas + anuladas.length === 0) return <p className="vacio-ficha">No se ha vendido nada.</p>;
+  if (tickets.cuantas + facturas.cuantas + anuladas.length === 0) return <p className="vacio-ficha">Sin ventas.</p>;
   const conRecargo = impuestos.some((i) => i.cuotaRecargo !== 0);
   const cuantos = [{ que: tickets.cuantas === 1 ? "ticket" : "tickets", grupo: tickets }, { que: facturas.cuantas === 1 ? "factura" : "facturas", grupo: facturas }].filter((x) => x.grupo.cuantas > 0);
   return (
     <>
-      <table className="tabla-ficha tabla-cifras" aria-label="Lo vendido">
+      <table className="tabla-ficha tabla-cifras" aria-label="Ventas">
         <tbody>
           {cuantos.map(({ que, grupo }) => (
             <tr key={que}><td>{grupo.cuantas} {que}<span className="dato-menor mono">{grupo.primera === grupo.ultima ? grupo.primera : `${grupo.primera} a ${grupo.ultima}`}</span></td><td className="num">{eur(grupo.total)}</td></tr>
           ))}
           {cuantos.length > 1 && <tr><td><strong>Total</strong></td><td className="num"><strong>{eur(tickets.total + facturas.total)}</strong></td></tr>}
-          {pendiente > 0 && <tr><td>Quedó a deber</td><td className="num">{eur(pendiente)}</td></tr>}
+          {pendiente > 0 && <tr><td>Pendiente de cobro</td><td className="num">{eur(pendiente)}</td></tr>}
         </tbody>
       </table>
       {anuladas.length > 0 && <p>{anuladas.length === 1 ? "Anulado: " : "Anulados: "}<span className="mono">{anuladas.join(", ")}</span></p>}
@@ -104,9 +104,9 @@ export function VentasDeCaja({ turno: t }: { turno: TurnoCaja }) {
       )}
       {personas.length > 1 && (
         <>
-          <h3 className="seccion-ficha">Quién ha vendido</h3>
-          <table className="tabla-ficha" aria-label="Quién ha vendido">
-            <tbody>{personas.map((p) => <tr key={p.nombre ?? ""}><td>{p.nombre ?? "Sin saber quién"}<span className="dato-menor">{p.cuantas === 1 ? "1 venta" : `${p.cuantas} ventas`}</span></td><td className="num">{eur(p.total)}</td></tr>)}</tbody>
+          <h3 className="seccion-ficha">Vendedores</h3>
+          <table className="tabla-ficha" aria-label="Vendedores">
+            <tbody>{personas.map((p) => <tr key={p.nombre ?? ""}><td>{p.nombre ?? "Sin identificar"}<span className="dato-menor">{p.cuantas === 1 ? "1 venta" : `${p.cuantas} ventas`}</span></td><td className="num">{eur(p.total)}</td></tr>)}</tbody>
           </table>
         </>
       )}

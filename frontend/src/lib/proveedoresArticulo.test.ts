@@ -50,10 +50,10 @@ describe("lib/proveedoresArticulo", () => {
   });
 
   it("dice qué impide guardar", () => {
-    expect(() => cuerpoProveedor(FORM, fila({ unidadPedido: "saco" }))).toThrow("ya no usa la unidad «saco»");
+    expect(() => cuerpoProveedor(FORM, fila({ unidadPedido: "saco" }))).toThrow("no tiene la unidad «saco»");
     expect(() => cuerpoProveedor(FORM, fila({ plazoEntregaDias: "2,5" }))).toThrow("número entero");
     expect(() => cuerpoProveedor(FORM, fila({ cantidadMinima: "tres" }))).toThrow("no es un número");
-    expect(() => cuerpoProveedor(FORM, fila({ precios: [precio("", "5")] }))).toThrow("desde qué día");
+    expect(() => cuerpoProveedor(FORM, fila({ precios: [precio("", "5")] }))).toThrow("la fecha de inicio");
     expect(() => cuerpoProveedor(FORM, fila({ precios: [precio("2026-02-01", "5", { hasta: "2026-01-01" })] }))).toThrow("terminar antes");
     expect(cuerpoProveedor(FORM, fila({ precios: [precio("2026-02-01", "")] })).precios).toEqual([]);
   });

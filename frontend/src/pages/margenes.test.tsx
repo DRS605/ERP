@@ -66,7 +66,7 @@ describe("utilidades", () => {
   it("solo se calcula cuando está todo, y el de compra no lleva margen ni IVA", () => {
     const f: FormularioPreciosFicha = { alcance: "todos", familiaId: "f1", marcaId: "", precio: "Venta", partida: "Suyo", modo: "Porcentaje", valor: "", redondeo: 0, haciaArriba: true, conIva: true, soloSubir: false };
     expect(cuerpoPreciosFicha(f, [], [])).toEqual({ motivo: "" });
-    expect(cuerpoPreciosFicha({ ...f, valor: "x" }, [], [])).toEqual({ motivo: "Escribe un número." });
+    expect(cuerpoPreciosFicha({ ...f, valor: "x" }, [], [])).toEqual({ motivo: "Indica un número." });
     expect(cuerpoPreciosFicha({ ...f, partida: "Coste", modo: "Margen", valor: "100" }, [], [])).toEqual({ motivo: "El margen sobre la venta tiene que ser menor que el 100 %." });
     expect(cuerpoPreciosFicha({ ...f, valor: "5" }, [], [])).toEqual({
       cuerpo: { precio: "Venta", partida: "Suyo", modo: "Porcentaje", valor: 5, productoIds: null, familiaId: "f1", marcaId: null, multiplo: 0, menos: 0, haciaArriba: false, conIva: false, soloSubir: false },
@@ -91,7 +91,7 @@ describe("pantalla", () => {
     expect(filas[2]).toBe("SobresA26,00 €7,26 € con IVA7,00 €−1,00 €por ud−16,67 %30 %10,00 €");
     expect(filas[4]).toBe("BolsaA3Sin precioSin coste————");
     // Solo salen las situaciones que hay.
-    expect(within(screen.getByRole("group", { name: "Cómo están" })).getAllByRole("button").map(texto)).toEqual(["Todos 3", "Bajo coste 1", "En su objetivo 1", "Sin precio 1"]);
+    expect(within(screen.getByRole("group", { name: "Situación" })).getAllByRole("button").map(texto)).toEqual(["Todos 3", "Bajo coste 1", "En su objetivo 1", "Sin precio 1"]);
     fireEvent.click(screen.getByRole("button", { name: /Bajo coste/ }));
     await waitFor(() => expect(ultima().get("situacion")).toBe("BajoCoste"));
     fireEvent.click(screen.getByRole("button", { name: "Quitar filtros" }));
@@ -102,26 +102,26 @@ describe("pantalla", () => {
 
   it("cambia los precios de los elegidos viendo antes cómo quedan", async () => {
     abrir();
-    fireEvent.click(await screen.findByLabelText("Elegir Sobres"));
-    fireEvent.click(screen.getByLabelText("Elegir los de Sin familia"));
+    fireEvent.click(await screen.findByLabelText("Seleccionar Sobres"));
+    fireEvent.click(screen.getByLabelText("Seleccionar los de Sin familia"));
     fireEvent.click(screen.getByRole("button", { name: /^Cambiar precios/ }));
     const dialogo = within(screen.getByRole("dialog"));
     // De entrada, el margen de la familia de cada uno sobre su coste.
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/productos/precios", expect.objectContaining({ precio: "Venta", partida: "Coste", modo: "MargenFamilia", productoIds: ["a2", "a3"], previsualizar: true })));
-    const tabla = await dialogo.findByRole("table", { name: "Cómo quedan los precios" });
+    const tabla = await dialogo.findByRole("table", { name: "Precios resultantes" });
     expect(within(tabla).getAllByRole("row").slice(1).map(texto)).toEqual([
       "SobresCambia mucho: compruébalo.7,00 €6,00 €7,26 € con IVA10,00 €12,10 € con IVA30 %", "BolsaNo tiene coste.—6,00 €7,26 € con IVA——",
     ]);
     fireEvent.change(dialogo.getByLabelText("Redondeo"), { target: { value: "8" } });
     fireEvent.click(dialogo.getByLabelText("Redondear siempre hacia arriba"));
-    fireEvent.click(dialogo.getByLabelText("No bajar ninguno"));
+    fireEvent.click(dialogo.getByLabelText("No reducir ningún precio"));
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/productos/precios", expect.objectContaining({ multiplo: 1, menos: 0.01, haciaArriba: true, conIva: true, soloSubir: true })));
     fireEvent.click(await dialogo.findByRole("button", { name: "Cambiar 1 precio" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Cambiado 1 precio. 1 no se ha podido calcular y se queda como estaba.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Cambiado 1 precio. 1 no se ha podido calcular y no cambia.");
     expect(post).toHaveBeenLastCalledWith("/productos/precios", expect.objectContaining({ previsualizar: false }));
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(pedidas().length).toBe(2));
-    expect(screen.getByLabelText("Elegir Sobres")).not.toBeChecked();
+    expect(screen.getByLabelText("Seleccionar Sobres")).not.toBeChecked();
   });
 
   it("el precio de compra se pone desde el que tiene o lo que ha costado, sin margen", async () => {
@@ -130,8 +130,8 @@ describe("pantalla", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cambiar precios" }));
     const dialogo = within(screen.getByRole("dialog"));
     fireEvent.click(dialogo.getByRole("button", { name: "Precio de compra" }));
-    expect(within(dialogo.getByLabelText("Partir de")).getAllByRole("option").map(texto)).toEqual(["El precio que tienen", "El coste medio del almacén", "El coste de la última entrada"]);
-    fireEvent.change(dialogo.getByLabelText("Qué artículos"), { target: { value: "todos" } });
+    expect(within(dialogo.getByLabelText("Partir de")).getAllByRole("option").map(texto)).toEqual(["Precio actual", "El coste medio del almacén", "El coste de la última entrada"]);
+    fireEvent.change(dialogo.getByLabelText("Artículos"), { target: { value: "todos" } });
     fireEvent.change(await dialogo.findByLabelText("Marca"), { target: { value: "m1" } });
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/productos/precios", expect.objectContaining({ precio: "Compra", partida: "UltimaCompra", modo: "Porcentaje", valor: 0, productoIds: null, marcaId: "m1", conIva: false })));
   });
@@ -141,7 +141,7 @@ describe("pantalla", () => {
     await screen.findByRole("table", { name: "Márgenes" });
     expect(ultima().get("tarifa")).toBe("t1");
     expect(screen.queryByRole("button", { name: /Cambiar precios/ })).toBeNull();
-    expect(screen.queryByLabelText("Elegir todos")).toBeNull();
+    expect(screen.queryByLabelText("Seleccionar todos")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Abrir la tarifa" }));
     expect(screen.getByTestId("ruta")).toHaveTextContent("/tarifas/t1?pestana=precios");
     unmount();

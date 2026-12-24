@@ -59,7 +59,7 @@ public sealed class CambiosDePrecio
         if (deTarifas is null || deFichas.Count + deTarifas.Count > FiltroHistoricoTarifa.LimiteMaximo)
         {
             return Resultado.Fallo<IReadOnlyList<CambioDePrecioDto>>(Error.Validacion("cambios_precio.demasiados",
-                $"Hay más de {FiltroHistoricoTarifa.LimiteMaximo / 1000}.000 cambios entre esas fechas. Elige menos días o solo una tarifa."));
+                $"Hay más de {FiltroHistoricoTarifa.LimiteMaximo / 1000}.000 cambios entre esas fechas. Selecciona menos días o solo una tarifa."));
         }
 
         var articulos = (await _productos.PorVariosIdsAsync(deFichas.Select(c => c.ProductoId).Distinct().ToList(), ct).ConfigureAwait(false)).ToDictionary(a => a.Id);

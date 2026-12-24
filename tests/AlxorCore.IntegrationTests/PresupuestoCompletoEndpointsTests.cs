@@ -180,7 +180,7 @@ public sealed class PresupuestoCompletoEndpointsTests : IClassFixture<FabricaApi
         v2.Versiones.Select(v => (v.NumeroCompleto, v.Version, v.Situacion)).Should().Equal((v2.NumeroCompleto, 2, "Borrador"), (p.NumeroCompleto, 1, "Sustituido"));
         await ProblemaAsync(await c.PostAsJsonAsync($"/presupuestos/{p.Id}/aceptar", new { }), HttpStatusCode.Conflict, "presupuesto.no_borrador");
         await ProblemaAsync(await c.PostAsJsonAsync($"/presupuestos/{p.Id}/version", new { }), HttpStatusCode.Conflict, "presupuesto.sin_version");
-        (await TextoPdfAsync(c, $"/presupuestos/{p.Id}/pdf")).Should().Contain("SUSTITUIDO").And.Contain("ya no vale").And.NotContain("Válido hasta");
+        (await TextoPdfAsync(c, $"/presupuestos/{p.Id}/pdf")).Should().Contain("SUSTITUIDO").And.Contain("sustituido por una versión posterior").And.NotContain("Válido hasta");
         (await ListaAsync(c)).Should().Equal([v2.NumeroCompleto], "la anterior ya no cuenta");
         (await ListaAsync(c, "?situacion=Sustituidos")).Should().Equal(p.NumeroCompleto);
 
@@ -226,12 +226,12 @@ public sealed class PresupuestoCompletoEndpointsTests : IClassFixture<FabricaApi
             .Be((e.Transportista, "Pagados", e.Contado, "Precios con el transporte incluido", "Se puede bajar un 5 %"));
         (await VerAsync(c, p.Id)).Situacion.Should().Be("EnPedido");
         (await c.GetFromJsonAsync<ListaDto>("/presupuestos/lista?situacion=Aceptados"))!.Presupuestos.Should().ContainSingle().Which.AcaboEn.Should().Be($"Pedido {pedido.NumeroCompleto}");
-        (await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta/desde-presupuesto", new { PresupuestoId = p.Id }), HttpStatusCode.Conflict, "presupuesto.nada_pendiente")).Should().Contain("no le queda nada");
+        (await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta/desde-presupuesto", new { PresupuestoId = p.Id }), HttpStatusCode.Conflict, "presupuesto.nada_pendiente")).Should().Contain("no tiene cantidades pendientes");
 
         (await c.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/cancelar", new { })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await VerAsync(c, p.Id)).Situacion.Should().Be("Enviado");
         await CambiarAsync(c, p.Id, "borrador");
-        (await ProblemaAsync(await c.DeleteAsync($"/presupuestos/{p.Id}"), HttpStatusCode.Conflict, "presupuesto.no_borrable")).Should().Contain("ya salió otro documento");
+        (await ProblemaAsync(await c.DeleteAsync($"/presupuestos/{p.Id}"), HttpStatusCode.Conflict, "presupuesto.no_borrable")).Should().Contain("ha generado otros documentos");
     }
 
     [Fact]

@@ -105,7 +105,7 @@ public class ReglaRepartoTests
         ReglaReparto.Repartir([caducado, corto, justo, sinFecha], 10m, criterio).Select(t => t.Hueco).Should().Equal(justo, sinFecha);
         var fuera = ReglaReparto.Fuera([caducado, corto, justo, sinFecha], criterio);
         fuera.Should().Be(new StockFuera(1m, 2m, 30));
-        fuera.Nota.Should().Be("; hay 1 en lotes caducados y 2 en lotes a los que les quedan menos de 30 días, que no se sirven");
+        fuera.Nota.Should().Be("; hay 1 en lotes caducados y 2 en lotes con menos de 30 días de vida útil, no disponibles");
         ReglaReparto.Fuera([justo], criterio).Nota.Should().BeEmpty();
 
         // Para gastarlo en una fabricación sí vale: solo se excluye lo caducado.

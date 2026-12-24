@@ -96,7 +96,7 @@ y el día del transporte no ha pasado (`cartaporte.deca_tarde`): la norma pide e
 ### Cambiar algo después
 
 La dirección y el código QR **no cambian**. Si se corrige algo que se lee en el documento, hay que decir el motivo
-(`motivoCambio`; sin él, `cartaporte.deca_motivo`). El PDF nuevo lleva lo que decía tachado y «(ya no es válido)», lo que dice
+(`motivoCambio`; sin él, `cartaporte.deca_motivo`). El PDF nuevo lleva lo que decía tachado y «(no válido)», lo que dice
 ahora, el motivo y la hora. Los ficheros anteriores se conservan (`GET /cartas-porte/{id}/deca/{version}`).
 
 - Lo que no se lee en el documento (el orden de las mercancías) no pide motivo ni hace otra versión.

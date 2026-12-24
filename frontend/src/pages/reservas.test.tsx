@@ -66,7 +66,7 @@ describe("Reservas", () => {
 
     // Lo elegido va en la dirección, y lo que se descarga es lo que se ve.
     escribir(screen.getByLabelText("Estado"), "Servida");
-    escribir(screen.getByLabelText("Para qué son"), "true");
+    escribir(screen.getByLabelText("Destino"), "true");
     await waitFor(() => expect(get).toHaveBeenLastCalledWith("/inventario/reservas?estado=Servida&dePedido=true"));
     expect(lugar.state.location.search).toBe("?estado=Servida&dePedido=true");
     fireEvent.click(screen.getByRole("button", { name: "PDF" }));
@@ -78,13 +78,13 @@ describe("Reservas", () => {
     fireEvent.click(await screen.findByText("PV2026/7"));
     const d = within(await screen.findByRole("dialog", { name: "Cambiar la reserva · Naranja" }));
     // El suyo cuenta como libre para ella; lo caducado no se ofrece. Lo demás del pedido no se toca.
-    await waitFor(() => expect(opciones(d.getByLabelText("De dónde"))).toEqual(["De lo que haya", "lote N-1: 30 kg, 12 en reservas", "lote N-2: 20 kg"]));
-    expect(texto(d.getByText(/^Se pueden/))).toBe("Se pueden reservar 30 kg.");
+    await waitFor(() => expect(opciones(d.getByLabelText("Origen"))).toEqual(["Automático", "lote N-1: 30 kg, 12 en reservas", "lote N-2: 20 kg"]));
+    expect(texto(d.getByText(/^Disponible: /))).toBe("Disponible: 30 kg.");
     expect(d.queryByLabelText("Cliente")).toBeNull();
-    escribir(d.getByLabelText("De dónde"), "|N-2");
-    expect(texto(d.getByText(/^Se pueden/))).toBe("Se pueden reservar 20 kg.");
+    escribir(d.getByLabelText("Origen"), "|N-2");
+    expect(texto(d.getByText(/^Disponible: /))).toBe("Disponible: 20 kg.");
     escribir(d.getByLabelText("Cantidad (kg)"), "8");
-    expect(d.getByLabelText("Los otros 4 kg siguen en reserva donde estaban")).toBeChecked();
+    expect(d.getByLabelText("Otros 4 kg conservan la reserva anterior")).toBeChecked();
     fireEvent.click(d.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/inventario/reservas/r2", {
       almacenId: "a1", ubicacionId: null, lote: "N-2", cantidad: 8, venceEl: null, referencia: "PV2026/7", clienteId: "c1", observaciones: null, dejarResto: true,
@@ -100,13 +100,13 @@ describe("Reservas", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ Nueva reserva" }));
     const d = within(await screen.findByRole("dialog", { name: "Nueva reserva" }));
     fireEvent.click(d.getByRole("button", { name: "Reservar" }));
-    expect(await d.findByText("Elige un artículo.")).toBeInTheDocument();
+    expect(await d.findByText("Selecciona un artículo.")).toBeInTheDocument();
     escribir(d.getByLabelText("Artículo"), "nar");
     fireEvent.mouseDown(await d.findByText("Naranja"));
-    await waitFor(() => expect(texto(d.getByText(/^Se pueden/))).toBe("Se pueden reservar 28 kg."));
+    await waitFor(() => expect(texto(d.getByText(/^Disponible: /))).toBe("Disponible: 28 kg."));
     escribir(d.getByLabelText("Cantidad (kg)"), "6");
     escribir(d.getByLabelText("Hasta el día"), masDias(hoyIso(), 5));
-    escribir(d.getByLabelText("Para qué es"), " Boda ");
+    escribir(d.getByLabelText("Destino"), " Boda ");
     escribir(d.getByLabelText("Cliente"), "hotel");
     fireEvent.mouseDown(await d.findByText("Hotel Mar"));
     fireEvent.click(d.getByRole("button", { name: "Reservar" }));
@@ -125,7 +125,7 @@ describe("Reservas", () => {
     escribir(d.getByLabelText("Cantidad (kg)"), "4");
     expect(texto(d.getByText(/^Quedarán/))).toBe("Quedarán 6 kg en reserva.");
     escribir(d.getByLabelText("Motivo"), "m1");
-    escribir(d.getByLabelText("Quién se lo lleva"), "Luis");
+    escribir(d.getByLabelText("Destinatario"), "Luis");
     fireEvent.click(d.getByRole("button", { name: "Entregar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/reservas/r1/servir", { cantidad: 4, motivoId: "m1", fecha: hoyIso(), persona: "Luis", observaciones: null }));
     expect(await screen.findByText("Entregado con la salida SAL2026/000004.")).toBeInTheDocument();
@@ -134,18 +134,18 @@ describe("Reservas", () => {
   it("libera varias de una vez y aparta lo que hay para los pedidos que esperan", async () => {
     abrir("/reservas");
     await screen.findByText("Feria");
-    fireEvent.click(screen.getByLabelText("Elegir la de Naranja para Feria"));
-    fireEvent.click(screen.getByLabelText("Elegir la de Naranja para PV2026/7"));
-    fireEvent.click(within(screen.getByRole("toolbar", { name: "Con las reservas elegidas" })).getByRole("button", { name: "Liberar" }));
+    fireEvent.click(screen.getByLabelText("Usar la de Naranja para Feria"));
+    fireEvent.click(screen.getByLabelText("Usar la de Naranja para PV2026/7"));
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Con las reservas seleccionadas" })).getByRole("button", { name: "Liberar" }));
     const d = within(await screen.findByRole("alertdialog"));
-    expect(d.getByText(/Uno de los pedidos se queda sin mercancía apartada/)).toBeInTheDocument();
+    expect(d.getByText(/Uno de los pedidos queda sin reserva/)).toBeInTheDocument();
     fireEvent.click(d.getByRole("button", { name: "Liberar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/reservas/liberar", { ids: ["r1", "r2"] }));
     expect(await screen.findByText("2 reservas liberadas.")).toBeInTheDocument();
 
     post.mockResolvedValue({ pedidos: 3 });
-    fireEvent.click(screen.getByRole("button", { name: "Reservar a los pedidos que esperan" }));
-    expect(await screen.findByText("Se ha reservado mercancía a 3 pedidos.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reservar a pedidos pendientes" }));
+    expect(await screen.findByText("Mercancía reservada para 3 pedidos.")).toBeInTheDocument();
     expect(post).toHaveBeenLastCalledWith("/inventario/reservas/pedidos");
   });
 
@@ -167,7 +167,7 @@ describe("Existencias de la empresa", () => {
     ]);
     abrir("/stock");
     await screen.findByText("Naranja");
-    expect(screen.getAllByRole("columnheader").map((c) => texto(c).replace("↕", "")).filter(Boolean)).toEqual(["Artículo", "Hay", "En reservas", "No se sirve", "Disponible", "Por recibir", "Por servir", "Quedará", "Coste", "Valor"]);
+    expect(screen.getAllByRole("columnheader").map((c) => texto(c).replace("↕", "")).filter(Boolean)).toEqual(["Artículo", "Existencias", "En reservas", "No disponible", "Disponible", "Pendiente de recibir", "Pendiente de servir", "Previsto", "Coste", "Valor"]);
     expect(filas().slice(0, 2)).toEqual([
       "NaranjaNAR | 100 kg | 22 | 10 | 68 | 5 | 90 | 5 | 0,50 € | 50,00 € | Reservar", "CajaCAJ | 12 ud | 12 | 20 | −8Mínimo 15 | 2,00 € | 24,00 € | Reservar",
     ]);
@@ -190,8 +190,8 @@ describe("Existencias de la empresa", () => {
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Reservar Naranja" }));
     const d = within(await screen.findByRole("dialog", { name: "Reservar · Naranja" }));
-    await waitFor(() => expect(d.getByLabelText("De dónde")).toHaveDisplayValue("lote N-1: 30 kg, 12 en reservas"));
-    expect(texto(d.getByText(/^Se pueden/))).toBe("Se pueden reservar 18 kg.");
+    await waitFor(() => expect(d.getByLabelText("Origen")).toHaveDisplayValue("lote N-1: 30 kg, 12 en reservas"));
+    expect(texto(d.getByText(/^Disponible: /))).toBe("Disponible: 18 kg.");
     escribir(d.getByLabelText("Cantidad (kg)"), "3");
     fireEvent.click(d.getByRole("button", { name: "Reservar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/reservas", expect.objectContaining({ almacenId: "a1", lote: "N-1", cantidad: 3 })));

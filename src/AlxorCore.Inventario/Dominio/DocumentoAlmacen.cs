@@ -506,8 +506,8 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
     {
         ArgumentNullException.ThrowIfNull(reloj);
         return Estado != EstadoDocumentoAlmacen.Enviado
-                ? Error.Conflicto("documento_almacen.no_enviado", Estado == EstadoDocumentoAlmacen.Registrado && Tipo == TipoDocumentoAlmacen.Traspaso ? "El traspaso ya está recibido." : "Solo se recibe un traspaso que está en camino.")
-            : fecha < Fecha ? Error.Validacion("documento_almacen.recepcion_antes", $"No puede llegar antes de salir, que fue el {Fecha:dd/MM/yyyy}.")
+                ? Error.Conflicto("documento_almacen.no_enviado", Estado == EstadoDocumentoAlmacen.Registrado && Tipo == TipoDocumentoAlmacen.Traspaso ? "El traspaso ya está recibido." : "Solo se puede recibir un traspaso en tránsito.")
+            : fecha < Fecha ? Error.Validacion("documento_almacen.recepcion_antes", $"La llegada no puede ser anterior a la salida, del {Fecha:dd/MM/yyyy}.")
             : fecha > reloj.Hoy ? Error.Validacion("documento_almacen.fecha_futura", "La fecha no puede ser posterior a hoy.")
             : persona?.Trim().Length > LongitudMaximaPersona ? Error.Validacion("documento_almacen.persona_larga", $"El nombre no puede pasar de {LongitudMaximaPersona} caracteres.")
             : observaciones?.Trim().Length > LongitudMaximaObservaciones
@@ -542,13 +542,13 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
             if (l.Recibida + l.Perdida + l.Devuelta > linea.EnCamino)
             {
                 return Resultado.Fallo(Error.Validacion("documento_almacen.llega_de_mas",
-                    $"Línea {linea.Orden}, «{linea.Articulo}»: de camino hay {linea.EnCamino.EnEspanol()}. Si ha llegado más, recibe eso y regulariza lo que sobra."));
+                    $"Línea {linea.Orden}, «{linea.Articulo}»: hay {linea.EnCamino.EnEspanol()} en tránsito. Si se ha recibido más, registra el exceso con una regularización."));
             }
         }
 
         if (llegan.Count == 0)
         {
-            return Resultado.Fallo(Error.Validacion("documento_almacen.no_llega_nada", "Di qué ha llegado."));
+            return Resultado.Fallo(Error.Validacion("documento_almacen.no_llega_nada", "Indica las cantidades recibidas."));
         }
 
         llegan.ForEach(l => porId[l.LineaId].Llega(l));
@@ -578,15 +578,15 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Null si se puede anular con ese motivo.</summary>
     public Error? PorQueNoSeAnula(string? motivo) =>
-        Estado == EstadoDocumentoAlmacen.Borrador ? Error.Conflicto("documento_almacen.es_borrador", "Es un borrador: no ha movido nada. Elimínalo si no lo quieres.")
+        Estado == EstadoDocumentoAlmacen.Borrador ? Error.Conflicto("documento_almacen.es_borrador", "Documento en borrador, sin efecto en las existencias: elimínalo si no procede.")
         : Estado == EstadoDocumentoAlmacen.Anulado ? Error.Conflicto("documento_almacen.ya_anulado", "El documento ya está anulado.")
         : string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length > LongitudMaximaMotivoAnulacion
-            ? Error.Validacion("documento_almacen.motivo_anulacion", $"Di por qué se anula, en {LongitudMaximaMotivoAnulacion} caracteres como mucho.")
+            ? Error.Validacion("documento_almacen.motivo_anulacion", $"Indica el motivo de la anulación, con un máximo de {LongitudMaximaMotivoAnulacion} caracteres.")
         : null;
 
     private static Error? Revisar(CabeceraDocumentoAlmacen c, IReloj reloj) =>
-        c.AlmacenId == Guid.Empty ? Error.Validacion("documento_almacen.sin_almacen", "Elige el almacén.")
-        : c.MotivoId == Guid.Empty || string.IsNullOrWhiteSpace(c.Motivo) ? Error.Validacion("documento_almacen.sin_motivo", "Elige el motivo.")
+        c.AlmacenId == Guid.Empty ? Error.Validacion("documento_almacen.sin_almacen", "Selecciona el almacén.")
+        : c.MotivoId == Guid.Empty || string.IsNullOrWhiteSpace(c.Motivo) ? Error.Validacion("documento_almacen.sin_motivo", "Selecciona el motivo.")
         : c.Fecha > reloj.Hoy ? Error.Validacion("documento_almacen.fecha_futura", "La fecha no puede ser posterior a hoy.")
         : c.Referencia?.Trim().Length > MovimientoInventario.LongitudMaximaReferencia
             ? Error.Validacion("documento_almacen.referencia_larga", $"La referencia no puede pasar de {MovimientoInventario.LongitudMaximaReferencia} caracteres.")
@@ -597,7 +597,7 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
 
     private Error? RevisarTraspaso(CabeceraDocumentoAlmacen c) =>
         Tipo != TipoDocumentoAlmacen.Traspaso ? null
-        : c.AlmacenDestinoId is null || c.AlmacenDestinoId == Guid.Empty ? Error.Validacion("documento_almacen.sin_destino", "Elige a qué almacén va.")
+        : c.AlmacenDestinoId is null || c.AlmacenDestinoId == Guid.Empty ? Error.Validacion("documento_almacen.sin_destino", "Selecciona el almacén de destino.")
         : c.Matricula?.Trim().Length > LongitudMaximaMatricula ? Error.Validacion("documento_almacen.matricula_larga", $"La matrícula no puede pasar de {LongitudMaximaMatricula} caracteres.")
         : c.Bultos is < 0 or > MaximoBultos ? Error.Validacion("documento_almacen.bultos", "El número de bultos no es válido.")
         : null;
@@ -606,15 +606,15 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
     {
         if (lineas.Count > MaximoLineas)
         {
-            return Error.Validacion("documento_almacen.demasiadas_lineas", $"Un documento lleva {MaximoLineas} líneas como mucho: repártelo en varios.");
+            return Error.Validacion("documento_almacen.demasiadas_lineas", $"Un documento admite {MaximoLineas} líneas como máximo: repártelo en varios.");
         }
 
         for (var i = 0; i < lineas.Count; i++)
         {
             var l = lineas[i];
             var cual = $"Línea {i + 1}, «{l.Articulo}»";
-            var error = l.ProductoId == Guid.Empty ? $"Línea {i + 1}: elige el artículo."
-                : Tipo == TipoDocumentoAlmacen.Regularizacion && l.Cantidad < 0m ? $"{cual}: lo que hay no puede ser negativo."
+            var error = l.ProductoId == Guid.Empty ? $"Línea {i + 1}: selecciona el artículo."
+                : Tipo == TipoDocumentoAlmacen.Regularizacion && l.Cantidad < 0m ? $"{cual}: la cantidad no puede ser negativa."
                 : Tipo != TipoDocumentoAlmacen.Regularizacion && Math.Round(l.Cantidad, 3, MidpointRounding.AwayFromZero) <= 0m ? $"{cual}: la cantidad debe ser mayor que cero."
                 : l.CosteUnitario < 0m ? $"{cual}: el coste no puede ser negativo."
                 : l.Lote?.Trim().Length > Dominio.Lote.LongitudMaximaCodigo ? $"{cual}: el lote no puede pasar de {Dominio.Lote.LongitudMaximaCodigo} caracteres."
@@ -630,12 +630,12 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
         // Dos cifras para el mismo sitio no se pueden cumplir a la vez.
         return Tipo == TipoDocumentoAlmacen.Regularizacion
             && lineas.GroupBy(l => (l.ProductoId, l.UbicacionId, Limpio(l.Lote))).FirstOrDefault(g => g.Skip(1).Any()) is { } repetida
-            ? Error.Validacion("documento_almacen.linea_repetida", $"«{repetida.First().Articulo}» está dos veces en el mismo sitio y lote.")
+            ? Error.Validacion("documento_almacen.linea_repetida", $"«{repetida.First().Articulo}» está duplicado en la misma ubicación y lote.")
             : null;
     }
 
     private static string? Limpio(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
 
     private Error NoEsBorrador(string que) => Error.Conflicto("documento_almacen.no_es_borrador",
-        Estado == EstadoDocumentoAlmacen.Anulado ? $"El documento está anulado y no se puede {que}." : $"El documento ya está registrado y no se puede {que}: anúlalo y haz otro.");
+        Estado == EstadoDocumentoAlmacen.Anulado ? $"El documento está anulado y no se puede {que}." : $"El documento ya está registrado y no se puede {que}: anúlalo y crea otro.");
 }

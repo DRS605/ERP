@@ -63,13 +63,13 @@ export function NuevaDevolucionVenta({ consulta, onHecha, onCerrar }: Props) {
   const empezarOtra = () => { setFuentes([]); setTexto(""); poner({ partes: [] }); };
 
   async function hacer() {
-    const falta = fuentes.length === 0 ? "Busca de qué es lo que se devuelve." : faltaEnDevolucion(form, motivos);
+    const falta = fuentes.length === 0 ? "Selecciona el documento de origen." : faltaEnDevolucion(form, motivos);
     if (falta) throw new ErrorFicha(falta, "devolucion");
     onHecha(await api.post<DevolucionVenta>("/devoluciones-venta", cuerpoDevolucionNueva(form, reclamacion?.id)));
   }
 
   return (
-    <Ficha titulo="Nueva devolución" sigueAbierta textoGuardar={reclamacion?.esFalta ? "Quitar lo que faltó" : form.recibida ? "Recibir la devolución" : "Anunciar la devolución"} onCerrar={onCerrar} onGuardar={hacer} subtitulo={leido && <span>{leido.clienteNombre}</span>}
+    <Ficha titulo="Nueva devolución" sigueAbierta textoGuardar={reclamacion?.esFalta ? "Eliminar no recibido" : form.recibida ? "Recibir la devolución" : "Registrar como pendiente de recibir"} onCerrar={onCerrar} onGuardar={hacer} subtitulo={leido && <span>{leido.clienteNombre}</span>}
       pestanas={[
         {
           id: "devolucion", titulo: "Devolución",
@@ -85,17 +85,17 @@ export function NuevaDevolucionVenta({ consulta, onHecha, onCerrar }: Props) {
                     <span>Cliente</span> <strong>{leido?.clienteId ? <Enlace a={`/clientes/${leido.clienteId}`}>{leido.clienteNombre}</Enlace> : leido?.clienteNombre ?? "…"}</strong>
                     {reclamacion ? <span>Compensa la reclamación <Enlace a={`/reclamaciones/${reclamacion.id}`} className="mono entero">{reclamacion.numeroCompleto}</Enlace></span>
                       : <button type="button" className="btn small ghost" onClick={empezarOtra}>Cambiar</button>}
-                    {!deTodo && leido?.clienteId && <button type="button" className="btn small ghost" onClick={() => setFuentes((antes) => [...antes, { que: "clienteId", id: leido.clienteId! }])}>Ver todo lo que se ha llevado</button>}
+                    {!deTodo && leido?.clienteId && <button type="button" className="btn small ghost" onClick={() => setFuentes((antes) => [...antes, { que: "clienteId", id: leido.clienteId! }])}>Ver todos los artículos entregados</button>}
                   </p>
                   <CamposDevolucion form={form} poner={poner} motivos={motivos} almacenes={maestros.almacenes} esFalta={reclamacion?.esFalta}
                     serie={<CampoSerie id="dv_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />} />
-                  <h3 className="seccion-ficha">Lo que se ha llevado</h3>
+                  <h3 className="seccion-ficha">Artículos entregados</h3>
                   {deTodo && (
                     <div className="acciones-lista filtros-lista">
-                      <input className="buscador" type="search" aria-label="Buscar en lo que se ha llevado" placeholder="Buscar" value={texto} onChange={(e) => setTexto(e.target.value)} />
+                      <input className="buscador" type="search" aria-label="Buscar en los artículos entregados" placeholder="Buscar" value={texto} onChange={(e) => setTexto(e.target.value)} />
                     </div>
                   )}
-                  {leido?.hayMas && <p className="aviso" role="note">Se ha llevado más cosas de las que caben: busca el artículo o el número del documento.</p>}
+                  {leido?.hayMas && <p className="aviso" role="note">Demasiados resultados: busca por artículo o por número de documento.</p>}
                   {leido ? <LineasDevolucion devolvibles={leido.lineas} partes={form.partes} onCambio={(partes) => poner({ partes })} motivos={motivos} motivoId={form.motivoId} /> : !error && <p className="muted">Cargando…</p>}
                 </>
               )}

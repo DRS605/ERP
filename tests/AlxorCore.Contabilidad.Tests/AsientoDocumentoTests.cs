@@ -90,7 +90,7 @@ public sealed class AsientoDocumentoTests
     public async Task La_propuesta_dice_que_la_cuenta_es_la_del_cargo_y_avisa_si_no_esta_en_el_plan()
     {
         var doc = DocumentoPendiente.Crear(Empresa, Venta(130m, 0m, new(Vino, 100m), new LineaContabilizable(null, 30m) { Cuenta = "759" }), DateTimeOffset.UnixEpoch);
-        (await Poster().ProponerAsync(doc)).Apuntes.Single(a => a.CuentaCodigo == "759").Motivo.Should().Be("Puesta en el cargo o abono");
+        (await Poster().ProponerAsync(doc)).Apuntes.Single(a => a.CuentaCodigo == "759").Motivo.Should().Be("Indicada en el concepto adicional");
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class AsientoDocumentoTests
         Haber(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["70100001"] = 100m, ["477"] = 21m, ["5550001"] = 35.5m, ["555"] = 2m });
         Debe(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["430"] = 158.5m });
         _plan.Nombre("5550001").Should().NotBeNullOrEmpty("se da de alta si no estaba");
-        (await Poster().ProponerAsync(DocumentoPendiente.Crear(Empresa, doc, DateTimeOffset.UnixEpoch))).Apuntes.Single(a => a.CuentaCodigo == "555").Motivo.Should().Be("Lo pagado por cuenta del cliente");
+        (await Poster().ProponerAsync(DocumentoPendiente.Crear(Empresa, doc, DateTimeOffset.UnixEpoch))).Apuntes.Single(a => a.CuentaCodigo == "555").Motivo.Should().Be("Suplidos pagados por cuenta del cliente");
     }
 
     [Fact]

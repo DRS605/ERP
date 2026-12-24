@@ -95,7 +95,7 @@ export function Marcas() {
                 exportarComo="marcas"
                 claveFila={(x) => x.id}
                 onFila={(x) => abrir(x)}
-                vacio={busqueda ? "Ninguna coincide con la búsqueda." : "No hay marcas."}
+                vacio={busqueda ? "Sin resultados." : "No hay marcas."}
               />
             </div>
           )}

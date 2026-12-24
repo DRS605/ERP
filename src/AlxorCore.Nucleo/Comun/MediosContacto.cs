@@ -206,7 +206,7 @@ public static class PaginaWeb
             && !uri.Host.EndsWith('.');
         return valida
             ? Resultado.Ok<string?>(w)
-            : Resultado.Fallo<string?>(Error.Validacion("contacto.web_invalida", $"La web «{web.Trim()}» no es válida: escribe una dirección como www.empresa.es."));
+            : Resultado.Fallo<string?>(Error.Validacion("contacto.web_invalida", $"La web «{web.Trim()}» no es válida: indica una dirección como www.empresa.es."));
     }
 }
 

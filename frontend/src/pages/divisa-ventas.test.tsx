@@ -72,7 +72,7 @@ const pulsar = (nombre: string | RegExp) => fireEvent.click(screen.getByRole("bu
 const mandado = (metodo: typeof post, ruta: string) => metodo.mock.calls.filter((c) => c[0] === ruta).pop()?.[1];
 async function nuevoPedido(mas: Record<string, unknown> = {}) {
   montar("/pedidos-venta/nuevo?cliente=c1", mas);
-  await screen.findByLabelText("Ha llegado por");
+  await screen.findByLabelText("Vía de recepción");
 }
 async function conNaranja() {
   escribir("Añadir un artículo", "nar");
@@ -86,15 +86,15 @@ describe("Un pedido en la moneda del cliente", () => {
     await waitFor(() => expect(screen.getByLabelText("Divisa")).toHaveValue("USD"));
     // Primero las que ya tienen algún cambio; las que no tienen céntimos no se pueden elegir.
     expect(within(screen.getByLabelText("Divisa")).getAllByRole("option").map((o) => o.textContent)).toEqual(["EUR · Euro", "USD · Dólar estadounidense", "GBP · Libra esterlina"]);
-    expect(await screen.findByText((t) => liso(t) === "El del 01/12/2026: 1 € = 1,1000 USD")).toBeInTheDocument();
+    expect(await screen.findByText((t) => liso(t) === "Cambio del 01/12/2026: 1 € = 1,1000 USD")).toBeInTheDocument();
     await conNaranja();
     await waitFor(() => expect(screen.getByLabelText("Precio de Naranja")).toHaveValue(3.85));
     await waitFor(() => expect(mandado(post, "/precios-venta")).toMatchObject({ divisa: "USD", cambio: 1.1 }));
     escribir("Cantidad de Naranja", "10");
     await waitFor(() => expect(liso(screen.getByLabelText("Precio de Naranja").closest("tr")!.textContent)).toContain("38,50 USD"));
     // 38,50 más el 4 % son 40,04 USD.
-    expect(screen.getByText((_, e) => e?.className === "nota-totales" && liso(e.textContent) === "Unos 36,40 €, a 1 € = 1,1000 USD.")).toBeInTheDocument();
-    pulsar("Dejar en borrador");
+    expect(screen.getByText((_, e) => e?.className === "nota-totales" && liso(e.textContent) === "Contravalor estimado: 36,40 € (1 € = 1,1000 USD)")).toBeInTheDocument();
+    pulsar("Guardar en borrador");
     await waitFor(() => expect(mandado(post, "/pedidos-venta")).toMatchObject({ divisa: "USD", cambio: 0 }));
   });
 
@@ -106,15 +106,15 @@ describe("Un pedido en la moneda del cliente", () => {
     escribir("Cambio acordado, USD por 1 €", "");
     await waitFor(() => expect(mandado(post, "/precios-venta")).toMatchObject({ divisa: "USD", cambio: 1.1 }));
     escribir("Cambio acordado, USD por 1 €", "1.25");
-    pulsar("Dejar en borrador");
+    pulsar("Guardar en borrador");
     await waitFor(() => expect(mandado(post, "/pedidos-venta")).toMatchObject({ divisa: "USD", cambio: 1.25 }));
   });
 
   it("sin ningún cambio lo dice, y lo pone quien puede", async () => {
     await nuevoPedido();
     fireEvent.change(screen.getByLabelText("Divisa"), { target: { value: "GBP" } });
-    expect(await screen.findByRole("alert")).toHaveTextContent("No hay ninguno para ese día. Ponerlo");
-    pulsar("Ponerlo");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sin tipo de cambio para esa fecha. Registrar tipo de cambio");
+    pulsar("Registrar tipo de cambio");
     const dialogo = await screen.findByRole("dialog");
     expect(within(dialogo).getByLabelText("Fecha")).toHaveValue(hoyIso());
     fireEvent.change(within(dialogo).getByLabelText("GBP por 1 €"), { target: { value: "0.85" } });
@@ -126,7 +126,7 @@ describe("Un pedido en la moneda del cliente", () => {
     permisos.sin = "empresa.ajustes";
     await nuevoPedido();
     fireEvent.change(screen.getByLabelText("Divisa"), { target: { value: "GBP" } });
-    expect(await screen.findByRole("alert")).toHaveTextContent(/^No hay ninguno para ese día\.$/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Sin tipo de cambio para esa fecha\.$/);
   });
 
   it("lo que se recupera va en su moneda, y no se junta con lo de otra", async () => {
@@ -137,7 +137,7 @@ describe("Un pedido en la moneda del cliente", () => {
     const [euros, libras] = within(dialogo).getAllByRole("checkbox", { name: /Naranja/ });
     [euros, libras].forEach((x) => fireEvent.click(x));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
-    expect(await within(dialogo).findByText("Has elegido documentos en euros y en GBP: no se pueden juntar.")).toBeInTheDocument();
+    expect(await within(dialogo).findByText("Los documentos seleccionados en euros y en GBP no se pueden combinar.")).toBeInTheDocument();
     fireEvent.click(euros);
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
     await waitFor(() => expect(screen.getByLabelText("Divisa")).toHaveValue("GBP"));
@@ -145,7 +145,7 @@ describe("Un pedido en la moneda del cliente", () => {
     expect(screen.getByLabelText("Cambio acordado, GBP por 1 €")).toHaveValue(0.9);
     expect(screen.getByLabelText("Precio de Naranja 2")).toHaveValue(4);
     pulsar("Recuperar de sus presupuestos (2)");
-    expect(await screen.findByText("Está en euros, y lo que ya se ha recuperado, en GBP: no se pueden juntar.")).toBeInTheDocument();
+    expect(await screen.findByText("Documento en euros y líneas recuperadas en GBP: no se pueden combinar.")).toBeInTheDocument();
   });
 });
 
@@ -156,7 +156,7 @@ describe("Una factura en otra moneda", () => {
     const texto = liso(document.body.textContent);
     expect(texto).toContain("USD · 1 € = 1,1000 USD, acordado con el cliente");
     expect(texto).toMatch(/Base imponible110,00 USD.*IVA 21 %23,10 USD.*Total133,10 USD/);
-    expect(texto).toContain("Son 121,00 €, a 1 € = 1,1000 USD.");
+    expect(texto).toContain("Contravalor: 121,00 € (1 € = 1,1000 USD)");
   });
 
   it("sus vencimientos y lo que falta por cobrar van en su moneda", async () => {
@@ -186,14 +186,14 @@ describe("Facturar albaranes de otra moneda", () => {
 
   it("se ve lo que falta en la suya", async () => {
     abrir(albaran(1, { divisa: "USD", baseDivisa: 110, basePendienteDivisa: 55, basePendiente: 50 }));
-    const tabla = await screen.findByRole("table", { name: "Albaranes que se facturan" });
+    const tabla = await screen.findByRole("table", { name: "Albaranes incluidos" });
     expect(liso(tabla.textContent)).toMatch(/55,00 USD.*Base imponible55,00 USD/);
-    expect(screen.getByText("La factura se hace en USD, como sus albaranes.")).toBeInTheDocument();
+    expect(screen.getByText("La factura se emite en USD, como sus albaranes.")).toBeInTheDocument();
   });
 
   it("si van en varias se ven en euros", async () => {
     abrir(albaran(1), albaran(2, { divisa: "USD", baseDivisa: 110, basePendienteDivisa: 55, basePendiente: 50 }));
-    const tabla = await screen.findByRole("table", { name: "Albaranes que se facturan" });
+    const tabla = await screen.findByRole("table", { name: "Albaranes incluidos" });
     expect(liso(tabla.textContent)).toMatch(/100,00 €.*50,00 €.*Base imponible150,00 €/);
   });
 });

@@ -69,12 +69,12 @@ public sealed record VentaMostrador(TimeOnly Hora, string? Atendio, IReadOnlyLis
             var entregado = cobro.Entregado is { } dado ? Redondeo.Dos(dado) : (decimal?)null;
             if (metodo.Length is 0 or > CobroMostrador.LongitudMaximaMetodo)
             {
-                return Fallo("ticket.cobro_sin_metodo", "Di con qué se paga cada importe.");
+                return Fallo("ticket.cobro_sin_metodo", "Indica la forma de pago de cada importe.");
             }
 
             if (importe <= 0m)
             {
-                return Fallo("ticket.cobro_no_valido", $"Lo que se paga con {CobroMostrador.EnFrase(metodo)} tiene que ser más de cero.");
+                return Fallo("ticket.cobro_no_valido", $"El importe pagado con {CobroMostrador.EnFrase(metodo)} debe ser mayor que cero.");
             }
 
             if (entregado < importe)
@@ -87,7 +87,7 @@ public sealed record VentaMostrador(TimeOnly Hora, string? Atendio, IReadOnlyLis
 
         var pendiente = total - suyos.Sum(c => c.Importe);
         return pendiente < 0m ? Fallo("ticket.cobro_excedido", $"Se cobra de más: suma {Redondeo.Formatear(total)} € y se cobran {Redondeo.Formatear(total - pendiente)} €.")
-            : pendiente > 0m && !sabemosQuien ? Fallo("ticket.sin_cobrar", $"Faltan {Redondeo.Formatear(pendiente)} € por cobrar. Para dejarlos a deber, di qué cliente es.")
+            : pendiente > 0m && !sabemosQuien ? Fallo("ticket.sin_cobrar", $"Faltan {Redondeo.Formatear(pendiente)} € por cobrar. Para dejarlos pendientes, identifica al cliente.")
             : Resultado.Ok(new VentaMostrador(new TimeOnly(hora.Hour, hora.Minute, hora.Second), string.IsNullOrWhiteSpace(atendio) ? null : atendio.Trim(), suyos, pendiente));
 
         static Resultado<VentaMostrador> Fallo(string codigo, string mensaje) => Resultado.Fallo<VentaMostrador>(Error.Validacion(codigo, mensaje));

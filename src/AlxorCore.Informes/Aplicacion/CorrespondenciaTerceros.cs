@@ -41,7 +41,7 @@ public sealed record OpcionesEtiquetasTerceros(
         if (formato is null)
         {
             return Resultado.Fallo<FormatoEtiquetas>(Error.Validacion("etiquetas.formato_invalido",
-                $"El formato de etiquetas no existe; elige uno de estos: {string.Join(", ", FormatosEtiquetas.Todos.Select(f => f.Codigo))}."));
+                $"El formato de etiquetas no existe; selecciona uno de estos: {string.Join(", ", FormatosEtiquetas.Todos.Select(f => f.Codigo))}."));
         }
 
         if (Posicion < 1 || Posicion > formato.PorHoja)
@@ -182,7 +182,7 @@ public sealed partial class ConsultarListadoTerceros
         if (total > GenerarPdfEtiquetas.MaximoEtiquetas)
         {
             return Resultado.Fallo<EtiquetasTercerosDto>(Error.Validacion("etiquetas.demasiadas",
-                $"No se pueden imprimir más de {GenerarPdfEtiquetas.MaximoEtiquetas} etiquetas de una vez y salen {total}; acota el filtro o las copias."));
+                $"No se pueden imprimir más de {GenerarPdfEtiquetas.MaximoEtiquetas} etiquetas a la vez y la selección contiene {total}: reduce el filtro o las copias."));
         }
 
         return Resultado.Ok(new EtiquetasTercerosDto(listado.Clase, $"Etiquetas de {Plural(listado.Clase)}", formato, opciones.Direccion,

@@ -329,7 +329,7 @@ public sealed class ConsultarExistencias
         CualesExistencias.SinDisponible => "Sin disponible",
         CualesExistencias.Negativas => "En negativo",
         CualesExistencias.BajoMinimo => "Bajo el mínimo",
-        CualesExistencias.Faltara => "Va a faltar",
+        CualesExistencias.Faltara => "Rotura prevista",
         CualesExistencias.Todas => "Con y sin existencias",
         _ => "Con existencias",
     };

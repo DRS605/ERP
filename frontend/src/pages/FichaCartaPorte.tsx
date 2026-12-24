@@ -170,7 +170,7 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
       setForm((f) => conSusEnvios(f, [...f.envios.filter((e) => !envioSinDatos(e)), ...enviosParaAnadir(p.carta, f)]));
       setYaEmitidas((antes) => [...antes, ...p.yaEmitidas]);
       const otro = form.transportistaNombre && p.carta.transportistaNombre && p.carta.transportistaNombre !== form.transportistaNombre
-        ? [`Lo que has añadido iba con ${p.carta.transportistaNombre}, y esta carta es de ${form.transportistaNombre}.`] : [];
+        ? [`Las entregas añadidas son de ${p.carta.transportistaNombre} y esta carta es de ${form.transportistaNombre}.`] : [];
       setAvisos((antes) => [...new Set([...antes, ...(form.transportistaNombre ? p.avisos.filter((a) => !DE_TRANSPORTE.test(a)) : p.avisos), ...otro])]);
     } catch (e) {
       setErrorEnvios(e instanceof Error ? e.message : "No se pudieron leer los albaranes.");
@@ -304,11 +304,11 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
     const faltan = guardada?.datosPendientes ?? [];
     const base = carta ? `Carta de porte ${numero} guardada.` : `Carta de porte ${numero} creada.`;
     const queda = faltan.length
-      ? ` Le falta: ${faltan.join(", ")}.`
+      ? ` Datos pendientes: ${faltan.join(", ")}.`
       : guardada?.estadoDeca === "Pendiente"
-        ? " Falta emitir su DeCA."
+        ? " DeCA pendiente de emitir."
         : (guardada?.deca?.version ?? 0) > (carta?.deca?.version ?? 0)
-          ? " Su DeCA ha cambiado: haz llegar la copia nueva al conductor."
+          ? " DeCA modificado: entrega la copia nueva al conductor."
           : "";
     onGuardado(base + queda);
   }
@@ -332,7 +332,7 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
         },
         cancelar: () => {
           setCambio(null);
-          rechazar(new ErrorFicha("No se ha guardado: falta el motivo del cambio."));
+          rechazar(new ErrorFicha("Falta el motivo del cambio."));
         },
       });
     });
@@ -394,9 +394,9 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
       ) : pendientes.length ? (
         <span className="pill warn">Faltan {pendientes.length} {pendientes.length === 1 ? "dato" : "datos"} del documento de control</span>
       ) : carta.estadoDeca === "Pendiente" ? (
-        <span className="pill warn">Falta emitir el DeCA</span>
+        <span className="pill warn">DeCA pendiente de emitir</span>
       ) : carta.exencionDeca !== "Ninguna" || carta.modalidad === "MediosPropios" ? (
-        <span className="pill">No necesita DeCA</span>
+        <span className="pill">DeCA no necesario</span>
       ) : (
         <span className="pill ok">Documento de control completo</span>
       )}
@@ -422,13 +422,13 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
     <>
       {yaEmitidas.length > 0 && (
         <div className="aviso" role="status">
-          {varios || yaEmitidas.some((c) => c.documento !== yaEmitidas[0].documento) ? "Ya tienen carta de porte: " : `${primero.facturaNumero ? "La factura" : "El albarán"} ${yaEmitidas[0].documento} ya tiene ${yaEmitidas.length === 1 ? "la carta de porte" : "las cartas de porte"} `}
+          {varios || yaEmitidas.some((c) => c.documento !== yaEmitidas[0].documento) ? "Con carta de porte: " : `${primero.facturaNumero ? "La factura" : "El albarán"} ${yaEmitidas[0].documento} ya tiene ${yaEmitidas.length === 1 ? "la carta de porte" : "las cartas de porte"} `}
           {yaEmitidas.filter((c, i) => yaEmitidas.findIndex((x) => x.id === c.id) === i).map((c, i) => (
             <span key={c.id}>
               {i ? ", " : ""}{ir ? <button type="button" className="enlace" onClick={() => ir(`/cartas-porte/${c.id}`)}>{c.numeroCompleto}</button> : c.numeroCompleto}
               {varios && ` (${yaEmitidas.filter((x) => x.id === c.id).map((x) => x.documento).join(", ")})`}
             </span>
-          ))}. Al guardar esta {varios ? "tendrán" : "tendrá"} otra más.
+          ))}. Al guardar esta {varios ? "tendrán" : "tendrá"} otra.
         </div>
       )}
       {avisos.map((a) => <div key={a} className="aviso" role="status">{a}</div>)}
@@ -444,12 +444,12 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
         <fieldset className="ficha-campos" disabled={anulada}>
           {anulada && (
             <div className="aviso error" role="status">
-              Anulada{carta?.anuladaEn ? ` el ${fecha(carta.anuladaEn)}` : ""}: {(carta?.motivoAnulacion ?? "").replace(/[\s.]+$/, "")}. Conserva su número, pero ya no vale para ningún transporte.
+              Anulada{carta?.anuladaEn ? ` el ${fecha(carta.anuladaEn)}` : ""}: {(carta?.motivoAnulacion ?? "").replace(/[\s.]+$/, "")}. Conserva su número y deja de ser válida para el transporte.
             </div>
           )}
           {notas}
           {!anulada && pendientes.length > 0 && (
-            <div className="aviso" role="status">Para circular, al documento de control le falta: {pendientes.join(", ")}.</div>
+            <div className="aviso" role="status">Datos pendientes del documento de control: {pendientes.join(", ")}.</div>
           )}
           <div className="rejilla">
             <Campo etiqueta="Fecha de expedición" id="cp_fecha">
@@ -490,12 +490,12 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
                 <Campo etiqueta="Lugar de destino (entrega)" id="cp_destino" ancho={3}>
                   <input id="cp_destino" maxLength={200} value={primero.lugarDestino} onChange={(e) => setEnvio(primero.clave, () => ({ lugarDestino: e.target.value }))} />
                 </Campo>
-                <Campo etiqueta="Su pedido o referencia" id="cp_ref">
+                <Campo etiqueta="Pedido o referencia" id="cp_ref">
                   <input id="cp_ref" maxLength={60} value={primero.referencia} onChange={(e) => setEnvio(primero.clave, () => ({ referencia: e.target.value }))} />
                 </Campo>
               </>
             )}
-            {varios && <p className="nota-fila">El destinatario, el destino y la mercancía de cada entrega están en Envíos.</p>}
+            {varios && <p className="nota-fila">El destinatario, el destino y la mercancía de cada entrega se indican en Envíos.</p>}
 
             <h3 className="seccion-ficha">Cargador contractual</h3>
             <Campo etiqueta="Razón social" id="cp_rem_nombre" ancho={3}>
@@ -542,9 +542,9 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
           {errorEnvios && <p className="aviso error" role="alert">{errorEnvios}</p>}
           {!anulada && (
             <div className="otro-envio">
-              <span>{varios ? "Otro envío" : "Si el vehículo lleva algo a otro destinatario, añade otro envío"}</span>
+              <span>{varios ? "Otro envío" : "Para otro destinatario, añade otro envío"}</span>
               <button type="button" className="btn small secondary" onClick={() => setEligiendo(true)}>Desde albaranes</button>
-              <button type="button" className="btn small ghost" onClick={anadirEnvio} disabled={form.envios.some(envioSinDatos)}>Escribirlo</button>
+              <button type="button" className="btn small ghost" onClick={anadirEnvio} disabled={form.envios.some(envioSinDatos)}>Manual</button>
             </div>
           )}
         </>
@@ -557,7 +557,7 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
         <fieldset className="ficha-campos" disabled={anulada}>
           <div className="rejilla">
             <Campo etiqueta="Transportista" id="cp_transp" ancho={4}>
-              <SelectorMaestro id="cp_transp" valor={form.transportistaId} opciones={transportistas} onCambio={elegirTransportista} vacioTexto="Otro transportista: escribir sus datos" />
+              <SelectorMaestro id="cp_transp" valor={form.transportistaId} opciones={transportistas} onCambio={elegirTransportista} vacioTexto="Otro transportista" />
             </Campo>
             <Campo etiqueta="Modalidad" id="cp_modalidad">
               {form.transportistaId ? (
@@ -603,7 +603,7 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
                   {motrices.map((v) => (
                     <option key={v.id} value={v.id}>{v.matricula} · {nombreTipoVehiculo(v.tipo)}{v.activo ? "" : " (fuera de uso)"}</option>
                   ))}
-                  <option value={OTRO}>Otro: escribir la matrícula</option>
+                  <option value={OTRO}>Otro</option>
                 </select>
               ) : (
                 <input id="cp_vehiculo" className="mono" maxLength={20} value={form.matricula} aria-label="Matrícula del vehículo"
@@ -623,7 +623,7 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
                   {remolques.map((v) => (
                     <option key={v.id} value={v.id}>{v.matricula} · {nombreTipoVehiculo(v.tipo)}{v.refrigerado ? " frigorífico" : ""}{v.activo ? "" : " (fuera de uso)"}</option>
                   ))}
-                  <option value={OTRO}>Otro: escribir la matrícula</option>
+                  <option value={OTRO}>Otro</option>
                 </select>
               ) : (
                 <input id="cp_remolque" className="mono" maxLength={20} value={form.matriculaRemolque} aria-label="Matrícula del semirremolque"
@@ -642,16 +642,16 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
               </Campo>
             )}
             {sinRemolque && (
-              <div className="aviso nota-fila" role="status">Con cabeza tractora, el documento de control lleva también la matrícula del semirremolque.</div>
+              <div className="aviso nota-fila" role="status">Con cabeza tractora, el documento de control requiere la matrícula del semirremolque.</div>
             )}
             <Campo etiqueta="Conductor" id="cp_conductor" ancho={transportista ? 2 : 3}>
               {transportista ? (
                 <select id="cp_conductor" value={valorSelector(conductor, form.conductorNombre, manual.conductor)} onChange={(e) => elegirConductor(e.target.value)}>
                   <option value="">Sin indicar</option>
                   {conductores.map((c) => (
-                    <option key={c.id} value={c.id}>{c.nombre}{c.documento ? ` · ${c.documento}` : ""}{c.activo ? "" : " (ya no conduce)"}</option>
+                    <option key={c.id} value={c.id}>{c.nombre}{c.documento ? ` · ${c.documento}` : ""}{c.activo ? "" : " (de baja)"}</option>
                   ))}
-                  <option value={OTRO}>Otro: escribir sus datos</option>
+                  <option value={OTRO}>Otro</option>
                 </select>
               ) : (
                 <input id="cp_conductor" maxLength={120} value={form.conductorNombre} aria-label="Nombre del conductor" onChange={(e) => set("conductorNombre", e.target.value)} />
@@ -703,7 +703,7 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
       contenido: (
         <fieldset className="ficha-campos" disabled={anulada}>
           <div className="rejilla">
-            <Campo etiqueta="Observaciones (se imprimen en la carta)" id="cp_obs" ancho={6}>
+            <Campo etiqueta="Observaciones (impresas en la carta)" id="cp_obs" ancho={6}>
               <textarea id="cp_obs" rows={5} maxLength={1000} value={form.observaciones} onChange={(e) => set("observaciones", e.target.value)} />
             </Campo>
             {carta && (
@@ -738,19 +738,19 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
       <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={acciones} soloLectura={anulada}
         inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {eligiendo && (
-        <EntregasSinCarta titulo="Añadir envíos" salvo={form.envios.flatMap((e) => [e.albaranId, e.facturaId]).filter(Boolean)} textoAceptar="Añadir a la carta"
+        <EntregasSinCarta titulo="Añadir envíos" salvo={form.envios.flatMap((e) => [e.albaranId, e.facturaId]).filter(Boolean)} textoAceptar="Añadir a la carta de porte"
           onElegir={(elegidas) => void anadirDocumentos(elegidas)} onCerrar={() => setEligiendo(false)} />
       )}
       {anulando && carta && (
         <Confirmacion titulo={`Anular la carta de porte ${carta.numeroCompleto}`} textoAceptar="Anular" peligro onAceptar={anular} onCancelar={() => setAnulando(false)}>
-          Conserva su número y sus datos, pero ya no vale para ningún transporte ni se puede corregir.
+          Conserva su número y sus datos. No es válida para el transporte ni se puede modificar.
           <label htmlFor="cp_motivo" className="etiqueta-bloque">Motivo</label>
           <textarea id="cp_motivo" rows={3} maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
         </Confirmacion>
       )}
       {cambio && (
         <Confirmacion titulo="Motivo del cambio" textoAceptar="Guardar" onAceptar={() => cambio.enviar(motivo)} onCancelar={cambio.cancelar}>
-          {cambio.mensaje} El documento conserva lo que decía, marcado como que ya no vale, con este motivo.
+          {cambio.mensaje} El documento conserva sus datos, marcado como no válido, con este motivo.
           <label htmlFor="cp_motivo_cambio" className="etiqueta-bloque">Motivo</label>
           <textarea id="cp_motivo_cambio" rows={3} maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
         </Confirmacion>

@@ -453,18 +453,18 @@ public sealed class UsoTransportistas
         {
             if (dest == id)
             {
-                return Resultado.Fallo<TraspasoTransportistaDto>(Error.Validacion("transportista.traspaso_mismo", "Elige otro transportista: es el mismo."));
+                return Resultado.Fallo<TraspasoTransportistaDto>(Error.Validacion("transportista.traspaso_mismo", "Selecciona otro transportista: es el mismo."));
             }
 
             var otro = await _repositorio.ObtenerPorIdAsync(dest, ct).ConfigureAwait(false);
             if (otro is null)
             {
-                return Resultado.Fallo<TraspasoTransportistaDto>(Error.NoEncontrado("transportista.traspaso_destino", "El transportista al que se pasan no existe."));
+                return Resultado.Fallo<TraspasoTransportistaDto>(Error.NoEncontrado("transportista.traspaso_destino", "El transportista de destino no existe."));
             }
 
             if (!otro.Activo)
             {
-                return Resultado.Fallo<TraspasoTransportistaDto>(Error.Validacion("transportista.traspaso_de_baja", $"«{otro.Nombre}» está de baja: elige uno de alta."));
+                return Resultado.Fallo<TraspasoTransportistaDto>(Error.Validacion("transportista.traspaso_de_baja", $"«{otro.Nombre}» está de baja: selecciona uno de alta."));
             }
 
             nombreDestino = otro.Nombre;

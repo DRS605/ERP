@@ -16,7 +16,7 @@ export function CamposComunes<F extends ComunesUbicacion>({ prefijo, form, onCam
         </select>
         {AYUDA_UBICACION[form.tipo] && <p className="nota-campo">{AYUDA_UBICACION[form.tipo]}</p>}
       </Campo>
-      <Campo etiqueta="Kilos que aguanta" id={`${prefijo}_kg`} ancho={1}><input id={`${prefijo}_kg`} className="num" inputMode="decimal" autoComplete="off" value={form.cargaMaximaKg} onChange={(e) => onCambio({ cargaMaximaKg: e.target.value })} /></Campo>
+      <Campo etiqueta="Peso máximo (kg)" id={`${prefijo}_kg`} ancho={1}><input id={`${prefijo}_kg`} className="num" inputMode="decimal" autoComplete="off" value={form.cargaMaximaKg} onChange={(e) => onCambio({ cargaMaximaKg: e.target.value })} /></Campo>
       <Campo etiqueta="Palés" id={`${prefijo}_pal`} ancho={1}><input id={`${prefijo}_pal`} className="num" inputMode="decimal" autoComplete="off" value={form.capacidadPales} onChange={(e) => onCambio({ capacidadPales: e.target.value })} /></Campo>
       <Campo etiqueta="Volumen (m³)" id={`${prefijo}_m3`} ancho={1}><input id={`${prefijo}_m3`} className="num" inputMode="decimal" autoComplete="off" value={form.volumenM3} onChange={(e) => onCambio({ volumenM3: e.target.value })} /></Campo>
     </>
@@ -55,13 +55,13 @@ export function FichaUbicacion({ almacenId, ubicacion, puede, onCerrar, onGuarda
         <Campo etiqueta="Nombre" id="ub_nombre" ancho={4}><input id="ub_nombre" maxLength={120} value={form.nombre} onChange={(e) => poner({ nombre: e.target.value })} /></Campo>
         {tramo("zona", "Zona")}{tramo("pasillo", "Pasillo")}{tramo("estanteria", "Estantería")}{tramo("altura", "Altura")}{tramo("hueco", "Hueco")}
         <Campo etiqueta="Recorrido" id="ub_orden" ancho={1}><input id="ub_orden" className="num" inputMode="numeric" autoComplete="off" value={form.ordenPicking} onChange={(e) => poner({ ordenPicking: e.target.value })} /></Campo>
-        <div className="campo ancho-6"><p className="nota-campo">El recorrido es el orden en que se pasa por ella al preparar un pedido: primero la de número más bajo.</p></div>
+        <div className="campo ancho-6"><p className="nota-campo">Orden de paso al preparar pedidos, de menor a mayor.</p></div>
         <CamposComunes prefijo="ub" form={form} onCambio={poner} />
         <Campo etiqueta="Observaciones" id="ub_obs" ancho={6}><textarea id="ub_obs" rows={2} maxLength={500} value={form.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} /></Campo>
       </div>
       {ubicacion && (
         <>
-          <h3 className="seccion-ficha">Lo que hay</h3>
+          <h3 className="seccion-ficha">Existencias</h3>
           <ContenidoDeAlmacen almacenId={almacenId} ubicacionId={ubicacion.id} />
         </>
       )}

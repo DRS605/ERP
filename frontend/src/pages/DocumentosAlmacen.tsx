@@ -67,13 +67,13 @@ export function DocumentosAlmacen({ traspasos = false }: { traspasos?: boolean }
   const columnas = useMemo<Columna<ResumenDocumento>[]>(() => traspasos ? [
     { clave: "fecha", titulo: "Fecha", valor: (d) => d.fecha, render: (d) => fecha(d.fecha) },
     { clave: "numero", titulo: "Número", valor: (d) => d.numero ?? "", render: (d) => <strong className="mono entero">{d.numero}</strong> },
-    { clave: "origen", titulo: "Sale de", filtro: "opciones", render: (d) => d.almacen },
-    { clave: "destino", titulo: "Va a", filtro: "opciones", render: (d) => d.almacenDestino },
+    { clave: "origen", titulo: "Origen", filtro: "opciones", render: (d) => d.almacen },
+    { clave: "destino", titulo: "Destino:", filtro: "opciones", render: (d) => d.almacenDestino },
     { clave: "articulos", titulo: "Artículos", render: (d) => d.articulos },
     { clave: "motivo", titulo: "Motivo", filtro: "opciones", render: (d) => d.motivo },
     { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (d) => estadoDocumento(d).nombre, render: (d) => <span className={`pill ${estadoDocumento(d).clase}`}>{estadoDocumento(d).nombre}</span> },
-    { clave: "llego", titulo: "Llegó", valor: (d) => d.llego ?? "", render: (d) => <>{d.llego && fecha(d.llego)}{d.conDiferencias && <span className="dato-menor mal">Con diferencias</span>}</> },
-    { clave: "usuario", titulo: "Lo hizo", filtro: "opciones", render: (d) => d.usuario },
+    { clave: "llego", titulo: "Recibido", valor: (d) => d.llego ?? "", render: (d) => <>{d.llego && fecha(d.llego)}{d.conDiferencias && <span className="dato-menor mal">Con diferencias</span>}</> },
+    { clave: "usuario", titulo: "Usuario", filtro: "opciones", render: (d) => d.usuario },
   ] : [
     { clave: "fecha", titulo: "Fecha", valor: (d) => d.fecha, render: (d) => fecha(d.fecha) },
     { clave: "numero", titulo: "Número", valor: (d) => d.numero ?? "", render: (d) => (d.numero ? <strong className="mono entero">{d.numero}</strong> : <span className="pill warn">Borrador</span>) },
@@ -81,8 +81,8 @@ export function DocumentosAlmacen({ traspasos = false }: { traspasos?: boolean }
     { clave: "motivo", titulo: "Motivo", filtro: "opciones", render: (d) => d.motivo },
     { clave: "articulos", titulo: "Artículos", render: (d) => d.articulos },
     ...(almacenes.length > 1 ? [{ clave: "almacen", titulo: "Almacén", filtro: "opciones" as const, render: (d: ResumenDocumento) => d.almacen }] : []),
-    { clave: "quien", titulo: "De quién o para quién", valor: (d) => d.proveedor ?? d.persona ?? "", render: (d) => <>{d.proveedor ?? d.persona}{d.referencia && <span className="dato-menor mono">{d.referencia}</span>}</> },
-    { clave: "usuario", titulo: "Lo hizo", filtro: "opciones", render: (d) => d.usuario },
+    { clave: "quien", titulo: "Tercero", valor: (d) => d.proveedor ?? d.persona ?? "", render: (d) => <>{d.proveedor ?? d.persona}{d.referencia && <span className="dato-menor mono">{d.referencia}</span>}</> },
+    { clave: "usuario", titulo: "Usuario", filtro: "opciones", render: (d) => d.usuario },
     // Lo anulado y lo que no se ha registrado no cambian el valor del almacén.
     {
       clave: "importe", titulo: "Valor", numerica: true, valor: (d) => (d.estado === "Registrado" ? d.importe : 0), suma: (t) => eur(t),
@@ -107,7 +107,7 @@ export function DocumentosAlmacen({ traspasos = false }: { traspasos?: boolean }
             <div className="acciones-lista">
               <button type="button" className="btn small terciario" onClick={() => void descargar("pdf")}>PDF</button>
               {sesion.tienePermiso("datos.exportar") && <button type="button" className="btn small terciario" onClick={() => void descargar("csv")}>Hoja de cálculo</button>}
-              {puede && !traspasos && <button type="button" className="btn small secondary" onClick={() => setCaducado(true)}>Dar de baja lo caducado</button>}
+              {puede && !traspasos && <button type="button" className="btn small secondary" onClick={() => setCaducado(true)}>Dar de baja lotes caducados</button>}
               {puede && <button type="button" className="btn small" onClick={() => abrir(null, new URLSearchParams(filtros.tipo ? { tipo: filtros.tipo } : {}))}>{traspasos ? "+ Nuevo traspaso" : "+ Nuevo documento"}</button>}
             </div>
           </div>
@@ -138,11 +138,11 @@ export function DocumentosAlmacen({ traspasos = false }: { traspasos?: boolean }
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {lista === null && !error && <p className="muted">Cargando…</p>}
-          {lista?.hayMas && <p className="aviso" role="note">Hay más documentos de los que caben. Acorta las fechas o busca algo concreto para verlos.</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
           {lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={traspasos ? ["traspaso", "traspasos"] : ["documento", "documentos"]} exportarComo={base.slice(1)} claveFila={(d) => d.id} onFila={(d) => abrir(d)}
-                vacio={filtrado ? "Ninguno coincide con la búsqueda." : traspasos ? "No hay ningún traspaso." : "No hay ningún documento de almacén."} />
+                vacio={filtrado ? "Sin resultados." : traspasos ? "No hay traspasos." : "No hay documentos de almacén."} />
             </div>
           )}
           {caducado && <DarDeBaja almacenId={filtros.almacenId || undefined} onCerrar={() => setCaducado(false)} />}

@@ -205,7 +205,7 @@ public sealed class TraspasosTests : IClassFixture<FabricaApiPruebas>
 
         var enviado = await LeerAsync<DocumentoResp>(GuardarAsync(c, Traspaso(general, tienda)));
         var linea = enviado.Lineas.Single().Id;
-        (await ErrorAsync(RecibirAsync(c, enviado.Id, new { Lineas = new[] { new { LineaId = linea, Cantidad = 6m } } }))).Title.Should().Contain("de camino hay 5");
+        (await ErrorAsync(RecibirAsync(c, enviado.Id, new { Lineas = new[] { new { LineaId = linea, Cantidad = 6m } } }))).Title.Should().Contain("hay 5 en tránsito");
         (await ErrorAsync(RecibirAsync(c, enviado.Id, new { Fecha = Ayudas.Hoy.AddDays(-1) }))).Codigo.Should().Be("documento_almacen.recepcion_antes");
         (await ErrorAsync(RecibirAsync(c, enviado.Id, new { Lineas = new[] { new { LineaId = Guid.NewGuid(), Cantidad = 1m } } }))).Codigo.Should().Be("documento_almacen.linea_no_valida");
 

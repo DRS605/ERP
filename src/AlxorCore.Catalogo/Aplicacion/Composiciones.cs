@@ -360,12 +360,12 @@ public sealed class DefinirComposicion
         if (!ids.Contains(productoId) && arbol.Lleva(ids, productoId))
         {
             return Resultado.Fallo<ComposicionDto>(Error.Validacion("composicion.circular",
-                "Algún componente lleva ya este artículo en su composición: un artículo no puede formar parte de sí mismo."));
+                "Algún componente incluye ya este artículo en su composición: un artículo no puede formar parte de sí mismo."));
         }
 
         if (arbol.Niveles(ids) > ArbolComposiciones.MaximoNiveles)
         {
-            return Resultado.Fallo<ComposicionDto>(Error.Validacion("composicion.niveles", $"Una composición puede tener {ArbolComposiciones.MaximoNiveles} niveles como mucho."));
+            return Resultado.Fallo<ComposicionDto>(Error.Validacion("composicion.niveles", $"Una composición admite {ArbolComposiciones.MaximoNiveles} niveles como máximo."));
         }
 
         var reglas = new ReglasComposicion(datos.Tipo ?? producto.Composicion, datos.PrecioSegunComponentes ?? producto.PrecioSegunComponentes, datos.AjustePrecio ?? producto.AjustePrecioComponentes,

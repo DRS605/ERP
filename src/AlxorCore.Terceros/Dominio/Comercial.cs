@@ -265,7 +265,7 @@ public sealed class Comercial : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         var lista = comisiones ?? [];
         if (lista.Count > MaximoComisiones)
         {
-            return Resultado.Fallo(Error.Validacion("comercial.demasiadas_comisiones", $"Un comercial puede tener como mucho {MaximoComisiones} comisiones particulares."));
+            return Resultado.Fallo(Error.Validacion("comercial.demasiadas_comisiones", $"Un comercial admite {MaximoComisiones} comisiones particulares como máximo."));
         }
 
         var vistas = new HashSet<(Guid?, Guid?)>();

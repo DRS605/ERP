@@ -319,7 +319,7 @@ public sealed class Transportista : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         var proveedor = datos.ProveedorId is { } p && p != Guid.Empty ? p : (Guid?)null;
         if (proveedor is not null && datos.Tipo == TipoTransportista.Propio)
         {
-            return Fallo("acreedor_propio", "Con medios propios nadie factura los portes: quita la ficha de acreedor o cambia la clase.");
+            return Fallo("acreedor_propio", "Con medios propios no hay factura de portes: elimina la ficha de acreedor o cambia la clase.");
         }
 
         // El NIF se guarda compacto (sin espacios, guiones ni puntos), como el identificador de su sujeto.
@@ -387,7 +387,7 @@ public sealed class Transportista : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         var lista = vehiculos ?? [];
         if (lista.Count > MaximoVehiculos)
         {
-            return Fallo("demasiados_vehiculos", $"Un transportista puede tener como mucho {MaximoVehiculos} vehículos.");
+            return Fallo("demasiados_vehiculos", $"Un transportista admite {MaximoVehiculos} vehículos como máximo.");
         }
 
         var matriculas = new HashSet<string>(StringComparer.Ordinal);
@@ -460,7 +460,7 @@ public sealed class Transportista : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         var lista = conductores ?? [];
         if (lista.Count > MaximoConductores)
         {
-            return Fallo("demasiados_conductores", $"Un transportista puede tener como mucho {MaximoConductores} conductores.");
+            return Fallo("demasiados_conductores", $"Un transportista admite {MaximoConductores} conductores como máximo.");
         }
 
         var documentos = new HashSet<string>(StringComparer.Ordinal);

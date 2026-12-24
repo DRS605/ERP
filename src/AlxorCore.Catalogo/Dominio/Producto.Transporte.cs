@@ -68,7 +68,7 @@ public sealed partial class Producto
         var propia = codigo is null ? null : UnidadPropia(codigo);
         if (codigo is not null && propia is null && !Iguales(codigo, UnidadBulto))
         {
-            return Fallo("producto.bulto_desconocido", $"«{codigo}» no es una unidad de este artículo: añádela antes de decir que se transporta en ella.");
+            return Fallo("producto.bulto_desconocido", $"«{codigo}» no es una unidad de este artículo: añádela antes de indicarla para el transporte.");
         }
 
         UnidadBulto = propia;
@@ -81,7 +81,7 @@ public sealed partial class Producto
         var nombre = TextoCorto(adr?.NombreTecnico, int.MaxValue);
         if (nombre is { Length: > LongitudMaximaNombreTecnico })
         {
-            return Fallo("producto.nombre_tecnico_largo", $"El nombre técnico de la mercancía peligrosa tiene como mucho {LongitudMaximaNombreTecnico} caracteres.");
+            return Fallo("producto.nombre_tecnico_largo", $"El nombre técnico de la mercancía peligrosa admite {LongitudMaximaNombreTecnico} caracteres como máximo.");
         }
 
         if (adr is not null && !Enum.IsDefined(adr.Regimen))

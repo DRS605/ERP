@@ -38,7 +38,7 @@ public sealed class AsientosPlastico
     {
         if (!await LlevaAsientosAsync(empresaId, ct).ConfigureAwait(false))
         {
-            return new AsientoPropuestoPlastico([], "La empresa lleva la contabilidad en modo Simple, sin asientos.", null);
+            return new AsientoPropuestoPlastico([], "La empresa usa la contabilidad en modo Simple, sin asientos.", null);
         }
 
         decimal? enFacturas = null;
@@ -47,7 +47,7 @@ public sealed class AsientosPlastico
         {
             enFacturas = await EnFacturasAsync(empresaId, periodo, ct).ConfigureAwait(false);
             lineas.AddRange(Mover(PlanBasico.CuentaOtrosTributos, PlanBasico.CuentaImpuestoPlastico, casillas.Cuota - casillas.Deduccion - enFacturas.Value,
-                "Impuesto de los envases que no va en las facturas"));
+                "Impuesto de los envases no repercutido en factura"));
         }
         else
         {
@@ -158,7 +158,7 @@ public sealed class AsientosPlastico
 
     // ------------------------------------------------------------------------------
 
-    private static readonly Error ModoSimple = Error.Conflicto("plastico.modo_simple", "La empresa lleva la contabilidad en modo Simple, sin asientos. Pásala a Completo para contabilizar el impuesto.");
+    private static readonly Error ModoSimple = Error.Conflicto("plastico.modo_simple", "La empresa usa la contabilidad en modo Simple, sin asientos. Cámbiala a Completo para contabilizar el impuesto.");
 
     private static string Concepto(LiquidacionPlastico l) =>
         l.Actividad == ActividadPlastico.Devolucion ? $"Modelo A22 · envases de plástico · {l.Periodo} de {l.Ejercicio}"

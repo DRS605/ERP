@@ -108,28 +108,28 @@ export function avisoFacturasSeparadas(como: AgrupacionFactura, lineas: Pick<Lin
     PorDireccion: ["por dirección de envío", distintos(suyos.map((d) => d.direccionEnvio))],
   };
   const [separadas, varios] = de[como] ?? ["", []];
-  return varios.length > 1 ? `Este cliente quiere una factura ${separadas}, y aquí van ${enumerar(varios)}.` : null;
+  return varios.length > 1 ? `El cliente tiene configurada una factura ${separadas} y esta incluye ${enumerar(varios)}.` : null;
 }
 
 /** Una factura solo reúne entregas de un mismo mes natural (art. 13 del Reglamento de facturación). */
 export function avisoVariosMeses(lineas: Pick<LineaEnAlbaran, "origen">[], documentos: DocumentoRecuperable[]): string | null {
   const meses = new Set(documentosDe(lineas, documentos).filter((d) => d.tipo === "Albarán").map((d) => d.fecha.slice(0, 7))).size;
-  return meses > 1 ? `Hay entregas de ${meses} meses distintos. Una factura solo puede reunir las de un mismo mes natural: factura las de cada mes por separado.` : null;
+  return meses > 1 ? `Entregas de ${meses} meses distintos. Una factura solo puede incluir entregas de un mismo mes natural: emite una por mes.` : null;
 }
 
-const QUEDAN: Record<TipoOrigen, string> = { "Albarán": "por facturar en el albarán", Pedido: "por entregar en el pedido", Presupuesto: "en el presupuesto" };
+const QUEDAN: Record<TipoOrigen, string> = { "Albarán": "pendientes de facturar en el albarán", Pedido: "pendientes de entregar en el pedido", Presupuesto: "en el presupuesto" };
 /** Lo que impide emitirla; null si las líneas están bien. */
 export function faltaEnFactura(lineas: LineaEnAlbaran[]): string | null {
-  if (lineas.length === 0) return "Añade lo que se factura.";
+  if (lineas.length === 0) return "Añade al menos una línea.";
   const sinDescribir = lineas.findIndex((l) => !l.productoId && !l.descripcion.trim());
-  if (sinDescribir >= 0) return `Describe qué se factura en la línea ${sinDescribir + 1}.`;
+  if (sinDescribir >= 0) return `Indica la descripción de la línea ${sinDescribir + 1}.`;
   const sinCantidad = lineas.find((l) => !(Number(l.cantidad) > 0));
-  if (sinCantidad) return `Indica cuánto se factura de «${sinCantidad.descripcion}».`;
+  if (sinCantidad) return `Indica la cantidad de «${sinCantidad.descripcion}».`;
   const sinPrecio = lineas.find((l) => l.precioUnitario === null);
-  if (sinPrecio) return `Ponle precio a «${sinPrecio.descripcion}».`;
+  if (sinPrecio) return `Indica el precio de «${sinPrecio.descripcion}».`;
   // De una misma línea se puede facturar parte en varias: cuenta lo que suman.
   const deMas = lineas.find((l) => l.origen?.pendiente !== undefined && redondear(lineas.reduce((t, x) => (x.origen?.lineaId === l.origen!.lineaId ? t + Number(x.cantidad) : t), 0), 3) > l.origen.pendiente);
-  return deMas ? `De «${deMas.descripcion}» quedan ${cantidad(deMas.origen!.pendiente!)} ${QUEDAN[deMas.origen!.tipo]} ${deMas.origen!.numero}.` : null;
+  return deMas ? `«${deMas.descripcion}»: ${cantidad(deMas.origen!.pendiente!)} ${QUEDAN[deMas.origen!.tipo]} ${deMas.origen!.numero}.` : null;
 }
 
 // ---------------------------------------------------------------------------- Lo que se manda

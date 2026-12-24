@@ -73,16 +73,16 @@ describe("Familias (pantalla piloto)", () => {
     fireEvent.click(screen.getByText("Refrescos"));
     const elegida = (id: string) => (document.getElementById(id) as HTMLSelectElement).selectedOptions[0].text;
     pestana("Fiscal");
-    await waitFor(() => expect(elegida("fa_iva")).toBe("El de Bebidas (IVA10)"));
-    expect(elegida("fa_ivac")).toBe("El de Bebidas (IVA4)");
+    await waitFor(() => expect(elegida("fa_iva")).toBe("Según Bebidas (IVA10)"));
+    expect(elegida("fa_ivac")).toBe("Según Bebidas (IVA4)");
     pestana("Artículos nuevos");
-    expect(["fa_clase", "fa_unidad", "fa_controlarStock", "fa_seVende"].map(elegida)).toEqual(["La de Bebidas (Mercadería)", "La de Bebidas (l)", "Como Bebidas (sí)", "Sin indicar"]);
+    expect(["fa_clase", "fa_unidad", "fa_controlarStock", "fa_seVende"].map(elegida)).toEqual(["Según Bebidas (Mercadería)", "Según Bebidas (l)", "Según Bebidas (sí)", "Sin indicar"]);
     expect(screen.getByText("Hereda 30 % de Bebidas")).toBeInTheDocument();
     pestana("Datos");
-    fireEvent.change(screen.getByLabelText("Cuelga de"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Depende de"), { target: { value: "" } });
     pestana("Fiscal");
-    expect(elegida("fa_iva")).toBe("El general de la empresa (IVA21)");
-    expect(elegida("fa_ivac")).toBe("El mismo que el de venta");
+    expect(elegida("fa_iva")).toBe("General de la empresa (IVA21)");
+    expect(elegida("fa_ivac")).toBe("Igual que en venta");
     fireEvent.change(screen.getByLabelText("IVA de compra"), { target: { value: "IVA21" } });
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/familias/2", expect.objectContaining({ codigoIvaDefecto: null, codigoIvaCompraDefecto: "IVA21" })));
@@ -157,7 +157,7 @@ describe("Familias (pantalla piloto)", () => {
     expect(screen.getByText("Refrescos")).toBeInTheDocument();
     expect(screen.getByText("Bebidas")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Buscar familias"), { target: { value: "nada" } });
-    expect(screen.getByText("Ninguna coincide con la búsqueda.")).toBeInTheDocument();
+    expect(screen.getByText("Sin resultados.")).toBeInTheDocument();
   });
 
   it("no guarda un margen del 100 % y lleva a su pestaña", async () => {
@@ -209,7 +209,7 @@ describe("Familias (pantalla piloto)", () => {
       expect(within(tabla).getByText("50 %")).not.toHaveClass("neg");
       expect(get.mock.calls.some((c) => String(c[0]).includes("familiaId=1&soloEsaFamilia=true"))).toBe(true);
 
-      fireEvent.click(screen.getByRole("button", { name: "Poner los valores de la familia" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aplicar valores de la familia" }));
       const dialogo = await screen.findByRole("dialog");
       expect(within(dialogo).queryByLabelText(/^Trazabilidad/)).toBeNull();
       fireEvent.click(within(dialogo).getByLabelText(/^Control de stock: Sí/));
@@ -224,10 +224,10 @@ describe("Familias (pantalla piloto)", () => {
       montar();
       fireEvent.click(await screen.findByText("Bebidas"));
       pestana("Artículos (1)");
-      fireEvent.click(await screen.findByLabelText("Elegir Cola"));
-      fireEvent.click(screen.getByRole("button", { name: "Pasar a otra familia" }));
-      const dialogo = await screen.findByRole("dialog", { name: "Pasar 1 artículo a otra familia" });
-      fireEvent.change(within(dialogo).getByLabelText("Familia a la que pasan"), { target: { value: "2" } });
+      fireEvent.click(await screen.findByLabelText("Seleccionar Cola"));
+      fireEvent.click(screen.getByRole("button", { name: "Cambiar de familia" }));
+      const dialogo = await screen.findByRole("dialog", { name: "Cambiar de familia 1 artículo" });
+      fireEvent.change(within(dialogo).getByLabelText("Familia de destino"), { target: { value: "2" } });
       fireEvent.click(within(dialogo).getByRole("button", { name: "Pasar" }));
       await waitFor(() => expect(post).toHaveBeenCalledWith("/familias/2/articulos", { productoIds: ["a1"] }));
       expect(await screen.findByText("1 artículo pasado a «Refrescos».")).toBeInTheDocument();

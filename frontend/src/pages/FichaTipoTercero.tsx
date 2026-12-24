@@ -62,7 +62,7 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
     try {
       const guardado = editando ? await api.put<TipoTercero>(`/tipos-tercero/${editando.id}`, datos) : await api.post<TipoTercero>("/tipos-tercero", datos);
       const renombrado = editando && editando.nombre !== datos.nombre;
-      onGuardado(guardado ?? editando ?? undefined, editando ? (renombrado ? `Tipo renombrado a «${datos.nombre}» en todo lo que lo lleva.` : "Tipo guardado.") : "Tipo dado de alta.");
+      onGuardado(guardado ?? editando ?? undefined, editando ? (renombrado ? `Tipo renombrado a «${datos.nombre}» en todos los registros.` : "Tipo guardado.") : "Tipo dado de alta.");
     } catch (e) {
       throw new ErrorFicha(e instanceof Error ? e.message : "No se pudo guardar.", "datos");
     }
@@ -141,7 +141,7 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
           <Campo etiqueta="Nombre" id="tt_nombre" ancho={3} obligatorio>
             <input id="tt_nombre" maxLength={LONGITUD_NOMBRE} value={form.nombre} onChange={(e) => set("nombre", e.target.value)} />
           </Campo>
-          <Campo etiqueta="Se aplica a" id="tt_ambito" ancho={2}>
+          <Campo etiqueta="Aplicable a" id="tt_ambito" ancho={2}>
             <select id="tt_ambito" value={form.ambito} onChange={(e) => set("ambito", e.target.value as AmbitoTipo)}>
               {AMBITOS_TIPO.map((a) => {
                 const motivo = editando ? ambitoBloqueado(editando, a.valor, uso) : null;
@@ -156,7 +156,7 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
           {renombra && dondeSeUsa && (
             <div className="campo ancho-6">
               <p className="aviso nota-fila" role="status">
-                Al guardar, «{form.nombre.trim()}» sustituye a «{editando!.nombre}» en todas las empresas del grupo: en {dondeSeUsa}.
+                El nuevo nombre se aplicará en todas las empresas del grupo: {dondeSeUsa}.
               </p>
             </div>
           )}
@@ -188,20 +188,18 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
         inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {dialogo === "desactivar" && editando && (
         <Confirmacion titulo={`Desactivar «${editando.nombre}»`} textoAceptar="Desactivar" onAceptar={() => cambiarEstado(false)} onCancelar={() => setDialogo(null)}>
-          Deja de ofrecerse al clasificar clientes y proveedores.
-          {terceros ? ` Quien ya lo lleva (${terceros}) lo conserva y se puede seguir editando.` : ""} Las reglas de contabilización, los
-          cargos por defecto, los precios especiales y las referencias de artículo que lo usan siguen aplicándose.
+          No disponible para clientes y proveedores nuevos.
+          {terceros ? ` Los registros existentes (${terceros}) lo conservan.` : ""} Las reglas de contabilización, los conceptos adicionales, los precios especiales y las referencias que lo usan siguen aplicándose.
         </Confirmacion>
       )}
       {dialogo === "eliminar" && editando && (
         enUso ? (
           <Confirmacion titulo={`No se puede eliminar «${editando.nombre}»`} onCancelar={() => setDialogo(null)}>
-            Está en uso por {dondeSeUsa}.
-            Desactívalo para que no se asigne a nadie más, o pasa antes sus clientes y proveedores a otro tipo en la pestaña Uso.
+            Está en uso por {dondeSeUsa}. Desactívalo para que no se asigne, o traspasa antes sus clientes y proveedores en la pestaña Uso.
           </Confirmacion>
         ) : (
           <Confirmacion titulo={`Eliminar «${editando.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-            Ningún cliente, proveedor, regla, cargo por defecto ni precio especial lo lleva. Se elimina del todo.
+            Sin asignaciones: se elimina definitivamente.
           </Confirmacion>
         )
       )}
@@ -251,17 +249,17 @@ function PestanaUsoTipo({ tipo, tipos, uso, error, onTraspaso }: PestanaUsoProps
     <>
       {hecho && <div className="aviso" role="status">{hecho}</div>}
       {vacio ? (
-        <p className="vacio-ficha">Ningún cliente, proveedor, regla de contabilización ni cargo por defecto lleva este tipo.</p>
+        <p className="vacio-ficha">Sin asignaciones.</p>
       ) : (
         <>
           {hayClientes && <TablaTerceros titulo="Clientes" lista={uso.clientes} />}
           {hayProveedores && <TablaTerceros titulo="Proveedores y acreedores" lista={uso.proveedores} proveedores />}
           {uso.otros.length > 0 && (
             <>
-              <h3 className="seccion-ficha">Reglas, cargos y precios que lo usan</h3>
-              <table className="tabla-ficha" aria-label="Reglas, cargos y precios que lo usan">
+              <h3 className="seccion-ficha">Reglas, conceptos y precios asignados</h3>
+              <table className="tabla-ficha" aria-label="Reglas, conceptos y precios asignados">
                 <thead>
-                  <tr><th>Qué</th><th>Empresa</th><th className="num">Cuántos</th></tr>
+                  <tr><th>Elemento</th><th>Empresa</th><th className="num">Número</th></tr>
                 </thead>
                 <tbody>
                   {uso.otros.map((o) => (
@@ -277,7 +275,7 @@ function PestanaUsoTipo({ tipo, tipos, uso, error, onTraspaso }: PestanaUsoProps
           )}
           {puedeTraspasar && (hayClientes || hayProveedores) && (
             <div className="pie-lista">
-              <label htmlFor="tt_destino">Pasar sus clientes y proveedores a</label>
+              <label htmlFor="tt_destino">Traspasar clientes y proveedores a</label>
               <select id="tt_destino" value={destino} onChange={(e) => setDestino(e.target.value)}>
                 <option value="">Sin tipo</option>
                 {destinos.map((t) => (
@@ -295,7 +293,7 @@ function PestanaUsoTipo({ tipo, tipos, uso, error, onTraspaso }: PestanaUsoProps
           {destino
             ? `${verboTerceros(uso.clientes.length, uso.proveedores.length, "pasará", "pasarán")} a «${nombreDestino}»`
             : verboTerceros(uso.clientes.length, uso.proveedores.length, "se quedará sin tipo", "se quedarán sin tipo")}.
-          {uso.otros.length > 0 ? " Las reglas de contabilización y los cargos por defecto no cambian: revísalos en cada empresa." : ""}
+          {uso.otros.length > 0 ? " Las reglas de contabilización y los conceptos adicionales no cambian. Revísalos en cada empresa." : ""}
         </Confirmacion>
       )}
     </>

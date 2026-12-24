@@ -33,12 +33,12 @@ export function LineasDevolucion({ devolvibles, partes, onCambio, motivos, motiv
     onCambio(clave ? partes.map((p) => (p.clave === clave ? { ...p, ...cambio } : p)) : [...partes, parteNueva(origen, cambio)]);
   const quitar = (clave: string) => onCambio(partes.filter((p) => p.clave !== clave));
 
-  if (lineas.length === 0) return <p className="vacio-ficha">No queda nada que pueda devolver.</p>;
+  if (lineas.length === 0) return <p className="vacio-ficha">Sin cantidades pendientes de devolver.</p>;
   return (
     <>
       <div className="tabla-desplazable">
-        <table className="tabla-ficha tabla-lineas lineas-devolucion" aria-label="Lo que se puede devolver">
-          <thead><tr><th>Artículo</th><th className="num">Se llevó</th><th className="num">Ya ha vuelto</th><th className="num">Precio</th><th className="num">Devuelve</th></tr></thead>
+        <table className="tabla-ficha tabla-lineas lineas-devolucion" aria-label="Líneas disponibles">
+          <thead><tr><th>Artículo</th><th className="num">Entregado</th><th className="num">Devuelto</th><th className="num">Precio</th><th className="num">Devuelve</th></tr></thead>
           <tbody>
             {documentos.map((d) => (
               <Fragment key={d.numero}>
@@ -46,7 +46,7 @@ export function LineasDevolucion({ devolvibles, partes, onCambio, motivos, motiv
                   <th colSpan={5} scope="rowgroup">
                     {d.albaranId ? "Albarán" : d.esTicket ? "Ticket" : "Factura"} <Enlace a={d.albaranId ? `/albaranes/${d.albaranId}` : `/facturas/${d.facturaId}`} className="mono entero">{d.numero}</Enlace>
                     <span className="dato">{fecha(d.fecha)}</span>
-                    {d.facturarANombre && <span className="dato">Se factura a {d.facturarANombre}</span>}
+                    {d.facturarANombre && <span className="dato">Facturar a {d.facturarANombre}</span>}
                   </th>
                 </tr>
                 {lineas.filter((l) => l.numero === d.numero).map((deAntes) => {
@@ -62,20 +62,20 @@ export function LineasDevolucion({ devolvibles, partes, onCambio, motivos, motiv
                           <>
                             <td data-titulo="Artículo">
                               <div>
-                                {l.descripcion}{l.referenciaCliente && <span className="dato-menor">Su ref. {l.referenciaCliente}</span>}
+                                {l.descripcion}{l.referenciaCliente && <span className="dato-menor">Ref. cliente {l.referenciaCliente}</span>}
                                 {l.facturas.length > 0 && l.albaranId && <span className="dato-menor">Facturado en <span className="mono">{l.facturas.join(", ")}</span></span>}
                                 {l.porFacturar > 0 && l.albaranId && <span className="dato-menor">Sin facturar: {cantidad(l.porFacturar)}</span>}
                               </div>
                             </td>
-                            <td data-titulo="Se llevó" className="num">{cantidad(l.entregada)}</td>
-                            <td data-titulo="Ya ha vuelto" className="num">{l.devuelta ? cantidad(l.devuelta) : ""}</td>
+                            <td data-titulo="Entregado" className="num">{cantidad(l.entregada)}</td>
+                            <td data-titulo="Devuelto" className="num">{l.devuelta ? cantidad(l.devuelta) : ""}</td>
                             <td data-titulo="Precio" className="num">
                               <div>{l.precioUnitario === null ? <span className="mal">Sin precio</span> : dineroEn(l.divisa).unitario(l.precioUnitario, 6)}{l.porcentajeDescuento > 0 && <span className="dato-menor">−{cantidad(l.porcentajeDescuento)} %</span>}</div>
                             </td>
                           </>
                         ) : <td colSpan={4} className="otra-parte">Otra parte de {l.descripcion}</td>}
                         <td data-titulo="Devuelve" className="num">
-                          <input type="number" step="any" min={0} max={l.devolvible} className="num" aria-label={`Cuánto devuelve de ${l.descripcion}${i > 0 ? `, parte ${i + 1}` : ""}`} aria-invalid={deMas > 0 || undefined} disabled={l.devolvible <= 0}
+                          <input type="number" step="any" min={0} max={l.devolvible} className="num" aria-label={`Cantidad a devolver de ${l.descripcion}${i > 0 ? `, parte ${i + 1}` : ""}`} aria-invalid={deMas > 0 || undefined} disabled={l.devolvible <= 0}
                             value={p?.cantidad ?? ""} onChange={(e) => cambiar(l, p?.clave ?? null, { cantidad: e.target.value })} />
                           {i === 0 && deMas > 0 && <span className="dato-menor mal" role="alert">Solo puede devolver {cantidad(l.devolvible)}</span>}
                         </td>
@@ -96,7 +96,7 @@ export function LineasDevolucion({ devolvibles, partes, onCambio, motivos, motiv
           </tbody>
         </table>
       </div>
-      {puestas.length > 0 && <p className="nota-totales">Lo que vuelve valía <strong>{dineroEn(puestas[0].origen.divisa).dinero(valeLoDevuelto(puestas))}</strong> sin impuestos.</p>}
+      {puestas.length > 0 && <p className="nota-totales">Valor de la mercancía devuelta <strong>{dineroEn(puestas[0].origen.divisa).dinero(valeLoDevuelto(puestas))}</strong> sin impuestos.</p>}
     </>
   );
 }
@@ -115,25 +115,25 @@ function ComoVuelve({ parte: p, lotes, motivos, general, varias, ultima, onCambi
       {(lotes.length > 1 || loteFuera) ? (
         <Campo etiqueta="Lote" id={`${id}_lote`} ancho={2}>
           <select id={`${id}_lote`} value={p.lote} onChange={(e) => onCambio({ lote: e.target.value })}>
-            <option value="">El último que salió</option>
+            <option value="">Último lote entregado</option>
             {loteFuera && <option value={p.lote}>{p.lote}</option>}
             {lotes.map((l) => <option key={l.lote} value={l.lote}>{l.lote} · {cantidad(l.cantidad)}</option>)}
           </select>
         </Campo>
       ) : lotes.length === 1 && <div className="campo ancho-2 su-lote">Lote <span className="mono">{lotes[0].lote}</span></div>}
-      <Campo etiqueta="Qué se hace con ello" id={`${id}_destino`} ancho={2}>
+      <Campo etiqueta="Destino" id={`${id}_destino`} ancho={2}>
         <select id={`${id}_destino`} value={p.destino || suDestino.valor} onChange={(e) => onCambio({ destino: e.target.value as ParteDevuelta["destino"] })}>
           {DESTINOS.map((d) => <option key={d.valor} value={d.valor} title={d.detalle}>{d.nombre}</option>)}
         </select>
       </Campo>
-      <Campo etiqueta="Motivo" id={`${id}_motivo`} ancho={2}>
+      <Campo etiqueta="Motivo de la línea" id={`${id}_motivo`} ancho={2}>
         <select id={`${id}_motivo`} value={p.motivoId} onChange={(e) => onCambio({ motivoId: e.target.value })}>
-          <option value="">{general?.nombre ?? "El de toda la devolución"}</option>
+          <option value="">{general?.nombre ?? "Según devolución"}</option>
           {motivos.filter((m) => m.id !== general?.id).map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
         </select>
       </Campo>
       <div className="acciones-parte">
-        {ultima && <button type="button" className="enlace" onClick={onPartir}>Otra parte va a otro sitio o es de otro lote</button>}
+        {ultima && <button type="button" className="enlace" onClick={onPartir}>Añadir otra ubicación o lote</button>}
         {varias && <button type="button" className="enlace" onClick={onQuitar}>Quitar esta parte</button>}
       </div>
     </div>

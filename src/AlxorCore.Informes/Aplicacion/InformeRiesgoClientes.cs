@@ -442,7 +442,7 @@ public static class ImpresoInformeRiesgo
             t.Limite > 0m ? Num(t.Limite) : "", Num(t.Vencido), "", Num(t.PorVencer), Num(t.ServidoSinFacturar), Num(t.PedidoSinServir), Num(t.Riesgo), "", "",
             t.Superados > 0 ? Contar(t.Superados, "superado", "superados") : "",
         ]);
-        return fila.Count == columnas ? [.. fila] : throw new InvalidOperationException("Las columnas del total no cuadran con las del informe.");
+        return fila.Count == columnas ? [.. fila] : throw new InvalidOperationException("Las columnas del total no coinciden con las del informe.");
     }
 
     /// <summary>Cabecera de grupo: el generador la pinta a todo el ancho con el texto de la primera celda.</summary>

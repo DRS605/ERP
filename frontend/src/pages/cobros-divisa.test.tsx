@@ -65,29 +65,29 @@ describe("Cobrar una factura en dólares", () => {
   it("se escribe lo que ha pagado y lo que ha entrado, y se ve la diferencia", async () => {
     const dialogo = await cobrar();
     // Lo que vence antes, y los euros que serían al cambio de hoy.
-    expect(screen.getByLabelText("Ha pagado (USD)")).toHaveValue(20);
-    await waitFor(() => expect(screen.getByLabelText("Entra en el banco (€)")).toHaveValue(16));
-    expect(liso(dialogo.textContent)).toContain("tiene por pagar 36,30 USD.");
+    expect(screen.getByLabelText("Importe cobrado (USD)")).toHaveValue(20);
+    await waitFor(() => expect(screen.getByLabelText("Entrada en banco (€)")).toHaveValue(16));
+    expect(liso(dialogo.textContent)).toContain("importe pendiente 36,30 USD.");
     expect(liso(dialogo.textContent)).toContain("A 1 € = 1,2500 USD.");
     expect(liso(dialogo.textContent)).toContain("Salda 16,67 € de la factura. Diferencia de cambio: −0,67 €.");
 
     // Los euros siguen a los dólares hasta que se escriben.
-    escribir("Ha pagado (USD)", "36.3");
-    expect(screen.getByLabelText("Entra en el banco (€)")).toHaveValue(29.04);
-    escribir("Entra en el banco (€)", "31");
-    escribir("Ha pagado (USD)", "36.30");
-    expect(screen.getByLabelText("Entra en el banco (€)")).toHaveValue(31);
+    escribir("Importe cobrado (USD)", "36.3");
+    expect(screen.getByLabelText("Entrada en banco (€)")).toHaveValue(29.04);
+    escribir("Entrada en banco (€)", "31");
+    escribir("Importe cobrado (USD)", "36.30");
+    expect(screen.getByLabelText("Entrada en banco (€)")).toHaveValue(31);
     expect(liso(dialogo.textContent)).toContain("Salda 30,25 € de la factura. Diferencia de cambio: +0,75 €.");
     fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar cobro" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/cobros", { facturaId: "f1", importe: 31, importeDivisa: 36.3, fecha: hoyIso(), metodo: "Transferencia" }));
   });
 
   it("sin cambio para ese día hay que decir los euros", async () => {
-    datos["/divisas/USD/cambio"] = new ApiError("No hay ninguno.", 404, "divisa.sin_tasa");
+    datos["/divisas/USD/cambio"] = new ApiError("No hay tickets.", 404, "divisa.sin_tasa");
     const dialogo = await cobrar();
-    expect(await within(dialogo).findByText("No hay un cambio de USD para ese día: escribe los euros que han entrado.")).toBeInTheDocument();
+    expect(await within(dialogo).findByText("Sin tipo de cambio de USD para esa fecha: indica el importe en euros ingresado.")).toBeInTheDocument();
     fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar cobro" }));
-    expect(await screen.findByText("Escribe los euros que han entrado en el banco.")).toBeInTheDocument();
+    expect(await screen.findByText("Indica el importe en euros entrado en el banco.")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -103,7 +103,7 @@ describe("Cobrar una factura en dólares", () => {
     expect(liso(cobros.textContent)).toContain("20,00 USD17,00 €+0,33 €");
     expect(liso(document.body.textContent)).toContain("Pendiente: 16,30 USD");
     fireEvent.click(within(cobros).getByRole("button", { name: "Deshacer" }));
-    expect(liso((await screen.findByRole("alertdialog")).textContent)).toContain("Los 20,00 USD del 01/12/2026 vuelven a estar por cobrar.");
+    expect(liso((await screen.findByRole("alertdialog")).textContent)).toContain("Los 20,00 USD del 01/12/2026 vuelven a quedar pendientes de cobro.");
   });
 
   it("desde la cartera se cobra el vencimiento en su moneda", async () => {
@@ -111,7 +111,7 @@ describe("Cobrar una factura en dólares", () => {
     const fila = (await screen.findByText("FA2026/000001")).closest("tr")!;
     expect(liso(fila.textContent)).toContain("13,58 €16,30 USD");
     fireEvent.click(fila);
-    expect(await screen.findByLabelText("Ha pagado (USD)")).toHaveValue(16.3);
+    expect(await screen.findByLabelText("Importe cobrado (USD)")).toHaveValue(16.3);
   });
 });
 
@@ -125,7 +125,7 @@ describe("Las diferencias de cambio", () => {
     expect(filas.some((f) => f.includes("16,67 €20,00 USD17,00 €+0,33 €768"))).toBe(true);
     datos["/tesoreria/diferencias-cambio"] = { cobros: [], ganado: 0, perdido: 0, neto: 0 };
     escribir("Desde", "2026-06-01");
-    expect(await screen.findByText("Ningún cobro de este periodo ha tenido diferencia de cambio.")).toBeInTheDocument();
+    expect(await screen.findByText("Sin diferencias de cambio en el periodo.")).toBeInTheDocument();
   });
 
   it("lo que salda un cobro va vencimiento a vencimiento", () => {

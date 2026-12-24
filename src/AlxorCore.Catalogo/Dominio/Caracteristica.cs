@@ -121,7 +121,7 @@ public sealed class Caracteristica : RaizAgregadoGrupo<Guid>
 
         if (!Enum.IsDefined(definicion.Tipo))
         {
-            return Fallo("tipo_no_valido", "Elige el tipo de dato de la característica.");
+            return Fallo("tipo_no_valido", "Selecciona el tipo de dato de la característica.");
         }
 
         var esLista = definicion.Tipo == TipoCaracteristica.Lista;
@@ -233,7 +233,7 @@ public sealed class Caracteristica : RaizAgregadoGrupo<Guid>
             case TipoCaracteristica.Fecha:
                 return DateOnly.TryParseExact(limpio, FormatosFecha, CultureInfo.InvariantCulture, DateTimeStyles.None, out var fecha)
                     ? Resultado.Ok(new ValorCaracteristica(fecha.ToString(FormatoFecha, CultureInfo.InvariantCulture)))
-                    : Rechazo("valor_no_admitido", $"«{limpio}» no es una fecha para «{Nombre}»: escríbela como 31/12/2026.");
+                    : Rechazo("valor_no_admitido", $"«{limpio}» no es una fecha para «{Nombre}»: indícala como 31/12/2026.");
             default:
                 return limpio.Length > LongitudMaximaTexto
                     ? Rechazo("valor_largo", $"«{Nombre}» admite {LongitudMaximaTexto} caracteres.")
@@ -269,7 +269,7 @@ public sealed class Caracteristica : RaizAgregadoGrupo<Guid>
 
         if (Limpio(a) is not { } nuevo || nuevo.Length > LongitudMaximaValor)
         {
-            return Resultado.Fallo<string>(Error.Validacion("caracteristica.valor_vacio", $"Escribe el valor nuevo, de hasta {LongitudMaximaValor} caracteres."));
+            return Resultado.Fallo<string>(Error.Validacion("caracteristica.valor_vacio", $"Indica el valor nuevo, de hasta {LongitudMaximaValor} caracteres."));
         }
 
         var otro = Buscar(Valores, nuevo);
@@ -321,7 +321,7 @@ public sealed class Caracteristica : RaizAgregadoGrupo<Guid>
 
         if (decimal.Round(numero, Decimales) != numero)
         {
-            return Rechazo("demasiados_decimales", Decimales == 0 ? $"«{Nombre}» no lleva decimales." : $"«{Nombre}» admite {Decimales} decimales.");
+            return Rechazo("demasiados_decimales", Decimales == 0 ? $"«{Nombre}» no admite decimales." : $"«{Nombre}» admite {Decimales} decimales.");
         }
 
         if (numero < Minimo || numero > Maximo)

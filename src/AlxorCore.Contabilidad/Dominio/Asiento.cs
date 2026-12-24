@@ -163,7 +163,7 @@ public sealed class Asiento : RaizAgregadoEmpresa<Guid>
 
         if (!permitirDescuadre && totalDebe != totalHaber)
         {
-            return Resultado.Fallo<Asiento>(Error.Validacion("asiento.descuadrado", $"El asiento no cuadra: debe {totalDebe} ≠ haber {totalHaber}."));
+            return Resultado.Fallo<Asiento>(Error.Validacion("asiento.descuadrado", $"Asiento descuadrado: debe {totalDebe} ≠ haber {totalHaber}."));
         }
 
         var asiento = new Asiento(Guid.NewGuid(), empresaId, ejercicio, numero, fecha, concepto.Trim(),

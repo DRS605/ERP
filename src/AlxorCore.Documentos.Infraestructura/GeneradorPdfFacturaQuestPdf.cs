@@ -156,7 +156,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         // El total resta la base entera, pero lo único que cambia de lo que debe es el impuesto.
                         if (ContenidoLegalFactura.ImpuestoDeImpago(factura) is { } suyo)
                         {
-                            aviso.Line(t.Con(suyo < 0m ? "Lo que debe baja solo en el impuesto: {0}" : "A pagar con esta factura: {0}", t.Importe(Math.Abs(suyo), factura.Divisa))).SemiBold();
+                            aviso.Line(t.Con(suyo < 0m ? "El importe pendiente se reduce solo en el impuesto: {0}" : "A pagar con esta factura: {0}", t.Importe(Math.Abs(suyo), factura.Divisa))).SemiBold();
                         }
 
                         aviso.Span(t[ContenidoLegalFactura.ModalidadRectificacion(factura)!]).FontSize(8.5f);
@@ -484,7 +484,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
                         if (venta.Pendiente > 0m)
                         {
-                            Fila(col, "Queda a deber", venta.Pendiente, 8);
+                            Fila(col, "Pendiente de cobro", venta.Pendiente, 8);
                             Centrado(col.Item(), $"Vence el {factura.FechaVencimiento:dd/MM/yyyy}", 7);
                         }
                     }

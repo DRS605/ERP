@@ -31,14 +31,14 @@ function LoQueFalta({ titulo, textoGuardar, explicacion, columna, lineas, sinEle
       await onAceptar({ lineas: elegidas.size === lineas.length ? null : [...elegidas], motivo: motivo.trim() || null });
     }}>
       <p>{explicacion}</p>
-      <table className="tabla-ficha" aria-label="Lo que falta">
-        <thead><tr><th>Artículo</th><th className="num">{columna}</th><th className="num">Falta</th></tr></thead>
+      <table className="tabla-ficha" aria-label="Pendiente">
+        <thead><tr><th>Artículo</th><th className="num">{columna}</th><th className="num">Pendiente</th></tr></thead>
         <tbody>
           {lineas.map((l) => (
             <tr key={l.id}>
               <td data-titulo="Artículo"><label className="casilla"><input type="checkbox" checked={elegidas.has(l.id)} onChange={(e) => marcar(l.id, e.target.checked)} />{l.descripcion}</label></td>
               <td data-titulo={columna} className="num">{cantidad(l.hecho)} de {cantidad(l.cantidad)}</td>
-              <td data-titulo="Falta" className="num">{cantidad(l.falta)}</td>
+              <td data-titulo="Pendiente" className="num">{cantidad(l.falta)}</td>
             </tr>
           ))}
         </tbody>
@@ -51,8 +51,8 @@ function LoQueFalta({ titulo, textoGuardar, explicacion, columna, lineas, sinEle
 /** Lo que falta por entregar de un pedido ya no se entrega. */
 export function DarPorServido({ pedido: p, onHecho, onCerrar }: { pedido: PedidoVenta; onHecho: (pedido: PedidoVenta) => void; onCerrar: () => void }) {
   return (
-    <LoQueFalta titulo={`Dar por servido ${p.numeroCompleto}`} textoGuardar="Dar por servido" columna="Servido" sinElegir="Elige qué ya no se va a entregar." onCerrar={onCerrar}
-      explicacion="Lo que se marque deja de estar por entregar: no se reserva ni se factura. Se puede volver a abrir."
+    <LoQueFalta titulo={`Cerrar pendiente de ${p.numeroCompleto}`} textoGuardar="Cerrar pendiente" columna="Servido" sinElegir="Selecciona las líneas a cerrar." onCerrar={onCerrar}
+      explicacion="Las líneas marcadas dejan de estar pendientes: no se reservan ni se facturan. Se pueden reabrir."
       lineas={p.lineas.filter((l) => l.pendienteServir > 0).map((l) => ({ id: l.id, descripcion: l.descripcion, cantidad: l.cantidad, hecho: l.cantidadServida, falta: l.pendienteServir }))}
       onAceptar={async (cuerpo) => onHecho(await api.post<PedidoVenta>(`/pedidos-venta/${p.id}/dar-por-servido`, cuerpo))} />
   );
@@ -61,8 +61,8 @@ export function DarPorServido({ pedido: p, onHecho, onCerrar }: { pedido: Pedido
 /** De lo que se ofreció, el cliente ya no quiere lo que falta. */
 export function CerrarPresupuesto({ presupuesto: p, onHecho, onCerrar }: { presupuesto: Presupuesto; onHecho: (presupuesto: Presupuesto) => void; onCerrar: () => void }) {
   return (
-    <LoQueFalta titulo={`Dar por cerrado ${p.numeroCompleto}`} textoGuardar="Dar por cerrado" columna="Aceptado" sinElegir="Elige qué ya no se espera." onCerrar={onCerrar}
-      explicacion="Lo que se marque deja de ofrecerse al hacer sus pedidos y sus albaranes. Se puede volver a abrir."
+    <LoQueFalta titulo={`Cerrar pendiente de ${p.numeroCompleto}`} textoGuardar="Cerrar pendiente" columna="Aceptado" sinElegir="Selecciona las líneas a cerrar." onCerrar={onCerrar}
+      explicacion="Las líneas marcadas dejan de ofrecerse en pedidos y albaranes. Se pueden reabrir."
       lineas={p.lineas.filter((l) => (l.pendiente ?? 0) > 0).map((l) => ({ id: l.id, descripcion: l.descripcion, cantidad: l.cantidad, hecho: (l.cantidadPedida ?? 0) + (l.cantidadServida ?? 0), falta: l.pendiente ?? 0 }))}
       onAceptar={async (cuerpo) => onHecho(await api.post<Presupuesto>(`/presupuestos/${p.id}/cerrar`, cuerpo))} />
   );

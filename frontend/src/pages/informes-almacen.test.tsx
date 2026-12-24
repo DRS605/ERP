@@ -52,7 +52,7 @@ describe("Valoración de existencias", () => {
     montar("/valoracion-existencias", <ValoracionExistencias />);
     const cifras = await screen.findByLabelText("Cifras de la valoración");
     expect(cifras).toHaveTextContent(/Valor390,00 €Por precio medio ponderado, a 23\/12\/2026/);
-    expect(cifras).toHaveTextContent("Sin coste1Cuentan como si no valieran nada");
+    expect(cifras).toHaveTextContent("Sin coste1Se valoran a cero");
     expect(screen.getByText("130 ud")).toBeInTheDocument();
     expect(screen.getByText("Sin coste", { selector: ".pill" })).toBeInTheDocument();
     fireEvent.click(screen.getByText("Caja"));
@@ -65,7 +65,7 @@ describe("Valoración de existencias", () => {
     respuestas["/inventario/informes/valoracion"] = { ...VALORACION, detalle: "Almacen", negativos: 0, filas: [valorado({ productoId: null, codigo: null, nombre: "Central", cantidad: null, coste: null, valor: 300, porcentaje: 76.92 })] };
     fireEvent.click(screen.getByText("Por almacén"));
     expect(await screen.findByText("76,92 %")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Al acabar el día"), { target: { value: "2026-06-30" } });
+    fireEvent.change(screen.getByLabelText("Al cierre del día"), { target: { value: "2026-06-30" } });
     fireEvent.change(await screen.findByLabelText("Familia"), { target: { value: "f1" } });
     await waitFor(() => expect(ultima("/inventario/informes/valoracion")).toBe("/inventario/informes/valoracion?familiaId=f1&fecha=2026-06-30&detalle=Almacen"));
     expect(screen.getByTestId("donde")).toHaveTextContent("/valoracion-existencias?familiaId=f1&fecha=2026-06-30&detalle=Almacen");
@@ -76,7 +76,7 @@ describe("Valoración de existencias", () => {
   it("lleva a lo que está en negativo, y sin permiso no ofrece la hoja de cálculo", async () => {
     permisos.sin = "datos.exportar";
     montar("/valoracion-existencias", <ValoracionExistencias />);
-    fireEvent.click(await screen.findByText("Ver lo que está en negativo"));
+    fireEvent.click(await screen.findByText("Ver existencias negativas"));
     expect(screen.getByTestId("donde")).toHaveTextContent("/stock?vista=Sitio&cuales=Negativas");
     expect(screen.queryByText("Hoja de cálculo")).toBeNull();
   });
@@ -89,7 +89,7 @@ describe("Entradas y salidas por periodo", () => {
   it("solo enseña las columnas de lo que se ha movido, en cantidad o en euros", async () => {
     montar("/entradas-salidas?desde=2026-02-01&hasta=2026-12-23", <EntradasSalidasPeriodo />);
     const cifras = await screen.findByLabelText("Cifras del periodo");
-    expect(cifras).toHaveTextContent("Valía200,00 €Antes del 01/02/2026Ha entrado280,00 €Ha salido−90,00 €Vale390,00 €Al acabar el 23/12/2026");
+    expect(cifras).toHaveTextContent("Valor inicial200,00 €Antes del 01/02/2026Entrada280,00 €Salida−90,00 €Valor final390,00 €Al cierre del 23/12/2026");
     const tabla = screen.getByRole("table");
     expect(within(tabla).getByText("Compras")).toBeInTheDocument();
     expect(within(tabla).getByText("Bajas")).toBeInTheDocument();
@@ -122,7 +122,7 @@ describe("Rotación de existencias", () => {
         rotado({ productoId: "p3", codigo: "NUE", articulo: "Nuevo", dias: 1, rotacion: null, cobertura: null, diasParado: 0 })],
     };
     montar("/rotacion-existencias", <RotacionExistencias />);
-    expect(await screen.findByLabelText("Cifras de la rotación")).toHaveTextContent("Rotación6,08 veces al añoDel 01/01/2026 al 20/01/2026Ha salido40,00 €");
+    expect(await screen.findByLabelText("Cifras de la rotación")).toHaveTextContent("Rotación6,08 veces al añoDel 01/01/2026 al 20/01/2026Salida40,00 €");
     expect(screen.getByText("30 días")).toBeInTheDocument();
     expect(screen.getByText("200 días")).toHaveClass("pill", "err");
     fireEvent.change(screen.getByLabelText("Parados"), { target: { value: "180" } });
@@ -143,7 +143,7 @@ describe("Kardex del artículo", () => {
   it("enseña cada movimiento con su coste y lo que va quedando, y lleva a su documento", async () => {
     respuestas["/inventario/kardex/p1"] = KARDEX;
     montar("/productos/p1", <KardexArticulo articulo={ARTICULO} />);
-    expect(await screen.findByLabelText("Resumen del kardex")).toHaveTextContent("Había0 ud0,00 €Ha entrado170 ud480,00 €Ha salido−10 ud−30,00 €Queda160 ud450,00 €, por precio medio ponderado");
+    expect(await screen.findByLabelText("Resumen del kardex")).toHaveTextContent("Saldo inicial0 ud0,00 €Entrada170 ud480,00 €Salida−10 ud−30,00 €Saldo final160 ud450,00 €, por precio medio ponderado");
     expect(screen.getByText("+170")).toBeInTheDocument();
     expect(screen.queryByText("Lote")).toBeNull();
     fireEvent.click(screen.getByText("SAL2026-1"));
@@ -163,15 +163,15 @@ describe("Kardex del artículo", () => {
   });
 });
 
-describe("Dejar a cero lo que está en negativo", () => {
+describe("Regularizar existencias negativas", () => {
   beforeEach(() => { respuestas["/inventario/existencias"] = existenciasDePrueba([renglonDePrueba({ articulo: "Caja", fisico: -3 })]); });
 
   it("prepara la regularización del almacén elegido y la abre", async () => {
     post.mockResolvedValue([{ documentoId: "d9", almacenId: "a2", almacen: "Tienda", negativos: 1, lineas: 2 }]);
     montar("/stock?cuales=Negativas&almacenId=a2", <Stock />);
-    fireEvent.click(await screen.findByText("Dejar a cero"));
-    expect(await screen.findByText(/Se prepara una regularización de «Tienda», en borrador/)).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText(/Descontarlo antes de lo que hay/));
+    fireEvent.click(await screen.findByText("Poner a cero"));
+    expect(await screen.findByText(/Se genera una regularización de «Tienda», en borrador/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/Descontar antes de otros lotes/));
     fireEvent.click(screen.getByText("Preparar regularización"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/existencias/negativas/preparar", { almacenId: "a2", compensar: false }));
     await waitFor(() => expect(screen.getByTestId("donde")).toHaveTextContent("/documentos-almacen/d9"));
@@ -180,7 +180,7 @@ describe("Dejar a cero lo que está en negativo", () => {
   it("si hay varios almacenes, enseña la de cada uno", async () => {
     post.mockResolvedValue([{ documentoId: "d1", almacenId: "a1", almacen: "Central", negativos: 1, lineas: 1 }, { documentoId: "d2", almacenId: "a2", almacen: "Tienda", negativos: 4, lineas: 6 }]);
     montar("/stock?cuales=Negativas", <Stock />);
-    fireEvent.click(await screen.findByText("Dejar a cero"));
+    fireEvent.click(await screen.findByText("Poner a cero"));
     fireEvent.click(await screen.findByText("Preparar regularización"));
     const dialogo = await screen.findByRole("dialog", { name: "Regularizaciones preparadas" });
     expect(dialogo).toHaveTextContent("Tienda: 4 líneas en negativo");
@@ -189,7 +189,7 @@ describe("Dejar a cero lo que está en negativo", () => {
   it("solo se ofrece al mirar lo que está en negativo", async () => {
     montar("/stock", <Stock />);
     await screen.findByText("Caja");
-    expect(screen.queryByText("Dejar a cero")).toBeNull();
+    expect(screen.queryByText("Poner a cero")).toBeNull();
   });
 });
 
@@ -205,12 +205,12 @@ describe("Coste de lo fabricado", () => {
     fireEvent.click(await screen.findByText("Terminar"));
     fireEvent.change(await screen.findByLabelText("Otros costes (€)"), { target: { value: "-5" } });
     fireEvent.click(screen.getByText("Terminar orden"));
-    expect(await screen.findByText("Los otros costes son un importe, de cero en adelante.")).toBeInTheDocument();
+    expect(await screen.findByText("Los otros costes deben ser un importe igual o mayor que cero.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Otros costes (€)"), { target: { value: "25,5" } });
     respuestas["/produccion/ordenes"] = [{ ...ORDEN, estado: "Terminada", costeComponentes: 160, otrosCostes: 25.5, costeUnitario: 18.55 }];
     fireEvent.click(screen.getByText("Terminar orden"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/produccion/ordenes/o1/terminar", expect.objectContaining({ otrosCostes: 25.5 })));
     fireEvent.click(await screen.findByText("18,55 €"));
-    expect(await screen.findByText(/Ha costado 160,00 € de componentes y 25,50 € de otros costes: 18,55 € cada unidad/)).toBeInTheDocument();
+    expect(await screen.findByText(/Coste 160,00 € de componentes y 25,50 € de otros costes: 18,55 € cada unidad/)).toBeInTheDocument();
   });
 });

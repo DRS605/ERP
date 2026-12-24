@@ -275,7 +275,7 @@ public sealed class ActualizarCaracteristica
         if (usos.Count > 0 && datos.Tipo != c.Tipo)
         {
             return Resultado.Fallo<CaracteristicaDto>(Error.Conflicto("caracteristica.tipo_en_uso",
-                $"No se puede cambiar el tipo de «{c.Nombre}»: hay artículos con valores del tipo que tiene."));
+                $"No se puede cambiar el tipo de «{c.Nombre}»: hay artículos con valores del tipo actual."));
         }
 
         var anterior = c.Nombre;
@@ -289,7 +289,7 @@ public sealed class ActualizarCaracteristica
         {
             // Escrito de otra forma (mayúsculas o acentos) también es un cambio de valor: se lleva a los artículos.
             return Resultado.Fallo<CaracteristicaDto>(Error.Conflicto("caracteristica.valor_en_uso",
-                $"«{falta.Valor}» no se puede quitar: {(falta.Articulos == 1 ? "lo tiene o lo ha tenido" : "lo tienen o lo han tenido")} {ReglasCaracteristica.Contar(falta.Articulos)}. Cámbialo por otro valor."));
+                $"«{falta.Valor}» no se puede eliminar: {(falta.Articulos == 1 ? "lo tiene o lo ha tenido" : "lo tienen o lo han tenido")} {ReglasCaracteristica.Contar(falta.Articulos)}. Cámbialo por otro valor."));
         }
 
         c.CambiarEstado(datos.Activa, _reloj);
@@ -407,9 +407,9 @@ public sealed class BajasCaracteristicas
         var uso = (await _lista.UsoAsync(id, ct).ConfigureAwait(false)).Valor;
         if (uso.Articulos > 0 || uso.Familias.Count > 0)
         {
-            var donde = uso.Articulos > 0 ? $"valores en {ReglasCaracteristica.Contar(uso.Articulos)}" : $"familias que la llevan ({string.Join(", ", uso.Familias.Take(3).Select(f => f.RutaCompleta))})";
+            var donde = uso.Articulos > 0 ? $"valores en {ReglasCaracteristica.Contar(uso.Articulos)}" : $"familias que la incluyen ({string.Join(", ", uso.Familias.Take(3).Select(f => f.RutaCompleta))})";
             return Resultado.Fallo(Error.Conflicto("caracteristica" + Bajas.SufijoEnUso,
-                $"No se puede eliminar «{c.Nombre}» porque ya tiene {donde}. Puedes darla de baja: dejará de ofrecerse y se conserva lo que hay."));
+                $"No se puede eliminar «{c.Nombre}» porque tiene {donde}. Dala de baja: no estará disponible y se conservan sus datos."));
         }
 
         _repo.Eliminar(c);

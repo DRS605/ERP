@@ -46,8 +46,8 @@ const visible = <T,>(c: Columna<T>) => !c.soloExportar;
 const exportable = <T,>(c: Columna<T>) => !!c.titulo && !c.sinExportar;
 
 const AYUDA_FILTRO: Partial<Record<TipoFiltro, string>> = {
-  numero: "Un importe, o «> 1000», «<= 0», «<> 0», «100..500»",
-  fecha: "Una fecha, un mes (03/2026) o un año, o «> 01/03/2026», «01/03/2026..31/03/2026»",
+  numero: "Importe, o «> 1000», «<= 0», «<> 0», «100..500»",
+  fecha: "Fecha, mes (03/2026) o año, o «> 01/03/2026», «01/03/2026..31/03/2026»",
 };
 
 /** Estado de una lista: orden, filtros por columna y las filas que quedan a la vista. */
@@ -282,7 +282,7 @@ export function DataTable<T>(props: Props<T>) {
           </span>
           {props.totalEnServidor !== undefined && props.totalEnServidor > t.filas.length && (
             <span className="pill warn">
-              Se ven los {t.filas.length} primeros de {props.totalEnServidor}: afina la búsqueda
+              Mostrando {t.filas.length} de {props.totalEnServidor}: acota la búsqueda
             </span>
           )}
           <div className="barra-tabla-acciones">
@@ -368,7 +368,7 @@ export function DataTable<T>(props: Props<T>) {
               {visibles.length === 0 ? (
                 <tr>
                   <td colSpan={columnas.length} className="vacio">
-                    {t.filas.length > 0 ? "Nada coincide con los filtros." : vacio}
+                    {t.filas.length > 0 ? "Sin resultados." : vacio}
                   </td>
                 </tr>
               ) : (

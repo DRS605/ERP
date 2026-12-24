@@ -229,9 +229,9 @@ public sealed class FormasPagoCompletasTests : IClassFixture<FabricaApiPruebas>
 
         var paraCliente = await ProblemaAsync(await cli.PutAsJsonAsync($"/clientes/{cliente}/condiciones", new { FormaPagoId = dePago.Id }), HttpStatusCode.BadRequest);
         paraCliente.Codigo.Should().Be("condiciones.forma_pago_uso");
-        paraCliente.Title.Should().Contain("elige una forma de cobro");
+        paraCliente.Title.Should().Contain("selecciona una forma de cobro");
         (await ProblemaAsync(await cli.PutAsJsonAsync($"/proveedores/{proveedor}/condiciones", new { FormaPagoId = deCobro.Id }), HttpStatusCode.BadRequest))
-            .Title.Should().Contain("elige una forma de pago");
+            .Title.Should().Contain("selecciona una forma de pago");
         (await cli.PutAsJsonAsync($"/clientes/{cliente}/condiciones", new { FormaPagoId = deCobro.Id })).IsSuccessStatusCode.Should().BeTrue();
         (await cli.PutAsJsonAsync($"/proveedores/{proveedor}/condiciones", new { FormaPagoId = dePago.Id })).IsSuccessStatusCode.Should().BeTrue();
     }
@@ -292,11 +292,11 @@ public sealed class FormasPagoCompletasTests : IClassFixture<FabricaApiPruebas>
         var lista = (await cli.GetFromJsonAsync<List<PagableDto>>("/tesoreria/pagos/pendientes"))!;
         var c = lista.Single(p => p.GastoId == gConfirming);
         (c.Pagable, c.Confirmable, c.Transferible, c.Medio, c.FormaPago).Should().Be((true, true, false, "Confirming", "Confirming 90"));
-        c.MotivoTransferencia.Should().Be("se le paga por confirming (forma de pago «Confirming 90»), no por transferencia.");
+        c.MotivoTransferencia.Should().Be("se paga por confirming (forma de pago «Confirming 90»), no por transferencia.");
 
         var t = lista.Single(p => p.GastoId == gTransferencia);
         (t.Pagable, t.Transferible, t.Confirmable).Should().Be((true, true, false));
-        t.MotivoConfirming.Should().Be("se le paga por transferencia (forma de pago «Transferencia 30»), no por confirming.");
+        t.MotivoConfirming.Should().Be("se paga por transferencia (forma de pago «Transferencia 30»), no por confirming.");
 
         var r = lista.Single(p => p.GastoId == gRecibo);
         r.Pagable.Should().BeFalse();

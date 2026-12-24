@@ -310,24 +310,24 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         if (corta is { Length: > LongitudMaximaDescripcionCorta })
         {
             return Resultado.Fallo(Error.Validacion("producto.descripcion_corta_larga",
-                $"La descripción corta tiene como mucho {LongitudMaximaDescripcionCorta} caracteres."));
+                $"La descripción corta admite {LongitudMaximaDescripcionCorta} caracteres como máximo."));
         }
 
         if (larga is { Length: > LongitudMaximaDescripcion })
         {
             return Resultado.Fallo(Error.Validacion("producto.descripcion_larga",
-                $"La descripción tiene como mucho {LongitudMaximaDescripcion} caracteres."));
+                $"La descripción admite {LongitudMaximaDescripcion} caracteres como máximo."));
         }
 
         if (otro is { Length: > LongitudMaximaAlias })
         {
-            return Resultado.Fallo(Error.Validacion("producto.alias_largo", $"El alias tiene como mucho {LongitudMaximaAlias} caracteres."));
+            return Resultado.Fallo(Error.Validacion("producto.alias_largo", $"El alias admite {LongitudMaximaAlias} caracteres como máximo."));
         }
 
         if (notas is { Length: > LongitudMaximaObservaciones })
         {
             return Resultado.Fallo(Error.Validacion("producto.observaciones_largas",
-                $"Las observaciones tienen como mucho {LongitudMaximaObservaciones} caracteres."));
+                $"Las observaciones admiten {LongitudMaximaObservaciones} caracteres como máximo."));
         }
 
         DescripcionCorta = corta;
@@ -377,7 +377,7 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         var limpio = codigo.Trim();
         if (limpio.Length > LongitudMaximaCodigo)
         {
-            return Error.Validacion("producto.codigo_largo", $"El código del artículo tiene como mucho {LongitudMaximaCodigo} caracteres.");
+            return Error.Validacion("producto.codigo_largo", $"El código del artículo admite {LongitudMaximaCodigo} caracteres como máximo.");
         }
 
         if (limpio.Any(char.IsControl))
@@ -909,7 +909,7 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         var todas = (actividadNegocioId is { } suya ? [suya] : Array.Empty<Guid>()).Concat(otras ?? []).Where(a => a != Guid.Empty).Distinct().ToList();
         if (todas.Count > MaximoOtrasActividades + 1)
         {
-            return Resultado.Fallo(Error.Validacion("producto.demasiadas_actividades", $"Un artículo es como mucho de {MaximoOtrasActividades + 1} actividades: déjalo sin ninguna y lo verán todas."));
+            return Resultado.Fallo(Error.Validacion("producto.demasiadas_actividades", $"Un artículo admite {MaximoOtrasActividades + 1} actividades como máximo: sin ninguna, es común a todas."));
         }
 
         ActividadNegocioId = todas.Count == 0 ? null : todas[0];

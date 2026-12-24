@@ -200,13 +200,13 @@ public static class DocumentosDeCompra
 
         if (string.IsNullOrWhiteSpace(nif))
         {
-            return Error.Validacion("gasto.documento_sin_nif", $"Para expedir {nombre} a «{proveedor.Nombre}» hace falta su NIF: complétalo en su ficha.");
+            return Error.Validacion("gasto.documento_sin_nif", $"Para expedir {nombre} a «{proveedor.Nombre}» se requiere su NIF: complétalo en su ficha.");
         }
 
         if (string.IsNullOrWhiteSpace(proveedor.Calle) || string.IsNullOrWhiteSpace(proveedor.Poblacion))
         {
             return Error.Validacion("gasto.documento_sin_domicilio",
-                $"Para expedir {nombre} a «{proveedor.Nombre}» hace falta su domicilio (calle y población): complétalo en su ficha.");
+                $"Para expedir {nombre} a «{proveedor.Nombre}» se requiere su domicilio (calle y población): complétalo en su ficha.");
         }
 
         return null;
@@ -406,7 +406,7 @@ public sealed class RegistrarGasto
             && tipoIva.Clase != AlxorCore.Catalogo.Dominio.ClaseIva.AgriculturaCompensacion)
         {
             return Resultado.Fallo<GastoDto>(Error.Validacion("gasto.recibo_sin_compensacion",
-                $"A «{ficha!.Nombre}» (REAGP) se le paga la compensación a tanto alzado, no IVA: elige un tipo de compensación (REAGP12 o REAGP105) o deja que lo proponga su ficha."));
+                $"«{ficha!.Nombre}» (REAGP) percibe la compensación a tanto alzado, no IVA: selecciona un tipo de compensación (REAGP12 o REAGP105) o deja el de su ficha."));
         }
 
         var gasto = Gasto.RegistrarConTipo(empresaId, comando.ProveedorId, proveedorTexto, comando.Concepto, fecha, comando.BaseImponible, iva.Valor.Codigo, iva.Valor.Porcentaje, porcentajeIrpf ?? 0m, _reloj);
@@ -571,7 +571,7 @@ public sealed class RegistrarGasto
         }
 
         return indicada
-            ? Resultado.Fallo<FormaPagoDto?>(Error.Validacion("forma_pago.uso_incompatible", $"La forma de pago «{formaPago.Nombre}» es solo para cobros a clientes; elige una de pago."))
+            ? Resultado.Fallo<FormaPagoDto?>(Error.Validacion("forma_pago.uso_incompatible", $"La forma de pago «{formaPago.Nombre}» es solo para cobros a clientes; selecciona una de pago."))
             : Resultado.Ok<FormaPagoDto?>(null);
     }
 
@@ -822,7 +822,7 @@ public sealed class EliminarGasto
         if (gasto.DocumentoExpedido is { } expedido)
         {
             return Resultado.Fallo(Error.Conflicto("gasto.con_documento_expedido",
-                $"Con este gasto se expidió {Gasto.Nombre(expedido)} {gasto.NumeroFacturaProveedor}: queda anulado, pero no se borra, para que no falte su número."));
+                $"Con este gasto se expidió {Gasto.Nombre(expedido)} {gasto.NumeroFacturaProveedor}: queda anulado, pero no se elimina, para conservar la numeración."));
         }
 
         var pagado = await _pagos.TotalPagadoGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);

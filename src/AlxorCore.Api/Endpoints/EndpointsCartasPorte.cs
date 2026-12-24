@@ -201,7 +201,7 @@ public static class EndpointsCartasPorte
             }
             else if (cuerpo.EnumerateObject().Any(p => DeUnEnvio.Contains(p.Name)))
             {
-                return ResultadosHttp.AProblema(Error.Validacion("cartaporte.varios_envios", $"La carta lleva {actual.Valor.Envios.Count} envíos: di en cada uno (envios) su destinatario, su destino y sus mercancías."));
+                return ResultadosHttp.AProblema(Error.Validacion("cartaporte.varios_envios", $"La carta tiene {actual.Valor.Envios.Count} envíos: indica en cada uno (envios) su destinatario, su destino y sus mercancías."));
             }
         }
 

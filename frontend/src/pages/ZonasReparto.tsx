@@ -108,7 +108,7 @@ export function ZonasReparto() {
                 exportarComo="zonas-reparto"
                 claveFila={(z) => z.id}
                 onFila={(z) => abrir(z)}
-                vacio={busqueda ? "Ninguna coincide con la búsqueda." : "Aún no hay zonas de reparto. Da de alta la primera ruta."}
+                vacio={busqueda ? "Sin resultados." : "No hay zonas de reparto."}
               />
             </div>
           )}

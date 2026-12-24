@@ -45,7 +45,7 @@ public sealed class EnviarDecaPorEmail
         var lista = (escritos ?? string.Empty).Split(Separadores, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (lista.Length == 0)
         {
-            return Resultado.Fallo<string>(Error.Validacion("correo.destinatario", "El transportista no tiene email en su ficha: escribe a quién se le manda."));
+            return Resultado.Fallo<string>(Error.Validacion("correo.destinatario", "El transportista no tiene email en su ficha: indica el destinatario."));
         }
 
         if (lista.FirstOrDefault(e => !CorreoElectronico.EsValido(e)) is { } mala)
@@ -62,7 +62,7 @@ public sealed class EnviarDecaPorEmail
         $"DeCA {carta.NumeroCompleto}{(carta.Estado == EstadoCartaPorte.Anulada ? " ANULADO" : carta.Deca!.Version > 1 ? " modificado" : string.Empty)}: {(carta.Envios is [var unico] ? unico.LugarDestino : $"{carta.Envios.Count} envíos")}";
 
     private static string Cuerpo(CartaPorteDto carta, DecaDto deca) => carta.Estado == EstadoCartaPorte.Anulada
-        ? $"El documento de control del transporte {carta.NumeroCompleto} está anulado: no salgas con él.\n\nMotivo: {carta.MotivoAnulacion}"
+        ? $"El documento de control del transporte {carta.NumeroCompleto} está anulado: no es válido para circular.\n\nMotivo: {carta.MotivoAnulacion}"
         : $"""
            Adjuntamos el documento electrónico de control administrativo (DeCA) del transporte {carta.NumeroCompleto}{(deca.Version > 1 ? ", con los últimos cambios" : string.Empty)}.
 
@@ -70,7 +70,7 @@ public sealed class EnviarDecaPorEmail
            {(carta.Envios is [var unico] ? $"Entrega: {unico.LugarDestino}" : $"Entregas:\n{string.Join('\n', carta.Envios.Select((e, i) => $"{i + 1}. {e.DestinatarioNombre}: {e.LugarDestino}"))}")}
            Vehículo: {string.Join(" y ", new[] { carta.Matricula, carta.MatriculaRemolque }.Where(m => m is not null))}
 
-           El conductor tiene que llevarlo antes de salir, en el móvil o impreso, con su código QR. También se descarga aquí:
+           El conductor debe llevarlo desde el inicio del transporte, en el móvil o impreso, con su código QR. Descarga directa:
            {deca.Url}
            """;
 }

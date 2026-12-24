@@ -19,7 +19,7 @@ describe("vigencia y estado de una tarifa", () => {
 
   it("el primer día y el último se aplica; antes y después, no", () => {
     const t = { activa: true, fechaInicio: "2026-01-01", fechaFin: "2026-03-31" };
-    expect(sinAplicar(t, "2025-12-31")).toBe("Aún no vale");
+    expect(sinAplicar(t, "2025-12-31")).toBe("Aún no vigente");
     expect(sinAplicar(t, "2026-01-01")).toBe("");
     expect(sinAplicar(t, "2026-03-31")).toBe("");
     expect(sinAplicar(t, "2026-04-01")).toBe("Terminada");
@@ -29,7 +29,7 @@ describe("vigencia y estado de una tarifa", () => {
 
 describe("datos de la tarifa", () => {
   it("exige el nombre y que no termine antes de empezar", () => {
-    expect(() => cuerpoTarifa(formularioTarifaVacio(), true, "e1")).toThrow("Escribe el nombre");
+    expect(() => cuerpoTarifa(formularioTarifaVacio(), true, "e1")).toThrow("Indica el nombre");
     expect(() => cuerpoTarifa({ ...formularioTarifaVacio(), nombre: "Verano", fechaInicio: "2026-08-01", fechaFin: "2026-07-01" }, true, "e1")).toThrow("antes de empezar");
   });
 
@@ -60,7 +60,7 @@ describe("cómo se pone un precio", () => {
   it("descarta los que no tienen valor y no deja guardar sin ninguno, repetidos, negativos o ilegibles", () => {
     expect(cuerpoPrecios(form([fila({ valor: "3" }), fila({ cantidadDesde: "10" })])).precios).toHaveLength(1);
     expect(() => cuerpoPrecios(form([fila({})]))).toThrow("al menos un precio");
-    expect(() => cuerpoPrecios(form([fila({ valor: "1" }), fila({ valor: "2" })]))).toThrow("Hay dos precios");
+    expect(() => cuerpoPrecios(form([fila({ valor: "1" }), fila({ valor: "2" })]))).toThrow("Dos precios empiezan el mismo día");
     expect(() => cuerpoPrecios(form([fila({ valor: "-1" })]))).toThrow("no puede ser negativo");
     expect(() => cuerpoPrecios(form([fila({ valor: "uno" })]))).toThrow("no es un número");
     expect(() => cuerpoPrecios(form([fila({ valor: "1", desde: "2026-02-01", hasta: "2026-01-01" })]))).toThrow("antes de empezar");

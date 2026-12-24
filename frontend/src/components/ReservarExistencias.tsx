@@ -64,8 +64,8 @@ export function ReservarExistencias({ almacenes, reserva, fijo, desde, onHecho, 
   const quita = !!reserva && n > 0 && n < reserva.cantidad ? Math.round((reserva.cantidad - n) * 1000) / 1000 : 0;
 
   async function guardar() {
-    if (!articulo) throw new Error("Elige un artículo.");
-    if (!form.almacenId) throw new Error("Elige un almacén.");
+    if (!articulo) throw new Error("Selecciona un artículo.");
+    if (!form.almacenId) throw new Error("Selecciona un almacén.");
     if (!(n > 0)) throw new Error("Indica una cantidad mayor que cero.");
     // Si no se ha podido leer lo que hay, el sitio que ya tenía no se pierde.
     const [ubicacionId, lote] = form.sitio === LO_QUE_HAYA ? [null, null] : [form.sitio.split("|")[0] || null, form.sitio.slice(form.sitio.indexOf("|") + 1) || null];
@@ -80,7 +80,7 @@ export function ReservarExistencias({ almacenes, reserva, fijo, desde, onHecho, 
 
   return (
     <Modal titulo={reserva ? `Cambiar la reserva · ${articulo?.nombre}` : fijo ? `Reservar · ${fijo.nombre}` : "Nueva reserva"} ancho={680} textoGuardar={reserva ? "Guardar" : "Reservar"} onGuardar={guardar} onCerrar={onCerrar}>
-      {pedido && <p>Es del pedido <strong className="mono">{paraQue(reserva)}</strong>{reserva.cliente && ` de ${reserva.cliente}`}. Saldrá de donde se diga aquí al hacer su albarán.</p>}
+      {pedido && <p>Reserva del pedido <strong className="mono">{paraQue(reserva)}</strong>{reserva.cliente && ` de ${reserva.cliente}`}. El albarán usará la ubicación indicada.</p>}
       {error && <p className="ayuda-error" role="alert">{error}</p>}
       <div className="rejilla">
         {!reserva && !fijo && (
@@ -96,24 +96,24 @@ export function ReservarExistencias({ almacenes, reserva, fijo, desde, onHecho, 
             {almacenes.map((a) => <option key={a.id} value={a.id}>{textoAlmacen(a)}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta="De dónde" id="rs_sitio" ancho={4}>
+        <Campo etiqueta="Origen" id="rs_sitio" ancho={4}>
           <select id="rs_sitio" value={form.sitio} onChange={poner("sitio")}>
-            <option value={LO_QUE_HAYA}>De lo que haya</option>
-            {form.sitio !== LO_QUE_HAYA && !hueco && <option value={form.sitio}>{[reserva?.ubicacion, reserva?.lote ?? desde?.lote].filter(Boolean).join(" · lote ") || "El que tiene"}</option>}
+            <option value={LO_QUE_HAYA}>Automático</option>
+            {form.sitio !== LO_QUE_HAYA && !hueco && <option value={form.sitio}>{[reserva?.ubicacion, reserva?.lote ?? desde?.lote].filter(Boolean).join(" · lote ") || "Actual"}</option>}
             {huecos.map((h) => <option key={claveHueco(h)} value={claveHueco(h)}>{describirHueco(h, unidad)}</option>)}
           </select>
-          {hay && <p className="nota-campo">{libre > 0 ? `Se pueden reservar ${cantidadCon(libre, unidad)}.` : "No queda nada sin reservar."}</p>}
+          {hay && <p className="nota-campo">{libre > 0 ? `Disponible: ${cantidadCon(libre, unidad)}.` : "Sin existencias disponibles."}</p>}
         </Campo>
         <Campo etiqueta={`Cantidad${unidad ? ` (${unidad})` : ""}`} id="rs_cantidad">
           <input id="rs_cantidad" type="number" step="0.001" min="0" max={pedido ? reserva.cantidad : undefined} autoFocus={!!articulo} value={form.cantidad} onChange={poner("cantidad")} />
         </Campo>
         <Campo etiqueta="Hasta el día" id="rs_vence">
           <input id="rs_vence" type="date" min={hoyIso()} value={form.venceEl} onChange={poner("venceEl")} />
-          <p className="nota-campo">{form.venceEl ? "Después deja de apartar." : "Sin fecha, hasta que se entregue o se libere."}</p>
+          <p className="nota-campo">{form.venceEl ? "Después se libera la reserva." : "Sin fecha, hasta que se entregue o se libere."}</p>
         </Campo>
         {!pedido && (
           <>
-            <Campo etiqueta="Para qué es" id="rs_ref"><input id="rs_ref" maxLength={120} value={form.referencia} onChange={poner("referencia")} /></Campo>
+            <Campo etiqueta="Destino" id="rs_ref"><input id="rs_ref" maxLength={120} value={form.referencia} onChange={poner("referencia")} /></Campo>
             <Campo etiqueta="Cliente" id="rs_cliente" ancho={6}>
               {cliente
                 ? <div className="elegido"><strong>{cliente.nombre}</strong><button type="button" className="enlace" onClick={() => setCliente(null)}>Quitar</button></div>
@@ -125,7 +125,7 @@ export function ReservarExistencias({ almacenes, reserva, fijo, desde, onHecho, 
       </div>
       {quita > 0 && (
         <label className="casilla">
-          <input type="checkbox" checked={dejarResto} onChange={(e) => setDejarResto(e.target.checked)} /> Los otros {cantidadCon(quita, unidad)} siguen en reserva donde estaban
+          <input type="checkbox" checked={dejarResto} onChange={(e) => setDejarResto(e.target.checked)} /> Otros {cantidadCon(quita, unidad)} conservan la reserva anterior
         </label>
       )}
     </Modal>

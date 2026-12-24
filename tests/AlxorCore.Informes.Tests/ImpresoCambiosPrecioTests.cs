@@ -41,11 +41,11 @@ public class ImpresoCambiosPrecioTests
 
         pdf.Titulo.Should().Be("Cambios de precio");
         pdf.Subtitulo.Should().Be("Del 01/12/2026 al 22/12/2026 · Familia: Papelería · 3 cambios: 1 suben, 1 nuevos, 1 quitados");
-        pdf.Columnas.Select(c => c.Titulo).Should().Equal("Hora", "Quién", "Código", "Artículo", "Precio de", "Vale", "Antes", "Ahora", "Variación", "Cómo");
+        pdf.Columnas.Select(c => c.Titulo).Should().Equal("Hora", "Usuario", "Código", "Artículo", "Precio de", "Vigencia", "Precio anterior", "Precio nuevo", "Variación", "Origen");
         pdf.Filas[0][0].Should().Be("22/12/2026");
         // La hora, la de aquí: las 14:05 UTC son las 15:05.
         pdf.Filas[1].Should().Equal("15:05", "Ana", "FOL", "Folios; A4", "Tarifa Mayorista", "Desde el 22/12/2026\n10 o más", "24,00\ncaja", "25,95 −5 %\ncaja", "+2,7 %", "Modificación de precios\n+8 %");
-        pdf.Filas[2].Should().Equal("15:05", "Ana", "FOL", "Folios; A4", "Bar Pepe", "Del 22/12/2026 al 31/12/2026", "No lo había", "Tarifa −10 %", "", "A mano");
+        pdf.Filas[2].Should().Equal("15:05", "Ana", "FOL", "Folios; A4", "Bar Pepe", "Del 22/12/2026 al 31/12/2026", "Sin precio", "Tarifa −10 %", "", "Manual");
         pdf.Filas[3].Skip(6).Take(2).Should().Equal("12,00\nUSD / 1000 × ud", "Quitado");
         pdf.Filas.Should().OnlyContain(f => f.Count == pdf.Columnas.Count);
     }
@@ -54,7 +54,7 @@ public class ImpresoCambiosPrecioTests
     public void Lo_que_ya_dice_la_cabecera_no_se_repite_en_cada_fila()
     {
         var pdf = ImpresoCambiosPrecio.Pdf(Datos([Cambio(Precio(24m), Precio(20m), -16.67m, usuario: null)], "Tarifa Mayorista", "Folios", AgrupacionCambiosPrecio.Ninguna));
-        pdf.Columnas.Select(c => c.Titulo).Should().Equal("Cuándo", "Vale", "Antes", "Ahora", "Variación", "Cómo");
+        pdf.Columnas.Select(c => c.Titulo).Should().Equal("Fecha y hora", "Vigencia", "Precio anterior", "Precio nuevo", "Variación", "Origen");
         pdf.Subtitulo.Should().Be("Tarifa Mayorista · Folios · Del 01/12/2026 al 22/12/2026 · 1 cambio");
         pdf.Filas.Should().ContainSingle().Which[0].Should().Be("22/12/2026 15:05");
     }
@@ -66,7 +66,7 @@ public class ImpresoCambiosPrecioTests
         var lineas = ImpresoCambiosPrecio.Csv(datos).TrimEnd('\n').Split('\n');
         lineas.Should().HaveCount(3);
         lineas[1].Should().Be("22/12/2026;15:05;Ana;Tarifa Mayorista;FOL;\"Folios; A4\";Papelería;22/12/2026;;10;EUR;No;24;0;caja;1;25,95;5;caja;1;2,72;Sube;Modificación de precios;enero.xlsx");
-        lineas[2].Should().EndWith(";24;0;caja;1;;;;;;Quitado;A mano;");
+        lineas[2].Should().EndWith(";24;0;caja;1;;;;;;Quitado;Manual;");
         ImpresoCambiosPrecio.NombreArchivo(datos, "csv").Should().Be("cambios-precio-20261201-20261222.csv");
     }
 }

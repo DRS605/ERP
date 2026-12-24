@@ -91,13 +91,13 @@ describe("Lo que se manda al rectificar", () => {
     const p = propuesta();
     const falta = (f: FormularioRectificar, de = p) => faltaEnRectificativa(f, de, cuerpoRectificar(f, de, deTipo));
     const devuelto = { l1: { ...comoEsta(linea(), false), cantidad: "8" } };
-    expect(falta(form({ causa: "" }))).toBe("Elige por qué se corrige.");
-    expect(falta(form({ causa: "Otra", escritas: devuelto }))).toBe("Explica por qué se corrige.");
-    expect(falta(form())).toBe("Cambia lo que haga falta en las líneas.");
-    expect(falta(form({ anadidas: [descuento({ precio: "" })] }))).toBe("Termina o quita la línea que has empezado a añadir.");
-    expect(falta(form({ causa: "ErrorDatosCliente" }), propuesta({ noSePuedeRehacer: "Ya está corregida." }))).toBe("Los datos del cliente solo se corrigen haciendo la factura entera otra vez.");
-    expect(falta(form({ anadidas: [anadida({ productoId: "p9" })] }), propuesta({ facturas: [factura(), LIBROS] }))).toBe("Di de qué factura es cada artículo que se añade.");
-    expect(falta(form({ anadidas: [anadida({ productoId: "p9", descripcion: "Naranja", precio: "" }), descuento({ clave: "n2", precio: "3", enPorcentaje: true })] }))).toBe("Pon el precio de «Naranja»: el descuento se calcula con él.");
+    expect(falta(form({ causa: "" }))).toBe("Selecciona la causa.");
+    expect(falta(form({ causa: "Otra", escritas: devuelto }))).toBe("Indica la explicación de la corrección.");
+    expect(falta(form())).toBe("Modifica las líneas que correspondan.");
+    expect(falta(form({ anadidas: [descuento({ precio: "" })] }))).toBe("Completa o quita la línea añadida.");
+    expect(falta(form({ causa: "ErrorDatosCliente" }), propuesta({ noSePuedeRehacer: "Ya está corregida." }))).toBe("Los datos del cliente solo se corrigen con una factura completa por sustitución.");
+    expect(falta(form({ anadidas: [anadida({ productoId: "p9" })] }), propuesta({ facturas: [factura(), LIBROS] }))).toBe("Indica la factura de cada artículo añadido.");
+    expect(falta(form({ anadidas: [anadida({ productoId: "p9", descripcion: "Naranja", precio: "" }), descuento({ clave: "n2", precio: "3", enPorcentaje: true })] }))).toBe("Indica el precio de «Naranja»: el descuento se calcula sobre él.");
     expect(falta(form({ escritas: devuelto }))).toBe("");
     // Sin cambios todavía no hay nada que calcular; sin la causa, sí.
     const prever = (f: FormularioRectificar) => cuerpoParaPrever(f, p, cuerpoRectificar(f, p, deTipo));
@@ -138,22 +138,22 @@ describe("La página de rectificar", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Rectificar" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/facturas/f1/rectificar"));
     expect(await screen.findByRole("heading", { name: "Rectificar FA2026/000001" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Solo lo que cambia/ })).toBeChecked();
-    expect(screen.getByText(/Todavía no cambia nada/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Solo modificados/ })).toBeChecked();
+    expect(screen.getByText(/Sin cambios\. Modifica las líneas/)).toBeInTheDocument();
 
     emitir();
-    expect(await screen.findByText("Elige por qué se corrige.")).toBeInTheDocument();
-    poner("Por qué se corrige", "DevolucionMercancia");
-    expect(screen.getByLabelText("Clave para Hacienda")).toHaveValue("R1");
+    expect(await screen.findByText("Selecciona la causa.")).toBeInTheDocument();
+    poner("Causa", "DevolucionMercancia");
+    expect(screen.getByLabelText("Clave fiscal")).toHaveValue("R1");
     poner("Cantidad de Saco de pienso", "8");
-    const tabla = await screen.findByRole("table", { name: "Lo que cambia" });
+    const tabla = await screen.findByRole("table", { name: "Cambios" });
     expect(within(tabla).getAllByRole("row").map((f) => normal(f)).slice(1)).toEqual(["Base imponible300,00 €260,00 €-40,00 €", "Impuestos63,00 €54,60 €-8,40 €", "Total363,00 €314,60 €-48,40 €"]);
     expect(screen.getByText("Se descontarán 48,40 € de lo que falta por cobrar.")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("La mercancía que se quita vuelve al almacén"));
+    fireEvent.click(screen.getByLabelText("La mercancía eliminada vuelve al almacén"));
 
-    fireEvent.click(screen.getByRole("tab", { name: "Así sale" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Vista previa" }));
     expect(normal(within(screen.getByRole("table", { name: "Líneas de la rectificativa" })).getAllByRole("row")[1])).toBe("Saco de pienso-220,00 €21 %-40,00 €");
-    expect(screen.getByText(/en la declaración del 4T de 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/se declaran en el 4T de 2026/)).toBeInTheDocument();
     expect(emitida()).toBeUndefined();
 
     emitir();
@@ -162,8 +162,8 @@ describe("La página de rectificar", () => {
       facturaIds: ["f1"], metodo: "Diferencias", lineas: [{ lineaId: "l1", cantidad: 8 }], causa: "DevolucionMercancia", tipo: null, motivo: null, fechaEmision: hoyIso(), serie: null, porcentajeIrpf: null, vuelveMercancia: false, suplidos: [],
     });
     // La que sale dice a cuál corrige y que la mercancía no ha vuelto. Ni se anula ni se rectifica: se corrige la original.
-    const nota = (await screen.findByText(/Lleva solo lo que cambia de la factura/)).closest(".aviso");
-    expect(normal(nota)).toBe("Lleva solo lo que cambia de la factura FA2026/000001 del 01/12/2026, que por lo demás sigue valiendo. Motivo: Devolución de mercancíaSe declara con la clave R1. La mercancía no ha vuelto al almacén.");
+    const nota = (await screen.findByText(/Incluye solo los cambios de la factura/)).closest(".aviso");
+    expect(normal(nota)).toBe("Incluye solo los cambios de la factura FA2026/000001 del 01/12/2026, cuyo resto no cambia. Motivo: Devolución de mercancíaClave de declaración: R1. La mercancía no ha vuelto al almacén.");
     expect(screen.queryByRole("button", { name: "Rectificar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Anular…" })).toBeNull();
   });
@@ -172,11 +172,11 @@ describe("La página de rectificar", () => {
     montar();
     await screen.findByRole("heading", { name: "Rectificar FA2026/000001" });
     expect(screen.queryByLabelText("Descripción de Portes")).toBeNull();
-    poner("Por qué se corrige", "ErrorImporte");
-    expect(screen.getByRole("radio", { name: /La factura entera otra vez/ })).toBeChecked();
+    poner("Causa", "ErrorImporte");
+    expect(screen.getByRole("radio", { name: /Factura completa por sustitución/ })).toBeChecked();
     poner("Descripción de Portes", "Portes a Teruel");
     poner("Retención de IRPF, %", "15");
-    poner("Clave para Hacienda", "R1");
+    poner("Clave fiscal", "R1");
     emitir();
     await waitFor(() => expect(emitida()).toMatchObject({ metodo: "Sustitucion", tipo: "R1", porcentajeIrpf: 15, lineas: [{ lineaId: "l2", cantidad: 1, descripcion: "Portes a Teruel" }] }));
   });
@@ -187,16 +187,16 @@ describe("La página de rectificar", () => {
     montar();
     const tabla = within(await screen.findByRole("table", { name: "Suplidos de la FA2026/000001" }));
     expect(normal(tabla.getAllByRole("row")[1])).toBe("Tasas de aduanaDUA 26ES0021Quitar");
-    poner("Por qué se corrige", "DescuentoPosterior");
+    poner("Causa", "DescuentoPosterior");
     poner("Importe del suplido Tasas de aduana", "30");
-    expect(await screen.findByText(/Un suplido no es parte de la venta/)).toBeInTheDocument();
+    expect(await screen.findByText(/Un suplido no forma parte de la venta/)).toBeInTheDocument();
     emitir();
-    await waitFor(() => expect(screen.getAllByText(/Un suplido no es parte de la venta/)).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText(/Un suplido no forma parte de la venta/)).toHaveLength(2));
     expect(emitida()).toBeUndefined();
 
     // Con algo de la venta, sí; y deshacer lo deja como estaba.
     poner("Precio de Portes", "80");
-    fireEvent.click(screen.getByRole("button", { name: "Dejar el suplido Tasas de aduana como estaba" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar el suplido Tasas de aduana" }));
     expect(screen.getByLabelText("Importe del suplido Tasas de aduana")).toHaveValue(40);
     fireEvent.click(screen.getByRole("button", { name: "Quitar el suplido Tasas de aduana" }));
     expect(screen.queryByRole("button", { name: "Suplido" })).toBeNull();
@@ -207,11 +207,11 @@ describe("La página de rectificar", () => {
   it("al hacerla entera se puede añadir un suplido que faltaba", async () => {
     montar();
     await screen.findByRole("heading", { name: "Rectificar FA2026/000001" });
-    poner("Por qué se corrige", "ErrorImporte");
+    poner("Causa", "ErrorImporte");
     fireEvent.click(screen.getByRole("button", { name: "Suplido" }));
     poner("Suplido", "Timbre");
     emitir();
-    expect(await screen.findByText("Termina o quita el suplido que has empezado a añadir.")).toBeInTheDocument();
+    expect(await screen.findByText("Completa o quita el suplido añadido.")).toBeInTheDocument();
     poner("Factura o recibo", " T-1 ");
     poner("Importe", "2");
     emitir();
@@ -220,12 +220,12 @@ describe("La página de rectificar", () => {
 
   it("lo que se quita se puede dejar como estaba, línea a línea o todo", async () => {
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Quitarlo todo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Quitar todo" }));
     expect(screen.getByLabelText("Cantidad de Saco de pienso")).toHaveValue(0);
-    expect(screen.queryByRole("button", { name: "Quitarlo todo" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Dejar Portes como estaba" }));
+    expect(screen.queryByRole("button", { name: "Quitar todo" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar Portes" }));
     expect(screen.getByLabelText("Cantidad de Portes")).toHaveValue(1);
-    fireEvent.click(screen.getByRole("button", { name: "Dejarla como estaba" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar" }));
     expect(screen.getByLabelText("Cantidad de Saco de pienso")).toHaveValue(10);
     fireEvent.click(screen.getByRole("button", { name: "Quitar Portes" }));
     expect(screen.getByLabelText("Cantidad de Portes")).toHaveValue(0);
@@ -238,24 +238,24 @@ describe("La página de rectificar", () => {
     ] };
     montar();
     await screen.findByRole("heading", { name: "Rectificar FA2026/000001" });
-    poner("Por qué se corrige", "DescuentoPosterior");
+    poner("Causa", "DescuentoPosterior");
     respuestas["/facturas/rectificar/propuesta"] = propuesta({ noSePuedeRehacer: "Para corregir varias facturas a la vez, la rectificativa solo puede llevar lo que cambia.", facturas: [factura(), LIBROS] });
     fireEvent.click(screen.getByRole("button", { name: "Corregir también otras facturas" }));
     const elegir = within(await screen.findByRole("dialog", { name: "Corregir también otras facturas" }));
     // Ni la que ya está, ni anuladas, ni otra moneda, ni abonos, ni tickets.
     await elegir.findByText("FA2026/000002");
     expect(elegir.getAllByRole("checkbox")).toHaveLength(2);
-    fireEvent.click(elegir.getByLabelText("Elegir FA2026/000002"));
+    fireEvent.click(elegir.getByLabelText("Seleccionar FA2026/000002"));
     fireEvent.click(elegir.getByRole("button", { name: "Añadir" }));
     expect(await screen.findByRole("heading", { name: "Rectificar 2 facturas" })).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/facturas/rectificar/propuesta?ids=f1&ids=f2");
-    expect(screen.getByRole("radio", { name: /La factura entera otra vez/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Factura completa por sustitución/ })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Un descuento" }));
     poner("Concepto del descuento 1", "Rappel del año");
-    poner("Cuánto se descuenta por Rappel del año", "10");
-    expect(screen.getByLabelText("Impuesto de Rappel del año")).toHaveDisplayValue("El de cada línea");
-    fireEvent.change(screen.getByLabelText("En qué se descuenta Rappel del año"), { target: { value: "%" } });
+    poner("Descuento de Rappel del año", "10");
+    expect(screen.getByLabelText("Impuesto de Rappel del año")).toHaveDisplayValue("Según línea");
+    fireEvent.change(screen.getByLabelText("Tipo de descuento de Rappel del año"), { target: { value: "%" } });
     expect(normal(screen.getByRole("table", { name: "Líneas que se añaden" }))).toContain("-40,00 €");
     emitir();
     await waitFor(() => expect(emitida()).toMatchObject({ facturaIds: ["f1", "f2"], lineas: [{ facturaId: null, precioUnitario: -30, codigoIva: "IVA21" }, { facturaId: null, precioUnitario: -10, codigoIva: "IVA4" }] }));
@@ -264,9 +264,9 @@ describe("La página de rectificar", () => {
   it("los datos del cliente se cambian en su ficha; si ya está corregida en parte, dice cómo hacerlo", async () => {
     montar();
     await screen.findByRole("heading", { name: "Rectificar FA2026/000001" });
-    poner("Por qué se corrige", "ErrorDatosCliente");
-    expect(screen.getByText(/Sale con los datos que tiene hoy/)).toHaveTextContent("ficha del cliente: corrígelos allí antes de emitirla.");
-    expect(screen.getByRole("radio", { name: /Solo lo que cambia/ })).toBeDisabled();
+    poner("Causa", "ErrorDatosCliente");
+    expect(screen.getByText(/Con los datos actuales/)).toHaveTextContent("ficha del cliente: corrígelos allí antes de emitirla.");
+    expect(screen.getByRole("radio", { name: /Solo modificados/ })).toBeDisabled();
   });
 
   it("si no se puede corregir, dice por qué", async () => {
@@ -282,9 +282,9 @@ describe("La página de rectificar", () => {
     montar();
     expect(await screen.findByRole("columnheader", { name: "Precio con IVA" })).toBeInTheDocument();
     expect(screen.getByLabelText("Precio de Saco de pienso")).toHaveValue(1.4);
-    poner("Por qué se corrige", "DevolucionMercancia");
-    expect(screen.getByLabelText("Clave para Hacienda")).toHaveValue("R5");
-    expect(screen.getByLabelText("Clave para Hacienda")).toBeDisabled();
+    poner("Causa", "DevolucionMercancia");
+    expect(screen.getByLabelText("Clave fiscal")).toHaveValue("R5");
+    expect(screen.getByLabelText("Clave fiscal")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Corregir también otras facturas" })).toBeNull();
   });
 });
@@ -294,7 +294,7 @@ describe("Una factura corregida", () => {
     respuestas["/facturas/f1"] = facturaDePrueba({ correcciones: [{ id: "r1", numero: "R2026/000001", fecha: "2026-12-24", metodo: "Diferencias", cambia: importes(-40, -8.4) }] });
     montar("/facturas/f1");
     const nota = (await screen.findByText(/Corregida en parte/)).closest(".aviso");
-    expect(normal(nota)).toBe("Corregida en parte por la R2026/000001 del 24/12/2026, de -48,40 €. Lo demás sigue valiendo.Con todo, quedan 72,60 €.");
+    expect(normal(nota)).toBe("Corregida en parte por la R2026/000001 del 24/12/2026, de -48,40 €. El resto de la factura no cambia.Saldo previsto: 72,60 €.");
     expect(screen.queryByRole("button", { name: "Anular…" })).toBeNull();
     expect(screen.getByRole("button", { name: "Rectificar" })).toBeInTheDocument();
   });

@@ -34,7 +34,7 @@ export function EnviarDocumento({ que, ruta, idioma, onCerrar, onEnviado, otra }
 
   async function enviar() {
     const emails = [...new Set([...elegidos, ...otros.split(/[;,\s]+/).filter(Boolean)])];
-    if (emails.length === 0) throw new Error("Elige o escribe a qué email se envía.");
+    if (emails.length === 0) throw new Error("Indica el email de destino.");
     const malo = emails.find((e) => !/^\S+@\S+\.\S+$/.test(e));
     if (malo) throw new Error(`«${malo}» no es un email.`);
     await api.post(`${ruta}/enviar`, { email: emails.join(",") });

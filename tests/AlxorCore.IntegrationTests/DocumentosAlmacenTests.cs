@@ -193,7 +193,7 @@ public sealed class DocumentosAlmacenTests : IClassFixture<FabricaApiPruebas>
         object Regularizacion(params object[] lineas) => new { Tipo = "Regularizacion", AlmacenId = almacen, MotivoId = motivos["INVENTARIO"], Lineas = lineas, Registrar = true };
 
         (await ErrorAsync(GuardarAsync(c, Regularizacion(new { ProductoId = cajas, Cantidad = 10m })))).Codigo.Should().Be("documento_almacen.sin_diferencias");
-        (await ErrorAsync(GuardarAsync(c, Regularizacion(new { ProductoId = tomate, Cantidad = 9m })))).Title.Should().StartWith("Línea 1").And.Contain("va por lotes");
+        (await ErrorAsync(GuardarAsync(c, Regularizacion(new { ProductoId = tomate, Cantidad = 9m })))).Title.Should().StartWith("Línea 1").And.Contain("se gestiona por lotes");
 
         var hecha = await LeerAsync<DocumentoResp>(GuardarAsync(c, Regularizacion(new { ProductoId = cajas, Cantidad = 8m }, new { ProductoId = tomate, Cantidad = 5m, Lote = "T1" })));
         (hecha.Numero, hecha.Importe).Should().Be(($"REG{Hoy.Year}/000001", -4m));
@@ -274,7 +274,7 @@ public sealed class DocumentosAlmacenTests : IClassFixture<FabricaApiPruebas>
 
         var noEsta = await ErrorAsync(AnularAsync(c, entrada.Id), HttpStatusCode.Conflict);
         noEsta.Codigo.Should().Be("documento_almacen.ya_no_esta");
-        noEsta.Title.Should().StartWith("No se puede anular: lo que entró ya no está todo en su sitio.");
+        noEsta.Title.Should().StartWith("No se puede anular: parte de la mercancía de entrada ya no está en su ubicación.");
 
         var otra = await LeerAsync<DocumentoResp>(GuardarAsync(c, Documento("Entrada", "DEVUELTO")));
         otra.Numero.Should().Be($"ENT{Hoy.Year}/000002");
@@ -305,7 +305,7 @@ public sealed class DocumentosAlmacenTests : IClassFixture<FabricaApiPruebas>
         object Salida(Guid motivo, string? observaciones = null, string tipo = "Salida", bool registrar = true) =>
             new { Tipo = tipo, AlmacenId = almacen, MotivoId = motivo, Observaciones = observaciones, Lineas = new[] { new { ProductoId = cajas, Cantidad = 1m } }, Registrar = registrar };
         (await ErrorAsync(GuardarAsync(c, Salida(helada.Id)))).Codigo.Should().Be("documento_almacen.sin_explicacion");
-        (await ErrorAsync(GuardarAsync(c, Salida(helada.Id, "La noche del 3", "Entrada")))).Title.Should().Be("El motivo «Helada» no se usa en entradas: elige otro.");
+        (await ErrorAsync(GuardarAsync(c, Salida(helada.Id, "La noche del 3", "Entrada")))).Title.Should().Be("El motivo «Helada» no se usa en entradas: selecciona otro.");
         (await ErrorAsync(GuardarAsync(c, Salida(Guid.NewGuid())))).Codigo.Should().Be("documento_almacen.sin_motivo");
         await LeerAsync<DocumentoResp>(GuardarAsync(c, Salida(helada.Id, "La noche del 3")));
 
@@ -390,7 +390,7 @@ public sealed class DocumentosAlmacenTests : IClassFixture<FabricaApiPruebas>
         (lista.Numero, lista.Estado, lista.Articulos, lista.Usuario).Should().Be((salida.Numero, "Anulado", "Cajas", usuario));
         (await c.GetFromJsonAsync<ListaResp>("/inventario/documentos?estado=Registrado"))!.Documentos.Should().BeEmpty();
         var csv = Encoding.UTF8.GetString(await c.GetByteArrayAsync("/inventario/movimientos.csv"));
-        csv.Should().Contain("Fecha;Movimiento;Código;Artículo").And.Contain($"Venta;CAJAS;Cajas;General;;;-2;").And.Contain("Es la anulación");
+        csv.Should().Contain("Fecha;Movimiento;Código;Artículo").And.Contain($"Venta;CAJAS;Cajas;General;;;-2;").And.Contain("Anulación");
         (await PdfAsync(c, "/inventario/movimientos.pdf")).Should().Contain("Movimientos de almacén").And.Contain(factura.NumeroCompleto);
         (await PdfAsync(c, "/inventario/documentos/lista.pdf")).Should().Contain("Documentos de almacén").And.Contain(salida.Numero);
         Encoding.UTF8.GetString(await c.GetByteArrayAsync("/inventario/documentos/lista.csv")).Should().Contain(salida.Numero);

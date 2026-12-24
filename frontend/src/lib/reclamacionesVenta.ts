@@ -13,7 +13,7 @@ export type EstadoReclamacion = "Abierta" | "EnEstudio" | "PorCompensar" | "Cerr
 export const ESTADOS_RECLAMACION: Record<EstadoReclamacion, { nombre: string; clase: string }> = {
   Abierta: { nombre: "Abierta", clase: "warn" },
   EnEstudio: { nombre: "En estudio", clase: "warn" },
-  PorCompensar: { nombre: "Por compensar", clase: "warn" },
+  PorCompensar: { nombre: "Pendiente de compensar", clase: "warn" },
   Cerrada: { nombre: "Cerrada", clase: "ok" },
   Rechazada: { nombre: "No aceptada", clase: "" },
   Anulada: { nombre: "Anulada", clase: "err" },
@@ -31,10 +31,10 @@ export const nombreCanal = (c: CanalReclamacion) => CANALES.find((x) => x.valor 
 /** Cómo se le compensa lo que reclama de una línea. */
 export type Compensacion = "Nada" | "Abono" | "Reposicion" | "Devolucion";
 export const COMPENSACIONES: { valor: Compensacion; nombre: string; detalle: string }[] = [
-  { valor: "Nada", nombre: "Nada", detalle: "No se le compensa" },
-  { valor: "Abono", nombre: "Se le abona un importe", detalle: "Se queda con la mercancía y se le rebaja lo que se diga" },
-  { valor: "Reposicion", nombre: "Se le vuelve a mandar", detalle: "Sin cobrárselo otra vez" },
-  { valor: "Devolucion", nombre: "Se le quita de lo que paga", detalle: "Porque lo devuelve o porque no le llegó" },
+  { valor: "Nada", nombre: "Nada", detalle: "Sin compensación" },
+  { valor: "Abono", nombre: "Abono de importe", detalle: "El cliente conserva la mercancía con un abono" },
+  { valor: "Reposicion", nombre: "Reposición de mercancía", detalle: "Sin coste para el cliente" },
+  { valor: "Devolucion", nombre: "Descuento en factura", detalle: "Por devolución o falta de entrega" },
 ];
 export const nombreCompensacion = (c: Compensacion | null) => COMPENSACIONES.find((x) => x.valor === c)?.nombre ?? "";
 export const porUnidades = (c: Compensacion | null) => c === "Reposicion" || c === "Devolucion";
@@ -303,12 +303,12 @@ export const cuerpoReclamacion = (f: FormularioReclamacion, abierta: boolean) =>
 
 /** Lo que falta para apuntarla; null si nada. */
 export function faltaEnReclamacion(f: FormularioReclamacion): string | null {
-  if (!f.motivoId) return "Indica por qué reclama.";
-  if (!f.descripcion.trim()) return "Escribe lo que reclama el cliente.";
+  if (!f.motivoId) return "Indica el motivo de la reclamación.";
+  if (!f.descripcion.trim()) return "Indica la reclamación del cliente.";
   const deMas = seReclama(f).find((l) => cuantoReclama(l) > l.origen.cantidad);
-  if (deMas) return `De «${deMas.origen.descripcion}» del ${deMas.origen.numero} no se llevó tanto.`;
+  if (deMas) return `La cantidad de «${deMas.origen.descripcion}» del ${deMas.origen.numero} supera la entregada.`;
   const caro = seReclama(f).find((l) => importeDe(l) > l.origen.base);
-  if (caro) return `Por «${caro.origen.descripcion}» no puede reclamar más de lo que costó.`;
+  if (caro) return `«${caro.origen.descripcion}»: el importe reclamado supera su valor.`;
   return null;
 }
 export const totalReclamado = (suyas: LineaReclamada[]) => redondear(suyas.reduce((t, l) => t + importeDe(l), 0));
@@ -416,7 +416,7 @@ export async function cuerpoAdjunto(fichero: File): Promise<{ nombre: string; co
 
 export type AgrupacionReclamaciones = "Motivo" | "Cliente" | "Articulo" | "Responsable" | "Mes";
 export const AGRUPACIONES: { valor: AgrupacionReclamaciones; nombre: string }[] = [
-  { valor: "Motivo", nombre: "Motivo" }, { valor: "Cliente", nombre: "Cliente" }, { valor: "Articulo", nombre: "Artículo" }, { valor: "Responsable", nombre: "Quien la lleva" }, { valor: "Mes", nombre: "Mes" },
+  { valor: "Motivo", nombre: "Motivo" }, { valor: "Cliente", nombre: "Cliente" }, { valor: "Articulo", nombre: "Artículo" }, { valor: "Responsable", nombre: "Responsable" }, { valor: "Mes", nombre: "Mes" },
 ];
 export interface GrupoReclamaciones { id: string | null; nombre: string; total: number; sinContestar: number; aceptadas: number; rechazadas: number; reclamado: number; reconocido: number; diasMedios: number | null }
 /** GET /reclamaciones-venta/resumen */

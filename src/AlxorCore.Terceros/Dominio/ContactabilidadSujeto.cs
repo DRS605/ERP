@@ -149,7 +149,7 @@ public sealed class DireccionSujeto : RaizAgregadoGrupo<Guid>
     {
         if (!Enum.IsDefined(uso))
         {
-            return Resultado.Fallo(Error.Validacion("direccion.uso_invalido", "Indica para qué es la dirección (envío, facturación…)."));
+            return Resultado.Fallo(Error.Validacion("direccion.uso_invalido", "Indica el uso de la dirección (envío, facturación…)."));
         }
 
         var completa = direccion.Completar(validarCp);
@@ -399,7 +399,7 @@ public sealed class EmailSujeto : RaizAgregadoGrupo<Guid>
 
         if (!Enum.IsDefined(uso))
         {
-            return Resultado.Fallo(Error.Validacion("contacto.email_uso_invalido", $"Indica para qué es el email «{e.Valor}» (facturas, pedidos…)."));
+            return Resultado.Fallo(Error.Validacion("contacto.email_uso_invalido", $"Indica el uso del email «{e.Valor}» (facturas, pedidos…)."));
         }
 
         Email = e.Valor!;

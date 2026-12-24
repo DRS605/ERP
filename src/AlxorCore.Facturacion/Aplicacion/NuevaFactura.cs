@@ -206,7 +206,7 @@ public sealed class NuevaFactura
         var lineas = comando.Lineas;
         if (lineas.Any(l => (l.LineaAlbaranId is null ? 0 : 1) + (l.LineaPedidoId is null ? 0 : 1) + (l.LineaPresupuestoId is null ? 0 : 1) > 1))
         {
-            return No(Error.Validacion("factura.linea_de_varios", "Cada línea sale de un solo documento: de un albarán, de un pedido o de un presupuesto."));
+            return No(Error.Validacion("factura.linea_de_varios", "Cada línea procede de un solo documento: un albarán, un pedido o un presupuesto."));
         }
 
         var deAlbaranes = lineas.Where(l => l.LineaAlbaranId is not null).Select(l => l.AlbaranId ?? Guid.Empty).Distinct().ToList();
@@ -281,7 +281,7 @@ public sealed class NuevaFactura
 
         static Error DeOtroCliente(string documento, string numero, IDocumentoConPagador deQuien) => Error.Validacion("factura.otro_cliente", deQuien.FacturarAId is null
             ? $"El {documento} {numero} es de {deQuien.ClienteNombre}: cada factura va a un solo cliente."
-            : $"El {documento} {numero} es de {deQuien.ClienteNombre} y se factura a {deQuien.PagadorNombre}: haz la factura a ese cliente.");
+            : $"El {documento} {numero} es de {deQuien.ClienteNombre} y se factura a {deQuien.PagadorNombre}: crea la factura a ese cliente.");
     }
 
     /// <summary>Lo que dice la cabecera de un documento que se factura.</summary>
@@ -303,7 +303,7 @@ public sealed class NuevaFactura
         {
             if (l.SaleDeOtroDocumento && l.Cantidad <= 0m)
             {
-                return No(Error.Validacion("factura.cantidad_recuperada", "Indica cuánto se factura de cada línea recuperada."));
+                return No(Error.Validacion("factura.cantidad_recuperada", "Indica la cantidad a facturar de cada línea recuperada."));
             }
 
             if (l.LineaAlbaranId is { } lineaAlbaran)
@@ -355,7 +355,7 @@ public sealed class NuevaFactura
 
         // De una línea se puede facturar parte en varias: cuenta lo que suman.
         var deMas = r.Entregas.GroupBy(e => e.Linea).Where(g => g.Sum(e => e.Cantidad) > g.Key.PendienteFacturar)
-                .Select(g => Quedan("albaranventa.cantidad_factura", g.Key.Descripcion, g.Key.PendienteFacturar, "por facturar en el albarán", g.First().Albaran.NumeroCompleto))
+                .Select(g => Quedan("albaranventa.cantidad_factura", g.Key.Descripcion, g.Key.PendienteFacturar, "pendientes de facturar en el albarán", g.First().Albaran.NumeroCompleto))
             .Concat(r.Directas.GroupBy(d => d.Linea).Where(g => g.Sum(d => d.Cantidad) > g.Key.PendienteServir)
                 .Select(g => Quedan("pedidoventa.cantidad_factura", g.Key.Descripcion, g.Key.PendienteServir, "por entregar en el pedido", g.First().Pedido.NumeroCompleto)))
             .Concat(r.Ofrecidas.GroupBy(o => o.Linea).Where(g => g.Sum(o => o.Cantidad) > g.Key.Pendiente)
@@ -383,7 +383,7 @@ public sealed class NuevaFactura
         }
 
         static Error Quedan(string codigo, string descripcion, decimal quedan, string donde, string numero) =>
-            Error.Validacion(codigo, $"De «{descripcion}» quedan {quedan.EnEspanol()} {donde} {numero}.");
+            Error.Validacion(codigo, $"«{descripcion}»: quedan {quedan.EnEspanol()} {donde} {numero}.");
     }
 
     /// <summary>Lo que se pide de una línea de un pedido o de un presupuesto, completado con lo que dice. Con otro precio, deja de llevar dentro sus cargos.</summary>

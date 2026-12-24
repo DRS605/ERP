@@ -41,7 +41,7 @@ Se imprime en la impresora de tickets (80 mm) directamente desde el navegador, s
 
 ## Hacer factura de un ticket
 
-Quien se llevó un ticket vuelve a por la factura. Con **Hacer factura** (en Últimas ventas, en la ficha del ticket o en **Facturas**, eligiendo uno o varios) se dice a nombre de quién y sale una factura completa con las mismas
+Quien se llevó un ticket vuelve a por la factura. Con **Crear factura** (en Últimas ventas, en la ficha del ticket o en **Facturas**, eligiendo uno o varios) se dice a nombre de quién y sale una factura completa con las mismas
 líneas e importes. Si no era cliente, se da de alta ahí mismo con lo que hace falta para la factura; si le falta el NIF, se le pone. Si tiene más tickets sin factura, se ofrecen para meterlos en la misma.
 
 **No es otra venta ni una rectificativa** (art. 15.6 del Reglamento de facturación; clave F3 en VERI\*FACTU y en el SII):

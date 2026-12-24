@@ -68,10 +68,10 @@ describe("Regularización de existencias", () => {
 
   it("contabiliza con lo que se cambia a mano y vuelve a calcular", async () => {
     montar();
-    fireEvent.change(await screen.findByLabelText("Queda en la cuenta 350"), { target: { value: "120.5" } });
+    fireEvent.change(await screen.findByLabelText("Saldo final de la cuenta 350"), { target: { value: "120.5" } });
     fireEvent.click(screen.getByRole("button", { name: "+ Otra cuenta" }));
     fireEvent.change(screen.getByLabelText("Cuenta de existencias"), { target: { value: "600" } });
-    fireEvent.change(screen.getByLabelText("Queda en la cuenta 600"), { target: { value: "80" } });
+    fireEvent.change(screen.getByLabelText("Saldo final de la cuenta 600"), { target: { value: "80" } });
     fireEvent.click(screen.getByRole("button", { name: "Contabilizar" }));
     expect(await screen.findByText(/«600» no es una cuenta de existencias/)).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
@@ -92,11 +92,11 @@ describe("Regularización de existencias", () => {
     montar();
     expect(await screen.findByText(/El ejercicio 2025 está cerrado/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Contabilizar" })).toBeDisabled();
-    expect(screen.queryByLabelText("Queda en la cuenta 300")).toBeNull();
+    expect(screen.queryByLabelText("Saldo final de la cuenta 300")).toBeNull();
 
     prevision = PREVISION;
     fireEvent.change(screen.getByLabelText("Existencias a"), { target: { value: "2026-10-31" } });
-    expect(await screen.findByLabelText("Queda en la cuenta 300")).toHaveValue(1400);
+    expect(await screen.findByLabelText("Saldo final de la cuenta 300")).toHaveValue(1400);
     expect(get).toHaveBeenCalledWith("/contabilidad/existencias?fecha=2026-10-31");
   });
 
@@ -121,6 +121,6 @@ describe("Regularización de existencias", () => {
     montar();
     expect(await screen.findByRole("table", { name: "Existencias por cuenta" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Contabilizar" })).toBeNull();
-    expect(screen.queryByLabelText("Queda en la cuenta 300")).toBeNull();
+    expect(screen.queryByLabelText("Saldo final de la cuenta 300")).toBeNull();
   });
 });

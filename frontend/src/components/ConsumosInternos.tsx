@@ -41,7 +41,7 @@ export function ConsumosInternos({ version, onAnulado }: { version: number; onAn
 
   async function anular(c: Consumo) {
     const vuelve = `${cantidadCon(c.cantidad, c.unidad)} de ${c.articulo}`;
-    if (!window.confirm(`¿Anular el consumo de ${vuelve}? Vuelve a ${c.almacen}${c.proyecto ? " y sale del proyecto" : ""}; si estaba contabilizado, se hace el asiento contrario.`)) return;
+    if (!window.confirm(`¿Anular el consumo de ${vuelve}? Vuelve a ${c.almacen}${c.proyecto ? " y se descuenta del proyecto" : ""}. Si está contabilizado, se genera el asiento contrario.`)) return;
     setAnulando(c.id);
     try {
       await api.post(`/inventario/consumos/${c.id}/anular`);
@@ -66,7 +66,7 @@ export function ConsumosInternos({ version, onAnulado }: { version: number; onAn
     { clave: "proyecto", titulo: "Proyecto", filtro: "opciones", render: (c) => c.proyecto },
     { clave: "motivo", titulo: "Motivo", render: (c) => c.motivo },
     { clave: "referencia", titulo: "Referencia", valor: (c) => c.referencia ?? "", render: (c) => (c.documentoId && ir ? <button type="button" className="enlace" onClick={() => ir(`/documentos-almacen/${c.documentoId}`)}>{c.referencia ?? "Ver el documento"}</button> : c.referencia) },
-    { clave: "origen", titulo: "Salió de", render: (c) => [c.almacen, c.lote && `lote ${c.lote}`].filter(Boolean).join(" · ") },
+    { clave: "origen", titulo: "Origen", render: (c) => [c.almacen, c.lote && `lote ${c.lote}`].filter(Boolean).join(" · ") },
     ...(puede || consumos?.some((c) => c.anuladoEl) ? [{
       clave: "acciones", titulo: "",
       render: (c: Consumo) => c.anuladoEl
@@ -157,7 +157,7 @@ export function NuevoConsumo({ articulos, almacenId, inicial, onRegistrado, onCe
   const centroCosteId = elegido ?? (centroArticulo.productoId === productoId ? centroArticulo.centro : "");
 
   async function registrar() {
-    if (!productoId) throw new Error("Elige un artículo.");
+    if (!productoId) throw new Error("Selecciona un artículo.");
     if (!elegida) throw new Error(lote ? `No hay existencias del lote ${lote}.` : "Este artículo no tiene existencias.");
     if (!(cuantos > 0)) throw new Error("Indica una cantidad mayor que cero.");
     const r = await api.post<{ importe: number }>("/inventario/consumo", {
@@ -176,12 +176,12 @@ export function NuevoConsumo({ articulos, almacenId, inicial, onRegistrado, onCe
       <div className="rejilla">
         <Campo etiqueta="Artículo" id="cs_prod" ancho={4}>
           <select id="cs_prod" value={productoId} onChange={(e) => { setForm((f) => ({ ...f, productoId: e.target.value, lote: "" })); setOrigen(""); }}>
-            <option value="">Elige un artículo</option>
+            <option value="">Selecciona un artículo</option>
             {conStock.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           </select>
         </Campo>
         <Campo etiqueta="Fecha" id="cs_fecha"><input id="cs_fecha" type="date" value={form.fecha} onChange={poner("fecha")} /></Campo>
-        <Campo etiqueta="Sale de" id="cs_origen" ancho={4}>
+        <Campo etiqueta="Origen" id="cs_origen" ancho={4}>
           <select id="cs_origen" value={elegida ? claveExistencia(elegida) : ""} disabled={!existencias?.length} onChange={(e) => setOrigen(e.target.value)}>
             {!elegida && <option value="">{productoId && existencias ? "Sin existencias" : ""}</option>}
             {existencias?.map((e) => <option key={claveExistencia(e)} value={claveExistencia(e)}>{describirExistencia(e, articulo?.unidad)}</option>)}

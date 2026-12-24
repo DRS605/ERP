@@ -47,21 +47,21 @@ export function DevolucionesVenta() {
   const columnas = useMemo<Columna<ResumenDevolucion>[]>(() => [
     { clave: "fecha", titulo: "Fecha", valor: (d) => d.fecha, render: (d) => fecha(d.fecha) },
     { clave: "numero", titulo: "Número", valor: (d) => d.numeroCompleto, render: (d) => <><strong className="mono entero">{d.numeroCompleto}</strong>{d.referencia && <span className="dato-menor">{d.referencia}</span>}</> },
-    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (d) => d.clienteNombre, render: (d) => <>{d.clienteNombre}{d.facturarANombre && <span className="dato-menor">Se factura a {d.facturarANombre}</span>}</> },
+    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (d) => d.clienteNombre, render: (d) => <>{d.clienteNombre}{d.facturarANombre && <span className="dato-menor">Facturar a {d.facturarANombre}</span>}</> },
     {
-      clave: "de", titulo: "Salió con", valor: (d) => [...d.albaranes, ...d.facturas].map((x) => x.numero).join(", "),
+      clave: "de", titulo: "Entregado con", valor: (d) => [...d.albaranes, ...d.facturas].map((x) => x.numero).join(", "),
       render: (d) => <><DocumentosEnlazados documentos={d.albaranes} base="/albaranes" />{d.albaranes.length > 0 && d.facturas.length > 0 && ", "}<DocumentosEnlazados documentos={d.facturas} base="/facturas" /></>,
     },
-    { clave: "articulos", titulo: "Qué devuelve", minimo: 150, render: (d) => <span className="dos-lineas" title={d.articulos}>{d.articulos}</span>, valor: (d) => d.articulos },
+    { clave: "articulos", titulo: "Artículos", minimo: 150, render: (d) => <span className="dos-lineas" title={d.articulos}>{d.articulos}</span>, valor: (d) => d.articulos },
     { clave: "motivo", titulo: "Motivo", minimo: 130, filtro: "opciones", render: (d) => d.motivoNombre, valor: (d) => d.motivoNombre },
-    { clave: "recibida", titulo: "Llegó el", soloExportar: true, valor: (d) => d.fechaRecepcion ?? "", render: () => null },
+    { clave: "recibida", titulo: "Recibido el", soloExportar: true, valor: (d) => d.fechaRecepcion ?? "", render: () => null },
     { clave: "almacen", titulo: "Almacén", soloExportar: true, valor: (d) => d.almacenNombre ?? "", render: () => null },
     { clave: "transportista", titulo: "Transportista", soloExportar: true, valor: (d) => d.transportistaNombre ?? "", render: () => null },
     { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (d) => ESTADOS_DEVOLUCION[d.estado].nombre, render: (d) => <span className={`pill ${ESTADOS_DEVOLUCION[d.estado].clase}`}>{ESTADOS_DEVOLUCION[d.estado].nombre}</span> },
     { clave: "abonos", titulo: "Abonada con", valor: (d) => d.abonos.map((a) => a.numero).join(", "), render: (d) => <DocumentosEnlazados documentos={d.abonos} base="/facturas" /> },
     // Lo anulado no suma.
-    { clave: "base", titulo: "Valía", numerica: true, valor: (d) => (d.estado === "Anulada" ? 0 : d.base), suma: (t) => eur(t), render: (d) => (d.estado === "Anulada" ? <s className="muted">{eur(d.base)}</s> : eur(d.base)) },
-    { clave: "pendiente", titulo: "Por abonar", numerica: true, valor: (d) => d.basePorAbonar, suma: (t) => eur(t), render: (d) => (d.basePorAbonar !== 0 ? <strong>{eur(d.basePorAbonar)}</strong> : "") },
+    { clave: "base", titulo: "Importe", numerica: true, valor: (d) => (d.estado === "Anulada" ? 0 : d.base), suma: (t) => eur(t), render: (d) => (d.estado === "Anulada" ? <s className="muted">{eur(d.base)}</s> : eur(d.base)) },
+    { clave: "pendiente", titulo: "Pendiente de abonar", numerica: true, valor: (d) => d.basePorAbonar, suma: (t) => eur(t), render: (d) => (d.basePorAbonar !== 0 ? <strong>{eur(d.basePorAbonar)}</strong> : "") },
   ], []);
   const tabla = useTabla(columnas, devoluciones);
 
@@ -74,7 +74,7 @@ export function DevolucionesVenta() {
         </FichaEnPagina>
       ) : ficha ? (
         <FichaEnPagina>
-          <NuevaDevolucionVenta key={ficha.apertura} consulta={ficha.consulta} onCerrar={cerrar} onHecha={(d) => { toast(`Devolución ${d.numeroCompleto} hecha.`, "ok"); cargar(); abrir({ id: d.id }); }} />
+          <NuevaDevolucionVenta key={ficha.apertura} consulta={ficha.consulta} onCerrar={cerrar} onHecha={(d) => { toast(`Devolución ${d.numeroCompleto} registrada.`, "ok"); cargar(); abrir({ id: d.id }); }} />
         </FichaEnPagina>
       ) : (
         <div>
@@ -101,11 +101,11 @@ export function DevolucionesVenta() {
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {lista === null && !error && <p className="muted">Cargando…</p>}
-          {lista?.hayMas && <p className="aviso" role="note">Hay más devoluciones de las que caben. Acorta las fechas o busca algo concreto para verlas.</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
           {lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["devolución", "devoluciones"]} exportarComo="devoluciones-venta" claveFila={(d) => d.id} onFila={(d) => abrir(d)}
-                vacio={Object.values(filtros).some(Boolean) ? "Ninguna coincide con la búsqueda." : "Aún no ha devuelto nada ningún cliente."} />
+                vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "No hay devoluciones."} />
             </div>
           )}
         </div>

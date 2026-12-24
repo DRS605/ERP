@@ -22,7 +22,7 @@ export function Cajas() {
   const columnas: Columna<Caja>[] = [
     { clave: "codigo", titulo: "Código", valor: (c) => c.codigo, render: (c) => <span className="mono">{c.codigo}</span> },
     { clave: "nombre", titulo: "Caja", valor: (c) => c.nombre, render: (c) => <><strong>{c.nombre}</strong>{!c.activa && <span className="pill err marca-baja">De baja</span>}</> },
-    { clave: "estado", titulo: "Ahora", filtro: "opciones", valor: (c) => (c.turno ? "Abierta" : "Cerrada"), render: (c) => (c.turno ? <><span className="pill ok">Abierta</span><span className="dato-menor">{c.turno.abiertoPor}, {fechaHora(c.turno.abiertoEn)}</span></> : <span className="pill">Cerrada</span>) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (c) => (c.turno ? "Abierta" : "Cerrada"), render: (c) => (c.turno ? <><span className="pill ok">Abierta</span><span className="dato-menor">{c.turno.abiertoPor}, {fechaHora(c.turno.abiertoEn)}</span></> : <span className="pill">Cerrada</span>) },
     { clave: "almacen", titulo: "Almacén", filtro: "opciones", valor: (c) => c.almacen ?? "", render: (c) => c.almacen ?? "" },
     { clave: "series", titulo: "Series", valor: (c) => [c.serieTickets, c.serieFacturas].filter(Boolean).join(", "), render: (c) => <span className="mono">{[c.serieTickets, c.serieFacturas].filter(Boolean).join(", ")}</span> },
     { clave: "fondo", titulo: "Fondo", numerica: true, valor: (c) => c.fondoHabitual, render: (c) => eur(c.fondoHabitual) },
@@ -53,7 +53,7 @@ export function Cajas() {
           {cajas && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["caja", "cajas"]} exportarComo="cajas" claveFila={(c) => c.id} onFila={(c) => abrir(c)}
-                vacio="No hay cajas. Sin ellas se vende igual en el mostrador, pero no se abre ni se cierra contando el dinero." />
+                vacio="No hay cajas." />
             </div>
           )}
         </div>

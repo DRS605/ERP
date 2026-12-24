@@ -45,7 +45,7 @@ export function EditorLotes({ filas, onCambio, reglas, entra, dia, articulo, id,
           <label htmlFor={`${id}_series`}>Números de serie de {articulo}, uno por línea</label>
           <textarea id={`${id}_series`} className="mono" rows={Math.min(8, Math.max(2, entra))} value={f.codigo} onChange={(e) => onCambio([{ ...f, codigo: e.target.value }])} />
           {entra > 0 && <span className="dato-menor">{series.length} de {conMiles(entra)}</span>}
-          {repetido && <span className="aviso-lote" role="note">«{repetido}» está dos veces.</span>}
+          {repetido && <span className="aviso-lote" role="note">«{repetido}» está repetido.</span>}
         </div>
         {(reglas.vidaUtilDias || f.caducidad) && (
           <div>

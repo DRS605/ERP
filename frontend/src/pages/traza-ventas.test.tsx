@@ -46,7 +46,7 @@ describe("Documentos relacionados", () => {
     const seccion = await screen.findByRole("region", { name: "Documentos relacionados" });
     await within(seccion).findByText("Presupuesto");
     expect(get).toHaveBeenCalledWith("/ventas/traza?tipo=Albaran&id=a1");
-    ["Pedidos", "En pedido", "Servido en parte", "Albarán", "Carta de porte", "Facturas", "Rectificativa", "Su ref. PO-77", "De P1, P2", "De F2"].forEach((t) => expect(within(seccion).getByText(t)).toBeInTheDocument());
+    ["Pedidos", "En pedido", "Servido en parte", "Albarán", "Carta de porte", "Facturas", "Rectificativa", "Ref. cliente PO-77", "De P1, P2", "De F2"].forEach((t) => expect(within(seccion).getByText(t)).toBeInTheDocument());
     // El albarán que se mira va marcado y sin enlace; la factura anulada, tachada pero a mano.
     expect(within(seccion).getByText("A1").closest("[aria-current]")).not.toBeNull();
     expect(within(seccion).queryByRole("button", { name: "A1" })).toBeNull();
@@ -60,7 +60,7 @@ describe("Documentos relacionados", () => {
     expect(pasosDeTraza(respuestas["/ventas/traza"] as DocumentoDeTraza[]).map((p) => p.tipo)).toEqual(["Factura", "Devolucion", "Rectificativa"]);
     const router = montar(<TrazaDocumento tipo="Factura" id="f1" />);
     const seccion = await screen.findByRole("region", { name: "Documentos relacionados" });
-    expect(await within(seccion).findByText("Por abonar")).toBeInTheDocument();
+    expect(await within(seccion).findByText("Pendiente de abonar")).toBeInTheDocument();
     expect(within(seccion).getAllByText("Cerrada sin abono").length).toBeGreaterThan(0);
     expect(within(seccion).getByRole("button", { name: /^Ver las 13/ })).toBeInTheDocument();
     fireEvent.click(within(seccion).getByRole("button", { name: "D1" }));
@@ -79,7 +79,7 @@ describe("Documentos relacionados", () => {
   it("si está solo lo dice, y si no se puede leer también", async () => {
     respuestas["/ventas/traza"] = [doc("Factura", "f1", "Emitida")];
     montar(<TrazaDocumento tipo="Factura" id="f1" />);
-    expect(await screen.findByText(/Todavía no sale de ningún otro documento/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sin documentos relacionados/)).toBeInTheDocument();
     get.mockRejectedValue(new Error("Sin conexión."));
     montar(<TrazaDocumento tipo="Factura" id="f2" />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Sin conexión.");
@@ -97,7 +97,7 @@ describe("La factura dice qué se pidió y con qué se entregó", () => {
     montar(<p />, "/facturas");
     const fila = (await screen.findByText("FA2026/000001")).closest("tr")!;
     expect(fila).toHaveTextContent("PV/1");
-    expect(fila).toHaveTextContent("Su ref. PO-77");
+    expect(fila).toHaveTextContent("Ref. cliente PO-77");
     expect(fila).toHaveTextContent("ALB/1");
   });
 

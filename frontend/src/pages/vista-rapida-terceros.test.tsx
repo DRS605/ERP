@@ -226,7 +226,7 @@ describe("Clientes: ventas del año y vista rápida (UI-1c2)", () => {
     expect(within(ventas).queryByText(/%$/)).not.toBeInTheDocument();
     expect(within(ventas).getByText("Todo 2025").nextSibling).toHaveTextContent("Sin ventas");
     expect(within(ventas).queryByText(/^Hasta el/)).not.toBeInTheDocument();
-    expect(within(seccion(panel, "Condiciones")).getByText("La de la empresa")).toBeInTheDocument();
+    expect(within(seccion(panel, "Condiciones")).getByText("Según empresa")).toBeInTheDocument();
     expect(within(seccion(panel, "Condiciones")).getByText("Sin comercial")).toBeInTheDocument();
 
     fireEvent.keyDown(panel, { key: "Escape" });
@@ -304,7 +304,7 @@ describe("Proveedores: compras del año y vista rápida (UI-1c2)", () => {
     const panel = await vista("Asesoría Turia");
     expect(within(panel).getByText("Acreedor · Profesional")).toBeInTheDocument();
     expect(within(seccion(panel, "Fiscal")).getByText("Retención").nextSibling).toHaveTextContent("15 % · G01");
-    expect(within(seccion(panel, "Fiscal")).getByText("IVA por defecto").nextSibling).toHaveTextContent("El general de la empresa");
+    expect(within(seccion(panel, "Fiscal")).getByText("IVA por defecto").nextSibling).toHaveTextContent("General de la empresa");
     expect(within(seccion(panel, "Condiciones de compra")).queryByText("Portes")).not.toBeInTheDocument();
   });
 });

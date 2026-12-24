@@ -37,13 +37,13 @@ export function NuevaReclamacionVenta({ consulta, onHecha, onCerrar }: Props) {
   const elegibles = useSeriesElegibles("ReclamacionVenta", { terceroId: cliente });
 
   async function hacer() {
-    const falta = fuentes.length === 0 ? "Busca quién reclama, o por qué documento." : faltaEnReclamacion(form);
+    const falta = fuentes.length === 0 ? "Selecciona el cliente o el documento reclamado." : faltaEnReclamacion(form);
     if (falta) throw new ErrorFicha(falta, "reclamacion");
     onHecha(await api.post<ReclamacionVenta>("/reclamaciones-venta", cuerpoReclamacionNueva(visto, cliente, plazo !== null)));
   }
 
   return (
-    <Ficha titulo="Nueva reclamación" sigueAbierta textoGuardar="Apuntar la reclamación" onCerrar={onCerrar} onGuardar={hacer} subtitulo={leido && <span>{leido.clienteNombre}</span>}
+    <Ficha titulo="Nueva reclamación" sigueAbierta textoGuardar="Registrar reclamación" onCerrar={onCerrar} onGuardar={hacer} subtitulo={leido && <span>{leido.clienteNombre}</span>}
       pestanas={[
         {
           id: "reclamacion", titulo: "Reclamación",
@@ -57,7 +57,7 @@ export function NuevaReclamacionVenta({ consulta, onHecha, onCerrar }: Props) {
               </p>
               <CamposReclamacion form={visto} poner={poner} motivos={motivos} opciones={opciones} 
                 serie={<CampoSerie id="rv_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />} />
-              <h3 className="seccion-ficha">Qué reclama, si es por algo que se ha llevado</h3>
+              <h3 className="seccion-ficha">Líneas reclamadas</h3>
               <LineasReclamacion fuentes={fuentes} clienteId={cliente} form={form} poner={poner} motivos={motivos} onLeido={setLeido} />
             </>
           ),

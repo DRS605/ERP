@@ -116,17 +116,17 @@ public static class ReglasIvaImpagado
 
         if (factura.EsTicket)
         {
-            return No("Es una factura simplificada: no dice quién es el cliente.");
+            return No("Factura simplificada sin identificación del cliente.");
         }
 
         if (factura.Cuota <= 0m || factura.Total <= 0m)
         {
-            return No("No lleva IVA que recuperar.");
+            return No("Sin IVA que recuperar.");
         }
 
         if (factura.Debe <= 0m)
         {
-            return No(factura.EnRemesa ? "Lo que debe va en una remesa que el banco aún puede cobrar." : "El IVA de lo que debe ya se ha recuperado.");
+            return No(factura.EnRemesa ? "El importe pendiente está en una remesa en curso." : "El IVA del importe pendiente ya se ha recuperado.");
         }
 
         if (factura.VueltaARepercutir)
@@ -136,7 +136,7 @@ public static class ReglasIvaImpagado
 
         if (debe <= 0m)
         {
-            return No("Todo lo que debe está avalado o asegurado.");
+            return No("El importe pendiente está totalmente avalado o asegurado.");
         }
 
         if (factura.Deudor is not { } deudor)
@@ -160,11 +160,11 @@ public static class ReglasIvaImpagado
         {
             if (concurso.ObligaAVolverARepercutir)
             {
-                return No("El concurso del cliente se concluyó por una causa que no deja recuperarlo.");
+                return No("El concurso del cliente concluyó por una causa que no permite recuperarlo.");
             }
 
             var estado = hoy <= concurso.LimiteIva ? EstadoIvaImpagado.SePuede : EstadoIvaImpagado.FueraDePlazo;
-            return Con(factura, estado, true, estado == EstadoIvaImpagado.SePuede ? null : "Se ha pasado el plazo desde que se publicó el concurso.",
+            return Con(factura, estado, true, estado == EstadoIvaImpagado.SePuede ? null : "Ha vencido el plazo desde la publicación del concurso.",
                 [new TramoImpagado(factura.Plazos.Count > 0 ? factura.Plazos[0].Vence : factura.Devengo, debe, null, concurso.LimiteIva, estado)]);
         }
 
@@ -183,8 +183,8 @@ public static class ReglasIvaImpagado
         var mejor = tramos.Min(t => t.Estado);
         return Con(factura, mejor, false, mejor switch
         {
-            EstadoIvaImpagado.FaltaReclamar when deudor.EsAdministracion => "Falta el certificado de su interventor o tesorero que reconoce la deuda.",
-            EstadoIvaImpagado.FaltaReclamar => "Falta reclamarle el cobro por vía judicial, notarial u otra que deje constancia.",
+            EstadoIvaImpagado.FaltaReclamar when deudor.EsAdministracion => "Falta el certificado del interventor o tesorero que reconoce la deuda.",
+            EstadoIvaImpagado.FaltaReclamar => "Falta la reclamación del cobro por vía judicial, notarial u otro medio fehaciente.",
             EstadoIvaImpagado.FueraDePlazo => "Se ha pasado el plazo.",
             _ => null,
         }, tramos);
@@ -242,7 +242,7 @@ public static class ReglasIvaImpagado
     /// <summary>Null si lo anotado para una reclamación vale.</summary>
     internal static Error? Comprobar(ReclamacionCobro reclamacion, DateOnly hoy) => reclamacion switch
     {
-        _ when !Enum.IsDefined(reclamacion.Medio) => Error.Validacion("impago.medio", "Di cómo se le ha reclamado: por vía judicial, notarial, con otro medio que deje constancia o con el certificado de un ente público."),
+        _ when !Enum.IsDefined(reclamacion.Medio) => Error.Validacion("impago.medio", "Indica el medio de la reclamación: judicial, notarial, otro medio fehaciente o certificado de un ente público."),
         _ when reclamacion.Fecha == default || reclamacion.Fecha > hoy => Error.Validacion("impago.fecha_reclamacion", "La fecha de la reclamación no puede ser posterior a hoy."),
         { Referencia.Length: > ReclamacionCobro.LongitudMaximaReferencia } => Error.Validacion("impago.referencia", $"La referencia admite hasta {ReclamacionCobro.LongitudMaximaReferencia} caracteres."),
         { Notas.Length: > ReclamacionCobro.LongitudMaximaNotas } => Error.Validacion("impago.notas", $"Las notas admiten hasta {ReclamacionCobro.LongitudMaximaNotas} caracteres."),

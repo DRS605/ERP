@@ -90,7 +90,7 @@ export function NotaMercancia({ mercancia }: { mercancia: MercanciaDeArticulo | 
   if (!mercancia) return null;
   return (
     <div className="nota-campo nota-fila nota-mercancia" role="note">
-      {mercancia.caducado && <span className="mal">Este código dejó de valer el {fecha(mercancia.vigenteHasta)}. </span>}
+      {mercancia.caducado && <span className="mal">Código caducado el {fecha(mercancia.vigenteHasta)}. </span>}
       {!mercancia.enMaestro && <span>Código nuevo: se da de alta al guardar. </span>}
       {mercancia.descripcion && <span title={mercancia.descripcion}>{mercancia.descripcion}</span>}
     </div>
@@ -128,7 +128,7 @@ export function MercanciaArticulo({ form, onForm }: PropsArticulo) {
           <input id="ar_factor" className="num" inputMode="decimal" value={form.factorSuplementario} onChange={(e) => onForm((f) => ({ ...f, factorSuplementario: e.target.value }))} />
           {!form.factorSuplementario.trim() && (
             <p className="nota-campo" role="note">
-              {calculado !== null ? `Sale de su unidad o de su peso: ${cantidad(calculado)} ${mercancia.unidadSuplementaria}.` : `Además de por kilos, se declara por ${(mercancia.nombreUnidad ?? mercancia.unidadSuplementaria).toLowerCase()}.`}
+              {calculado !== null ? `Se calcula con su unidad o su peso: ${cantidad(calculado)} ${mercancia.unidadSuplementaria}.` : `Se declara en kilos y en ${(mercancia.nombreUnidad ?? mercancia.unidadSuplementaria).toLowerCase()}.`}
             </p>
           )}
         </Campo>

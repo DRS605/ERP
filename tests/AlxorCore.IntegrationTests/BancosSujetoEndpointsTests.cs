@@ -148,7 +148,7 @@ public sealed class BancosSujetoEndpointsTests : IClassFixture<FabricaApiPruebas
         // Alta con IBAN mal escrito: se rechaza con el motivo.
         var mal = await c.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Mal", NifFiscal = "B12345609", Iban = "ES7621000418450200051332" });
         mal.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await mal.Content.ReadAsStringAsync()).Should().Contain("los dígitos de control no cuadran");
+        (await mal.Content.ReadAsStringAsync()).Should().Contain("los dígitos de control no son correctos");
 
         var cli = await CrearAsync(c, "/clientes", new { Nombre = "Frutas Turia SL", NifFiscal = "B12345674", Iban = "es91 2100 0418 4502 0005 1332" });
         cli.Iban.Should().Be(Caixa);
@@ -281,6 +281,6 @@ public sealed class BancosSujetoEndpointsTests : IClassFixture<FabricaApiPruebas
 
         var cuenta = await c.PostAsJsonAsync("/tesoreria/cuentas-bancarias", new { Alias = "Principal", Iban = "ES7621000418450200051332" });
         cuenta.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await cuenta.Content.ReadAsStringAsync()).Should().Contain("no cuadran");
+        (await cuenta.Content.ReadAsStringAsync()).Should().Contain("no son correctos");
     }
 }

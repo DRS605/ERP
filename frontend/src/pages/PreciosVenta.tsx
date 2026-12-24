@@ -145,7 +145,7 @@ export function PreciosVenta() {
             <div className="campo">
               <label htmlFor="pv_tarifa">Tarifa</label>
               <select id="pv_tarifa" value={f.id} onChange={(e) => elegir("Tarifa", e.target.value)}>
-                <option value="">La de por defecto</option>
+                <option value="">Tarifa por defecto</option>
                 {tarifas.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
               </select>
             </div>
@@ -163,7 +163,7 @@ export function PreciosVenta() {
             <div className="campo">
               <label htmlFor="pv_cliente">Cliente</label>
               {f.id && !cambiandoCliente
-                ? <button type="button" id="pv_cliente" className="elegido" onClick={() => setCambiandoCliente(true)} title="Elegir otro cliente">{datos?.de === "Cliente" ? datos.nombre : "Cargando…"}</button>
+                ? <button type="button" id="pv_cliente" className="elegido" onClick={() => setCambiandoCliente(true)} title="Seleccionar otro cliente">{datos?.de === "Cliente" ? datos.nombre : "Cargando…"}</button>
                 : <BuscadorCliente id="pv_cliente" autoFocus onElegir={(c) => elegir("Cliente", c.id)} />}
             </div>
           )}
@@ -218,7 +218,7 @@ export function PreciosVenta() {
             <input id="pv_texto" type="search" aria-label="Buscar" placeholder="Buscar" value={f.texto} onChange={(e) => cambiar("texto", e.target.value)} />
           </div>
           <div className="opciones-riesgo">
-            <label className="casilla"><input type="checkbox" checked={f.variantes} onChange={(e) => cambiar("variantes", e.target.checked)} />Cada variante en su línea</label>
+            <label className="casilla"><input type="checkbox" checked={f.variantes} onChange={(e) => cambiar("variantes", e.target.checked)} />Una línea por variante</label>
             <label className="casilla"><input type="checkbox" checked={impreso.codigoBarras} onChange={(e) => setImpreso((o) => ({ ...o, codigoBarras: e.target.checked }))} />Imprimir el código de barras</label>
             <label className="casilla"><input type="checkbox" checked={impreso.soloNeto} onChange={(e) => setImpreso((o) => ({ ...o, soloNeto: e.target.checked }))} />Imprimir solo el precio final</label>
           </div>
@@ -239,11 +239,11 @@ export function PreciosVenta() {
 
       {mensaje && <p className="aviso" role="status">{mensaje}</p>}
       {error && <p className="aviso error" role="alert">{error}</p>}
-      {falta && <p className="vacio-ficha">{f.de === "Cliente" ? "Elige el cliente." : "Elige el tipo de cliente."}</p>}
+      {falta && <p className="vacio-ficha">{f.de === "Cliente" ? "Selecciona el cliente." : "Selecciona el tipo de cliente."}</p>}
       {!falta && !datos && !error && <p className="vacio-ficha">Cargando…</p>}
       {datos && (
         <section className="tarjeta-lista tarjeta-seccion">
-          {cuantos === 0 ? <p className="vacio-ficha">Ningún precio cumple los filtros.</p> : <Tabla datos={datos} onAbrir={(p) => navegar(`/productos/${p.productoId}?pestana=precios`)} />}
+          {cuantos === 0 ? <p className="vacio-ficha">Sin resultados.</p> : <Tabla datos={datos} onAbrir={(p) => navegar(`/productos/${p.productoId}?pestana=precios`)} />}
         </section>
       )}
       {catalogo && datos && (
@@ -278,11 +278,11 @@ function Tabla({ datos, onAbrir }: { datos: ListaPrecios; onAbrir: (p: PrecioLis
           <tr>
             <th>Artículo</th>
             <th className="num">Precio</th>
-            <th className="num">Queda</th>
+            <th className="num">Precio neto</th>
             <th className="num">IVA</th>
             {datos.comparar && <th className="num">Respecto al {fecha(datos.comparar)}</th>}
             {conFin && <th>Oferta hasta</th>}
-            <th>De dónde sale</th>
+            <th>Origen</th>
           </tr>
         </thead>
         {datos.grupos.map((g) => (
@@ -306,7 +306,7 @@ function Fila({ p, datos, conFin, onAbrir }: { p: PrecioLista; datos: ListaPreci
         <button type="button" className="enlace" onClick={(e) => { e.stopPropagation(); onAbrir(); }} aria-label={`Abrir los precios de ${p.articulo}`}>{p.articulo}</button>
         {p.variantes > 0 && <span className="pill">{p.variantes === 1 ? "1 variante" : `${p.variantes} variantes`}</span>}
         {p.referencia && <span className="detalle-cliente mono">{p.referencia}</span>}
-        {p.delCliente && <span className="detalle-cliente">Su ref. {p.delCliente.codigo}{p.delCliente.nombre && ` · ${p.delCliente.nombre}`}</span>}
+        {p.delCliente && <span className="detalle-cliente">Ref. cliente {p.delCliente.codigo}{p.delCliente.nombre && ` · ${p.delCliente.nombre}`}</span>}
       </td>
       <td className="num" data-titulo="Precio">
         {p.tramos.length === 0 ? <span className="mal">{p.faltaCambio ? `Sin cambio de ${p.faltaCambio}` : "Sin precio"}</span> : p.tramos.map((t, i) => (
@@ -317,7 +317,7 @@ function Fila({ p, datos, conFin, onAbrir }: { p: PrecioLista; datos: ListaPreci
         ))}
         {p.tramos.length > 0 && <span className="detalle-cliente">por {porUnidad(p.precioPor, p.unidad)}</span>}
       </td>
-      <td className="num" data-titulo="Queda">
+      <td className="num" data-titulo="Precio neto">
         {p.tramos.map((t) => (
           <span key={t.cantidadDesde} className="linea-tramo">
             {t.descuento !== 0 && <span className="desde-tramo">−{t.descuento.toLocaleString("es-ES")} %</span>}
@@ -333,7 +333,7 @@ function Fila({ p, datos, conFin, onAbrir }: { p: PrecioLista; datos: ListaPreci
         </td>
       )}
       {conFin && <td data-titulo="Oferta hasta">{p.hasta ? fecha(p.hasta) : ""}</td>}
-      <td className="origen-precio" data-titulo="De dónde sale">{deDondeSale(p) || "—"}</td>
+      <td className="origen-precio" data-titulo="Origen">{deDondeSale(p) || "—"}</td>
     </tr>
   );
 }

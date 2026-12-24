@@ -204,7 +204,7 @@ public sealed class MaestroMercancias
 
         if (id == destinoId)
         {
-            return Resultado.Fallo<CodigoMercanciaDto>(Error.Validacion("mercancia.sustituir_mismo", "Elige otro código por el que sustituirlo."));
+            return Resultado.Fallo<CodigoMercanciaDto>(Error.Validacion("mercancia.sustituir_mismo", "Selecciona el código sustituto."));
         }
 
         if (destino.Caducado(_reloj.Hoy))
@@ -387,7 +387,7 @@ public sealed class MaestroMercancias
             c.Observaciones, articulos, familias, c.CreadoEn, c.ActualizadoEn);
     }
 
-    private static Error Caducada(CodigoMercancia c) => Error.Validacion("mercancia.caducada", $"El código {c.Codigo} dejó de valer el {c.VigenteHasta:dd/MM/yyyy}: elige uno vigente.");
+    private static Error Caducada(CodigoMercancia c) => Error.Validacion("mercancia.caducada", $"El código {c.Codigo} caducó el {c.VigenteHasta:dd/MM/yyyy}: selecciona uno vigente.");
 
     private static string? Cuantos(int n, string uno, string varios) => n == 0 ? null : n == 1 ? $"1 {uno}" : $"{n} {varios}";
 

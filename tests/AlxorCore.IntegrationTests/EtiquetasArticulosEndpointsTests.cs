@@ -103,7 +103,7 @@ public sealed class EtiquetasArticulosEndpointsTests : IClassFixture<FabricaApiP
         texto.Should().Contain("Zumo de naranja").And.Contain("ZUMO").And.Contain("12,10 €", "el precio, con IVA").And.Contain("145,20 €", "la caja, doce veces más").And.Contain("6,05 €/kg").And.Contain("Caja de 12");
         // El palé no tiene código: el del artículo se leería como una unidad.
         var pale = await MuestraAsync(c, [new { ProductoId = zumo, Unidad = "Palé" }]);
-        pale.Avisos.Should().Equal("Sin código de barras, sale sin él: Zumo de naranja (palé).");
+        pale.Avisos.Should().Equal("Sin código de barras: se imprime sin él: Zumo de naranja (palé).");
         Convert.FromBase64String(pale.Muestra!).Take(4).Should().Equal(0x89, 0x50, 0x4E, 0x47);
 
         var sinIva = await ImprimirAsync(c, [new { ProductoId = zumo }], new { Formato = "rollo-60x35", Precio = "SinIva" });
@@ -121,7 +121,7 @@ public sealed class EtiquetasArticulosEndpointsTests : IClassFixture<FabricaApiP
         (await MuestraAsync(c, lineas, new { Formato = "rollo-100x50" })).Avisos.Should().BeEmpty();
         (await ImprimirAsync(c, lineas, new { Formato = "rollo-100x50" })).Texto.Should().Contain("(01)08410000000016(17)270331(10)L25-0123").And.Contain("Lote L25-0123").And.Contain("Cad. 31/03/2027");
 
-        (await MuestraAsync(c, lineas, new { Formato = "52x29" })).Avisos.Single().Should().StartWith("El lote y la caducidad van escritos, pero no caben en las barras: hacen falta etiquetas de ");
+        (await MuestraAsync(c, lineas, new { Formato = "52x29" })).Avisos.Single().Should().StartWith("El lote y la caducidad se imprimen, pero no caben en las barras: se requieren etiquetas de ");
         (await ImprimirAsync(c, lineas, new { Formato = "52x29" })).Texto.Should().NotContain("(10)").And.Contain("L25-0123");
     }
 
@@ -134,8 +134,8 @@ public sealed class EtiquetasArticulosEndpointsTests : IClassFixture<FabricaApiP
 
         var muestra = await MuestraAsync(c, [new { ProductoId = tornillo, Copias = 30 }, new { ProductoId = gratis }], new { Formato = "70x37", Posicion = 20 });
         (muestra.Etiquetas, muestra.Hojas).Should().Be((31, 3), "la primera hoja se empieza por la etiqueta 20");
-        muestra.Avisos.Should().BeEquivalentTo("Sin código de barras, lleva su código de artículo en barras: Tornillo suelto, Regalo.", "Sin precio de venta, sale sin él: Regalo.");
-        (await MuestraAsync(c, [new { ProductoId = tornillo }], new { CodigoSiFalta = false })).Avisos.Should().Equal("Sin código de barras, sale sin él: Tornillo suelto.");
+        muestra.Avisos.Should().BeEquivalentTo("Sin código de barras: se imprime su código de artículo en barras: Tornillo suelto, Regalo.", "Sin precio de venta: se imprime sin precio: Regalo.");
+        (await MuestraAsync(c, [new { ProductoId = tornillo }], new { CodigoSiFalta = false })).Avisos.Should().Equal("Sin código de barras: se imprime sin él: Tornillo suelto.");
     }
 
     [Fact]

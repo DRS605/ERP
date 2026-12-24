@@ -82,15 +82,15 @@ describe("lo que se cambia en muchos artículos", () => {
 
   it("ofrece los elegidos, los que se ven y todos los de la búsqueda", () => {
     const alcances = { elegidos: ["a"], visibles: ["a", "b"], total: 340, busqueda: { texto: "caja" } };
-    expect(alcancesDe(alcances).map((a) => a.nombre)).toEqual(["El elegido", "Los 2 que se ven en la lista", "Los 340 de la búsqueda"]);
+    expect(alcancesDe(alcances).map((a) => a.nombre)).toEqual(["Seleccionado", "Los 2 mostrados en la lista", "Los 340 de la búsqueda"]);
     expect(alcancesDe({ ...alcances, elegidos: ["a", "b"], total: 2 }).map((a) => a.valor)).toEqual(["elegidos"]);
     expect([seleccionDe(alcances, "elegidos"), seleccionDe(alcances, "visibles"), seleccionDe(alcances, "busqueda")]).toEqual([{ ids: ["a"] }, { ids: ["a", "b"] }, { texto: "caja" }]);
   });
 
   it("manda los datos puestos, y vacío solo si se dice", () => {
-    expect(valoresComunes([{ campo: "", valor: "", vacio: false }], CAMPOS)).toEqual({ motivo: "Elige qué dato se cambia." });
+    expect(valoresComunes([{ campo: "", valor: "", vacio: false }], CAMPOS)).toEqual({ motivo: "Selecciona el dato a modificar." });
     expect(valoresComunes([], CAMPOS, false)).toEqual({ valores: {} });
-    expect(valoresComunes([{ campo: "marca", valor: " ", vacio: false }], CAMPOS)).toEqual({ motivo: "Pon el valor de «Marca»." });
+    expect(valoresComunes([{ campo: "marca", valor: " ", vacio: false }], CAMPOS)).toEqual({ motivo: "Indica el valor de «Marca»." });
     expect(valoresComunes([{ campo: "marca", valor: "", vacio: true }, { campo: "precioVenta", valor: " 3,5 ", vacio: false }], CAMPOS)).toEqual({ valores: { marca: null, precioVenta: "3,5" } });
     expect(porGrupo(CAMPOS).map((g) => [g.grupo, g.campos.length])).toEqual([["Datos", 5], ["Precios e impuestos", 1]]);
   });
@@ -101,7 +101,7 @@ describe("Importar artículos", () => {
     abrir("/importar-articulos");
     await screen.findByRole("heading", { name: "Importar artículos" });
     fireEvent.change(screen.getByLabelText("Fichero de Excel o CSV"), { target: { files: [new File(["Ref;Tarifa"], "marzo.csv")] } });
-    return screen.findByRole("table", { name: "Qué pasa con cada artículo" });
+    return screen.findByRole("table", { name: "Detalle por artículo" });
   };
 
   it("enseña qué pasaría con cada fila y no importa hasta que se pide", async () => {
@@ -124,8 +124,8 @@ describe("Importar artículos", () => {
 
   it("dice qué columnas no se usan y deja cambiar qué dato es cada una", async () => {
     await elegir();
-    expect(screen.getByText("Se han reconocido 2 de 3. No se usan: Notas mías.")).toBeTruthy();
-    pulsar("Ver o cambiar");
+    expect(screen.getByText("Columnas reconocidas: 2 de 3. Sin usar: Notas mías.")).toBeTruthy();
+    pulsar("Ver o modificar");
     // «Tarifa» pasa a ser la marca, y el precio de venta se queda sin columna.
     fireEvent.change(screen.getByLabelText(/^Tarifa/), { target: { value: "marca" } });
     await waitFor(() => expect(cuerpos("/productos/importar").pop()!.mapa).toEqual({ codigo: 0, marca: 1 }));
@@ -137,11 +137,11 @@ describe("Importar artículos", () => {
 
   it("se elige si se dan de alta, si se cambian y si lo vacío se borra", async () => {
     await elegir();
-    fireEvent.click(screen.getByLabelText("Una celda vacía quita ese dato del artículo"));
+    fireEvent.click(screen.getByLabelText("Las celdas vacías borran el dato del artículo"));
     await waitFor(() => expect(cuerpos("/productos/importar").pop()).toMatchObject({ vaciosBorran: true }));
-    cambiar("Qué se hace", "Existentes");
+    cambiar("Acción", "Existentes");
     await waitFor(() => expect(cuerpos("/productos/importar").pop()).toMatchObject({ siYaExiste: "Actualizar", soloExistentes: true, vaciosBorran: true }));
-    cambiar("Qué se hace", "Nuevos");
+    cambiar("Acción", "Nuevos");
     await waitFor(() => expect(cuerpos("/productos/importar").pop()).toMatchObject({ siYaExiste: "Omitir", soloExistentes: false, vaciosBorran: false }));
     expect(screen.queryByLabelText("Una celda vacía quita ese dato del artículo")).toBeNull();
   });
@@ -162,7 +162,7 @@ describe("Importar artículos", () => {
     unmount();
     permisos.faltan = ["producto.gestionar"];
     abrir("/importar-articulos");
-    expect(screen.getByRole("alert").textContent).toContain("No tienes permiso");
+    expect(screen.getByRole("alert").textContent).toContain("Sin permiso");
     expect(screen.queryByLabelText("Fichero de Excel o CSV")).toBeNull();
   });
 });
@@ -171,17 +171,17 @@ describe("Muchos artículos desde la lista", () => {
   const conElegidos = async (...nombres: string[]) => {
     abrir("/productos");
     await screen.findByText("Caja de cartón");
-    for (const n of nombres) fireEvent.click(screen.getByLabelText(`Elegir ${n}`));
+    for (const n of nombres) fireEvent.click(screen.getByLabelText(`Seleccionar ${n}`));
   };
 
   it("marcar uno no abre su ficha, y la casilla de arriba marca los que se ven", async () => {
     await conElegidos(ARTICULO.nombre);
-    const barra = screen.getByRole("toolbar", { name: "Con los artículos elegidos" });
+    const barra = screen.getByRole("toolbar", { name: "Con los artículos seleccionados" });
     expect(barra.textContent).toContain("1 elegido");
-    fireEvent.click(screen.getByLabelText("Elegir todos los artículos"));
+    fireEvent.click(screen.getByLabelText("Seleccionar todos los artículos"));
     expect(barra.textContent).toContain("2 elegidos");
     pulsar("Quitar la selección");
-    expect(screen.queryByRole("toolbar", { name: "Con los artículos elegidos" })).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Con los artículos seleccionados" })).toBeNull();
   });
 
   it("pone el mismo dato en todos, enseñando antes qué cambia", async () => {
@@ -229,7 +229,7 @@ describe("Muchos artículos desde la lista", () => {
     await conElegidos();
     pulsar("Exportar fichas");
     fireEvent.click(await screen.findByLabelText("Precios e impuestos"));
-    cambiar("Qué artículos", "busqueda");
+    cambiar("Artículos", "busqueda");
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Exportar" }));
     await waitFor(() => expect(post.mock.calls.length + archivo.mock.calls.length).toBeGreaterThan(0));
     const llamada = [...archivo.mock.calls, ...post.mock.calls].find((c) => c[0] === "/productos/exportar")!;
@@ -241,7 +241,7 @@ describe("Muchos artículos desde la lista", () => {
     permisos.faltan = ["producto.gestionar", "datos.exportar"];
     abrir("/productos");
     await screen.findByText("Caja de cartón");
-    fireEvent.click(screen.getByLabelText("Elegir todos los artículos"));
+    fireEvent.click(screen.getByLabelText("Seleccionar todos los artículos"));
     expect(screen.getByRole("button", { name: "Etiquetas" })).toBeInTheDocument();
     for (const nombre of ["Cambiar datos", "Copiar", "Eliminar"]) expect(screen.queryByRole("button", { name: nombre })).toBeNull();
     for (const nombre of ["Importar", "Exportar fichas", "+ Nuevo artículo"]) expect(screen.queryByRole("button", { name: nombre })).toBeNull();

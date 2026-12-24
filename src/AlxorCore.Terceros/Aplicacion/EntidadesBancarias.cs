@@ -247,7 +247,7 @@ public sealed class MaestroEntidadesBancarias
         if (e.Estandar)
         {
             return Resultado.Fallo(Error.Conflicto("entidad_bancaria.estandar",
-                $"«{e.Nombre}» es de la lista estándar y no se elimina: dala de baja para que no se proponga."));
+                $"«{e.Nombre}» es de la lista estándar y no se puede eliminar: dala de baja para que no se proponga."));
         }
 
         var uso = await UsoInternoAsync(e, ct).ConfigureAwait(false);

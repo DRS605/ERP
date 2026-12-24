@@ -131,7 +131,7 @@ export function fusionarBancos(existente: FilaCuenta[], local: FilaCuenta[]): Fi
 /** Errores que se ven sin ir al servidor (el IBAN se comprueba al salir del campo). */
 export function revisarBancos(filas: FilaCuenta[]): { mensaje: string; clave: string } | null {
   const vacia = filas.find((f) => f.iban.trim() === "");
-  if (vacia) return { mensaje: "Cuenta bancaria: escribe el IBAN o quita la cuenta.", clave: vacia.clave };
+  if (vacia) return { mensaje: "Cuenta bancaria: indica el IBAN o quita la cuenta.", clave: vacia.clave };
   const mala = filas.find((f) => f.comprobacion && !f.comprobacion.valido);
   if (mala) return { mensaje: mala.comprobacion?.error ?? `El IBAN ${formatearIban(mala.iban)} no es válido.`, clave: mala.clave };
   const vistas = new Set<string>();
@@ -280,8 +280,8 @@ export async function guardarBancosDeFicha(bancos: BancosFicha, sujeto: string |
 }
 
 const USOS: Record<UsoCuenta, { pill: string; casilla: string }> = {
-  cobros: { pill: "Cobros", casilla: "Predeterminada para cobrarle (domiciliar sus recibos)" },
-  pagos: { pill: "Pagos", casilla: "Predeterminada para pagarle (transferencias y confirming)" },
+  cobros: { pill: "Cobros", casilla: "Predeterminada para cobros (recibos domiciliados)" },
+  pagos: { pill: "Pagos", casilla: "Predeterminada para pagos (transferencias y confirming)" },
 };
 
 interface Props {

@@ -25,11 +25,11 @@ export function MotivosIncidencia() {
   const columnas: Columna<MotivoIncidencia>[] = [
     { clave: "codigo", titulo: "Código", render: (m) => <span className="mono">{m.codigo}</span> },
     { clave: "nombre", titulo: "Motivo", valor: (m) => m.nombre, render: (m) => <><strong>{m.nombre}</strong>{!m.activo && <span className="pill err marca-baja">De baja</span>}</> },
-    { clave: "usos", titulo: "Se usa en", filtro: "opciones", render: usos },
-    { clave: "destino", titulo: "Qué se hace con ello", filtro: "opciones", render: (m) => (m.paraDevoluciones ? nombreDestino(m.destino) : "") },
-    { clave: "compensacion", titulo: "Si reclaman, se propone", filtro: "opciones", render: (m) => (m.paraReclamaciones && m.compensacion && m.compensacion !== "Nada" ? nombreCompensacion(m.compensacion) : "") },
-    { clave: "envases", titulo: "Son envases", filtro: "opciones", render: (m) => (m.esDeEnvases ? "Sí" : "No") },
-    { clave: "explicacion", titulo: "Pide explicación", filtro: "opciones", render: (m) => (m.pideExplicacion ? "Sí" : "No") },
+    { clave: "usos", titulo: "Uso", filtro: "opciones", render: usos },
+    { clave: "destino", titulo: "Destino", filtro: "opciones", render: (m) => (m.paraDevoluciones ? nombreDestino(m.destino) : "") },
+    { clave: "compensacion", titulo: "Compensación propuesta", filtro: "opciones", render: (m) => (m.paraReclamaciones && m.compensacion && m.compensacion !== "Nada" ? nombreCompensacion(m.compensacion) : "") },
+    { clave: "envases", titulo: "Envases", filtro: "opciones", render: (m) => (m.esDeEnvases ? "Sí" : "No") },
+    { clave: "explicacion", titulo: "Exige explicación", filtro: "opciones", render: (m) => (m.pideExplicacion ? "Sí" : "No") },
   ];
 
   function hecho(mensaje: string) {
@@ -81,7 +81,7 @@ function EditarMotivo({ motivo, onCerrar, onHecho }: { motivo: MotivoIncidencia 
   if (eliminando) {
     return (
       <Confirmacion titulo={`Eliminar «${motivo?.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setEliminando(false)}>
-        Solo se puede si no está en ningún documento. Si lo está, dalo de baja y dejará de ofrecerse.
+        Solo es posible sin documentos. En otro caso, dalo de baja.
       </Confirmacion>
     );
   }
@@ -91,14 +91,14 @@ function EditarMotivo({ motivo, onCerrar, onHecho }: { motivo: MotivoIncidencia 
         <Campo etiqueta="Código" id="mi_codigo"><input id="mi_codigo" className="mono" maxLength={10} value={form.codigo} onChange={(e) => poner({ codigo: e.target.value })} /></Campo>
         <Campo etiqueta="Nombre" id="mi_nombre" ancho={4}><input id="mi_nombre" maxLength={80} value={form.nombre} onChange={(e) => poner({ nombre: e.target.value })} /></Campo>
         <fieldset className="campo ancho-6 grupo-casillas">
-          <legend>Se usa en</legend>
+          <legend>Uso</legend>
           {casilla("paraDevoluciones", "Devoluciones")}
           {casilla("paraReclamaciones", "Reclamaciones")}
         </fieldset>
       </div>
       {form.paraDevoluciones && (
         <fieldset className="elegir-destino grupo-casillas">
-          <legend>Qué se hace con lo que vuelve</legend>
+          <legend>Destino de la mercancía</legend>
           {DESTINOS.map((d) => (
             <label key={d.valor} className="casilla">
               <input type="radio" name="mi_destino" checked={form.destino === d.valor} onChange={() => poner({ destino: d.valor as DestinoDevolucion })} />
@@ -107,20 +107,20 @@ function EditarMotivo({ motivo, onCerrar, onHecho }: { motivo: MotivoIncidencia 
           ))}
         </fieldset>
       )}
-      {form.paraDevoluciones && casilla("esDeEnvases", "Lo que vuelve son envases o embalajes, no la mercancía")}
+      {form.paraDevoluciones && casilla("esDeEnvases", "Envases o embalajes, sin mercancía")}
       {form.paraReclamaciones && (
         <div className="rejilla">
-          <Campo etiqueta="Si reclaman por él, se propone" id="mi_compensacion" ancho={4}>
+          <Campo etiqueta="Compensación propuesta" id="mi_compensacion" ancho={4}>
             <select id="mi_compensacion" value={form.compensacion ?? ""} onChange={(e) => poner({ compensacion: (e.target.value || null) as Compensacion | null })}>
-              <option value="">Nada: que lo decida quien conteste</option>
+              <option value="">A decidir en la resolución</option>
               {COMPENSACIONES.filter((c) => c.valor !== "Nada").map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
             </select>
           </Campo>
         </div>
       )}
-      {form.paraReclamaciones && casilla("esFalta", "Es porque no les llegó: no hay nada que devolver")}
-      {casilla("pideExplicacion", "Hay que explicar qué ha pasado")}
-      {motivo && casilla("activo", "Se ofrece en los documentos nuevos")}
+      {form.paraReclamaciones && casilla("esFalta", "Mercancía no recibida, sin devolución")}
+      {casilla("pideExplicacion", "Exige explicación")}
+      {motivo && casilla("activo", "Disponible en documentos nuevos")}
       {motivo && <button type="button" className="btn small terciario peligro" onClick={() => setEliminando(true)}>Eliminar el motivo</button>}
     </Modal>
   );

@@ -39,8 +39,8 @@ export function CampoDivisa({ form, poner, maestros: { divisas }, divisa: { mone
   const [poniendo, setPoniendo] = useState(false);
   const { aplicado, delDia } = moneda;
   const suya = divisas.find((d) => d.codigo === form.divisa);
-  const elDelDia = delDia && `El del ${fecha(delDia.fecha)}: ${textoCambio(delDia.porEuro, delDia.divisa)}`;
-  const nota = moneda.acordado || aplicado === null || aplicado === delDia?.porEuro ? elDelDia : `El que tenía: ${textoCambio(aplicado, form.divisa)}`;
+  const elDelDia = delDia && `Cambio del ${fecha(delDia.fecha)}: ${textoCambio(delDia.porEuro, delDia.divisa)}`;
+  const nota = moneda.acordado || aplicado === null || aplicado === delDia?.porEuro ? elDelDia : `Guardado: ${textoCambio(aplicado, form.divisa)}`;
   return (
     <>
       <Campo etiqueta="Divisa" id="dv_divisa">
@@ -52,7 +52,7 @@ export function CampoDivisa({ form, poner, maestros: { divisas }, divisa: { mone
           {nota && <span className="dato-menor">{nota}</span>}
           {delDia === null && !moneda.acordado && aplicado === null && (
             <span className="dato-menor mal" role="alert">
-              No hay ninguno para ese día.{suya && sesion.tienePermiso("empresa.ajustes") && <> <button type="button" className="enlace" onClick={() => setPoniendo(true)}>Ponerlo</button></>}
+              Sin tipo de cambio para esa fecha.{suya && sesion.tienePermiso("empresa.ajustes") && <> <button type="button" className="enlace" onClick={() => setPoniendo(true)}>Registrar tipo de cambio</button></>}
             </span>
           )}
         </Campo>
@@ -65,7 +65,7 @@ export function CampoDivisa({ form, poner, maestros: { divisas }, divisa: { mone
 /** Lo que es en euros el total de un documento que está en otra moneda. @param enEuros El que se declara. Sin él es aproximado: la factura redondea cada línea. */
 export function EnEuros({ total, enEuros }: { total: number; enEuros?: number }) {
   const { divisa, aplicado } = useMonedaEnUso();
-  return divisa === EURO || !aplicado ? null : <p className="nota-totales">{enEuros === undefined ? "Unos" : "Son"} {eur(enEuros ?? total / aplicado)}, a {textoCambio(aplicado, divisa)}.</p>;
+  return divisa === EURO || !aplicado ? null : <p className="nota-totales">Contravalor{enEuros === undefined && " estimado"}: {eur(enEuros ?? total / aplicado)} ({textoCambio(aplicado, divisa)})</p>;
 }
 
 /** En una lista en euros, lo que es en la moneda del documento si es otra. */

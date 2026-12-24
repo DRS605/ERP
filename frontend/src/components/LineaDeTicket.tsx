@@ -34,9 +34,9 @@ export function LineaDeTicket({ linea, prevista, impuestos, general, onGuardar, 
   const [c, p, d] = [numero(cantidad), numero(precio), numero(descuento) ?? 0];
 
   function guardar() {
-    if (libre && !descripcion.trim()) throw new Error("Escribe qué es.");
-    if (c === null || c <= 0) throw new Error("La cantidad tiene que ser más de cero.");
-    if ((libre || aMano.precio) && (p === null || p < 0)) throw new Error("Escribe su precio.");
+    if (libre && !descripcion.trim()) throw new Error("Indica el concepto.");
+    if (c === null || c <= 0) throw new Error("La cantidad debe ser mayor que cero.");
+    if ((libre || aMano.precio) && (p === null || p < 0)) throw new Error("Indica su precio.");
     if (d < 0 || d > 100) throw new Error("El descuento va de 0 a 100 %.");
     onGuardar({
       descripcion: descripcion.trim(), cantidad: redondear(c, 3), precioConIva: libre || aMano.precio ? redondear(p!) : null,
@@ -58,12 +58,12 @@ export function LineaDeTicket({ linea, prevista, impuestos, general, onGuardar, 
         </Campo>
         {libre && <Campo etiqueta="IVA" id="lt_iva" ancho={3}><SelectorIva id="lt_iva" valor={codigoIva} opciones={impuestos} onCambio={setCodigoIva} /></Campo>}
       </div>
-      {fijo && <p className="nota-campo" role="note">Su tarifa no deja cambiar el precio.</p>}
+      {fijo && <p className="nota-campo" role="note">La tarifa no permite cambiar el precio.</p>}
       {!libre && !fijo && (aMano.precio || aMano.descuento) && (
-        <p><button type="button" className="enlace" onClick={() => onGuardar({ descripcion: linea!.descripcion, cantidad: c && c > 0 ? redondear(c, 3) : linea!.cantidad, precioConIva: null, descuento: null, codigoIva: null })}>Volver al precio de su tarifa</button></p>
+        <p><button type="button" className="enlace" onClick={() => onGuardar({ descripcion: linea!.descripcion, cantidad: c && c > 0 ? redondear(c, 3) : linea!.cantidad, precioConIva: null, descuento: null, codigoIva: null })}>Aplicar precio de tarifa</button></p>
       )}
-      {c !== null && c > 0 && p !== null && <p className="nota-totales">Quedaría en {eur(redondear(c * redondear(p) * (1 - d / 100)))}{d > 0 && ` con el ${tantoPorCiento(d)} de descuento`}.</p>}
-      {onQuitar && <p><button type="button" className="btn small terciario peligro" onClick={onQuitar}>Quitar del ticket</button></p>}
+      {c !== null && c > 0 && p !== null && <p className="nota-totales">Resultado {eur(redondear(c * redondear(p) * (1 - d / 100)))}{d > 0 && ` con el ${tantoPorCiento(d)} de descuento`}.</p>}
+      {onQuitar && <p><button type="button" className="btn small terciario peligro" onClick={onQuitar}>Eliminar línea</button></p>}
     </Modal>
   );
 }

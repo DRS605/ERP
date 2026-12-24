@@ -14,7 +14,7 @@ namespace AlxorCore.Facturacion.Aplicacion;
 public sealed record CartaDeEntrega(Guid Id, string NumeroCompleto, DateOnly FechaExpedicion, string Documento, int Envios)
 {
     /// <summary>Cómo se saca de ella un documento que hay que cambiar o anular.</summary>
-    internal string ComoSeQuita => Envios > 1 ? "quítalo de la carta antes, o anúlala" : "anúlala antes";
+    internal string ComoSeQuita => Envios > 1 ? "retira antes el albarán de la carta o anúlala" : "anúlala antes";
 }
 
 /// <summary>Un albarán con el que no se ha hecho ninguna carta de porte, o una factura que ha entregado mercancía sin albarán.</summary>
@@ -152,7 +152,7 @@ public sealed class CartaDesdeDocumentos
         var pedidos = c.SusEnvios();
         if (pedidos.Count > CartaPorte.MaximoEnvios)
         {
-            return Resultado.Fallo<CartaCompletada>(Error.Validacion("cartaporte.demasiados_envios", $"Una carta de porte lleva como mucho {CartaPorte.MaximoEnvios} envíos."));
+            return Resultado.Fallo<CartaCompletada>(Error.Validacion("cartaporte.demasiados_envios", $"Una carta de porte admite {CartaPorte.MaximoEnvios} envíos como máximo."));
         }
 
         var leidos = new List<(EnvioCartaComando Envio, Entrega? Entrega)>();
@@ -185,13 +185,13 @@ public sealed class CartaDesdeDocumentos
                 continue;
             }
 
-            sinMercancia = $"{entrega!.Nombre} solo lleva servicios";
+            sinMercancia = $"{entrega!.Nombre} solo contiene servicios";
             avisos.Add($"{sinMercancia}: no va en la carta.");
         }
 
         if (envios.Count == 0)
         {
-            return Resultado.Fallo<CartaCompletada>(Error.Validacion("cartaporte.sin_mercancia", $"{sinMercancia}: no hay nada que transportar."));
+            return Resultado.Fallo<CartaCompletada>(Error.Validacion("cartaporte.sin_mercancia", $"{sinMercancia}: sin mercancía que transportar."));
         }
 
         // Lo que dicen todos igual lo dice la carta. De dónde sale lo de algunos puede no saberse.
@@ -245,7 +245,7 @@ public sealed class CartaDesdeDocumentos
         var albaranes = f.Lineas.Where(l => l.AlbaranId is not null).Select(l => l.AlbaranNumero).Distinct().ToList();
         if (albaranes.Count > 0 && !suyas.Exists(l => l.ProductoId is not null))
         {
-            return No("factura_con_albaran", $"Lo de la factura {f.NumeroCompleto} se entregó con {(albaranes.Count == 1 ? "el albarán" : "los albaranes")} {string.Join(", ", albaranes)}: haz la carta con {(albaranes.Count == 1 ? "él" : "ellos")}.");
+            return No("factura_con_albaran", $"La factura {f.NumeroCompleto} se entregó con {(albaranes.Count == 1 ? "el albarán" : "los albaranes")} {string.Join(", ", albaranes)}: crea la carta con {(albaranes.Count == 1 ? "él" : "ellos")}.");
         }
 
         // Con artículos, lo demás que lleve la factura son conceptos que se cobran: portes, descuentos…
@@ -253,7 +253,7 @@ public sealed class CartaDesdeDocumentos
         var reciben = mercancia.DistinctBy(l => l.EntregadoAId).ToList();
         if (reciben.Count > 1)
         {
-            return No("factura_varios_clientes", $"Lo de la factura {f.NumeroCompleto} lo reciben varios clientes ({string.Join(", ", reciben.Select(l => l.EntregadoANombre ?? f.ClienteNombre))}): haz la carta con un envío para cada uno.");
+            return No("factura_varios_clientes", $"La factura {f.NumeroCompleto} tiene varios destinatarios ({string.Join(", ", reciben.Select(l => l.EntregadoANombre ?? f.ClienteNombre))}): crea la carta con un envío para cada uno.");
         }
 
         var recibe = reciben is [{ EntregadoAId: not null } otro] ? otro : null;
@@ -331,7 +331,7 @@ public sealed class CartaDesdeDocumentos
                 .DistinctBy(x => x.TransportistaId?.ToString() ?? x.TransportistaNombre!.Trim().ToUpperInvariant()).ToList();
             if (suyos.Count > 1)
             {
-                avisos.Add($"Los documentos llevan transportistas distintos ({string.Join(", ", suyos.Select(x => x.TransportistaNombre))}): elige el que hace este transporte.");
+                avisos.Add($"Los documentos tienen transportistas distintos ({string.Join(", ", suyos.Select(x => x.TransportistaNombre))}): selecciona el de este transporte.");
                 return new CartaCompletada(c, numeros, ProponerTransportista: false);
             }
 
@@ -363,7 +363,7 @@ public sealed class CartaDesdeDocumentos
         var escritos = valores.Where(v => !string.IsNullOrEmpty(v)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (escritos.Count > 1)
         {
-            avisos.Add($"Los documentos llevan {distintos} ({string.Join(", ", escritos)}): elige {cual}.");
+            avisos.Add($"Los documentos tienen {distintos} ({string.Join(", ", escritos)}): selecciona {cual}.");
         }
 
         return escritos is [var unico] ? unico : null;

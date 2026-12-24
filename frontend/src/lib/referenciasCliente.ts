@@ -54,9 +54,9 @@ export function porQueNoVale(r: ReferenciaCliente, hoy: string): string {
 
 /** Dónde está cada dato en el fichero del cliente. */
 export const CAMPOS_REFERENCIA: { campo: CampoTarifa; nombre: string }[] = [
-  { campo: "CodigoCliente", nombre: "Código que da el cliente" },
-  { campo: "NombreCliente", nombre: "Nombre que le da" },
-  { campo: "CodigoBarrasCliente", nombre: "Código de barras que le pone" },
+  { campo: "CodigoCliente", nombre: "Código del cliente" },
+  { campo: "NombreCliente", nombre: "Nombre del cliente" },
+  { campo: "CodigoBarrasCliente", nombre: "Código de barras del cliente" },
   { campo: "Codigo", nombre: "Nuestro código" },
   { campo: "CodigoBarras", nombre: "Código de barras del artículo" },
 ];

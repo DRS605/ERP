@@ -143,7 +143,7 @@ internal static class FichaAgricultor
         if (uso is null)
         {
             return Resultado.Fallo(Error.Validacion("agricultor.impuesto_desconocido",
-                $"El tipo de IVA «{agricultor.CodigoImpuesto}» no existe en la empresa o está inactivo: elige uno de Tipos de IVA."));
+                $"El tipo de IVA «{agricultor.CodigoImpuesto}» no existe en la empresa o está inactivo: selecciona uno de Tipos de IVA."));
         }
 
         if (agricultor.Regimen == RegimenAgricultor.Reagp && uso != UsoCodigoIva.CompensacionAgraria)
@@ -444,13 +444,13 @@ public sealed class ProveedorAgricultor
         if (agricultor.SujetoId is null || proveedor.SujetoId != agricultor.SujetoId)
         {
             return Resultado.Fallo<Proveedor>(Error.Validacion("agricultor.proveedor_otro_nif",
-                $"«{proveedor.Nombre}» es otra persona u otra empresa: al agricultor solo se le compra con una ficha de proveedor de su mismo NIF."));
+                $"«{proveedor.Nombre}» tiene otro NIF: el agricultor requiere una ficha de proveedor con su mismo NIF."));
         }
 
         if (proveedor.EsAcreedor)
         {
             return Resultado.Fallo<Proveedor>(Error.Validacion("agricultor.proveedor_acreedor",
-                $"«{proveedor.Nombre}» es una ficha de acreedor: al agricultor se le compra con una ficha de proveedor."));
+                $"«{proveedor.Nombre}» es una ficha de acreedor: el agricultor requiere una ficha de proveedor."));
         }
 
         return Resultado.Ok(proveedor);
@@ -479,7 +479,7 @@ public sealed class ProveedorAgricultor
         if (fichas.Count > 1)
         {
             return Resultado.Fallo<Proveedor>(Error.Conflicto("agricultor.proveedor_elegir",
-                $"Su NIF tiene {fichas.Count} fichas de proveedor: elige con cuál se le compra."));
+                $"Su NIF tiene {fichas.Count} fichas de proveedor: selecciona la que se usa para las compras."));
         }
 
         if (fichas.Count == 1 && await _proveedores.ObtenerPorIdAsync(fichas[0], ct).ConfigureAwait(false) is { } existente)
@@ -490,7 +490,7 @@ public sealed class ProveedorAgricultor
         if (string.IsNullOrWhiteSpace(agricultor.NifFiscal))
         {
             return Resultado.Fallo<Proveedor>(Error.Validacion("agricultor.proveedor_sin_nif",
-                "Para crearle la ficha de proveedor hace falta su NIF: escríbelo en la pestaña Datos."));
+                "Para crearle la ficha de proveedor se requiere su NIF: indícalo en la pestaña Datos."));
         }
 
         var datos = new DatosProveedor(

@@ -58,7 +58,7 @@ public sealed class LeerCodigoArticulo
         var lectura = LectorCodigos.Interpretar(codigo, _reloj.Hoy);
         if (lectura is null)
         {
-            return Fallo(Error.Validacion("producto.codigo_vacio", "Lee o escribe un código."));
+            return Fallo(Error.Validacion("producto.codigo_vacio", "Lee o indica un código."));
         }
 
         if (lectura.Sscc is not null)

@@ -26,7 +26,7 @@ export function RecuperarIva({ facturas, onHecho, onCerrar }: Props) {
   const numeros = new Map(facturas.map((f) => [f.facturaId, f.numero]));
 
   async function emitir() {
-    if (!alDia) throw new Error(error || "Espera a que se calculen las rectificativas.");
+    if (!alDia) throw new Error(error || "Calculando las rectificativas.");
     const r = await api.post<RecuperacionesHechas>("/iva-impagados", { ...cuerpo, motivo: motivo.trim() || null });
     if (r.hechas.length > 0) toast(r.hechas.length === 1 ? `Rectificativa ${r.hechas[0].numero} emitida.` : `${r.hechas.length} rectificativas emitidas.`, "ok");
     // Lo que no ha salido se queda a la vista.
@@ -36,23 +36,23 @@ export function RecuperarIva({ facturas, onHecho, onCerrar }: Props) {
 
   if (fallos.length > 0) {
     return (
-      <Modal titulo="Recuperar el IVA" onCerrar={() => onHecho({ hechas: [], fallos })}>
+      <Modal titulo="Recuperar IVA" onCerrar={() => onHecho({ hechas: [], fallos })}>
         <div className="aviso error aviso-lista" role="alert"><p>No se ha podido recuperar el IVA de {fallos.length === 1 ? "un cliente" : `${fallos.length} clientes`}:</p><ul>{fallos.map((f) => <li key={f.clienteNombre + f.motivo}><strong>{f.clienteNombre}</strong>: {f.motivo}</li>)}</ul></div>
       </Modal>
     );
   }
   const avisos = [...new Set((prevista ?? []).flatMap((p) => p.rectificativa.avisos))];
   return (
-    <Modal titulo="Recuperar el IVA" textoGuardar={prevista && prevista.length > 1 ? `Emitir ${prevista.length} rectificativas` : "Emitir la rectificativa"} onGuardar={emitir} onCerrar={onCerrar} ancho={760}>
+    <Modal titulo="Recuperar IVA" textoGuardar={prevista && prevista.length > 1 ? `Emitir ${prevista.length} rectificativas` : "Emitir la rectificativa"} onGuardar={emitir} onCerrar={onCerrar} ancho={760}>
       <div className="rejilla">
         <Campo etiqueta="Fecha" id="ri_fecha" ancho={2} obligatorio><input id="ri_fecha" type="date" max={hoyIso()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo>
-        <Campo etiqueta="Explicación que sale en la rectificativa" id="ri_motivo" ancho={4}><input id="ri_motivo" maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
+        <Campo etiqueta="Explicación impresa en la rectificativa" id="ri_motivo" ancho={4}><input id="ri_motivo" maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {!prevista ? !error && <p className="vacio-ficha">Calculando…</p> : (
         <div className="tabla-desplazable">
-          <table className={`tabla-ficha${alDia ? "" : " calculando"}`} aria-label="Rectificativas que van a salir">
-            <thead><tr><th>Cliente</th><th>Por</th><th>Facturas</th><th className="num">Base</th><th className="num">IVA que se recupera</th></tr></thead>
+          <table className={`tabla-ficha${alDia ? "" : " calculando"}`} aria-label="Rectificativas a emitir">
+            <thead><tr><th>Cliente</th><th>Por</th><th>Facturas</th><th className="num">Base</th><th className="num">IVA recuperado</th></tr></thead>
             <tbody>
               {prevista.map((p) => {
                 const { dinero } = dineroEn(p.rectificativa.divisa);
@@ -72,7 +72,7 @@ export function RecuperarIva({ facturas, onHecho, onCerrar }: Props) {
         </div>
       )}
       {avisos.map((a) => <p key={a} className="aviso">{a}</p>)}
-      <p className="nota-campo" role="note">La venta no cambia y el cliente sigue debiendo la base. Después hay que mandarle la rectificativa y comunicársela a Hacienda antes de un mes, con el modelo 952.</p>
+      <p className="nota-campo" role="note">El cliente sigue debiendo la base. La rectificativa se debe enviar al cliente y comunicar a la AEAT en el plazo de un mes, con el modelo 952.</p>
     </Modal>
   );
 }

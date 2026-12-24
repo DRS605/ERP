@@ -67,7 +67,7 @@ export function FormasPago() {
     { clave: "medio", titulo: "Medio", filtro: "opciones", render: (f) => etiquetaMedio(f.medio) },
     { clave: "uso", titulo: "Uso", filtro: "opciones", render: (f) => <span className="pill">{etiquetaUso(f.uso)}</span> },
     { clave: "plazos", titulo: "Vencimientos", render: (f) => f.resumenPlazos },
-    { clave: "auto", titulo: "Al emitir", filtro: "opciones", valor: (f) => (f.registrarPagoAutomatico ? "Sí" : "No"), render: (f) => (f.registrarPagoAutomatico ? <span className="pill ok">Se da por cobrado o pagado</span> : "—") },
+    { clave: "auto", titulo: "Cobro o pago al emitir", filtro: "opciones", valor: (f) => (f.registrarPagoAutomatico ? "Sí" : "No"), render: (f) => (f.registrarPagoAutomatico ? <span className="pill ok">Automático</span> : "—") },
   ];
   // Orden y filtros de la tabla: se conservan al abrir una ficha y marcan el anterior y el siguiente.
   const tabla = useTabla(columnas, filtradas);
@@ -122,7 +122,7 @@ export function FormasPago() {
                 nombres={["forma de pago", "formas de pago"]}
                 claveFila={(f) => f.id}
                 onFila={abrir}
-                vacio={busqueda || filtro !== "todas" ? "Ninguna coincide con la búsqueda." : "Aún no hay formas de pago. Crea la primera."}
+                vacio={busqueda || filtro !== "todas" ? "Sin resultados." : "No hay formas de pago."}
               />
             </div>
           )}

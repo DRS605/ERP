@@ -453,8 +453,8 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public Resultado PuedeCambiarse() => Estado switch
     {
         EstadoPresupuesto.Borrador => Resultado.Ok(),
-        EstadoPresupuesto.Enviado => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"El cliente ya tiene el presupuesto {NumeroCompleto}: para ofrecerle otra cosa, haz una versión nueva.")),
-        EstadoPresupuesto.Rechazado => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"El presupuesto {NumeroCompleto} está rechazado: haz una versión nueva o vuelve a abrirlo.")),
+        EstadoPresupuesto.Enviado => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"El presupuesto {NumeroCompleto} ya se ha enviado: para modificarlo, crea una versión nueva.")),
+        EstadoPresupuesto.Rechazado => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"El presupuesto {NumeroCompleto} está rechazado: crea una versión nueva o vuelve a abrirlo.")),
         EstadoPresupuesto.Sustituido => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"Del presupuesto {NumeroCompleto} ya hay una versión más nueva.")),
         _ => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"El presupuesto {NumeroCompleto} ya está aceptado y no se puede cambiar.")),
     };
@@ -470,7 +470,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         if (fecha.Year != Fecha.Year)
         {
-            return Resultado.Fallo(Error.Validacion("presupuesto.otro_anio", $"El número {NumeroCompleto} es de {Fecha.Year}: para otro año, haz uno nuevo."));
+            return Resultado.Fallo(Error.Validacion("presupuesto.otro_anio", $"El número {NumeroCompleto} es de {Fecha.Year}: para otro año, crea uno nuevo."));
         }
 
         if (validez < fecha)
@@ -519,7 +519,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         {
             if (!Abierto)
             {
-                return Resultado.Fallo(Error.Conflicto("presupuesto.no_abierto", $"El presupuesto {NumeroCompleto} ya no está pendiente: hasta cuándo valía no cambia."));
+                return Resultado.Fallo(Error.Conflicto("presupuesto.no_abierto", $"El presupuesto {NumeroCompleto} no está pendiente: su validez no se modifica."));
             }
 
             if (validez < Fecha)
@@ -551,7 +551,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     {
         if (Estado != EstadoPresupuesto.Enviado)
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.no_enviado", $"El presupuesto {NumeroCompleto} no está pendiente de que conteste el cliente."));
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_enviado", $"El presupuesto {NumeroCompleto} no está pendiente de respuesta del cliente."));
         }
 
         (Estado, EnviadoEn, EnviadoA) = (EstadoPresupuesto.Borrador, null, null);
@@ -571,8 +571,8 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             return Resultado.Fallo<Presupuesto>(Error.Conflicto("presupuesto.sin_version", Estado switch
             {
                 EstadoPresupuesto.Borrador => $"El presupuesto {NumeroCompleto} aún es un borrador: cámbialo directamente.",
-                EstadoPresupuesto.Sustituido => $"Del presupuesto {NumeroCompleto} ya hay una versión más nueva: hazla de la última.",
-                _ => $"El presupuesto {NumeroCompleto} ya está aceptado: para ofrecerle algo más, haz uno nuevo.",
+                EstadoPresupuesto.Sustituido => $"El presupuesto {NumeroCompleto} tiene una versión posterior: crea la nueva a partir de la última.",
+                _ => $"El presupuesto {NumeroCompleto} ya está aceptado: para una nueva oferta, crea otro.",
             }));
         }
 
@@ -608,7 +608,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     /// <summary>Se puede borrar: es un borrador que el cliente no ha visto.</summary>
     public Resultado PuedeBorrarse() => Estado == EstadoPresupuesto.Borrador ? Resultado.Ok()
-        : Resultado.Fallo(Error.Conflicto("presupuesto.no_borrable", $"El presupuesto {NumeroCompleto} no es un borrador: si ya no interesa, recházalo."));
+        : Resultado.Fallo(Error.Conflicto("presupuesto.no_borrable", $"El presupuesto {NumeroCompleto} no es un borrador: si no procede, recházalo."));
 
     /// <summary>Como estaba antes de aceptarlo o rechazarlo.</summary>
     private EstadoPresupuesto Pendiente() => EnviadoEn is null ? EstadoPresupuesto.Borrador : EstadoPresupuesto.Enviado;
@@ -618,13 +618,13 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     /// <summary>Se puede facturar entero: nada de él se ha pedido ni entregado.</summary>
     public Resultado PuedeAceptarse() => Abierto ? Resultado.Ok() : Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador",
         ConPedidos ? $"El presupuesto {NumeroCompleto} ya está en un pedido: se factura desde él."
-        : ConEntregas ? $"El presupuesto {NumeroCompleto} ya se está entregando con albaranes: lo que falta se recupera en otro albarán, y se facturan ellos."
+        : ConEntregas ? $"El presupuesto {NumeroCompleto} ya tiene albaranes: el resto se entrega con otro albarán y la factura se emite desde ellos."
         : NoRecuperable()));
 
     /// <summary>Lo que queda de él puede pasar a un pedido.</summary>
     public Resultado PuedePedirse() => !Recuperable ? Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador", NoRecuperable()))
         : ConPendiente ? Resultado.Ok()
-        : Resultado.Fallo(Error.Conflicto("presupuesto.nada_pendiente", $"Al presupuesto {NumeroCompleto} no le queda nada: todo está ya en un pedido, entregado o cerrado."));
+        : Resultado.Fallo(Error.Conflicto("presupuesto.nada_pendiente", $"El presupuesto {NumeroCompleto} no tiene cantidades pendientes: está todo en pedidos, entregado o cerrado."));
 
     private string NoRecuperable() => Estado switch
     {
@@ -687,8 +687,8 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             if (suyas.Sum(e => e.Cantidad) > linea.Pendiente)
             {
                 return Resultado.Fallo(Error.Validacion("presupuesto.entrega_excede", linea.Pendiente > 0m || linea.CantidadPedida == 0m
-                    ? $"De «{linea.Descripcion}» quedan {linea.Pendiente.EnEspanol()} {que} en el presupuesto {NumeroCompleto}."
-                    : $"Lo de «{linea.Descripcion}» del presupuesto {NumeroCompleto} ya está en un pedido."));
+                    ? $"«{linea.Descripcion}»: quedan {linea.Pendiente.EnEspanol()} {que} en el presupuesto {NumeroCompleto}."
+                    : $"«{linea.Descripcion}» del presupuesto {NumeroCompleto} ya está en un pedido."));
             }
         }
 
@@ -740,7 +740,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     {
         if (Abierto)
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.nada_pedido", $"Del presupuesto {NumeroCompleto} no se ha pedido ni entregado nada: si el cliente no lo quiere, recházalo."));
+            return Resultado.Fallo(Error.Conflicto("presupuesto.nada_pedido", $"El presupuesto {NumeroCompleto} no tiene pedidos ni entregas: si el cliente no lo acepta, recházalo."));
         }
 
         if (!Recuperable)
@@ -756,7 +756,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         var suyas = _lineas.Where(l => l.Pendiente > 0m && lineaIds?.Contains(l.Id) != false).ToList();
         if (suyas.Count == 0)
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.nada_pendiente", lineaIds is null ? $"Al presupuesto {NumeroCompleto} no le queda nada pendiente." : "De eso ya no queda nada pendiente."));
+            return Resultado.Fallo(Error.Conflicto("presupuesto.nada_pendiente", lineaIds is null ? $"El presupuesto {NumeroCompleto} no tiene cantidades pendientes." : "No quedan cantidades pendientes."));
         }
 
         suyas.ForEach(l => l.Cerrar(CabeceraPresupuesto.Recortar(motivo, LongitudMaximaMotivo)));
@@ -786,7 +786,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         if (!_lineas.Exists(l => l.CantidadCerrada > 0m))
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.no_rechazado", $"El presupuesto {NumeroCompleto} no está rechazado ni tiene nada cerrado."));
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_rechazado", $"El presupuesto {NumeroCompleto} no está rechazado ni tiene cantidades cerradas."));
         }
 
         _lineas.ForEach(l => l.Abrir());

@@ -168,11 +168,11 @@ export const filtrosApi = ({ estado, ...resto }: FiltrosAlbaranes) => ({ ...rest
 export const pagadorDe = (a: Pick<ResumenAlbaran, "clienteId" | "facturarAId">) => a.facturarAId ?? a.clienteId;
 /** Por qué no se pueden facturar juntos; null si se puede. */
 export function impedimentoFacturar(albaranes: Pick<ResumenAlbaran, "clienteId" | "facturarAId" | "estado" | "numeroCompleto" | "divisa">[]): string | null {
-  if (albaranes.length === 0) return "Elige qué albaranes se facturan.";
+  if (albaranes.length === 0) return "Selecciona los albaranes a facturar.";
   const sinPrecio = albaranes.filter((a) => a.estado === "PendienteValorar");
   if (sinPrecio.length > 0) return `${sinPrecio.map((a) => a.numeroCompleto).join(", ")} ${sinPrecio.length === 1 ? "tiene" : "tienen"} líneas sin precio.`;
-  if (new Set(albaranes.map(pagadorDe)).size > 1) return "Se facturan a varios clientes: cada factura va a uno solo.";
-  if (new Set(albaranes.map((a) => a.divisa ?? EURO)).size > 1) return "No están en la misma moneda: cada factura va en una sola.";
+  if (new Set(albaranes.map(pagadorDe)).size > 1) return "Los albaranes se facturan a clientes distintos: se necesita una factura por cliente.";
+  if (new Set(albaranes.map((a) => a.divisa ?? EURO)).size > 1) return "Los albaranes tienen divisas distintas: se necesita una factura por divisa.";
   return null;
 }
 

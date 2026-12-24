@@ -22,7 +22,7 @@ export function NivelesStock({ estado, proveedores, unidad }: Props) {
   const donde = (f: FilaNivel) => (f.almacenId ? almacen(f.almacenId) : "Toda la empresa");
   const como = (f: FilaNivel) => {
     const multiplo = numeroDeTexto(f.multiplo) ?? 0;
-    const de = f.reponer === "Traspaso" ? `Se trae de ${almacen(f.almacenOrigenId)}` : f.proveedorId ? `Se compra a ${proveedores.find((p) => p.id === f.proveedorId)?.nombre ?? "un proveedor"}` : "Se compra al habitual";
+    const de = f.reponer === "Traspaso" ? `Traspaso desde ${almacen(f.almacenOrigenId)}` : f.proveedorId ? `Compra a ${proveedores.find((p) => p.id === f.proveedorId)?.nombre ?? "un proveedor"}` : "Compra al proveedor habitual";
     return multiplo > 0 ? `${de}, de ${cantidad(multiplo)} en ${cantidad(multiplo)}` : de;
   };
   function anadir() {
@@ -33,18 +33,18 @@ export function NivelesStock({ estado, proveedores, unidad }: Props) {
     <>
       <h3 className="seccion-ficha">Reposición por almacén o temporada</h3>
       {estado.fallo ? (
-        <p className="ayuda-error" role="alert">No se han podido leer sus niveles: vuelve a abrir la ficha para cambiarlos.</p>
+        <p className="ayuda-error" role="alert">No se han podido leer los niveles. Abre de nuevo la ficha.</p>
       ) : estado.cargando ? (
         <p className="vacio-ficha">Cargando…</p>
       ) : (
         <>
-          {filas.length === 0 && <p className="vacio-ficha">Los niveles de arriba valen para todo lo que hay en la empresa.</p>}
+          {filas.length === 0 && <p className="vacio-ficha">Los niveles generales se aplican a las existencias de toda la empresa.</p>}
           {filas.length > 0 && (
             <div className="tabla-desplazable">
               <table className="tabla-ficha tabla-niveles" aria-label="Niveles por almacén o temporada">
                 <thead>
                   <tr>
-                    <th>Almacén</th><th>Cuándo</th><th className="num">Mínimo</th><th className="num">Máximo</th><th>Punto de pedido</th><th>Cómo</th><th aria-label="Acciones" />
+                    <th>Almacén</th><th>Vigencia</th><th className="num">Mínimo</th><th className="num">Máximo</th><th>Punto de pedido</th><th>Reposición</th><th aria-label="Acciones" />
                   </tr>
                 </thead>
                 <tbody>
@@ -53,11 +53,11 @@ export function NivelesStock({ estado, proveedores, unidad }: Props) {
                     return (
                       <tr key={f.clave}>
                         <td data-titulo="Almacén"><strong>{donde(f)}</strong></td>
-                        <td data-titulo="Cuándo">{temporada(f)}</td>
+                        <td data-titulo="Fecha">{temporada(f)}</td>
                         <td data-titulo="Mínimo" className="num">{f.minimo && cantidadCon(numeroDeTexto(f.minimo) ?? 0, unidad)}</td>
                         <td data-titulo="Máximo" className="num">{f.maximo && cantidadCon(numeroDeTexto(f.maximo) ?? 0, unidad)}</td>
                         <td data-titulo="Punto de pedido">{conCuanto(f, unidad)}</td>
-                        <td data-titulo="Cómo">{como(f)}</td>
+                        <td data-titulo="Reposición">{como(f)}</td>
                         <td className="acciones-fila">
                           {puede && (
                             <>
@@ -123,22 +123,22 @@ function DialogoNivel({ fila, filas, estado, proveedores, unidad, onCerrar, onAc
             {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta="Cuándo" id="nv_cuando">
+        <Campo etiqueta="Fecha" id="nv_cuando">
           <select id="nv_cuando" value={f.desdeMes ? "temporada" : ""} onChange={(e) => poner(e.target.value ? { desdeMes: "1", hastaMes: "12" } : { desdeMes: "", hastaMes: "" })}>
             <option value="">Todo el año</option>
             <option value="temporada">En una temporada</option>
           </select>
         </Campo>
         {f.desdeMes && <>{mes("desdeMes", "Desde")}{mes("hastaMes", "Hasta")}</>}
-        <h3 className="seccion-ficha">Cuánto debe haber{unidad ? `, en ${unidadPara(2, unidad)}` : ""}</h3>
+        <h3 className="seccion-ficha">Niveles{unidad ? `, en ${unidadPara(2, unidad)}` : ""}</h3>
         {numero("minimo", "Stock mínimo")}
         {numero("maximo", "Stock máximo")}
         {numero("stockSeguridad", "Stock de seguridad")}
-        {numero("puntoPedido", "Punto de pedido", f.puntoPedido.trim() ? undefined : "Vacío, sale del consumo, el plazo y la seguridad.")}
+        {numero("puntoPedido", "Punto de pedido", f.puntoPedido.trim() ? undefined : "Vacío, se calcula con el consumo, el plazo y el stock de seguridad.")}
         {numero("plazoEntregaDias", "Plazo (días)", f.plazoEntregaDias.trim() || f.reponer === "Traspaso" ? undefined : "Vacío, el de la ficha.")}
         {numero("multiplo", "En múltiplos de")}
-        <h3 className="seccion-ficha">Cómo se repone</h3>
-        <Campo etiqueta="Se repone" id="nv_reponer">
+        <h3 className="seccion-ficha">Reposición</h3>
+        <Campo etiqueta="Reposición" id="nv_reponer">
           <select id="nv_reponer" value={f.reponer} onChange={(e) => poner({ reponer: e.target.value as FilaNivel["reponer"], almacenOrigenId: origenes.length === 1 ? origenes[0].id : f.almacenOrigenId })}>
             <option value="Compra">Comprando</option>
             {f.almacenId && origenes.length > 0 && <option value="Traspaso">Con un traspaso</option>}
@@ -147,7 +147,7 @@ function DialogoNivel({ fila, filas, estado, proveedores, unidad, onCerrar, onAc
         {f.reponer === "Traspaso" ? (
           <Campo etiqueta="Desde el almacén" id="nv_origen" ancho={4}>
             <select id="nv_origen" value={f.almacenOrigenId} onChange={(e) => poner({ almacenOrigenId: e.target.value })}>
-              <option value="">Elegir</option>
+              <option value="">Seleccionar</option>
               {origenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
             </select>
           </Campo>

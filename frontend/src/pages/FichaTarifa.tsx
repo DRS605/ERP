@@ -78,7 +78,7 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
         return;
       }
       const creada = await api.post<Tarifa>("/tarifas", cuerpo);
-      if (creada) onCreada(creada, `Tarifa «${creada.nombre}» dada de alta. Pon sus precios.`);
+      if (creada) onCreada(creada, `Tarifa «${creada.nombre}» creada. Asigna los precios.`);
     } catch (e) {
       throw new ErrorFicha(e instanceof Error ? e.message : "No se pudo guardar.", "datos");
     }
@@ -98,7 +98,7 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
 
   async function copiar() {
     if (!editando) return;
-    if (!copia.nombre.trim()) throw new Error("Escribe el nombre de la tarifa nueva.");
+    if (!copia.nombre.trim()) throw new Error("Indica el nombre de la tarifa nueva.");
     const nueva = await api.post<Tarifa>(`/tarifas/${editando.id}/copia`, { nombre: copia.nombre.trim(), codigo: copia.codigo.trim() || null });
     setDialogo(null);
     if (nueva) onCreada(nueva, `Tarifa «${nueva.nombre}» creada con los precios de «${editando.nombre}».`);
@@ -150,7 +150,7 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
           <Campo etiqueta="Nombre" id="tv_nombre" ancho={3} obligatorio>
             <input id="tv_nombre" maxLength={120} value={form.nombre} onChange={(e) => set("nombre", e.target.value)} />
           </Campo>
-          <Campo etiqueta="La usan" id="tv_empresa" ancho={2}>
+          <Campo etiqueta="Ámbito" id="tv_empresa" ancho={2}>
             <select id="tv_empresa" value={form.soloEstaEmpresa ? "una" : "todas"} onChange={(e) => set("soloEstaEmpresa", e.target.value === "una")}>
               <option value="todas">Todas las empresas del grupo</option>
               <option value="una">Solo {empresa?.razonSocial ?? "esta empresa"}</option>
@@ -159,7 +159,7 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
           <Campo etiqueta="Descripción" id="tv_descripcion" ancho={6}>
             <input id="tv_descripcion" maxLength={400} value={form.descripcion} onChange={(e) => set("descripcion", e.target.value)} />
           </Campo>
-          <h3 className="seccion-ficha">Cuándo se aplica</h3>
+          <h3 className="seccion-ficha">Vigencia</h3>
           <Campo etiqueta="Desde" id="tv_desde" ancho={2}>
             <input id="tv_desde" type="date" value={form.fechaInicio} onChange={(e) => set("fechaInicio", e.target.value)} />
           </Campo>
@@ -169,10 +169,10 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
           <div className="campo ancho-6 campo-casilla">
             <label className="casilla" htmlFor="tv_defecto">
               <input id="tv_defecto" type="checkbox" checked={form.esDefecto} onChange={(e) => set("esDefecto", e.target.checked)} />
-              Tarifa por defecto: se aplica a los clientes que no tienen otra
+              Tarifa por defecto: se aplica a los clientes sin tarifa asignada
             </label>
           </div>
-          <h3 className="seccion-ficha">Sus precios</h3>
+          <h3 className="seccion-ficha">Precios</h3>
           <Campo etiqueta="Divisa" id="tv_divisa" ancho={2}>
             <select id="tv_divisa" value={form.divisa} onChange={(e) => set("divisa", e.target.value)}>
               {!divisas.some((d) => d.codigo === form.divisa) && <option>{form.divisa}</option>}
@@ -188,12 +188,12 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
           <div className="campo ancho-6 campo-casilla">
             <label className="casilla" htmlFor="tv_permite">
               <input id="tv_permite" type="checkbox" checked={form.permiteCambiarPrecio} onChange={(e) => set("permiteCambiarPrecio", e.target.checked)} />
-              Se puede cambiar el precio en el documento
+              Precio modificable en el documento
             </label>
           </div>
           {cambiaSentido && (
             <p className="nota-campo nota-fila" role="note">
-              Los precios que ya tiene no se convierten: siguen siendo los mismos números, ahora en {form.divisa} y {form.preciosConIva ? "con IVA" : "sin IVA"}.
+              Los precios existentes no se convierten: conservan su importe, ahora en {form.divisa} y {form.preciosConIva ? "con IVA" : "sin IVA"}.
             </p>
           )}
           {editando && <SeccionRegistro tercero={{ ...editando, activo: editando.activa }} prefijo="tv" />}
@@ -208,7 +208,7 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
               <TablaPrecios tarifa={editando} lineas={lineas} puedeEditar={puedeEditar} onAbrirArticulo={onAbrirArticulo} donde="la tarifa"
                 poner={(datos) => api.put<LineaPrecios>(`/tarifas/${editando.id}/precios`, datos)} calcular={(c) => api.post(`/tarifas/${editando.id}/calcular`, c)}
                 importar={(fichero) => api.post(`/tarifas/${editando.id}/importar`, fichero)} exportarComo={`tarifa-${editando.codigo ?? editando.nombre}`}
-                vacio="No tiene precios: se vende al de la ficha de cada artículo." onGuardado={() => { cargarLineas(); setVersiones((v) => v + 1); onCambio(); }}>
+                vacio="Sin precios: se aplica el de la ficha de cada artículo." onGuardado={() => { cargarLineas(); setVersiones((v) => v + 1); onCambio(); }}>
                 {ir && editando.activa && <button type="button" className="btn small secondary" onClick={() => ir(`/precios-venta?tarifa=${editando.id}`)}>Lista de precios</button>}
               </TablaPrecios>
             ),
@@ -233,19 +233,19 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
             <label htmlFor="tv_copia_codigo">Código</label>
             <input id="tv_copia_codigo" className="mono" maxLength={20} value={copia.codigo} onChange={(e) => setCopia((c) => ({ ...c, codigo: e.target.value }))} />
           </span>
-          Lleva los mismos datos y los precios que aún valen. Los clientes se quedan en la que tienen.
+          Copia los datos y los precios vigentes. Los clientes conservan su tarifa.
         </Confirmacion>
       )}
       {dialogo === "baja" && editando && (
         <Confirmacion titulo={`Dar de baja «${editando.nombre}»`} textoAceptar="Dar de baja" onAceptar={() => cambiarEstado(false)} onCancelar={() => setDialogo(null)}>
-          Deja de aplicarse desde ahora. {clientes?.length ? `Sus ${clientes.length === 1 ? "cliente pasa" : `${clientes.length} clientes pasan`} a la tarifa por defecto o al precio de la ficha. ` : ""}
-          Los documentos hechos no cambian.
+          La tarifa deja de aplicarse. {clientes?.length ? `${clientes.length === 1 ? "1 cliente pasa" : `${clientes.length} clientes pasan`} a la tarifa por defecto o al precio de ficha. ` : ""}
+          Los documentos emitidos no cambian.
         </Confirmacion>
       )}
       {dialogo === "eliminar" && editando && (
         clientes?.length ? (
           <Confirmacion titulo={`No se puede eliminar «${editando.nombre}»`} onCancelar={() => setDialogo(null)}>
-            La {clientes.length === 1 ? "tiene 1 cliente" : `tienen ${clientes.length} clientes`}. Ponles otra o dala de baja para que no se aplique.
+            La {clientes.length === 1 ? "tiene 1 cliente" : `tienen ${clientes.length} clientes`}. Asígnales otra o dala de baja.
           </Confirmacion>
         ) : (
           <Confirmacion titulo={`Eliminar «${editando.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>

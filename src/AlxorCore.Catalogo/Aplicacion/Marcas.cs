@@ -160,7 +160,7 @@ public sealed class MaestroMarcas
         var uso = (await _repositorio.ArticulosPorMarcaAsync(ct).ConfigureAwait(false)).GetValueOrDefault(id);
         if (uso > 0)
         {
-            return Resultado.Fallo(Error.Conflicto("marca.en_uso", $"«{m.Nombre}» la {Llevan(uso)}: unifícala con otra o dala de baja para que no se ofrezca."));
+            return Resultado.Fallo(Error.Conflicto("marca.en_uso", $"«{m.Nombre}» la {Llevan(uso)}: unifícala con otra o dala de baja."));
         }
 
         _repositorio.Eliminar(m);
@@ -185,7 +185,7 @@ public sealed class MaestroMarcas
 
         if (id == destinoId)
         {
-            return Resultado.Fallo<MarcaDto>(Error.Validacion("marca.unificar_misma", "Elige otra marca con la que unificarla."));
+            return Resultado.Fallo<MarcaDto>(Error.Validacion("marca.unificar_misma", "Selecciona la marca de destino."));
         }
 
         await _repositorio.PasarMarcaAsync(id, destinoId, destino.Nombre, ct).ConfigureAwait(false);
@@ -275,7 +275,7 @@ public sealed class MaestroMarcas
         if (uso > 0 || marcas.Count > 0)
         {
             var quien = uso > 0 ? $"lo {Llevan(uso)}" : marcas.Count == 1 ? $"es el de la marca {marcas[0]}" : $"es el de {marcas.Count} marcas";
-            return Resultado.Fallo(Error.Conflicto("fabricante.en_uso", $"«{f.Nombre}» {quien}: unifícalo con otro o dalo de baja para que no se ofrezca."));
+            return Resultado.Fallo(Error.Conflicto("fabricante.en_uso", $"«{f.Nombre}» {quien}: unifícalo con otro o dalo de baja."));
         }
 
         _repositorio.Eliminar(f);
@@ -300,7 +300,7 @@ public sealed class MaestroMarcas
 
         if (id == destinoId)
         {
-            return Resultado.Fallo<FabricanteDto>(Error.Validacion("fabricante.unificar_mismo", "Elige otro fabricante con el que unificarlo."));
+            return Resultado.Fallo<FabricanteDto>(Error.Validacion("fabricante.unificar_mismo", "Selecciona el fabricante de destino."));
         }
 
         await _repositorio.PasarFabricanteAsync(id, destinoId, destino.Nombre, ct).ConfigureAwait(false);
@@ -413,7 +413,7 @@ public sealed class MaestroMarcas
         var marca = eleccion.Id is { } id ? _marcas.Find(m => m.Id == id) : _marcas.Find(m => m.SeLlama(clave));
         if (marca is { Activa: false } && marca.Id != producto.MarcaId)
         {
-            return Resultado.Fallo<Marca?>(Error.Validacion("marca.de_baja", $"La marca «{marca.Nombre}» está de baja: reactívala en Marcas o elige otra."));
+            return Resultado.Fallo<Marca?>(Error.Validacion("marca.de_baja", $"La marca «{marca.Nombre}» está de baja: reactívala en Marcas o selecciona otra."));
         }
 
         if (marca is not null || eleccion.Id is not null)
@@ -443,7 +443,7 @@ public sealed class MaestroMarcas
         var fabricante = eleccion.Id is { } id ? fabricantes.Find(f => f.Id == id) : fabricantes.Find(f => f.SeLlama(clave));
         if (fabricante is { Activo: false } && fabricante.Id != producto.FabricanteId)
         {
-            return Resultado.Fallo<Fabricante?>(Error.Validacion("fabricante.de_baja", $"El fabricante «{fabricante.Nombre}» está de baja: reactívalo en Fabricantes o elige otro."));
+            return Resultado.Fallo<Fabricante?>(Error.Validacion("fabricante.de_baja", $"El fabricante «{fabricante.Nombre}» está de baja: reactívalo en Fabricantes o selecciona otro."));
         }
 
         if (fabricante is not null || eleccion.Id is not null)
@@ -480,7 +480,7 @@ public sealed class MaestroMarcas
 
         var fabricante = await _repositorio.FabricanteAsync(id, ct).ConfigureAwait(false);
         return fabricante is null ? Error.Validacion("marca.fabricante_no_valido", "El fabricante indicado no existe.")
-            : fabricante.Activo ? null : Error.Validacion("fabricante.de_baja", $"El fabricante «{fabricante.Nombre}» está de baja: reactívalo o elige otro.");
+            : fabricante.Activo ? null : Error.Validacion("fabricante.de_baja", $"El fabricante «{fabricante.Nombre}» está de baja: reactívalo o selecciona otro.");
     }
 
     private async Task<Error?> RevisarAsync(Fabricante f, CancellationToken ct)
@@ -507,7 +507,7 @@ public sealed class MaestroMarcas
         f.Poblacion, f.Provincia, f.Pais, f.Telefono, f.Email, f.Web, f.FueraDeLaUe, f.ResponsableNombre, f.ResponsableDireccion, f.ResponsableEmail, f.Observaciones, f.DatosPendientes, f.Activo,
         articulos.GetValueOrDefault(f.Id), marcas.OrderBy(m => m.Clave, StringComparer.Ordinal).Select(m => m.Nombre).ToList(), f.CreadoEn, f.ActualizadoEn);
 
-    private static string Llevan(int articulos) => articulos == 1 ? "lleva 1 artículo" : $"llevan {articulos} artículos";
+    private static string Llevan(int articulos) => articulos == 1 ? "tiene 1 artículo" : $"tienen {articulos} artículos";
 
     private static Error SinMarca() => Error.NoEncontrado("marca.no_encontrada", "La marca no existe.");
 

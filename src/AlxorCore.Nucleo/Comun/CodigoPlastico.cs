@@ -43,11 +43,11 @@ public static class CodigoPlastico
         if (cip.Length != Longitud || !cip.StartsWith("ES", StringComparison.Ordinal) || !cip[2..7].All(char.IsAsciiDigit) || !Actividades.Contains(cip[7..9])
             || !cip[9..12].All(char.IsAsciiDigit) || !char.IsAsciiLetterUpper(cip[12]))
         {
-            return $"El CIP {cip} no tiene la forma de los que da la Agencia Tributaria: ES, cinco cifras, la actividad (FP o AP), tres cifras y una letra.";
+            return $"El CIP {cip} no tiene el formato de la Agencia Tributaria: ES, cinco cifras, la actividad (FP o AP), tres cifras y una letra.";
         }
 
         return cip[7..9] != actividad && cip[7..9] != "RP"
-            ? $"El CIP {cip} es de {(cip[7..9] == Fabricante ? "fabricante" : "adquirente intracomunitario")}: lleva {cip[7..9]} y aquí va el que lleva {actividad}."
+            ? $"El CIP {cip} es de {(cip[7..9] == Fabricante ? "fabricante" : "adquirente intracomunitario")}: contiene {cip[7..9]} y se requiere {actividad}."
             : null;
     }
 

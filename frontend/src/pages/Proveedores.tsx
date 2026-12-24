@@ -191,12 +191,12 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
                 )}
                 vacio={
                   busqueda || filtroTipo
-                    ? "Ninguno coincide con la búsqueda."
+                    ? "Sin resultados."
                     : soloBloqueados
-                      ? "Ninguno tiene bloqueos ni avisos vigentes."
+                      ? "Sin bloqueos ni avisos vigentes."
                     : clase === "acreedores"
-                      ? "Aún no hay acreedores. Da de alta el primero."
-                      : "Aún no hay proveedores. Crea el primero."
+                      ? "No hay acreedores."
+                      : "No hay proveedores."
                 }
               />
             </div>

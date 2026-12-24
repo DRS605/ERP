@@ -108,7 +108,7 @@ export function CuentasBancarias() {
       {cuentas === null && !error && <p className="muted">Cargando…</p>}
       {cuentas && (
         <div className="tarjeta-lista">
-          <DataTable nombres={["cuenta", "cuentas"]} exportarComo="cuentas-bancarias" columnas={columnas} filas={cuentas} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="Aún no hay cuentas bancarias." />
+          <DataTable nombres={["cuenta", "cuentas"]} exportarComo="cuentas-bancarias" columnas={columnas} filas={cuentas} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="No hay cuentas bancarias." />
         </div>
       )}
 
@@ -132,7 +132,7 @@ export function CuentasBancarias() {
             <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap", justifyContent: "flex-end" }}>
               <button type="button" className="btn small secondary" onClick={eliminar} style={{ color: "var(--neg)" }}>Eliminar</button>
               <button type="button" className="btn small secondary" onClick={ajustarSaldo}>Ajustar saldo</button>
-              {!editando.predeterminada && <button type="button" className="btn small secondary" onClick={predeterminada}>Hacer predeterminada</button>}
+              {!editando.predeterminada && <button type="button" className="btn small secondary" onClick={predeterminada}>Marcar como predeterminada</button>}
             </div>
           )}
         </Modal>

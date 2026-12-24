@@ -138,7 +138,7 @@ public sealed class RegularizarExistencias
         if (ultima is not null && ultima.Id != id)
         {
             return Resultado.Fallo<RegularizacionDetalleDto>(Error.Conflicto("existencias.hay_posterior",
-                $"Anula antes la del {ultima.Fecha:dd/MM/yyyy}: partió del saldo que dejó esta."));
+                $"Anula antes la del {ultima.Fecha:dd/MM/yyyy}: parte del saldo de esta."));
         }
 
         if (await FechaCerradaAsync(empresaId, regularizacion.Fecha, ct).ConfigureAwait(false) is { } cerrada)
@@ -222,7 +222,7 @@ public sealed class RegularizarExistencias
         }
 
         Avisar(avisos, articulos.Where(a => a.Cantidad < 0m), "con stock negativo: no se valora", "con stock negativo: no se valoran");
-        Avisar(avisos, articulos.Where(a => a.Cantidad > 0m && a.CosteUnitario == 0m), "sin coste: vale 0", "sin coste: valen 0");
+        Avisar(avisos, articulos.Where(a => a.Cantidad > 0m && a.CosteUnitario == 0m), "sin coste: valor 0", "sin coste: valor 0");
         return new Calculo(metodo, lineas, articulos, avisos);
     }
 
@@ -274,19 +274,19 @@ public sealed class RegularizarExistencias
     {
         if ((await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false))?.Modo != ModoContabilidad.Completo)
         {
-            return Error.Conflicto("existencias.modo_simple", "La empresa lleva la contabilidad en modo Simple, sin asientos. Pásala a Completo para regularizar existencias.");
+            return Error.Conflicto("existencias.modo_simple", "La empresa usa la contabilidad en modo Simple, sin asientos. Cámbiala a Completo para regularizar existencias.");
         }
 
         if (fecha > _reloj.Hoy)
         {
-            return Error.Validacion("existencias.fecha_futura", "No se puede regularizar a una fecha que no ha llegado: aún pueden cambiar las existencias.");
+            return Error.Validacion("existencias.fecha_futura", "No se puede regularizar a una fecha futura.");
         }
 
         if (ultima is not null && fecha <= ultima.Fecha)
         {
             return Error.Conflicto("existencias.fecha_anterior", fecha == ultima.Fecha
-                ? $"Las existencias ya están regularizadas a {fecha:dd/MM/yyyy}. Para cambiarlas, anula esa regularización y haz otra."
-                : $"Hay una regularización posterior, a {ultima.Fecha:dd/MM/yyyy}: anúlala antes o elige una fecha más reciente.");
+                ? $"Las existencias ya están regularizadas a {fecha:dd/MM/yyyy}. Para cambiarlas, anula esa regularización y crea otra."
+                : $"Hay una regularización posterior, a {ultima.Fecha:dd/MM/yyyy}: anúlala antes o selecciona una fecha más reciente.");
         }
 
         return await FechaCerradaAsync(empresaId, fecha, ct).ConfigureAwait(false);

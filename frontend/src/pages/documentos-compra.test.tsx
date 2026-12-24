@@ -140,7 +140,7 @@ describe("Gastos con recibo de compensación o autofactura", () => {
     expect(screen.getByText("Pendiente de la firma del titular")).toBeInTheDocument();
     expect(screen.getByText("Lugar de la entrega: Almacén de la cooperativa")).toBeInTheDocument();
     cambiar("Fecha de la firma", "2026-03-12");
-    fireEvent.click(screen.getByText("Anotar firma"));
+    fireEvent.click(screen.getByText("Registrar firma"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/gastos/g1/firma", { fecha: "2026-03-12" }));
     expect(await screen.findByText("Firmado por el titular")).toBeInTheDocument();
     expect(screen.getByText("Quitar firma")).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe("Gastos con recibo de compensación o autofactura", () => {
     expect(screen.getByText("Aceptada por el proveedor")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Quitar firma"));
     await waitFor(() => expect(del).toHaveBeenCalledWith("/gastos/g2/firma"));
-    expect(await screen.findByText("Anotar conformidad")).toBeInTheDocument();
+    expect(await screen.findByText("Registrar conformidad")).toBeInTheDocument();
   });
 
   it("al editar un recibo el número y la fecha quedan fijos y no viajan; sí el lugar", async () => {

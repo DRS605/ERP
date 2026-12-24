@@ -38,7 +38,7 @@ internal sealed class TiposBancoCentralEuropeo : ITiposBancoCentralEuropeo
         catch (Exception ex) when (ex is HttpRequestException or XmlException or UriFormatException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             return Resultado.Fallo<IReadOnlyList<CambioPublicado>>(Error.Conflicto("divisa.bce_no_responde",
-                "No se han podido traer los tipos de cambio del Banco Central Europeo. Mira si el servidor tiene salida a Internet, prueba más tarde o ponlos a mano."));
+                "No se han podido importar los tipos de cambio del Banco Central Europeo. Comprueba la conexión a Internet del servidor, inténtalo más tarde o indícalos manualmente."));
         }
     }
 

@@ -470,7 +470,7 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<ReclamacionVenta>(no.Error);
         }
 
-        nueva.Apuntar("La da de alta.", quien, ahora);
+        nueva.Apuntar("Alta.", quien, ahora);
         return Resultado.Ok(nueva);
     }
 
@@ -481,12 +481,12 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
         var texto = Recortar(descripcion, LongitudMaximaDescripcion);
         if (texto is null)
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.sin_descripcion", "Escribe lo que reclama el cliente."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.sin_descripcion", "Indica la reclamación del cliente."));
         }
 
         if (!Enum.IsDefined(canal))
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.canal", "Di cómo ha llegado la reclamación."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.canal", "Indica la vía de recepción de la reclamación."));
         }
 
         if ((motivo.Id, texto, canal) == (MotivoId, Descripcion, Canal))
@@ -517,7 +517,7 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
         {
             if (l.Cantidad <= 0m || l.Cantidad > l.Vendida)
             {
-                return Resultado.Fallo(Error.Validacion("reclamacion.cantidad", $"De «{l.Descripcion}» puede reclamar hasta {l.Vendida.EnEspanol()}, que es lo que llevaba."));
+                return Resultado.Fallo(Error.Validacion("reclamacion.cantidad", $"«{l.Descripcion}»: se pueden reclamar hasta {l.Vendida.EnEspanol()}, la cantidad entregada."));
             }
 
             if (l.Lote is { } lote && lote.Trim().Length > LineaAlbaranVenta.LongitudMaximaLote)
@@ -528,8 +528,8 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
             if (l.Importe is { } importe && (importe < 0m || importe > new LineaReclamacionVenta(Guid.Empty, 0, l).BaseVendida))
             {
                 return Resultado.Fallo(Error.Validacion("reclamacion.importe", l.PrecioUnitario is null
-                    ? $"«{l.Descripcion}» se entregó sin precio: ponlo antes en el albarán."
-                    : $"Por «{l.Descripcion}» no puede reclamar más de lo que costó, {moneda.Formatear(new LineaReclamacionVenta(Guid.Empty, 0, l).BaseVendida)} sin impuestos."));
+                    ? $"«{l.Descripcion}» se entregó sin precio: indícalo antes en el albarán."
+                    : $"«{l.Descripcion}»: el importe reclamado no puede superar su valor, {moneda.Formatear(new LineaReclamacionVenta(Guid.Empty, 0, l).BaseVendida)} sin impuestos."));
             }
         }
 
@@ -546,7 +546,7 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
     {
         if (contestarAntesDe is { } dia && dia < Fecha)
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.plazo", "El plazo para contestar no puede acabar antes de que reclamara."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.plazo", "El plazo de respuesta no puede ser anterior a la reclamación."));
         }
 
         ContestarAntesDe = contestarAntesDe;
@@ -573,7 +573,7 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(quien);
         if (string.IsNullOrWhiteSpace(texto))
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.apunte_vacio", "Escribe qué se ha hecho o qué se ha hablado."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.apunte_vacio", "Indica la anotación."));
         }
 
         if (texto.Trim().Length > ApunteReclamacion.LongitudMaxima)
@@ -603,7 +603,7 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
     {
         if (cuantos > AdjuntoReclamacion.Maximo)
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.adjuntos", $"Una reclamación lleva como mucho {AdjuntoReclamacion.Maximo} fotos y documentos."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.adjuntos", $"Una reclamación admite {AdjuntoReclamacion.Maximo} fotos y documentos como máximo."));
         }
 
         NumeroAdjuntos = cuantos;
@@ -625,7 +625,7 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
 
         if (Recortar(respuesta, LongitudMaximaRespuesta) is not { } texto)
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.sin_respuesta", "Escribe lo que se le contesta al cliente."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.sin_respuesta", "Indica la respuesta al cliente."));
         }
 
         var deCada = decisiones.GroupBy(d => d.LineaId).ToDictionary(g => g.Key, g => g.Last());
@@ -665,16 +665,16 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
     {
         CompensacionReclamacion.Nada => null,
         CompensacionReclamacion.Abono when linea.PrecioUnitario is null =>
-            Error.Validacion("reclamacion.sin_precio", $"«{linea.Descripcion}» se entregó sin precio: ponlo antes en el albarán para poder abonar algo."),
+            Error.Validacion("reclamacion.sin_precio", $"«{linea.Descripcion}» se entregó sin precio: indícalo antes en el albarán para poder abonarla."),
         CompensacionReclamacion.Abono => Redondeo.Dos(d.Importe) > 0m && Redondeo.Dos(d.Importe) <= linea.BaseVendida ? null
-            : Error.Validacion("reclamacion.importe", $"De «{linea.Descripcion}» se le puede abonar hasta lo que costó, {Moneda.Formatear(linea.BaseVendida)} sin impuestos."),
+            : Error.Validacion("reclamacion.importe", $"«{linea.Descripcion}»: el abono no puede superar su importe, {Moneda.Formatear(linea.BaseVendida)} sin impuestos."),
         CompensacionReclamacion.Reposicion when ClienteId is null =>
-            Error.Validacion("reclamacion.sin_cliente", "Es de un ticket sin cliente: no se le puede hacer un albarán para reponerle nada."),
+            Error.Validacion("reclamacion.sin_cliente", "Venta de un ticket sin cliente: no admite un albarán de reposición."),
         CompensacionReclamacion.Reposicion or CompensacionReclamacion.Devolucion when !linea.Mercancia =>
-            Error.Validacion("reclamacion.no_es_mercancia", $"«{linea.Descripcion}» no es mercancía: solo se le puede abonar un importe."),
+            Error.Validacion("reclamacion.no_es_mercancia", $"«{linea.Descripcion}» no es mercancía: solo admite abono de importe."),
         CompensacionReclamacion.Reposicion or CompensacionReclamacion.Devolucion => d.Cantidad > 0m && d.Cantidad <= linea.Cantidad ? null
-            : Error.Validacion("reclamacion.cantidad", $"De «{linea.Descripcion}» reclama {linea.Cantidad.EnEspanol()}: di cuánto se le {(d.Compensacion is CompensacionReclamacion.Reposicion ? "repone" : "quita")}, sin pasar de ahí."),
-        _ => Error.Validacion("reclamacion.compensacion", $"Di qué se hace con «{linea.Descripcion}»."),
+            : Error.Validacion("reclamacion.cantidad", $"«{linea.Descripcion}» tiene {linea.Cantidad.EnEspanol()} reclamadas: indica la cantidad que se le {(d.Compensacion is CompensacionReclamacion.Reposicion ? "repone" : "quita")}, sin pasar de ahí."),
+        _ => Error.Validacion("reclamacion.compensacion", $"Indica la resolución de «{linea.Descripcion}»."),
     };
 
     /// <summary>Anota lo que le compensa un documento.</summary>
@@ -688,12 +688,12 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
 
         if (partes.Count == 0)
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.nada_que_compensar", "Di qué se compensa."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.nada_que_compensar", "Indica las líneas a compensar."));
         }
 
         if (!Caben(documento, partes))
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.compensa_de_mas", $"Se quiere compensar más de lo que falta de la reclamación {NumeroCompleto}."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.compensa_de_mas", $"El importe a compensar supera el pendiente de la reclamación {NumeroCompleto}."));
         }
 
         _compensaciones.AddRange(partes.Select(p => new CompensacionDeReclamacion(documento, documentoId, numero, fecha, p)));
@@ -756,12 +756,12 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
         {
             _compensaciones.AddRange(antes);
             Recontar();
-            return Resultado.Fallo(Error.Validacion("reclamacion.compensa_de_mas", $"Se quiere compensar más de lo que falta de la reclamación {NumeroCompleto}."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.compensa_de_mas", $"El importe a compensar supera el pendiente de la reclamación {NumeroCompleto}."));
         }
 
         _compensaciones.AddRange(partes.Select(p => new CompensacionDeReclamacion(documento, documentoId, numero, fecha, p)));
         Recontar();
-        Apuntar($"Cambia lo que compensa con {numero}.", quien, ahora);
+        Apuntar($"Compensación modificada con {numero}.", quien, ahora);
         return Resultado.Ok();
     }
 
@@ -769,8 +769,8 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
     {
         EstadoReclamacionVenta.PorCompensar => Resultado.Ok(),
         EstadoReclamacionVenta.Anulada => Resultado.Fallo(EstaAnulada()),
-        EstadoReclamacionVenta.Abierta or EstadoReclamacionVenta.EnEstudio => Resultado.Fallo(Error.Conflicto("reclamacion.sin_resolver", $"La reclamación {NumeroCompleto} aún no tiene respuesta: decide antes qué se le reconoce.")),
-        _ => Resultado.Fallo(Error.Conflicto("reclamacion.nada_que_compensar", $"En la reclamación {NumeroCompleto} no queda nada por compensar.")),
+        EstadoReclamacionVenta.Abierta or EstadoReclamacionVenta.EnEstudio => Resultado.Fallo(Error.Conflicto("reclamacion.sin_resolver", $"La reclamación {NumeroCompleto} no tiene respuesta: indica antes la resolución.")),
+        _ => Resultado.Fallo(Error.Conflicto("reclamacion.nada_que_compensar", $"La reclamación {NumeroCompleto} no tiene importes pendientes de compensar.")),
     };
 
     /// <summary>Se cierra sin compensarle lo que falta.</summary>
@@ -783,12 +783,12 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
 
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.sin_motivo", "Indica por qué no se le compensa lo que falta."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.sin_motivo", "Indica el motivo del cierre sin compensación."));
         }
 
         Estado = EstadoReclamacionVenta.Cerrada;
         (MotivoCierre, CerradaEn) = (Recortar(motivo, LongitudMaximaMotivoCierre), ahora);
-        Apuntar("La cierra sin compensar lo que faltaba.", quien, ahora);
+        Apuntar("Cerrada sin compensar el importe pendiente.", quien, ahora);
         return Resultado.Ok();
     }
 
@@ -805,7 +805,7 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
 
         if (SinResolver || (_compensaciones.Count > 0 && MotivoCierre is null))
         {
-            return Resultado.Fallo(Error.Conflicto("reclamacion.no_cerrada", SinResolver ? $"La reclamación {NumeroCompleto} no está cerrada." : $"Lo de la reclamación {NumeroCompleto} ya se le ha compensado: si reclama otra cosa, haz otra."));
+            return Resultado.Fallo(Error.Conflicto("reclamacion.no_cerrada", SinResolver ? $"La reclamación {NumeroCompleto} no está cerrada." : $"La reclamación {NumeroCompleto} ya está compensada: para otra incidencia, crea una nueva."));
         }
 
         (MotivoCierre, CerradaEn) = (null, null);
@@ -838,7 +838,7 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
 
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            return Resultado.Fallo(Error.Validacion("reclamacion.sin_motivo", "Indica por qué se anula."));
+            return Resultado.Fallo(Error.Validacion("reclamacion.sin_motivo", "Indica el motivo de la anulación."));
         }
 
         Estado = EstadoReclamacionVenta.Anulada;
@@ -868,7 +868,7 @@ public sealed class ReclamacionVenta : RaizAgregadoEmpresa<Guid>
     private void Apuntar(string texto, Autor quien, DateTimeOffset ahora) => _apuntes.Add(new ApunteReclamacion(_apuntes.Count + 1, texto, quien, ahora, automatico: true));
 
     private Error YaResuelta() => Estado is EstadoReclamacionVenta.Anulada ? EstaAnulada()
-        : Error.Conflicto("reclamacion.resuelta", $"La reclamación {NumeroCompleto} ya tiene respuesta: ábrela de nuevo para cambiar lo que reclama o lo que se le contesta.");
+        : Error.Conflicto("reclamacion.resuelta", $"La reclamación {NumeroCompleto} ya tiene respuesta: reábrela para modificar la reclamación o la respuesta.");
 
     private Error EstaAnulada() => Error.Conflicto("reclamacion.anulada", $"La reclamación {NumeroCompleto} está anulada.");
 

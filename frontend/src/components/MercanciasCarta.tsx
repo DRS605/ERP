@@ -25,7 +25,7 @@ const esGranel = (embalaje: string) => embalaje.trim().toLowerCase() === "granel
 function faltaDelArticulo(l: FilaMercancia): string {
   if (!l.productoId) return "";
   const falta = [
-    !l.embalaje.trim() ? "en qué va (o «Granel») y cuántos bultos son" : "",
+    !l.embalaje.trim() ? "el embalaje (o «Granel») y el número de bultos" : "",
     !leerNumero(l.pesoKg) ? "el peso, que no está en la ficha del artículo" : "",
   ].filter(Boolean);
   return falta.length ? `Falta ${falta.join(", y ")}.` : "";
@@ -181,7 +181,7 @@ export function MercanciasCarta({ lineas, onCambiar, envio, soloLectura }: Props
           ) : (
             <>
               <button type="button" className="btn small secondary" onClick={() => setBuscando(true)}>+ Añadir artículo</button>
-              <button type="button" className="btn small ghost" onClick={() => onCambiar((todas) => [...todas, mercanciaVacia()])}>+ Escribir otra mercancía</button>
+              <button type="button" className="btn small ghost" onClick={() => onCambiar((todas) => [...todas, mercanciaVacia()])}>+ Otra mercancía</button>
             </>
           )}
         </div>
@@ -203,7 +203,7 @@ export function ResumenCarga({ lineas, cargaUtil, avisosAdr }: {
   return (
     <>
       {cargaUtil && peso > cargaUtil.kilos && (
-        <div className="aviso" role="status">La mercancía pesa {numero(peso)} kg y {cargaUtil.de} puede llevar {numero(cargaUtil.kilos)} kg.</div>
+        <div className="aviso" role="status">Peso de la mercancía: {numero(peso)} kg. Carga útil de {cargaUtil.de}: {numero(cargaUtil.kilos)} kg.</div>
       )}
       {resumen && <CuadroAdr resumen={resumen} avisos={avisosAdr(resumen)} />}
     </>
@@ -235,7 +235,7 @@ function LineaAdr({ n, adr, onCambiar, onQuitar }: { n: string; adr: FilaAdr; on
         </span>
       </label>
       <label className="adr-regimen">
-        <span>Cómo va</span>
+        <span>Embalaje</span>
         <select aria-label={`Régimen ADR de la mercancía ${n}`} value={adr.regimen} onChange={(e) => onCambiar({ regimen: e.target.value as RegimenAdr })}>
           {REGIMENES_ADR.map((r) => <option key={r.valor} value={r.valor}>{r.nombre}</option>)}
         </select>
@@ -258,8 +258,8 @@ function CuadroAdr({ resumen, avisos }: { resumen: ResumenAdr; avisos: string[] 
       {resumen.categorias.length > 0 && (
         <p>
           {resumen.pideAdr
-            ? `Suma ${numero(resumen.puntos)} puntos${resumen.puntos > PUNTOS_MAXIMOS ? ` y pasa de ${numero(PUNTOS_MAXIMOS)}` : " y lleva mercancía de categoría 0"}: hacen falta el certificado ADR del conductor y los paneles naranja.`
-            : `Suma ${numero(resumen.puntos)} de ${numero(PUNTOS_MAXIMOS)} puntos: no hacen falta el certificado ADR del conductor ni los paneles naranja.`}
+            ? `${numero(resumen.puntos)} puntos${resumen.puntos > PUNTOS_MAXIMOS ? ` y pasa de ${numero(PUNTOS_MAXIMOS)}` : " y lleva mercancía de categoría 0"}: se requieren el certificado ADR del conductor y los paneles naranja.`
+            : `${numero(resumen.puntos)} de ${numero(PUNTOS_MAXIMOS)} puntos: sin certificado ADR del conductor ni paneles naranja.`}
         </p>
       )}
       {avisos.map((a) => <div key={a} className="aviso" role="status">{a}</div>)}
@@ -271,9 +271,9 @@ function CuadroAdr({ resumen, avisos }: { resumen: ResumenAdr; avisos: string[] 
 export function avisosTransporteAdr(d: { conductor: string; adrHasta: string; fechaCarga: string; vehiculoSinEquipo: string | null }): string[] {
   const dia = d.fechaCarga || hoyIso();
   return [
-    !d.conductor ? "Falta indicar el conductor, que ha de tener certificado ADR."
-      : !d.adrHasta ? `${d.conductor} no tiene puesto el certificado ADR.`
+    !d.conductor ? "Falta el conductor, que debe tener certificado ADR."
+      : !d.adrHasta ? `${d.conductor} no tiene certificado ADR en su ficha.`
         : d.adrHasta < dia ? `El certificado ADR de ${d.conductor} caducó el ${fecha(d.adrHasta)}.` : "",
-    d.vehiculoSinEquipo ? `${d.vehiculoSinEquipo} no tiene marcado el equipo ADR en la ficha del transportista.` : "",
+    d.vehiculoSinEquipo ? `${d.vehiculoSinEquipo} no tiene equipo ADR en la ficha del transportista.` : "",
   ].filter(Boolean);
 }

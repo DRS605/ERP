@@ -184,7 +184,7 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
         var limpio = codigo.Trim().ToUpperInvariant();
         if (limpio.Length > LongitudMaximaCodigo)
         {
-            return Resultado.Fallo<string?>(Error.Validacion("forma_pago.codigo_largo", $"El código de la forma de pago tiene como mucho {LongitudMaximaCodigo} caracteres."));
+            return Resultado.Fallo<string?>(Error.Validacion("forma_pago.codigo_largo", $"El código de la forma de pago admite {LongitudMaximaCodigo} caracteres como máximo."));
         }
 
         if (!limpio.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_'))
@@ -310,7 +310,7 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
 
         if (tramos.Count is < 2 or > PlazosMaximos)
         {
-            return Error.Validacion("forma_pago.tramos_numero", $"Con porcentajes por plazo hacen falta entre 2 y {PlazosMaximos} plazos (para uno solo, usa los días del primer vencimiento).");
+            return Error.Validacion("forma_pago.tramos_numero", $"Con porcentajes por plazo se requieren entre 2 y {PlazosMaximos} plazos (para uno solo, usa los días del primer vencimiento).");
         }
 
         for (var i = 0; i < tramos.Count; i++)
@@ -323,12 +323,12 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
 
             if (i > 0 && t.Dias < tramos[i - 1].Dias)
             {
-                return Error.Validacion("forma_pago.tramos_orden", $"Los plazos van en orden: el {i + 1} vence antes que el {i}.");
+                return Error.Validacion("forma_pago.tramos_orden", $"Los plazos deben estar en orden: el {i + 1} vence antes que el {i}.");
             }
 
             if (t.Porcentaje <= 0m || t.Porcentaje > 100m || decimal.Round(t.Porcentaje, 2) != t.Porcentaje)
             {
-                return Error.Validacion("forma_pago.tramo_porcentaje", $"El porcentaje del plazo {i + 1} debe ser mayor que 0 y como mucho 100, con dos decimales.");
+                return Error.Validacion("forma_pago.tramo_porcentaje", $"El porcentaje del plazo {i + 1} debe ser mayor que 0 y no superior a 100, con dos decimales.");
             }
         }
 

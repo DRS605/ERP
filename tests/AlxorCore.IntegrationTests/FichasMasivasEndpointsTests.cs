@@ -97,7 +97,7 @@ public sealed class FichasMasivasEndpointsTests : IClassFixture<FabricaApiPrueba
         {
             ("A1", "La cuenta «99999999» no existe en el plan contable ni cuelga de ninguna de sus cuentas."),
             ("A3", "Precio de venta: «treinta» no es un número."),
-            ("A4", "El tipo de IVA «IVA77» no existe en la empresa: créalo en Tipos de IVA o elige otro."),
+            ("A4", "El tipo de IVA «IVA77» no existe en la empresa: créalo en Tipos de IVA o selecciona otro."),
             ("A2", "El código «A2» está repetido: ya viene en la fila 3."),
         });
         var quedan = (await ArticulosAsync(c)).ToDictionary(a => a.GetProperty("referencia").GetString()!, a => a.GetProperty("precioUnitario").GetDecimal());

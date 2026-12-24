@@ -44,7 +44,7 @@ export function SerieDeUbicaciones({ almacenId, onCerrar, onCreadas }: Props) {
   return (
     <Modal titulo="Crear varias ubicaciones" ancho={820} onGuardar={crear} onCerrar={onCerrar} textoGuardar={n > 0 ? `Crear ${cuantasUbicaciones(n)}` : "Crear"}>
       <div className="rejilla">
-        <div className="campo ancho-6"><p className="nota-campo">En cada parte, un tramo (1-4, A-F, 01-12), varios separados por comas o un solo valor. La que no uses, en blanco.</p></div>
+        <div className="campo ancho-6"><p className="nota-campo">En cada parte, un tramo (1-4, A-F, 01-12), varios separados por comas o un solo valor. Deja en blanco las que no se usen.</p></div>
         {parte("zona", "Zona", 20)}{parte("pasillos", "Pasillos")}{parte("estanterias", "Estanterías")}{parte("alturas", "Alturas")}{parte("huecos", "Huecos")}{parte("separador", "Separador", 3)}
         <CamposComunes prefijo="se" form={form} onCambio={poner} />
         <Campo etiqueta="El recorrido empieza en" id="se_orden"><input id="se_orden" className="num" inputMode="numeric" autoComplete="off" value={form.ordenDesde} onChange={(e) => poner({ ordenDesde: e.target.value })} /></Campo>
@@ -52,7 +52,7 @@ export function SerieDeUbicaciones({ almacenId, onCerrar, onCreadas }: Props) {
       {error && <p className="aviso error" role="alert">{error}</p>}
       {previo && (
         <div className="previo-serie" aria-live="polite">
-          <p><strong>{n > 0 ? cuantasUbicaciones(n) : "Ninguna nueva"}</strong>{previo.existentes.length > 0 && `, y ${previo.existentes.length.toLocaleString("es-ES")} que ya ${previo.existentes.length === 1 ? "existe y se deja" : "existen y se dejan"} como ${previo.existentes.length === 1 ? "está" : "están"}`}</p>
+          <p><strong>{n > 0 ? cuantasUbicaciones(n) : "Sin ubicaciones nuevas"}</strong>{previo.existentes.length > 0 && `, y ${previo.existentes.length.toLocaleString("es-ES")} ${previo.existentes.length === 1 ? "existente, sin cambios" : "existentes, sin cambios"}`}</p>
           {n > 0 && <p className="mono">{n <= 12 ? previo.nuevas.join("  ") : `${previo.nuevas.slice(0, 8).join("  ")}  …  ${previo.nuevas.slice(-3).join("  ")}`}</p>}
         </div>
       )}

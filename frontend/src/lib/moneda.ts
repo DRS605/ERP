@@ -151,8 +151,8 @@ export function useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fech
       setLineas((ls) => lineasEnOtraMoneda(ls, factor));
       cargos.cambiar((cs) => cargosEnOtraMoneda(cs, factor));
     }
-    if (factor === null) toast(`Los precios que ya tenía se quedan como estaban, ahora en ${enPalabras(divisa)}: revísalos.`, "err");
-    else if (precios || cargos.lista.some((c) => conValor(c) && !c.porDefecto)) toast(`Los precios que ya tenía se han pasado a ${enPalabras(divisa)}.`);
+    if (factor === null) toast(`Los precios existentes conservan su importe, ahora en ${enPalabras(divisa)}. Revísalos.`, "err");
+    else if (precios || cargos.lista.some((c) => conValor(c) && !c.porDefecto)) toast(`Los precios existentes se han convertido a ${enPalabras(divisa)}.`);
   };
 }
 
@@ -213,4 +213,4 @@ export function useMonedaQueToca({ form, documentos, delPagador, poner, cambiarD
 
 /** Por qué no se puede juntar un documento con lo que ya hay de otros; vacío si se puede. */
 export const otraMoneda = (d: ConMoneda, puesta: string | undefined): string =>
-  puesta === undefined || (d.divisa ?? EURO) === puesta ? "" : `Está en ${enPalabras(d.divisa)}, y lo que ya se ha recuperado, en ${enPalabras(puesta)}: no se pueden juntar.`;
+  puesta === undefined || (d.divisa ?? EURO) === puesta ? "" : `Documento en ${enPalabras(d.divisa)} y líneas recuperadas en ${enPalabras(puesta)}: no se pueden combinar.`;

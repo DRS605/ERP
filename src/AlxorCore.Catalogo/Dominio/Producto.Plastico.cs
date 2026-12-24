@@ -48,20 +48,20 @@ public sealed partial class Producto
 
         if (!Enum.IsDefined(plastico.Clave))
         {
-            return Fallo("producto.plastico_clave", "Di qué es el plástico del artículo: un envase, un semielaborado o un cierre.");
+            return Fallo("producto.plastico_clave", "Indica la clase de producto de plástico del artículo: envase, semielaborado o cierre.");
         }
 
         if (!ImpuestoPlastico.ValeParaFicha(plastico.Regimen, plastico.Clave))
         {
             return Fallo("producto.plastico_regimen", plastico.Regimen == RegimenPlastico.OtroDestino
-                ? "Un envase no puede ir exento por destinarse a otra cosa: eso es para semielaborados y cierres (art. 75.g)."
+                ? "Un envase no puede quedar exento por destinarse a otro uso: esa exención es para semielaborados y cierres (art. 75.g)."
                 : "El régimen del impuesto del plástico no es válido.");
         }
 
         var (kg, reciclado) = (Seis(plastico.Kg), Seis(plastico.KgReciclado));
         if (kg is <= 0m or > KgPlasticoMaximo)
         {
-            return Fallo("producto.plastico_kg", "Indica los kilos de plástico que lleva una unidad del artículo.");
+            return Fallo("producto.plastico_kg", "Indica los kilos de plástico por unidad del artículo.");
         }
 
         if (reciclado < 0m || reciclado > kg)
@@ -72,7 +72,7 @@ public sealed partial class Producto
         var certificado = TextoCorto(plastico.Certificado, int.MaxValue);
         if (certificado is { Length: > LongitudMaximaCertificadoPlastico })
         {
-            return Fallo("producto.plastico_certificado_largo", $"El certificado del plástico reciclado tiene como mucho {LongitudMaximaCertificadoPlastico} caracteres.");
+            return Fallo("producto.plastico_certificado_largo", $"El certificado del plástico reciclado admite {LongitudMaximaCertificadoPlastico} caracteres como máximo.");
         }
 
         if (reciclado > 0m && certificado is null)

@@ -94,9 +94,9 @@ describe("Interfaz clásica: tipos de IVA de la empresa", () => {
     ] });
     ui.doc.body.insertAdjacentHTML("beforeend", `<div id="prueba">${await ui.win.panelCargosDefectoHtml()}</div>`);
     const filas = [...ui.doc.querySelectorAll("#prueba tbody tr")].map((f) => f.textContent!.replace(/\s+/g, " "));
-    expect(filas[0]).toContain("GestiónCargo5,00 €En una línea aparteIGIC7A Frutas Teide SL");
-    expect(filas[1]).toContain("EcotasaCargo0,05 € por kiloDentro del precioA todos los clientes");
-    expect(filas[2]).toContain("Rappel DesactivadoAbono−2,5 %En una línea aparteIGIC7A los de tipo Mayorista");
+    expect(filas[0]).toContain("GestiónIncremento5,00 €Línea aparteIGIC7Frutas Teide SL");
+    expect(filas[1]).toContain("EcotasaIncremento0,05 € por kiloIncluido en el precioTodos los clientes");
+    expect(filas[2]).toContain("Rappel DesactivadoDescuento−2,5 %Línea aparteIGIC7Clientes de tipo Mayorista");
     const abiertas: unknown[][] = [];
     ui.win.abrirFichaReact = (...que: unknown[]) => abiertas.push(que);
     ui.doc.querySelector<HTMLElement>("#prueba tbody tr")!.click();

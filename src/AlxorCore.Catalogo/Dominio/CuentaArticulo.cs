@@ -103,7 +103,7 @@ public sealed class CuentaArticulo : RaizAgregadoEmpresa<Guid>
         var codigo = cuenta?.Trim() ?? string.Empty;
         if (!Enum.IsDefined(uso))
         {
-            return Error.Validacion("cuenta_articulo.uso_no_valido", "Indica para qué es la cuenta: ventas, compras, sus devoluciones, existencias, su variación o consumo interno.");
+            return Error.Validacion("cuenta_articulo.uso_no_valido", "Indica el uso de la cuenta: ventas, compras, sus devoluciones, existencias, su variación o consumo interno.");
         }
 
         if (codigo.Length is < LongitudMinimaCuenta or > LongitudMaximaCuenta || !codigo.All(char.IsAsciiDigit))
@@ -118,24 +118,24 @@ public sealed class CuentaArticulo : RaizAgregadoEmpresa<Guid>
         {
             var vale = uso == UsoCuentaArticulo.Existencias ? CuentasExistencias.Es(codigo) : CuentasExistencias.EsVariacion(codigo);
             return vale ? null : Error.Validacion("cuenta_articulo.grupo_no_valido",
-                $"La cuenta {codigo} no puede ser de {Nombre(uso)}. Elige una {(uso == UsoCuentaArticulo.Existencias ? "del grupo 3 (300, 310, 350…)" : "de las 61 (compradas) o de las 71 (fabricadas)")}.");
+                $"La cuenta {codigo} no puede ser de {Nombre(uso)}. Selecciona una {(uso == UsoCuentaArticulo.Existencias ? "del grupo 3 (300, 310, 350…)" : "de las 61 (compradas) o de las 71 (fabricadas)")}.");
         }
 
         if (uso == UsoCuentaArticulo.Consumo)
         {
             return codigo[0] == '6' && !CuentasExistencias.EsVariacion(codigo) ? null : Error.Validacion("cuenta_articulo.grupo_no_valido",
-                $"La cuenta {codigo} no puede ser de {Nombre(uso)}. Elige una de gastos del grupo 6 (602, 628, 629…) que no sea de variación de existencias (61).");
+                $"La cuenta {codigo} no puede ser de {Nombre(uso)}. Selecciona una de gastos del grupo 6 (602, 628, 629…) que no sea de variación de existencias (61).");
         }
 
         if (EsDeVentas(uso) && codigo[0] is '6' or '2' or '3')
         {
             return Error.Validacion("cuenta_articulo.grupo_no_valido",
-                $"La cuenta {codigo} no puede ser de {Nombre(uso)}: es de {(codigo[0] == '6' ? "gastos" : codigo[0] == '2' ? "inmovilizado" : "existencias")}. Elige una de ingresos (grupo 7).");
+                $"La cuenta {codigo} no puede ser de {Nombre(uso)}: es de {(codigo[0] == '6' ? "gastos" : codigo[0] == '2' ? "inmovilizado" : "existencias")}. Selecciona una de ingresos (grupo 7).");
         }
 
         return !EsDeVentas(uso) && codigo[0] == '7'
             ? Error.Validacion("cuenta_articulo.grupo_no_valido",
-                $"La cuenta {codigo} no puede ser de {Nombre(uso)}: es de ingresos. Elige una de compras y gastos (grupo 6) o de inmovilizado (grupo 2).")
+                $"La cuenta {codigo} no puede ser de {Nombre(uso)}: es de ingresos. Selecciona una de compras y gastos (grupo 6) o de inmovilizado (grupo 2).")
             : null;
     }
 

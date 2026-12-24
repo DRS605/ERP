@@ -57,7 +57,7 @@ describe("utilidades", () => {
 
   it("dice de dónde sale cada precio y por qué se puede filtrar", () => {
     expect(deDondeSale({ tramos: [tramo({}), tramo({ origen: "Cliente", ambito: "Familia", sobre: "Mayorista" })] })).toBe("Precio de la ficha del artículo; Precio especial del cliente, por su familia, sobre la tarifa Mayorista");
-    expect(situacionesVenta("Cliente", true).map((s) => s.nombre)).toEqual(["Todos", "Precios especiales", "Al precio de su ficha", "Ofertas", "Suben", "Bajan", "Sin precio"]);
+    expect(situacionesVenta("Cliente", true).map((s) => s.nombre)).toEqual(["Todos", "Precios especiales", "Precio de ficha", "Ofertas", "Suben", "Bajan", "Sin precio"]);
     expect(situacionesVenta("Ficha", false).map((s) => s.valor)).toEqual(["Todas", "DeFicha", "Ofertas", "SinPrecio"]);
   });
 });
@@ -96,7 +96,7 @@ describe("pantalla", () => {
     await screen.findByRole("table", { name: "Precios de venta" });
     get.mockClear();
     fireEvent.change(screen.getByLabelText("Precios de"), { target: { value: "Cliente" } });
-    expect(await screen.findByText("Elige el cliente.")).toBeInTheDocument();
+    expect(await screen.findByText("Selecciona el cliente.")).toBeInTheDocument();
     datos = { ...DATOS, de: "Cliente", deId: "c1", nombre: "Bar Pepe" };
     fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "pepe" } });
     fireEvent.mouseDown(await screen.findByText("Bar Pepe"));
@@ -111,7 +111,7 @@ describe("pantalla", () => {
     expect(within(dialogo).getByLabelText("Para")).toHaveValue("compras@pepe.es");
     fireEvent.change(within(dialogo).getByLabelText("Para"), { target: { value: "pepe" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Enviar" }));
-    expect(await within(dialogo).findByRole("alert")).toHaveTextContent("Escribe el email de quien lo recibe.");
+    expect(await within(dialogo).findByRole("alert")).toHaveTextContent("Indica el email del destinatario.");
     fireEvent.change(within(dialogo).getByLabelText("Para"), { target: { value: "bar@pepe.es" } });
     post.mockResolvedValue(undefined);
     fireEvent.click(within(dialogo).getByRole("button", { name: "Enviar" }));

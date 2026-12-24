@@ -57,8 +57,8 @@ export function ModificarPreciosCompra({ condiciones, onCerrar, onAplicado }: Pr
   }, [cuerpo]);
 
   async function guardar() {
-    if (!cuerpo) throw new Error("Indica cuánto cambian los precios.");
-    if (previo && previo.cambian === 0) throw new Error("Con estos datos no cambia ningún precio.");
+    if (!cuerpo) throw new Error("Indica la variación de precios.");
+    if (previo && previo.cambian === 0) throw new Error("Sin precios modificados.");
     const r = await api.post<PreciosModificados>("/precios-compra/modificar", { ...JSON.parse(cuerpo), previsualizar: false });
     onAplicado(`${r.cambian === 1 ? "Cambiado" : "Cambiados"} ${cuantosPrecios(r.cambian)}.${r.costesFicha > 0 ? ` Coste de la ficha cambiado en ${articulos(r.costesFicha)}.` : ""}`);
   }
@@ -66,7 +66,7 @@ export function ModificarPreciosCompra({ condiciones, onCerrar, onAplicado }: Pr
   return (
     <Modal titulo={`Modificar ${cuantosPrecios(condiciones.length)}`} ancho={900} onGuardar={guardar} onCerrar={onCerrar} textoGuardar={previo && previo.cambian > 0 ? `Cambiar ${cuantosPrecios(previo.cambian)}` : "Cambiar precios"}>
       <div className="modo-precios">
-        <div className="segmentado" role="group" aria-label="Qué cambia">
+        <div className="segmentado" role="group" aria-label="Cambios">
           {MODOS.map((m) => (
             <button key={m.valor} type="button" className={modo === m.valor ? "activo" : ""} aria-pressed={modo === m.valor} onClick={() => { setModo(m.valor); setValor(""); setValor2(""); }}>{m.nombre}</button>
           ))}
@@ -95,21 +95,21 @@ export function ModificarPreciosCompra({ condiciones, onCerrar, onAplicado }: Pr
           <input id="mp_desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="mp_hasta" title="Con fecha de fin es una oferta: al acabar vuelve la tarifa">Hasta</label>
+          <label htmlFor="mp_hasta" title="Con fecha de fin es una oferta: al finalizar se aplica de nuevo la tarifa">Hasta</label>
           <input id="mp_hasta" type="date" value={hasta} min={desde} onChange={(e) => setHasta(e.target.value)} />
         </div>
       </div>
       <p className="nota-precios">
-        {modo !== "Descuentos" && "Para bajarlos, pon el valor en negativo. "}
-        {hasta ? "Es una oferta: al acabar vuelve la tarifa." : "Los precios anteriores quedan en el histórico."}
+        {modo !== "Descuentos" && "Los valores negativos reducen el precio. "}
+        {hasta ? "Oferta: al finalizar se aplica de nuevo la tarifa." : "Los precios anteriores quedan en el histórico."}
       </p>
       {!hasta && (
         <label className="casilla">
           <input type="checkbox" checked={costeFicha} onChange={(e) => setCosteFicha(e.target.checked)} />
-          Cambiar también el precio de compra de la ficha si es el proveedor habitual
+          Actualizar también el precio de compra de la ficha si es el proveedor habitual
         </label>
       )}
-      {(error || mal) && <p className="aviso error" role="alert">{error || "Escribe un número."}</p>}
+      {(error || mal) && <p className="aviso error" role="alert">{error || "Indica un número."}</p>}
       {previo && <CambiosDePrecios previo={previo} pedido={desde} proveedor={nombreProveedor} />}
     </Modal>
   );
@@ -124,13 +124,13 @@ function CambiosDePrecios({ previo, pedido, proveedor }: { previo: PreciosModifi
   return (
     <>
       <h3 className="seccion-ficha">
-        {previo.cambian === 0 ? "No cambia ningún precio" : previo.cambian === 1 ? "Cómo queda el precio" : `Cómo quedan los ${previo.cambian} precios`}
+        {previo.cambian === 0 ? "No cambia ningún precio" : previo.cambian === 1 ? "Precio resultante" : `Precios resultantes (${previo.cambian})`}
         {previo.conError > 0 && ` · ${previo.conError} no se ${previo.conError === 1 ? "puede" : "pueden"} cambiar`}
       </h3>
       <div className="tabla-desplazable previo-precios">
-        <table className="tabla-ficha tabla-riesgo" aria-label="Cómo quedan los precios">
+        <table className="tabla-ficha tabla-riesgo" aria-label="Precios resultantes">
           <thead>
-            <tr><th>Artículo</th><th>Cantidad</th><th className="num">Ahora</th><th className="num">Queda</th><th>Desde</th></tr>
+            <tr><th>Artículo</th><th>Cantidad</th><th className="num">Actual</th><th className="num">Nuevo</th><th>Desde</th></tr>
           </thead>
           <tbody>
             {previo.lineas.map((l) => <FilasCambio key={`${l.productoId}|${l.proveedorId}`} l={l} pedido={pedido} proveedor={proveedor(l.proveedorId)} />)}
@@ -157,8 +157,8 @@ function FilasCambio({ l, pedido, proveedor }: { l: CambioDePrecios; pedido: str
         <tr key={t.cantidadDesde}>
           {i === 0 && nombre}
           <td data-titulo="Cantidad">{t.cantidadDesde > 0 ? `${cantidadCon(t.cantidadDesde)} o más` : l.tramos.length > 1 ? `Menos de ${cantidadCon(l.tramos[1].cantidadDesde)}` : "Cualquiera"}</td>
-          <td className="num" data-titulo="Ahora">{conDescuentos(t.antes, l.divisa)}</td>
-          <td className="num" data-titulo="Queda"><strong>{conDescuentos(t.despues, l.divisa)}</strong>{i === 0 && <span className="detalle-cliente">por {porUnidad(l.precioPor, l.unidad)}</span>}</td>
+          <td className="num" data-titulo="Actual">{conDescuentos(t.antes, l.divisa)}</td>
+          <td className="num" data-titulo="Nuevo"><strong>{conDescuentos(t.despues, l.divisa)}</strong>{i === 0 && <span className="detalle-cliente">por {porUnidad(l.precioPor, l.unidad)}</span>}</td>
           <td data-titulo="Desde">{l.desde ? <span className={l.desde !== pedido ? "mal" : undefined}>{fecha(l.desde)}</span> : "No cambia"}</td>
         </tr>
       ))}

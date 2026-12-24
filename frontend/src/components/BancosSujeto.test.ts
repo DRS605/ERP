@@ -113,7 +113,7 @@ describe("Comprobación del IBAN al salir del campo", () => {
 
 describe("Errores antes de ir al servidor", () => {
   it("cuenta sin IBAN", () => {
-    expect(revisarBancos([...filasDesde(EXISTENTE), nueva("n1", "  ")])).toEqual({ clave: "n1", mensaje: "Cuenta bancaria: escribe el IBAN o quita la cuenta." });
+    expect(revisarBancos([...filasDesde(EXISTENTE), nueva("n1", "  ")])).toEqual({ clave: "n1", mensaje: "Cuenta bancaria: indica el IBAN o quita la cuenta." });
   });
 
   it("la misma cuenta dos veces aunque se escriba distinto", () => {

@@ -240,7 +240,7 @@ describe("Tesorería (2): pagos, financiación, previsión, conciliación, remes
 
     fireEvent.change(screen.getByLabelText("Esquema"), { target: { value: "B2B" } });
     expect(screen.getByLabelText("Seleccionar FA2026/000001 plazo 1")).toBeDisabled();
-    expect(screen.getByText("Va en remesa CORE")).toBeInTheDocument();
+    expect(screen.getByText("Remesa CORE")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Seleccionar todos"));
     expect(screen.getByText(/1 seleccionados/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Generar fichero"));

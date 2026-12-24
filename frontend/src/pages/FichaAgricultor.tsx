@@ -197,9 +197,9 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
     form.regimen !== "Reagp"
       ? null
       : excluidoDelReagp(form.nifFiscal)
-        ? "Las sociedades, cooperativas y SAT no pueden estar en el REAGP: ponlo en régimen general."
+        ? "Las sociedades, cooperativas y SAT no pueden acogerse al REAGP: selecciona el régimen general."
         : fueraDelTerritorioReagp(form.pais, form.codigoPostal)
-          ? "El REAGP es de la península y Baleares: con este domicilio va en régimen general."
+          ? "El REAGP se aplica en la península y Baleares: con este domicilio corresponde el régimen general."
           : null;
 
   async function guardar() {
@@ -260,7 +260,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
     try {
       const r = await api.post<Agricultor>(`/agricultores/${editando.id}/proveedor`, proveedorId ? { proveedorId } : {});
       setEditando(r);
-      setCompra({ texto: `Se le compra con la ficha de proveedor ${r.proveedorCodigo ?? ""}: su régimen, IVA y retención se llevan desde aquí.`, error: false });
+      setCompra({ texto: `Vinculado a la ficha de proveedor ${r.proveedorCodigo ?? ""}: el régimen, el IVA y la retención se gestionan desde aquí.`, error: false });
       onCambio();
     } catch (e) {
       setCompra({ texto: e instanceof Error ? e.message : "No se pudo asignar la ficha de proveedor.", error: true });
@@ -275,7 +275,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
     setCompra(null);
     try {
       setEditando(await api.del<Agricultor>(`/agricultores/${editando.id}/proveedor`));
-      setCompra({ texto: "Ya no se le compra con esa ficha: su parte fiscal vuelve a editarse en el proveedor.", error: false });
+      setCompra({ texto: "Desvinculado de la ficha de proveedor: los datos fiscales se gestionan en el proveedor.", error: false });
       onCambio();
     } catch (e) {
       setCompra({ texto: e instanceof Error ? e.message : "No se pudo soltar la ficha de proveedor.", error: true });
@@ -350,7 +350,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
           <div className="campo campo-casilla ancho-3">
             <label className="casilla" htmlFor="ag_essocio">
               <input id="ag_essocio" type="checkbox" checked={form.esSocio} onChange={(e) => set("esSocio", e.target.checked)} />
-              Es socio de la cooperativa
+              Socio de la cooperativa
             </label>
           </div>
           <Campo etiqueta="Número de socio" id="ag_socio">
@@ -379,9 +379,9 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
                 ))}
               </select>
             </Campo>
-            <Campo etiqueta={form.regimen === "Reagp" ? "Compensación" : "IVA de lo que vende"} id="ag_impuesto" ancho={3}>
+            <Campo etiqueta={form.regimen === "Reagp" ? "Compensación" : "IVA de sus ventas"} id="ag_impuesto" ancho={3}>
               <select id="ag_impuesto" value={form.codigoImpuesto} onChange={(e) => set("codigoImpuesto", e.target.value)}>
-                <option value="">{`El de su régimen (${propuesto})`}</option>
+                <option value="">{`Según régimen (${propuesto})`}</option>
                 {impuestos.map((t) => (
                   <option key={t.codigo} value={t.codigo}>{t.codigo} · {t.nombre}</option>
                 ))}
@@ -408,7 +408,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
             )}
             {editando && (
               <>
-                <h3 className="seccion-ficha">Se le compra con</h3>
+                <h3 className="seccion-ficha">Ficha de proveedor</h3>
                 {editando.proveedorId ? (
                   <>
                     <Campo etiqueta="Ficha de proveedor" id="ag_proveedor" ancho={3}>
@@ -418,7 +418,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
                       {editando.proveedorActivo === false && <span className="pill err">De baja</span>}
                       {puedeGestionar && (
                         <button type="button" className="btn small terciario" onClick={desvincular} disabled={vinculando}>
-                          Dejar de usar esta ficha
+                          Desvincular ficha
                         </button>
                       )}
                     </div>
@@ -427,7 +427,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
                   <>
                     <Campo etiqueta="Ficha de proveedor de su NIF" id="ag_proveedor_elegir" ancho={3}>
                       <select id="ag_proveedor_elegir" value={proveedorElegido} onChange={(e) => setProveedorElegido(e.target.value)}>
-                        <option value="">Elige una</option>
+                        <option value="">Selecciona una</option>
                         {proveedoresDelNif.map((p) => (
                           <option key={p.id} value={p.id}>{[p.codigo, p.nombreComercial || p.nombre].filter(Boolean).join(" · ")}{p.activo ? "" : " (de baja)"}</option>
                         ))}
@@ -436,7 +436,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
                     {puedeGestionar && (
                       <div className="campo ancho-3 campo-casilla">
                         <button type="button" className="btn small secondary" onClick={() => vincular(proveedorElegido)} disabled={vinculando || !proveedorElegido}>
-                          Comprarle con esta ficha
+                          Usar esta ficha de proveedor
                         </button>
                       </div>
                     )}
@@ -448,7 +448,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
                         {vinculando
                           ? "Asignando…"
                           : proveedoresDelNif.length === 1
-                            ? `Comprarle con su ficha de proveedor ${proveedoresDelNif[0].codigo ?? ""}`
+                            ? `Usar la ficha de proveedor ${proveedoresDelNif[0].codigo ?? ""}`
                             : "Crear su ficha de proveedor"}
                       </button>
                     </div>
@@ -476,7 +476,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
           emailFicha={form.email}
           etiquetaEmailFicha="Email"
           onEmailFicha={(v) => set("email", v)}
-          sinEmails="Sin emails por documento: las liquidaciones y avisos de pago se envían al email de la ficha."
+          sinEmails="Sin emails por documento: las liquidaciones y los avisos de pago se envían al email de la ficha."
         />
       ),
     },
@@ -501,7 +501,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
           prefijo="ag"
           idFicha={editando?.id}
           uso="pagos"
-          sinCuentas="Sin cuentas: no se le pueden pagar las liquidaciones por transferencia. Añade la cuenta en la que cobra."
+          sinCuentas="Sin cuentas: las liquidaciones no se pueden pagar por transferencia."
         />
       ),
     },

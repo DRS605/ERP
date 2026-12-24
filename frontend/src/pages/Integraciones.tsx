@@ -122,7 +122,7 @@ export function Integraciones() {
       )}
 
       {secreto && (
-        <Modal titulo={secreto.titulo} onCerrar={() => setSecreto(null)} textoGuardar="Hecho" onGuardar={() => setSecreto(null)}>
+        <Modal titulo={secreto.titulo} onCerrar={() => setSecreto(null)} textoGuardar="Aceptar" onGuardar={() => setSecreto(null)}>
           <p style={{ color: "var(--neg)", marginTop: 0 }}>Copia este secreto ahora: no se volverá a mostrar.</p>
           <div style={{ background: "var(--surface-2, var(--line))", borderRadius: "var(--radius)", padding: 12, wordBreak: "break-all", fontFamily: "monospace", fontSize: 13 }}>
             {secreto.prefijo ? `${secreto.prefijo}.` : ""}{secreto.valor}

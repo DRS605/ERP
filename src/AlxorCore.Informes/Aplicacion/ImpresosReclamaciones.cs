@@ -14,7 +14,7 @@ public static class ImpresosReclamaciones
     {
         EstadoReclamacionVenta.Abierta => "Abierta",
         EstadoReclamacionVenta.EnEstudio => "En estudio",
-        EstadoReclamacionVenta.PorCompensar => "Por compensar",
+        EstadoReclamacionVenta.PorCompensar => "Pendiente de compensar",
         EstadoReclamacionVenta.Cerrada => "Cerrada",
         EstadoReclamacionVenta.Rechazada => "No aceptada",
         EstadoReclamacionVenta.Anulada => "Anulada",
@@ -41,7 +41,7 @@ public static class ImpresosReclamaciones
         ArgumentNullException.ThrowIfNull(lista);
         var vigentes = lista.Reclamaciones.Where(r => r.Estado != EstadoReclamacionVenta.Anulada).ToList();
         return new InformePdf("Reclamaciones de clientes", subtitulo,
-            [Col("Fecha", 1.35f), Col("Número", 1.6f), Col("Cliente", 1.9f), Col("Motivo", 1.6f), Col("Artículos", 1.8f), Col("De", 1.75f), Col("La lleva", 1.2f), Col("Contestar antes", 1.35f), Col("Estado", 1.2f),
+            [Col("Fecha", 1.35f), Col("Número", 1.6f), Col("Cliente", 1.9f), Col("Motivo", 1.6f), Col("Artículos", 1.8f), Col("Documento", 1.75f), Col("Responsable", 1.3f), Col("Límite", 1.3f), Col("Estado", 1.2f),
                 Col("Compensada con", 1.65f), Cifra("Reclamado", 1.25f), Cifra("Reconocido", 1.35f)],
             lista.Reclamaciones.Select(r => Celdas(Fecha(r.Fecha), r.NumeroCompleto, r.ClienteNombre, r.MotivoNombre, r.Articulos, Numeros([.. r.Albaranes, .. r.Facturas]), r.ResponsableNombre ?? string.Empty,
                 r.Resolucion is null && r.ContestarAntesDe is { } dia ? $"{Fecha(dia)}{(r.Vencida ? " (vencida)" : string.Empty)}" : string.Empty, Estado(r.Estado), string.Join(", ", r.Compensaciones.Select(c => c.Numero)),
@@ -52,8 +52,8 @@ public static class ImpresosReclamaciones
     public static string CsvLista(ListaReclamacionesVenta lista)
     {
         ArgumentNullException.ThrowIfNull(lista);
-        return Csv(["Fecha", "Número", "Cliente", "Se factura a", "Referencia", "Cómo llegó", "Motivo", "Lo que cuenta", "Artículos", "Albaranes", "Facturas", "La lleva", "Contestar antes", "Vencida", "Estado",
-                "Resultado", "Contestada", "Días", "Compensada con", "Reclamado", "Reconocido", "Por compensar"],
+        return Csv(["Fecha", "Número", "Cliente", "Cliente de facturación", "Referencia", "Vía de recepción", "Motivo", "Descripción", "Artículos", "Albaranes", "Facturas", "Responsable", "Límite de respuesta", "Vencida", "Estado",
+                "Resultado", "Contestada", "Días", "Compensada con", "Reclamado", "Reconocido", "Pendiente de compensar"],
             lista.Reclamaciones.Select(r => new string?[] { Fecha(r.Fecha), r.NumeroCompleto, r.ClienteNombre, r.FacturarANombre ?? r.ClienteNombre, r.Referencia, Canal(r.Canal), r.MotivoNombre, r.Descripcion, r.Articulos,
                 Numeros(r.Albaranes), Numeros(r.Facturas), r.ResponsableNombre, Fecha(r.ContestarAntesDe), r.Vencida ? "Sí" : "No", Estado(r.Estado), Resolucion(r.Resolucion), Fecha(r.FechaResolucion), Num(r.Dias),
                 string.Join(", ", r.Compensaciones.Select(c => c.Numero)), Num(r.Reclamado), Num(r.Reconocido), Num(r.PorCompensar) }));
@@ -63,7 +63,7 @@ public static class ImpresosReclamaciones
     public static string Por(AgrupacionReclamaciones por) => por switch
     {
         AgrupacionReclamaciones.Articulo => "Artículo",
-        AgrupacionReclamaciones.Responsable => "Quien la lleva",
+        AgrupacionReclamaciones.Responsable => "Responsable",
         _ => por.ToString(),
     };
 
@@ -72,14 +72,14 @@ public static class ImpresosReclamaciones
         ArgumentNullException.ThrowIfNull(resumen);
         static string[] Fila(GrupoReclamaciones g) => Celdas(g.Nombre, Num(g.Total), Num(g.SinContestar), Num(g.Aceptadas), Num(g.Rechazadas), Num(g.DiasMedios), Redondeo.Formatear(g.Reclamado), Redondeo.Formatear(g.Reconocido));
         return new InformePdf($"Reclamaciones por {Por(por).ToLowerInvariant()}", subtitulo,
-            [Col(Por(por), 3f), Cifra("Reclamaciones"), Cifra("Sin contestar"), Cifra("Aceptadas"), Cifra("No aceptadas"), Cifra("Días en contestar"), Cifra("Reclamado"), Cifra("Reconocido")],
+            [Col(Por(por), 3f), Cifra("Reclamaciones"), Cifra("Sin contestar"), Cifra("Aceptadas"), Cifra("No aceptadas"), Cifra("Días de respuesta"), Cifra("Reclamado"), Cifra("Reconocido")],
             resumen.Grupos.Select(Fila).ToList(), Fila(resumen.Total));
     }
 
     public static string CsvResumen(ResumenReclamaciones resumen, AgrupacionReclamaciones por)
     {
         ArgumentNullException.ThrowIfNull(resumen);
-        return Csv([Por(por), "Reclamaciones", "Sin contestar", "Aceptadas", "No aceptadas", "Días en contestar", "Reclamado", "Reconocido"],
+        return Csv([Por(por), "Reclamaciones", "Sin contestar", "Aceptadas", "No aceptadas", "Días de respuesta", "Reclamado", "Reconocido"],
             resumen.Grupos.Select(g => new string?[] { g.Nombre, Num(g.Total), Num(g.SinContestar), Num(g.Aceptadas), Num(g.Rechazadas), Num(g.DiasMedios), Num(g.Reclamado), Num(g.Reconocido) }));
     }
 

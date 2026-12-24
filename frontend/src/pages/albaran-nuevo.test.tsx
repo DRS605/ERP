@@ -66,7 +66,7 @@ function montar(ruta: string) {
 const escribir = (etiqueta: string | RegExp, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 const boton = (nombre: string | RegExp) => screen.getByRole("button", { name: nombre });
 const pulsar = (nombre: string | RegExp) => fireEvent.click(boton(nombre));
-const tabla = () => screen.findByRole("table", { name: "Lo que se entrega" });
+const tabla = () => screen.findByRole("table", { name: "Líneas" });
 const enviado = () => post.mock.calls.filter((c) => c[0] === "/albaranes-venta").pop()![1];
 
 describe("Albarán de venta nuevo", () => {
@@ -84,11 +84,11 @@ describe("Albarán de venta nuevo", () => {
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Pérez/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Recuperar de sus pedidos y presupuestos (3)" }));
     const dialogo = await screen.findByRole("dialog");
-    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del pedido PV2026/000001"));
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar todas las líneas del pedido PV2026/000001"));
     expect(within(dialogo).getByText(/PO-77/)).toBeInTheDocument();
-    expect(within(dialogo).queryByText(/quiere un albarán por pedido/)).toBeNull();
-    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del pedido PV2026/000002"));
-    const aviso = "Este cliente quiere un albarán por pedido, y aquí van PV2026/000001 y PV2026/000002.";
+    expect(within(dialogo).queryByText(/tiene configurado un albarán por pedido/)).toBeNull();
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar todas las líneas del pedido PV2026/000002"));
+    const aviso = "El cliente tiene configurado un albarán por pedido y este incluye PV2026/000001 y PV2026/000002.";
     expect(within(dialogo).getByText(aviso)).toBeInTheDocument();
     // Es un aviso: se puede seguir.
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al albarán" }));
@@ -103,9 +103,9 @@ describe("Albarán de venta nuevo", () => {
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Pérez/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Recuperar de sus pedidos y presupuestos (3)" }));
     const dialogo = await screen.findByRole("dialog");
-    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del pedido PV2026/000001"));
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar todas las líneas del pedido PV2026/000001"));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al albarán" }));
-    expect(await screen.findByText(/quiere sus pedidos en un solo albarán, y le falta el PV2026\/000002/)).toBeInTheDocument();
+    expect(await screen.findByText(/Cliente con albarán único por entrega\. .*PV2026\/000002/)).toBeInTheDocument();
     pulsar("Añadirlo");
     expect(await tabla()).toHaveTextContent("Del pedido PV2026/000002");
     expect(screen.queryByRole("button", { name: "Añadirlo" })).toBeNull();
@@ -115,8 +115,8 @@ describe("Albarán de venta nuevo", () => {
     const router = montar("/albaranes");
     fireEvent.click(await screen.findByRole("button", { name: "+ Nuevo albarán" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/albaranes/nuevo"));
-    pulsar("Hacer el albarán");
-    expect(await screen.findByText("Elige a quién se le entrega.")).toBeInTheDocument();
+    pulsar("Crear albarán");
+    expect(await screen.findByText("Selecciona el cliente.")).toBeInTheDocument();
     escribir("Cliente", "fru");
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Pérez/ }));
     // Lo habitual del cliente, y su dirección de envío predeterminada.
@@ -126,18 +126,18 @@ describe("Albarán de venta nuevo", () => {
     const dialogo = await screen.findByRole("dialog");
     expect(within(dialogo).getByText(/Caducó el 31\/01\/2020/)).toBeInTheDocument();
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al albarán" }));
-    expect(await screen.findByText("Elige qué se entrega.")).toBeInTheDocument();
-    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del pedido PV2026/000001"));
-    fireEvent.change(within(dialogo).getAllByLabelText("Cuánto se entrega de Limón")[0], { target: { value: "11" } });
+    expect(await screen.findByText("Selecciona las líneas a entregar.")).toBeInTheDocument();
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar todas las líneas del pedido PV2026/000001"));
+    fireEvent.change(within(dialogo).getAllByLabelText("Cantidad a entregar de Limón")[0], { target: { value: "11" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al albarán" }));
-    expect(await screen.findByText("De «Limón» solo quedan 10 por entregar.")).toBeInTheDocument();
-    fireEvent.change(within(dialogo).getAllByLabelText("Cuánto se entrega de Limón")[0], { target: { value: "8" } });
+    expect(await screen.findByText("«Limón»: quedan 10 por entregar.")).toBeInTheDocument();
+    fireEvent.change(within(dialogo).getAllByLabelText("Cantidad a entregar de Limón")[0], { target: { value: "8" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al albarán" }));
 
     // La cabecera pasa a ser la del pedido, y lo que él no dice se queda sin poner.
     await waitFor(() => expect(screen.getByLabelText("Comercial")).toHaveValue("co2"));
     expect(await tabla()).toHaveTextContent("Del pedido PV2026/000001");
-    pulsar("Hacer el albarán");
+    pulsar("Crear albarán");
     await waitFor(() => expect(router.state.location.pathname).toBe("/albaranes/v9"));
     expect(enviado()).toMatchObject({
       clienteId: "c1", almacenId: null, comercialId: "co2", transportistaId: "00000000-0000-0000-0000-000000000000", portes: "Pagados", direccionEnvio: "Nave 7", incoterm: "", observaciones: "",
@@ -155,10 +155,10 @@ describe("Albarán de venta nuevo", () => {
     fireEvent.mouseDown(await screen.findByRole("option", { name: /N-1 Naranja/ }));
     await waitFor(() => expect(screen.getAllByLabelText("Cantidad de Naranja")).toHaveLength(2));
     pulsar("Línea sin artículo");
-    pulsar("Hacer el albarán");
-    expect(await screen.findByText("Describe qué se entrega en la línea 4.")).toBeInTheDocument();
+    pulsar("Crear albarán");
+    expect(await screen.findByText("Indica la descripción de la línea 4.")).toBeInTheDocument();
     escribir("Descripción de la línea 4", "Palé prestado");
-    pulsar("Hacer el albarán");
+    pulsar("Crear albarán");
     await waitFor(() => expect(post.mock.calls.some((c) => c[0] === "/albaranes-venta")).toBe(true));
     expect(enviado().lineas.slice(2)).toMatchObject([
       { productoId: "nar", descripcion: null, cantidad: 1, precioUnitario: null, sinPrecio: false, pedidoId: null }, { productoId: null, descripcion: "Palé prestado", precioUnitario: null, sinPrecio: true },
@@ -167,7 +167,7 @@ describe("Albarán de venta nuevo", () => {
 
   it("de un pedido ya servido lo dice, y a un cliente potencial no se le entrega", async () => {
     montar("/albaranes/nuevo?pedido=p0");
-    expect(await screen.findByText("A ese documento no le queda nada por entregar.")).toBeInTheDocument();
+    expect(await screen.findByText("El documento no tiene cantidades pendientes de entregar.")).toBeInTheDocument();
     pulsar("Cambiar");
     fireEvent.change(await screen.findByLabelText("Cliente"), { target: { value: "qui" } });
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Quizá SL/ }));
@@ -178,20 +178,20 @@ describe("Albarán de venta nuevo", () => {
   it("se elige el lote, se parte la línea en dos y avisa de lo que no hay", async () => {
     montar("/albaranes/nuevo?pedido=p1");
     const lote = await screen.findByLabelText("Lote de Naranja");
-    await waitFor(() => expect(within(lote).getAllByRole("option").map((x) => x.textContent)).toEqual(["El que toque", "N-22, caduca 03/01/2027: 4", "N-30, caduca 01/02/2027: 20"]));
+    await waitFor(() => expect(within(lote).getAllByRole("option").map((x) => x.textContent)).toEqual(["Automático", "N-22, caduca 03/01/2027: 4", "N-30, caduca 01/02/2027: 20"]));
     fireEvent.change(lote, { target: { value: "N-22" } });
-    expect(await screen.findByText("Del lote N-22 solo hay 4.")).toBeInTheDocument();
+    expect(await screen.findByText("Lote N-22: existencias: 4.")).toBeInTheDocument();
     pulsar("Servir Naranja de otro lote más");
     expect(screen.getAllByLabelText("Cantidad de Naranja").map((x) => (x as HTMLInputElement).value)).toEqual(["4", "2"]);
-    expect(screen.queryByText(/solo hay/)).toBeNull();
+    expect(screen.queryByText(/Existencias:/)).toBeNull();
     fireEvent.change(screen.getAllByLabelText("Lote de Naranja")[1], { target: { value: "N-30" } });
     // De la tienda no hay: se avisa, pero se puede entregar.
     escribir("Almacén", "a2");
-    expect(await screen.findByText("Del lote N-30 no queda nada.")).toBeInTheDocument();
+    expect(await screen.findByText("Lote N-30: sin existencias.")).toBeInTheDocument();
     escribir("Almacén", "a1");
     // Solo se ofrecen los almacenes de los que se vende.
     expect(within(screen.getByLabelText("Almacén")).queryByText("Cuarentena")).toBeNull();
-    pulsar("Hacer el albarán");
+    pulsar("Crear albarán");
     await waitFor(() => expect(post.mock.calls.some((c) => c[0] === "/albaranes-venta")).toBe(true));
     expect(enviado()).toMatchObject({ almacenId: "a1", lineas: [{ lineaPedidoId: "lp1", lote: "N-22", cantidad: 4 }, { lineaPedidoId: "lp1", lote: "N-30", cantidad: 2 }, { lineaPedidoId: "lp2" }] });
   });
@@ -213,10 +213,10 @@ describe("Albarán de venta nuevo", () => {
     post.mockImplementation((r: string) => (r !== "/albaranes-venta" ? Promise.resolve([]) : ++veces === 1 ? Promise.reject(new ApiError("Supera el límite en 40,00 €.", 409, "riesgo.superado")) : Promise.resolve(HECHO)));
     const router = montar("/albaranes/nuevo?pedido=p1");
     await tabla();
-    pulsar("Hacer el albarán");
+    pulsar("Crear albarán");
     expect(await screen.findByText(/Supera el límite en 40,00 €/)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/albaranes/nuevo");
-    pulsar(/igualmente|de todos modos/i);
+    pulsar(/continuar/i);
     await waitFor(() => expect(router.state.location.pathname).toBe("/albaranes/v9"));
     expect(post.mock.calls.filter((c) => c[0] === "/albaranes-venta")[1][2]).toBeTruthy();
   });
@@ -229,8 +229,8 @@ describe("Albarán de venta nuevo", () => {
     escribir("Cantidad de Naranja", "5");
     pulsar("Recuperar de pedidos y presupuestos");
     const dialogo = await screen.findByRole("dialog");
-    expect(within(dialogo).getByLabelText("Cuánto se entrega de Naranja")).toHaveValue(5);
-    fireEvent.click(within(dialogo).getByLabelText("Elegir Naranja"));
+    expect(within(dialogo).getByLabelText("Cantidad a entregar de Naranja")).toHaveValue(5);
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar Naranja"));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al albarán" }));
     await waitFor(() => expect(screen.getByLabelText("Cantidad de Naranja")).toHaveValue(10));
     // Sus 6 siguen contando como suyas: hay 4 en el lote y se llevó 6.
@@ -243,7 +243,7 @@ describe("Albarán de venta nuevo", () => {
   it("con su carta de porte hecha solo se cambian los precios", async () => {
     responder({ "/albaranes-venta/v9": { ...HECHO, cartas: [{ id: "cp1", numeroCompleto: "2026/00005", fechaExpedicion: "2026-12-04" }] } });
     montar("/albaranes/v9");
-    expect(await screen.findByText(/Va en la carta de porte 2026\/00005/)).toBeInTheDocument();
+    expect(await screen.findByText(/En la carta de porte 2026\/00005/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Cantidad de Naranja")).toBeNull();
     expect(screen.queryByRole("button", { name: "Quitar Naranja" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Recuperar/ })).toBeNull();
@@ -294,9 +294,9 @@ describe("Las líneas de un albarán", () => {
     const l = { ...lineaDeArticulo(NARANJA, 10, "A"), id: "l1" };
     const [a, b] = partida([l], l.clave, 6.5);
     expect([a.cantidad, a.id, b.cantidad, b.id, b.lote]).toEqual([6.5, "l1", 3.5, undefined, ""]);
-    expect(faltaEnLineas([])).toMatch(/Añade lo que se entrega/);
-    expect(faltaEnLineas([{ ...l, cantidad: 0 }])).toBe("Indica cuánto se entrega de «Naranja».");
-    expect(faltaEnLineas([lineaLibre("IVA21")])).toBe("Describe qué se entrega en la línea 1.");
+    expect(faltaEnLineas([])).toMatch(/Añade un artículo o las líneas de un pedido/);
+    expect(faltaEnLineas([{ ...l, cantidad: 0 }])).toBe("Indica la cantidad de «Naranja».");
+    expect(faltaEnLineas([lineaLibre("IVA21")])).toBe("Indica la descripción de la línea 1.");
     expect(faltaEnLineas([l])).toBeNull();
     // El precio de la tarifa lo pone el servidor; el escrito a mano va tal cual.
     expect(cuerpoLineaAlbaran(l)).toMatchObject({ precioUnitario: null, porcentajeDescuento: null, sinPrecio: false, descripcion: null });

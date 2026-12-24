@@ -86,7 +86,7 @@ export function FichaUnidadMedida({ unidad, onCerrar, onGuardado, onCambio, pest
   async function unificar() {
     if (!editando) return;
     const otra = otras.find((u) => u.id === destino);
-    if (!otra) throw new Error("Elige la unidad con la que se unifica.");
+    if (!otra) throw new Error("Selecciona la unidad de destino.");
     const quedo = await api.post<UnidadMedida>(`/unidades-medida/${editando.id}/unificar/${otra.id}`, {});
     setDialogo(null);
     onGuardado(quedo ?? otra, `«${editando.codigo}» unificada con «${otra.codigo}».`);
@@ -104,8 +104,8 @@ export function FichaUnidadMedida({ unidad, onCerrar, onGuardado, onCambio, pest
       <span className="mono">{editando.codigo}</span>
       <span>· {nombreMagnitud(editando.magnitud)}</span>
       <span>· {estandar ? "Lista estándar" : "Propia"}</span>
-      {editando.porDefecto && <span className="pill">De los artículos nuevos</span>}
-      {editando.cambiadaRespectoDeLaLista && <span className="pill warn">Cambiada respecto de la lista</span>}
+      {editando.porDefecto && <span className="pill">Artículos nuevos</span>}
+      {editando.cambiadaRespectoDeLaLista && <span className="pill warn">Modificada respecto de la lista</span>}
       {!editando.activa && <span className="pill err">De baja</span>}
     </>
   ) : undefined;
@@ -141,13 +141,13 @@ export function FichaUnidadMedida({ unidad, onCerrar, onGuardado, onCambio, pest
             <input id="um_plural" maxLength={60} value={form.plural} onChange={(e) => set("plural", e.target.value)} />
           </Campo>
           {cambiaCodigo && total > 0 && (
-            <p className="nota-campo nota-fila" role="note">Al guardar, {enArticulos} con «{editando.codigo}» {total === 1 ? "pasa" : "pasan"} a «{form.codigo.trim()}».</p>
+            <p className="nota-campo nota-fila" role="note">{enArticulos} con «{editando.codigo}» {total === 1 ? "pasará" : "pasarán"} a «{form.codigo.trim()}».</p>
           )}
-          <Campo etiqueta="Otras formas de escribirla, separadas por comas" id="um_sinonimos" ancho={6}>
+          <Campo etiqueta="Sinónimos, separados por comas" id="um_sinonimos" ancho={6}>
             <input id="um_sinonimos" maxLength={200} value={form.sinonimos} onChange={(e) => set("sinonimos", e.target.value)} />
           </Campo>
           <h3 className="seccion-ficha">Medida</h3>
-          <Campo etiqueta="Qué mide" id="um_magnitud" ancho={2}>
+          <Campo etiqueta="Magnitud" id="um_magnitud" ancho={2}>
             <select id="um_magnitud" value={form.magnitud} onChange={(e) => set("magnitud", e.target.value as MagnitudUnidad)}>
               {MAGNITUDES.map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}
             </select>
@@ -165,7 +165,7 @@ export function FichaUnidadMedida({ unidad, onCerrar, onGuardado, onCambio, pest
           <Campo etiqueta="Código EDI" id="um_edi" ancho={1}>
             <input id="um_edi" className="mono" maxLength={3} value={form.codigoEdi} onChange={(e) => set("codigoEdi", e.target.value.toUpperCase())} />
           </Campo>
-          {form.magnitud === "Envase" && <p className="nota-campo nota-fila">Lo que contiene un envase se indica en cada artículo.</p>}
+          {form.magnitud === "Envase" && <p className="nota-campo nota-fila">El contenido de los envases se define en cada artículo.</p>}
           {editando && <SeccionRegistro tercero={{ ...editando, activo: editando.activa }} prefijo="um" />}
         </div>
       ),
@@ -185,36 +185,35 @@ export function FichaUnidadMedida({ unidad, onCerrar, onGuardado, onCambio, pest
         acciones={acciones} soloLectura={!puedeEditar} inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {dialogo === "baja" && editando && (
         <Confirmacion titulo={`Dar de baja «${editando.codigo}»`} textoAceptar="Dar de baja" onAceptar={() => aplicar("baja")} onCancelar={() => setDialogo(null)}>
-          Deja de ofrecerse al dar de alta o cambiar artículos.{total > 0 ? ` Los que ya la usan (${total}) la conservan.` : ""}
+          No disponible para artículos nuevos.{total > 0 ? ` Los registros existentes (${total}) la conservan.` : ""}
         </Confirmacion>
       )}
       {dialogo === "restablecer" && editando && (
         <Confirmacion titulo={`Restablecer «${editando.codigo}»`} textoAceptar="Restablecer" onAceptar={() => aplicar("restablecer")} onCancelar={() => setDialogo(null)}>
-          Vuelve al código, el nombre, la medida y el código EDI de la lista estándar. Las otras formas de escribirla se conservan
+          Restablece código, nombre, magnitud y código EDI de la lista estándar. Los sinónimos se conservan
           {total > 0 ? ` y ${enArticulos} ${total === 1 ? "toma" : "toman"} el código de la lista` : ""}.
         </Confirmacion>
       )}
       {dialogo === "unificar" && editando && (
         <Confirmacion titulo={`Unificar «${editando.codigo}» con otra`} textoAceptar="Unificar" onAceptar={unificar} onCancelar={() => setDialogo(null)}>
           <span className="campo">
-            <label htmlFor="um_destino">Unidad que se queda</label>
+            <label htmlFor="um_destino">Unidad de destino</label>
             <select id="um_destino" value={destino} onChange={(e) => setDestino(e.target.value)}>
-              <option value="">Elige unidad</option>
+              <option value="">Selecciona unidad</option>
               {otras.map((u) => <option key={u.id} value={u.id}>{u.codigo} · {u.nombre}</option>)}
             </select>
           </span>
-          {total > 0 ? `${enArticulos} ${total === 1 ? "pasa" : "pasan"} a ella. ` : ""}«{editando.codigo}» desaparece del maestro y queda como otra
-          forma de escribirla.
+          {total > 0 ? `${enArticulos} ${total === 1 ? "pasa" : "pasan"} a ella. ` : ""}«{editando.codigo}» se elimina del maestro y se conserva como sinónimo.
         </Confirmacion>
       )}
       {dialogo === "eliminar" && editando && (
         total > 0 || familiasConElla.length > 0 ? (
           <Confirmacion titulo={`No se puede eliminar «${editando.codigo}»`} onCancelar={() => setDialogo(null)}>
-            {total > 0 ? `La ${total === 1 ? "usa" : "usan"} ${enArticulos}` : `La toman los artículos nuevos de ${familiasConElla.join(", ")}`}. Unifícala con otra o dala de baja para que no se ofrezca.
+            {total > 0 ? `La ${total === 1 ? "usa" : "usan"} ${enArticulos}` : `La toman los artículos nuevos de ${familiasConElla.join(", ")}`}. Unifícala con otra o dala de baja.
           </Confirmacion>
         ) : (
           <Confirmacion titulo={`Eliminar «${editando.codigo}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-            Ningún artículo la usa. Se elimina del todo.
+            Sin artículos asignados: se elimina definitivamente.
           </Confirmacion>
         )
       )}
@@ -222,17 +221,17 @@ export function FichaUnidadMedida({ unidad, onCerrar, onGuardado, onCambio, pest
   );
 }
 
-/** Artículos que usan la unidad: para qué y cuántas unidades base contiene en cada uno. */
+/** Artículos con esta unidad: para qué y cuántas unidades base contiene en cada uno. */
 function PestanaArticulos({ uso, error }: { uso: UsoUnidad | null; error: string }) {
   if (error) return <p className="ayuda-error" role="alert">{error}</p>;
   if (!uso) return <p className="vacio-ficha">Cargando…</p>;
   const deFamilias = uso.familias?.length ? (
     <p className="nota-campo">La toman los artículos nuevos de {uso.familias.length === 1 ? "la familia" : "las familias"} {uso.familias.join(", ")}.</p>
   ) : null;
-  if (uso.total === 0) return <><p className="vacio-ficha">Ningún artículo la usa.</p>{deFamilias}</>;
+  if (uso.total === 0) return <><p className="vacio-ficha">Sin artículos asignados.</p>{deFamilias}</>;
   return (
     <>
-      <table className="tabla-ficha" aria-label="Artículos que usan la unidad">
+      <table className="tabla-ficha" aria-label="Artículos con esta unidad">
         <thead>
           <tr><th>Código</th><th>Artículo</th><th>Uso</th><th className="num">Contiene</th></tr>
         </thead>

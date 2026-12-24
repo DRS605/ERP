@@ -31,7 +31,7 @@ Almacén → **Almacenes**, con una ficha a página completa: datos, dirección 
   tránsito. En el de tránsito solo se entra con un traspaso.
 - **Principal**: uno por empresa; de él se parte cuando no se elige otro. Puede ser uno compartido de otra empresa del grupo. Sin elegirlo,
   un local propio que sirve ventas va antes que un depósito, un vehículo o un taller.
-- **Se sirve a los clientes desde aquí**: sin marcar (un taller, un almacén de materia prima) lo que hay cuenta en las existencias, pero ni
+- **Suministra a clientes**: sin marcar (un taller, un almacén de materia prima) lo que hay cuenta en las existencias, pero ni
   se ofrece ni se reserva para vender.
 - **Ubicación de entrada**: adonde va lo que llega sin ubicación y sin una habitual en su artículo o su familia.
 - **Centro de coste**: se propone en lo que se consume en él si el artículo no tiene el suyo. Solo en la empresa del almacén.
@@ -101,7 +101,7 @@ La que esté bloqueada o de baja se salta.
 Así los libros van a su estantería sin decirlo en cada artículo, y el papel que llega en palés de la distribuidora se queda en
 el suelo mientras el de la papelería va a la suya.
 
-Se ponen en la ficha del artículo y en la de la familia, pestaña **Almacén**, sección «Dónde se guarda»: la del artículo enseña
+Se ponen en la ficha del artículo y en la de la familia, pestaña **Almacén**, sección «Ubicación»: la del artículo enseña
 además lo que hereda y de qué familia. Se guarda la lista entera: `GET` y `PUT /inventario/ubicaciones-defecto/productos/{id}` y
 `/familias/{id}`, con `{ reglas: [{ almacenId, ubicacionId, proveedorId }] }`. La ubicación tiene que ser del almacén
 (`ubicacion_defecto.otro_almacen`) y no puede haber dos para el mismo almacén y proveedor (`ubicacion_defecto.repetida`; también
@@ -140,12 +140,12 @@ Lo previsto se ordena por la fecha de cada documento: los pedidos de venta aún 
 La ficha del artículo dice cuánto debe haber en toda la empresa (mínimo, máximo, seguridad y plazo; ver `catalogo.md`). Debajo, en la misma
 pestaña **Almacén**, se afina **por almacén o temporada** (`NivelStock`), en la empresa activa:
 
-- **Dónde**: un almacén, o toda la empresa si se quiere otra cosa que la de la ficha (que es la misma para todas las del grupo).
-- **Cuándo**: todo el año o de un mes a otro (de noviembre a enero pasa por fin de año). En temporada manda el suyo. Dos niveles del mismo
+- **Ámbito**: un almacén, o toda la empresa si se quiere otra cosa que la de la ficha (que es la misma para todas las del grupo).
+- **Fecha y hora**: todo el año o de un mes a otro (de noviembre a enero pasa por fin de año). En temporada manda el suyo. Dos niveles del mismo
   almacén no pueden valer en el mismo mes.
-- **Cuánto**: mínimo, máximo, seguridad y **punto de pedido**; sin este se calcula con el consumo medio, el plazo y la seguridad. Lo que se repone
+- **Cantidad o importe**: mínimo, máximo, seguridad y **punto de pedido**; sin este se calcula con el consumo medio, el plazo y la seguridad. Lo que se repone
   puede ir **en múltiplos** (de 6 en 6, un palé).
-- **Cómo**: **comprando**, al proveedor que se diga o al habitual, o **con un traspaso** desde otro almacén. Dos almacenes no pueden reponerse
+- **Origen**: **comprando**, al proveedor que se diga o al habitual, o **con un traspaso** desde otro almacén. Dos almacenes no pueden reponerse
   el uno del otro.
 
 `GET` y `PUT /inventario/niveles-stock/productos/{id}` con `{ niveles: [...] }`: se guarda la lista entera. Se van con el artículo si se elimina, y
@@ -169,7 +169,7 @@ vendrá a por ello. Tiene su almacén y, si se quiere, su **ubicación o su lote
 - **La hecha a mano se entrega** entera o en parte, con su documento de **salida de almacén** (motivo «Otro motivo» si no se elige). Anular después ese
   documento devuelve la mercancía, no la reserva.
 - **Liberar** la deja disponible para cualquiera. Se pueden liberar varias a la vez (hasta 500): todas o ninguna.
-- **Reservar a los pedidos que esperan** reparte lo disponible entre los pedidos de clientes sin mercancía, los más antiguos primero, como al recibir una compra.
+- **Reservar a pedidos pendientes** reparte lo disponible entre los pedidos de clientes sin mercancía, los más antiguos primero, como al recibir una compra.
 
 Se ven en la página **Reservas** (con PDF y hoja de cálculo), en la pestaña Existencias del artículo y en la ficha del lote.
 
@@ -257,7 +257,7 @@ Página **Recuentos** (`/recuentos`), con ficha propia (`/recuentos/{id}`). Cada
 2. **La foto.** Se guarda lo que dice el programa de cada artículo · ubicación · lote, en el orden del recorrido del almacén. Puede ser la de un
    **día pasado**: lo que había al acabar ese día. Abrirlo no bloquea nada (quien quiera parar el almacén lo bloquea en su ficha).
 3. **Cómo se cuenta.**
-   - *A ciegas*: quien cuenta no ve lo que dice el programa ni las diferencias hasta «He terminado de contar» (tampoco en la hoja ni en la API).
+   - *A ciegas*: quien cuenta no ve lo que dice el programa ni las diferencias hasta «Terminar recuento» (tampoco en la hoja ni en la API).
    - *Con el almacén trabajando* (solo con foto de hoy): cada línea se compara con lo que hay al anotarla, no con la foto.
 4. **Contar.** Con el teclado (Intro baja de línea), con el lector (cada lectura suma; la etiqueta de una ubicación dice dónde se está) o con la
    **hoja impresa**. Solo se mandan las líneas cambiadas: varias personas pueden contar a la vez el mismo recuento, y de cada línea queda quién y
@@ -344,7 +344,7 @@ En Almacén → **Análisis**, por almacén, familia (con sus subfamilias) y tex
     entró ayer y hoy ha salido daría cientos de vueltas al año.
   - Parado es desde la última salida; si nunca ha salido, desde que entró.
 
-**Lo que está en negativo** (una venta puede dejarlo así) se arregla desde Stock → «En negativo» → **Dejar a cero**: prepara una regularización en
+**Lo que está en negativo** (una venta puede dejarlo así) se arregla desde Stock → «En negativo» → **Poner a cero**: prepara una regularización en
 borrador por almacén, para revisarla y registrarla. Antes de darlo por aparecido lo descuenta de lo que hay del mismo artículo en otros lotes y
 ubicaciones del almacén, empezando por lo que antes caduca. Si ya había un borrador preparado, lo rehace.
 
@@ -402,7 +402,7 @@ siguen ahí para lo rápido, sin documento.
 - **Una línea, un movimiento**: al registrar, una línea que sale de varios lotes se parte en uno por lote, con lo que valía.
 - **Motivos** (`/motivos-almacen`, del grupo): el programa trae once, cada uno con su clase y los documentos en los que vale. Algunos piden
   una explicación en las observaciones. Uno que ya se ha usado no se elimina: se da de baja.
-- **Lo caducado**: «Dar de baja lo caducado» (en la lista y en Caducidades) y «Dar de baja lo que queda» (en la ficha del lote) preparan la
+- **Lo caducado**: «Dar de baja lotes caducados» (en la lista y en Caducidades) y «Dar de baja las existencias» (en la ficha del lote) preparan la
   salida con lo que hay en cada almacén (`GET /inventario/documentos/propuesta`). Nada sale hasta registrarla.
 - **Impreso** con sitio para firmar. Una salida por merma, caducidad, rotura o robo se titula «Justificante de baja de existencias»: es lo
   que se guarda para acreditarla. Las mermas y las salidas no llevan asiento propio: salen en la

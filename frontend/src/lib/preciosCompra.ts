@@ -73,12 +73,12 @@ export interface PreciosCompra {
 /** Las situaciones por las que se puede filtrar, con cuántos precios hay en cada una. */
 export const SITUACIONES: { valor: SituacionPrecio; nombre: string; cuenta: keyof ResumenPrecios }[] = [
   { valor: "Todas", nombre: "Todos", cuenta: "precios" },
-  { valor: "Suben", nombre: "Han subido", cuenta: "suben" },
-  { valor: "Bajan", nombre: "Han bajado", cuenta: "bajan" },
-  { valor: "HayMasBarato", nombre: "Otro más barato", cuenta: "hayMasBarato" },
+  { valor: "Suben", nombre: "Subidas", cuenta: "suben" },
+  { valor: "Bajan", nombre: "Bajadas", cuenta: "bajan" },
+  { valor: "HayMasBarato", nombre: "Otro con menor precio", cuenta: "hayMasBarato" },
   { valor: "Terminan", nombre: "Terminan en 30 días", cuenta: "terminan" },
   { valor: "Antiguos", nombre: "Más de un año", cuenta: "antiguos" },
-  { valor: "ConPrecioFuturo", nombre: "Con otro ya puesto", cuenta: "conPrecioFuturo" },
+  { valor: "ConPrecioFuturo", nombre: "Con otro valor", cuenta: "conPrecioFuturo" },
   { valor: "SinPrecio", nombre: "Sin precio", cuenta: "sinPrecio" },
 ];
 

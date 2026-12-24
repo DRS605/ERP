@@ -32,7 +32,7 @@ próximos 7 días. Se busca por estado, fechas, hasta cuándo valen y texto. Cad
 | **Rechazado** | Dijo que no, con el motivo | Volver a abrirlo, versión nueva |
 | **Sustituido** | Hay una versión más nueva | Consultarlo |
 
-- **Enviar.** Al mandarlo por correo queda `Enviado`, con el día y a quién. Si se le dio en mano, **«Ya lo tiene: marcarlo como enviado»** lo anota sin mandar nada. El portal del cliente enseña los
+- **Enviar.** Al mandarlo por correo queda `Enviado`, con el día y a quién. Si se le dio en mano, **«Marcar como enviado»** lo anota sin mandar nada. El portal del cliente enseña los
   enviados, los aceptados y los rechazados, nunca los borradores.
 - **Versiones.** Lo que ya tiene el cliente no se cambia: se hace **otra versión** con el mismo número («P2026/000012 v2»), en borrador y con los mismos precios. La anterior queda
   `Sustituido`, su PDF lo dice con un sello, y no se puede aceptar. Si se borra la nueva, la anterior vuelve a valer.
@@ -47,14 +47,14 @@ Un presupuesto se puede ir pidiendo en **varios pedidos**, y un pedido puede lle
 
 - **Recuperar de sus presupuestos**, al hacer un pedido o al cambiarlo, enseña los que tienen algo pendiente y deja elegir cuánto de cada línea. Lo recuperado conserva el precio, el
   descuento, la referencia del cliente y el texto que se ofrecieron, también si el presupuesto ha caducado, que se avisa. El IVA es el que le toca hoy al cliente.
-- **La cabecera** la pone el presupuesto de la primera línea en lo que el pedido no diga. Entran también **sus cargos y abonos**: uno repetido en dos presupuestos entra una vez, y uno de
+- **La cabecera** la pone el presupuesto de la primera línea en lo que el pedido no diga. Entran también **sus conceptos adicionales**: uno repetido en dos presupuestos entra una vez, y uno de
   importe fijo se cobra una sola vez por presupuesto, en el primer pedido o factura.
 - **Se puede pedir más de lo que se ofreció**, al mismo precio. Del presupuesto solo cuenta lo que quedaba.
-- **Lo que falta** de cada línea es lo ofrecido menos lo que ya está en pedidos, lo entregado sin pedido y lo dado por cerrado. Si se baja la cantidad del pedido, se quita la línea o se
-  cancela, vuelve a estar por pedir. «Dar por servido» un pedido no lo devuelve: esa parte ya no la espera el cliente.
+- **Pendiente** de cada línea es lo ofrecido menos lo que ya está en pedidos, lo entregado sin pedido y lo dado por cerrado. Si se baja la cantidad del pedido, se quita la línea o se
+  cancela, vuelve a estar por pedir. «Cerrar pendiente» un pedido no lo devuelve: esa parte ya no la espera el cliente.
 - **También se factura una parte**, sin pedido ni albarán, recuperando sus líneas en una factura nueva (ver «Hacer una factura nueva» en `facturacion.md`).
 - **Pedido y albarán directo conviven**: parte puede ir en pedidos y parte entregarse sin pasar por ellos.
-- **Dar por cerrado** (`POST /presupuestos/{id}/cerrar`, líneas y motivo opcionales): el cliente ya no quiere lo que falta. Deja de ofrecerse al hacer pedidos y albaranes, y el presupuesto
+- **Cerrar pendiente** (`POST /presupuestos/{id}/cerrar`, líneas y motivo opcionales): el cliente ya no quiere lo que falta. Deja de ofrecerse al hacer pedidos y albaranes, y el presupuesto
   pasa a «En pedido» o «Entregado». Se deshace con **Volver a abrir**. Si no se ha aceptado nada, se rechaza.
 - La lista tiene el filtro **Aceptados en parte**, y la ficha dice de cada línea cuánto va en pedidos, cuánto se ha entregado y cuánto falta.
 
@@ -96,9 +96,9 @@ retraso. Se busca por estado, almacén, fechas, día de entrega, urgentes y text
 - **Guardar y confirmar** es una sola acción (`Confirmar: true`, al crearlo o al cambiarlo): si el riesgo del cliente lo para, no se guarda nada a medias.
 - **Se cambia mientras quede algo por facturar** (`PUT /pedidos-venta/{id}`, que lleva el pedido entero: lo que no se manda queda vacío; sin `Lineas` ni `Cargos`, siguen los que tiene).
   De una línea que ya ha salido solo cambian el texto y la cantidad, sin bajar de lo entregado; para otro precio se añade otra línea. La fecha no cambia de año ni con algo entregado. Con
-  algo entregado, los cargos y abonos se quedan como estaban.
+  algo entregado, los conceptos adicionales se quedan como estaban.
 - **Lo reservado le sigue**: al cambiar cantidades o almacén se aparta o se suelta solo la diferencia. Pedir más vuelve a pasar por el riesgo y los bloqueos del cliente; pedir menos, no.
-- **Dar por servido** (`POST …/dar-por-servido`, líneas y motivo opcionales): lo que falta ya no se entrega. Deja de reservarse, de contar en el riesgo y de sumar en el total, y si todo lo
+- **Cerrar pendiente** (`POST …/dar-por-servido`, líneas y motivo opcionales): lo que falta ya no se entrega. Deja de reservarse, de contar en el riesgo y de sumar en el total, y si todo lo
   demás está facturado el pedido queda facturado. Se deshace con **Volver a abrir** (`POST …/reabrir`). Si no ha salido nada, se cancela.
 - **Totales** con sus impuestos, y lo que pesa y abulta la mercancía. El impreso y la pantalla dicen lo mismo.
 
@@ -123,7 +123,7 @@ Hay tres caminos y llevan al mismo albarán (`CrearAlbaranVenta`):
 - **Albarán nuevo** (`POST /albaranes-venta`), para un cliente. Cada línea es un artículo, un texto sin artículo, o
   una línea recuperada de un pedido o de un presupuesto suyo. Se pueden mezclar, y de varios documentos a la vez.
 - **Entregar un pedido** (`POST /pedidos-venta/{id}/entregar`, o el botón «Entregar» del pedido).
-- **Entregar un presupuesto** sin pasar por un pedido (al aceptarlo, «Entregarlo ya con un albarán»). Desde la primera entrega
+- **Entregar un presupuesto** sin pasar por un pedido (al aceptarlo, «Entregar con albarán»). Desde la primera entrega
   ya no se puede cambiar, rechazar, convertir en pedido ni facturar entero: lo que falta se recupera en otro albarán.
 
 `GET /albaranes-venta/nuevo?clienteId=` da con qué se empieza: la cabecera habitual del cliente y sus documentos con
@@ -179,7 +179,7 @@ la cantidad que se diga de cada línea.
 
 - Las líneas van agrupadas por albarán, y la factura guarda de cuál es cada una (`LineaFactura.AlbaranId`, número y
   fecha). El impreso y la pantalla dicen «Albarán X del dd/mm/aaaa».
-- Si en la misma factura va **algo más** (un artículo suelto, un pedido, un presupuesto), «Añadir algo más a la factura» lleva los albaranes elegidos a una factura nueva.
+- Si en la misma factura va **algo más** (un artículo suelto, un pedido, un presupuesto), «Añadir línea a la factura» lleva los albaranes elegidos a una factura nueva.
 - La cabecera de la factura es lo que los albaranes tienen en común; lo que no coincide lo pone la ficha del cliente.
 - La fecha de operación es la de la última entrega. La factura no puede ser anterior a ella.
 - Los cargos de cada pedido, de cada presupuesto y de cada albarán van sobre lo que se factura de él. Los de importe fijo, una sola vez.
@@ -197,8 +197,8 @@ la cantidad que se diga de cada línea.
 
 | En la ficha | Valores | Quién lo usa |
 |---|---|---|
-| «Sus pedidos, en albaranes» (`AgrupacionAlbaran`) | Le da igual · Uno por pedido · Todos en uno | Entregar en bloque, y el aviso del albarán hecho a mano |
-| «Sus albaranes, en facturas» (`AgrupacionFactura`) | una con todo, por dirección, por pedido, por referencia, por albarán | Facturar en bloque y el botón «Facturar» |
+| «Agrupación de pedidos en albaranes» (`AgrupacionAlbaran`) | Le da igual · Uno por pedido · Todos en uno | Entregar en bloque, y el aviso del albarán hecho a mano |
+| «Agrupación de albaranes en facturas» (`AgrupacionFactura`) | una con todo, por dirección, por pedido, por referencia, por albarán | Facturar en bloque y el botón «Facturar» |
 
 - Al **entregar en bloque**, a cada cliente se le hacen los albaranes como los quiere; lo que se elige arriba vale para los que les da igual.
 - Al hacer **un albarán a mano**, si el cliente quiere uno por pedido y se recuperan líneas de varios, la pantalla lo avisa. No lo impide: puede haberlo pedido así ese
@@ -208,7 +208,7 @@ la cantidad que se diga de cada línea.
 **El número de pedido del cliente** (`PedidoVenta.Referencia`, hasta 60 caracteres) se escribe al hacer el pedido o después, mientras no esté facturado del todo ni
 cancelado (`PUT /pedidos-venta/{id}/referencia`). De ahí pasa solo:
 
-- al albarán, como «Su referencia» (si junta varios, todas, separadas por comas), y se puede cambiar;
+- al albarán, como «Referencia del cliente» (si junta varios, todas, separadas por comas), y se puede cambiar;
 - a cada línea de la factura, y a su cabecera cuando es la misma para todo;
 - al PDF del pedido, del albarán y de la factura, que dicen en cada grupo de líneas «Albarán X del dd/mm/aaaa · Pedido Y · Su ref.: Z»;
 - a la factura electrónica (`facturae.md`), al portal del cliente y a los listados. La lista de facturas busca por él, por el pedido y por el albarán.
@@ -225,7 +225,7 @@ permiso de leer ventas.
 
 ### Se entrega a uno y se factura a otro (V2d1)
 
-Las tiendas de una cadena, las delegaciones o los socios reciben, y paga la central. En la ficha del cliente que recibe, pestaña **Comercial**, **«Se factura a»** dice quién (`Cliente.FacturarAId`);
+Las tiendas de una cadena, las delegaciones o los socios reciben, y paga la central. En la ficha del cliente que recibe, pestaña **Comercial**, **«Facturar a»** dice quién (`Cliente.FacturarAId`);
 en la del que paga sale la lista de los que se le facturan. No se encadenan: a quien ya se factura a otro no se le puede facturar nada de un tercero.
 
 El presupuesto, el pedido y el albarán salen con el que diga la ficha, y se puede cambiar en cada uno (`FacturarAId`, `FacturarANombre`), también para facturar al mismo que recibe.
@@ -247,7 +247,7 @@ Lo que se recupera de otro documento trae el suyo.
   `EntregadoANombre`), y sale en la factura junto al albarán y al pedido. Los de pagadores distintos no se juntan (`albaranventa.varios_pagadores`).
 - **Factura a mano** de un cliente que se factura a otro: la pantalla lo dice y ofrece hacerla a nombre del que paga. No se cambia sola: quien la escribe puede quererla así.
 - **Quien paga está de baja, bloqueado o es potencial**: no se puede poner en un documento nuevo. Se puede dar de baja aunque pague lo de otros; el siguiente documento lo dirá.
-- **Impresos**: el presupuesto, el pedido y el albarán llevan «Cliente» y «Se factura a», cada uno con su domicilio.
+- **Impresos**: el presupuesto, el pedido y el albarán llevan «Cliente» y «Facturar a», cada uno con su domicilio.
 - **Portal**: el que recibe ve sus presupuestos, pedidos y albaranes; el que paga, las facturas.
 - Migraciones `ClienteSeFacturaA` (Terceros) y `FacturarAOtroCliente` (Facturación). En lo que ya había nadie paga lo de otro.
 - **Todavía no**: la rectificativa no dice en cada línea quién la recibió, y las ventas de los informes van por quien paga.
@@ -266,7 +266,7 @@ A quien no paga en euros se le hacen el presupuesto, el pedido, el albarán y la
 
 - Sin cambio para ese día no se hace el documento (`divisa.sin_tasa`): la pantalla deja **ponerlo ahí mismo** a quien puede. Si el último es de hace más de una semana, o el acordado se aleja del
   que hay, se hace y se avisa.
-- **Precios**: los de una tarifa en esa moneda van exactos; los que están en euros se convierten, con cuatro decimales. Los cargos y abonos de importe también; los de tanto por ciento no cambian.
+- **Precios**: los de una tarifa en esa moneda van exactos; los que están en euros se convierten, con cuatro decimales. Los conceptos adicionales de importe también; los de tanto por ciento no cambian.
 - **Al cambiar de moneda** un documento, lo que no se escriba de nuevo se pasa a la nueva. Al cambiar solo el cambio, los precios se quedan: son los que se le han dicho.
 - **Hasta cuándo se cambia la moneda**: en el pedido, mientras no se haya entregado ni facturado nada (`pedidoventa.divisa_con_entregas`); en el albarán, mientras no se haya facturado
   (`albaranventa.divisa_facturado`). El cambio se puede corregir después.
@@ -290,7 +290,7 @@ que se dejen marcados.
   y la lista la pone en rojo si ya ha pasado.
 - **Qué pedidos.** Los confirmados con algo por entregar cuyo día ya toca; sin día acordado, vale el del pedido. Se puede filtrar por cliente, tipo,
   zona, comercial, transportista y almacén. Los que son para después se cuentan, pero no gastan mercancía.
-- **Cómo se reparte** (`RepartoDeStock`). Por orden de día de entrega y, a igualdad, de pedido. Cada uno cuenta con lo que tiene reservado y
+- **Agrupación** (`RepartoDeStock`). Por orden de día de entrega y, a igualdad, de pedido. Cada uno cuenta con lo que tiene reservado y
   con lo que queda libre; lo que otro cliente tiene apartado no se toca. Hay tres maneras: lo que haya de cada pedido, solo los pedidos
   que se puedan servir completos, o todo aunque el almacén quede en negativo. Las líneas sin existencias (portes, servicios) acompañan
   a la mercancía: no salen solas si no hay nada que entregar.
@@ -299,7 +299,7 @@ que se dejen marcados.
 - **Fuera** quedan, con su motivo, los que no tienen nada en el almacén, los clientes bloqueados y los que se quitan a mano.
 - **Al hacerlos**, cada albarán va por su cuenta. Si mientras tanto alguien se ha llevado la mercancía, ese no se hace y dice cuánto hay
   (409 `albaranventa.no_hay_bastante`), salvo que se haya elegido entregar todo.
-- Con los hechos, **Imprimir juntos** da un solo PDF (`POST /albaranes-venta/impresion`, hasta 300) y **Enviar por correo** manda cada uno a
+- Con los hechos, **Imprimir en un PDF** da un solo PDF (`POST /albaranes-venta/impresion`, hasta 300) y **Enviar por correo** manda cada uno a
   su cliente. Lo mismo se puede hacer en la lista de albaranes.
 - Máximos: 300 albaranes por propuesta (si hay más, se dice cuántos) y 25 por petición. La pantalla los pide de cinco en cinco y se puede parar.
 - Con 590 pedidos pendientes de 200 clientes, la propuesta tarda unos 0,3 segundos.
@@ -324,7 +324,7 @@ facturas que saldrían y después emite las que se dejen marcadas.
   el total que se enseñó; si mientras tanto ha cambiado un precio, no se emite (409 `factura.total_distinto`) y no gasta número.
   La pantalla las pide de cinco en cinco: enseña por dónde va y se puede parar.
 - **Los portes de un pedido** que se reparte en varias facturas van solo en la primera (`SinCargosFijosDe`).
-- Con las emitidas, **Imprimir juntas** da un solo PDF (`POST /facturas/impresion`, hasta 300) y **Enviar por correo** manda cada
+- Con las emitidas, **Imprimir en un PDF** da un solo PDF (`POST /facturas/impresion`, hasta 300) y **Enviar por correo** manda cada
   una a los emails para facturas de su cliente y dice cuáles no han salido. Lo mismo se puede hacer en la lista de facturas.
 - Con la empresa en modo «bloquear» por riesgo, hay que pedir expresamente que se facture a quien lo supera, y tener permiso.
 - Máximos: 300 facturas por propuesta (si hay más, se dice cuántas) y 25 por petición de emisión.
@@ -336,14 +336,14 @@ La **facturación periódica** (`facturas-periodicas.md`) también emite cada fa
 
 ### Impreso, correo y portal
 
-- El albarán se imprime **sin precios**, salvo que la ficha del cliente diga «Quiere sus albaranes con precios»
+- El albarán se imprime **sin precios**, salvo que la ficha del cliente diga «Albaranes con precios»
   (`Cliente.AlbaranValorado`). En cada uno se puede pedir lo contrario: `GET /albaranes-venta/{id}/pdf?valorado=true|false`.
 - Al enviarlo se eligen los emails del cliente, y se pueden escribir otros.
 - El portal del cliente enseña el importe de los albaranes solo a quien los pide con precios.
 
 ### Pantalla
 
-**Ventas › Albaranes** (`/albaranes`): lista con filtros (texto, estado, almacén y fechas; «Con algo por facturar»
+**Ventas › Albaranes** (`/albaranes`): lista con filtros (texto, estado, almacén y fechas; «Pendientes de facturar»
 junta todo lo pendiente), PDF y hoja de cálculo, y la factura de los que se marquen. Cada uno se abre en su ficha,
 con lo que se entregó y sus lotes, el envío y las notas. Pedidos, facturas, cartas de porte, la situación y el riesgo
 del cliente enlazan con él. `/facturas/{id}` y `/pedidos-venta/{id}` abren también el documento directamente.
@@ -376,9 +376,9 @@ facturada y la parte servida con la propia factura). `FacturaIds` las devuelve d
 última, y `FacturaId` es la última.
 
 `HayQueFacturar` dice si el botón **Facturar** tiene algo que hacer. La UI lo usa para mostrarlo, con el
-texto «Facturar lo entregado» cuando hay albaranes.
+texto «Facturar entregas» cuando hay albaranes.
 
-**Cargos y abonos** (`cargos-abonos.md`): los de **importe fijo** (portes, embalaje…) van **solo en la primera factura**; `FacturaCargosId` anota cuál fue. Los
+**Conceptos adicionales** (`conceptos-adicionales.md`): los de **importe fijo** (portes, embalaje…) van **solo en la primera factura**; `FacturaCargosId` anota cuál fue. Los
 demás van en cada factura, sobre lo que lleve.
 
 Las reservas que queden vivas se liberan cuando ya no queda nada por servir.

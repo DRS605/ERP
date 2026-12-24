@@ -29,7 +29,7 @@ const recuperacion = (mas: Partial<RecuperacionIva> = {}): RecuperacionIva => ({
 const FACTURAS = [
   impagado("f1", "FA2026/000001"),
   impagado("f2", "FA2026/000002", { situacion: situacion({ estado: "FaltaReclamar", motivo: "Falta reclamarle el cobro." }), reclamaciones: [] }),
-  impagado("f3", "FA2026/000003", { situacion: situacion({ estado: "NoProcede", motivo: "No lleva IVA que recuperar.", cuota: 0 }) }),
+  impagado("f3", "FA2026/000003", { situacion: situacion({ estado: "NoProcede", motivo: "Sin IVA recuperable.", cuota: 0 }) }),
 ];
 const PREVISTA = [{ clienteId: "c1", clienteNombre: "Hotel SA", porConcurso: false, facturaIds: ["f1"], rectificativa: { serie: "R", tipo: "R3", fecha: "2026-12-24", credito: 121, divisa: "EUR", avisos: [],
   lineas: [{ descripcion: "Base no cobrada de la factura FA2026/000001", base: -100, porcentajeIva: 21 }], importes: { base: -100, iva: -21, recargo: 0, retencion: 0, total: -121 } } }];
@@ -56,20 +56,20 @@ describe("El IVA de las facturas que no se cobran", () => {
   it("enseña las que tienen remedio y deja ver las demás", async () => {
     montar();
     expect(await screen.findByText("FA2026/000001")).toBeInTheDocument();
-    expect(screen.getByText("Falta reclamar")).toBeInTheDocument();
+    expect(screen.getByText("Pendiente de reclamar")).toBeInTheDocument();
     expect(screen.queryByText("FA2026/000003")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Ver también otra de la que no se recupera el IVA"));
+    fireEvent.click(screen.getByLabelText(/Incluir no recuperables/));
     expect(screen.getByText("FA2026/000003")).toBeInTheDocument();
-    expect(screen.getByText("Se puede a los 6 meses")).toBeInTheDocument();
+    expect(screen.getByText("A partir de 6 meses")).toBeInTheDocument();
   });
 
   it("recupera el de las elegidas, viendo antes lo que sale, y lleva a lo recuperado", async () => {
     const router = montar();
-    fireEvent.click(await screen.findByLabelText("Elegir FA2026/000001"));
+    fireEvent.click(await screen.findByLabelText("Seleccionar FA2026/000001"));
     pulsar(/Recuperar 21,00/);
-    const dialogo = await screen.findByRole("dialog", { name: "Recuperar el IVA" });
+    const dialogo = await screen.findByRole("dialog", { name: "Recuperar IVA" });
     expect(await within(dialogo).findByText("FA2026/000001")).toBeInTheDocument();
-    fireEvent.change(within(dialogo).getByLabelText("Explicación que sale en la rectificativa"), { target: { value: "Burofax sin contestar" } });
+    fireEvent.change(within(dialogo).getByLabelText("Explicación impresa en la rectificativa"), { target: { value: "Burofax sin contestar" } });
     fireEvent.click(await within(dialogo).findByRole("button", { name: "Emitir la rectificativa" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/iva-impagados", expect.objectContaining({ facturaIds: ["f1"], fecha: "2026-12-24", motivo: "Burofax sin contestar" })));
     await waitFor(() => expect(router.state.location.search).toBe("?ver=recuperado"));
@@ -77,10 +77,10 @@ describe("El IVA de las facturas que no se cobran", () => {
 
   it("no deja recuperar si a alguna de las elegidas le falta algo, pero sí anotar que se han reclamado todas", async () => {
     montar();
-    fireEvent.click(await screen.findByLabelText("Elegir FA2026/000001"));
-    fireEvent.click(screen.getByLabelText("Elegir FA2026/000002"));
-    expect(screen.getByRole("button", { name: "Recuperar el IVA" })).toBeDisabled();
-    pulsar("Anotar una reclamación");
+    fireEvent.click(await screen.findByLabelText("Seleccionar FA2026/000001"));
+    fireEvent.click(screen.getByLabelText("Seleccionar FA2026/000002"));
+    expect(screen.getByRole("button", { name: "Recuperar IVA" })).toBeDisabled();
+    pulsar("Registrar reclamación");
     const dialogo = await screen.findByRole("dialog");
     fireEvent.change(within(dialogo).getByLabelText("Referencia"), { target: { value: "NB777" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Anotar" }));
@@ -103,8 +103,8 @@ describe("El IVA de las facturas que no se cobran", () => {
 
   it("de lo recuperado dice qué falta, y se anota cuándo se le comunicó a Hacienda", async () => {
     montar("/iva-impagados?ver=recuperado");
-    expect(await screen.findByText("Falta comunicarla a Hacienda, hasta el 18/01/2027.")).toBeInTheDocument();
-    pulsar("Anotar comunicación");
+    expect(await screen.findByText("Pendiente de comunicar a la AEAT, hasta el 18/01/2027.")).toBeInTheDocument();
+    pulsar("Registrar comunicación");
     poner("Presentada el", "2026-12-22");
     poner("Número del justificante", " 9521234 ");
     pulsar("Guardar");
@@ -117,7 +117,7 @@ describe("El IVA de las facturas que no se cobran", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Volver a repercutir" }));
     const dialogo = await screen.findByRole("dialog");
     expect(within(dialogo).queryByRole("option", { name: "Se ha concluido su concurso" })).toBeNull();
-    await within(dialogo).findByText(/Se le repercuten/);
+    await within(dialogo).findByText(/Se repercuten/);
     fireEvent.click(within(dialogo).getByRole("button", { name: "Emitir la rectificativa" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/iva-impagados/recuperaciones/x1/volver-a-repercutir", expect.objectContaining({ motivo: "Acuerdo", fecha: "2026-12-24" })));
   });
@@ -127,15 +127,15 @@ describe("El IVA de las facturas que no se cobran", () => {
     montar();
     expect(await screen.findByText("FA2026/000001")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Recuperar/ })).toBeNull();
-    expect(screen.queryByLabelText("Elegir FA2026/000001")).toBeNull();
+    expect(screen.queryByLabelText("Seleccionar FA2026/000001")).toBeNull();
   });
 
   it("lo que queda por hacer va de lo más urgente a lo menos", () => {
     const texto = (mas: Partial<RecuperacionIva>, hoy = "2026-12-24") => faltaPorHacer(recuperacion(mas), hoy);
-    expect(texto({ concursoConcluido: true, cobradoDespues: 5 })?.texto).toMatch(/concurso se ha concluido/);
+    expect(texto({ concursoConcluido: true, cobradoDespues: 5 })?.texto).toMatch(/Concurso concluido/);
     expect(texto({ cobradoDespues: 5 })).toMatchObject({ urge: true });
-    expect(texto({}, "2027-01-19")).toMatchObject({ urge: true, texto: "Tenía que comunicarse a Hacienda hasta el 18/01/2027." });
-    expect(texto({ comunicacion: { fecha: "2026-12-20", justificante: null } })?.texto).toBe("Falta enviársela al cliente.");
+    expect(texto({}, "2027-01-19")).toMatchObject({ urge: true, texto: "Plazo de comunicación a la AEAT vencido el 18/01/2027." });
+    expect(texto({ comunicacion: { fecha: "2026-12-20", justificante: null } })?.texto).toBe("Pendiente de enviar al cliente.");
     expect(texto({ comunicacion: { fecha: "2026-12-20", justificante: null }, enviadaEn: "2026-12-20T10:00:00Z" })).toBeNull();
     expect(plazoIva(situacion({ estado: "AunNo" }))).toBe("Desde el 01/10/2026");
     expect(plazoIva(situacion({ estado: "NoProcede" }))).toBe("");
@@ -150,7 +150,7 @@ describe("La factura con su IVA recuperado", () => {
 
   it("lo dice, y no deja ni corregirla ni deshacer lo que apuntó", async () => {
     await abrir(facturaDePrueba({ correcciones: [correccion] }));
-    expect(await screen.findByText(/Su IVA se recuperó con/)).toHaveTextContent("R2026/000004 del 18/12/2026: 21,00 €");
+    expect(await screen.findByText(/IVA recuperado con/)).toHaveTextContent("R2026/000004 del 18/12/2026: 21,00 €");
     expect(screen.queryByText(/Corregida/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Rectificar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Anular…" })).toBeNull();
@@ -161,7 +161,7 @@ describe("La factura con su IVA recuperado", () => {
 
   it("si se ha vuelto a repercutir, se puede corregir", async () => {
     await abrir(facturaDePrueba({ correcciones: [correccion, { ...correccion, id: "x3", numero: "R2026/000006", cambia: { base: 100, iva: 21, recargo: 0, retencion: 0, total: 121 } }] }));
-    expect(await screen.findByText(/Se volvió a repercutir con/)).toBeInTheDocument();
+    expect(await screen.findByText(/IVA repercutido de nuevo con/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Rectificar" })).toBeInTheDocument();
   });
 
@@ -169,8 +169,8 @@ describe("La factura con su IVA recuperado", () => {
     const rectificacion: Rectificacion = { causa: "Impago", tipo: "R3", metodo: "Diferencias", motivo: "Burofax sin contestar", deImpago: true, vuelveARepercutirId: null, comunicacionAeat: { fecha: "2026-12-20", justificante: "952" },
       facturas: [{ id: "f9", numeroCompleto: "FA2026/000009", numero: "FA2026/000009", fecha: "2026-04-01" }], importe: { base: -100, iva: -21, recargo: 0, retencion: 0, total: -121 } } as unknown as Rectificacion;
     await abrir(facturaDePrueba({ tipo: "Rectificativa", numeroCompleto: "R2026/000004", total: -121, baseImponible: -100, cuotaIva: -21, rectificacion }), { ...COBRO, total: -121, cobrado: -121, pendiente: 0, situacion: "Cobrada", cobros: [] });
-    const nota = await screen.findByText(/Recupera el IVA que el cliente no ha pagado/);
-    expect(nota).toHaveTextContent("Comunicada a Hacienda el 20/12/2026, justificante 952.");
+    const nota = await screen.findByText(/Recuperación del IVA impagado/);
+    expect(nota).toHaveTextContent("Comunicada a la AEAT el 20/12/2026, justificante 952.");
     expect(await screen.findByText("Recupera el IVA")).toBeInTheDocument();
     expect(screen.queryByText("Cobrada")).toBeNull();
   });
@@ -179,10 +179,10 @@ describe("La factura con su IVA recuperado", () => {
     respuestas["/iva-impagados/f1"] = impagado("f1", "FA2026/000001");
     await abrir(facturaDePrueba(), { ...COBRO, cobrado: 0, pendiente: 121, cobros: [] });
     fireEvent.click(screen.getByRole("tab", { name: "Vencimientos y cobros" }));
-    const seccion = await screen.findByRole("region", { name: "El IVA de lo que no se ha cobrado" });
-    expect(within(seccion).getByText("Se puede recuperar")).toBeInTheDocument();
+    const seccion = await screen.findByRole("region", { name: "El IVA de las facturas impagadas" });
+    expect(within(seccion).getByText("Recuperable")).toBeInTheDocument();
     fireEvent.click(within(seccion).getByRole("button", { name: "Recuperar el IVA…" }));
-    expect(await screen.findByRole("dialog", { name: "Recuperar el IVA" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Recuperar IVA" })).toBeInTheDocument();
   });
 
   it("en la lista se ve con cuál se recuperó, y esas no se eligen para corregirlas juntas", async () => {
@@ -205,7 +205,7 @@ describe("El concurso de un cliente", () => {
     fireEvent.click(screen.getByLabelText("Está o ha estado en concurso"));
     expect(onCambio).toHaveBeenLastCalledWith(expect.objectContaining({ fechaAuto: "", conclusion: "Otra" }));
     rerender(<CamposConcurso valor={CONCURSO} onCambio={onCambio} />);
-    expect(screen.queryByLabelText("Por qué se ha concluido")).toBeNull();
+    expect(screen.queryByLabelText("Motivo de la conclusión")).toBeNull();
     fireEvent.change(screen.getByLabelText("Concluido el"), { target: { value: "2026-12-20" } });
     expect(onCambio).toHaveBeenLastCalledWith({ ...CONCURSO, fechaConclusion: "2026-12-20" });
     fireEvent.click(screen.getByLabelText("Está o ha estado en concurso"));
@@ -214,8 +214,8 @@ describe("El concurso de un cliente", () => {
 
   it("se revisa antes de guardarlo", () => {
     expect(revisarConcurso(null)).toBeNull();
-    expect(revisarConcurso({ ...CONCURSO, fechaPublicacion: "" })).toMatch(/hacen falta la fecha del auto/);
-    expect(revisarConcurso({ ...CONCURSO, fechaPublicacion: "2026-11-01" })).toMatch(/publicado antes/);
+    expect(revisarConcurso({ ...CONCURSO, fechaPublicacion: "" })).toMatch(/Indica la fecha del auto/);
+    expect(revisarConcurso({ ...CONCURSO, fechaPublicacion: "2026-11-01" })).toMatch(/no puede ser anterior al auto/);
     expect(cuerpoConcurso(CONCURSO)).toMatchObject({ juzgado: "Mercantil 2", procedimiento: null, conclusion: null });
     expect(cuerpoConcurso({ ...CONCURSO, fechaConclusion: "2026-12-20" })).toMatchObject({ conclusion: "Pagado" });
   });

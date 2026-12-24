@@ -299,7 +299,7 @@ describe("Listado de terceros", () => {
         : responder(ruta),
     );
     pintar();
-    expect(await screen.findByText("Ningún tercero cumple los filtros.")).toBeTruthy();
+    expect(await screen.findByText("Sin resultados.")).toBeTruthy();
     expect(screen.getByText("Con «zeta»")).toBeTruthy();
     expect(screen.queryByRole("table", { name: "Listado de clientes" })).toBeNull();
   });

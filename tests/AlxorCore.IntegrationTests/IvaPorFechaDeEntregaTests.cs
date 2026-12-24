@@ -134,7 +134,7 @@ public sealed class IvaPorFechaDeEntregaTests : IClassFixture<FabricaApiPruebas>
         var haceUnAnio = hoy.AddYears(-1);
 
         var (_, avisos) = await FacturarAsync(c, cliente, hoy.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), haceUnAnio.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        avisos.Should().ContainSingle().Which.Should().StartWith($"El IVA de esta factura es del {((haceUnAnio.Month - 1) / 3) + 1}T de {haceUnAnio.Year}");
+        avisos.Should().ContainSingle().Which.Should().StartWith($"El IVA de esta factura corresponde al {((haceUnAnio.Month - 1) / 3) + 1}T de {haceUnAnio.Year}");
 
         var (_, deHoy) = await FacturarAsync(c, cliente, hoy.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), null);
         deHoy.Should().BeEmpty();

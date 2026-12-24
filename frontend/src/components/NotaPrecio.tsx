@@ -17,9 +17,9 @@ export function NotaPrecio({ linea, onPoner, children }: { linea: Pick<PrecioDeL
           {linea.aMano && `: ${textoPrecio({ precio: t.precioSinDescuento, descuento: t.descuentoPorcentaje, variacion: 0 }, divisa)}`}
         </span>
       )}
-      {t && linea.aMano && <button type="button" className="enlace" onClick={onPoner}>Poner su precio</button>}
-      {t?.delCliente && <span>Su ref. {t.delCliente.codigo}</span>}
-      {t?.faltaCambio && <span className="mal">Tiene un precio en {t.faltaCambio} que no se aplica: ese día no hay tipo de cambio.</span>}
+      {t && linea.aMano && <button type="button" className="enlace" onClick={onPoner}>Indicar precio</button>}
+      {t?.delCliente && <span>Ref. cliente {t.delCliente.codigo}</span>}
+      {t?.faltaCambio && <span className="mal">Precio en {t.faltaCambio} no aplicado: sin tipo de cambio para esa fecha.</span>}
       {children}
     </div>
   );

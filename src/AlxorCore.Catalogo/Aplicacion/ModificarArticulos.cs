@@ -82,17 +82,17 @@ public sealed class ModificarArticulos
     {
         if (articulos.Count == 0)
         {
-            return Error.Validacion("articulos.ninguno", "Elige al menos un artículo.");
+            return Error.Validacion("articulos.ninguno", "Selecciona al menos un artículo.");
         }
 
         if (articulos.Count > Maximo)
         {
-            return Error.Validacion("articulos.demasiados", $"Elige como mucho {Maximo} artículos.");
+            return Error.Validacion("articulos.demasiados", $"Selecciona {Maximo} artículos como máximo.");
         }
 
         if (exigeAlguno && valores.Count == 0)
         {
-            return Error.Validacion("articulos.sin_cambios", "Elige qué dato se cambia.");
+            return Error.Validacion("articulos.sin_cambios", "Selecciona el dato a modificar.");
         }
 
         return valores.Keys.FirstOrDefault(clave => libro.Campos.FirstOrDefault(c => c.Clave == clave) is not { EnBloque: true }) is { } mal

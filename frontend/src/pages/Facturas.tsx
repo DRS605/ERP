@@ -75,7 +75,7 @@ export function Facturas() {
   const poner = (cambio: Partial<FiltrosFacturas>) => setFiltros((f) => ({ ...f, ...cambio }));
   function hecha(f: FacturaHecha) {
     if (f.estado === "PendienteAprobacion") {
-      toast(`Se ha pedido la aprobación de la factura, de ${loQueSuma(f)}. Se emitirá cuando la aprueben.`, "ok");
+      toast(`Factura enviada a aprobación, de ${loQueSuma(f)}. Se emitirá al aprobarse.`, "ok");
       return cerrar();
     }
     toast(`Factura ${f.numeroCompleto} emitida.`, "ok");
@@ -88,14 +88,14 @@ export function Facturas() {
   const conAlbaran = facturas.some((f) => f.albaranes?.length);
   const columnas = useMemo<Columna<FacturaEnLista>[]>(() => [
     {
-      clave: "marca", titulo: "", cabecera: (v) => <MarcaFilas claves={v.map((f) => f.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Elegir todas las facturas a la vista" />,
-      render: (f) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${f.numeroCompleto}`} /></span>,
+      clave: "marca", titulo: "", cabecera: (v) => <MarcaFilas claves={v.map((f) => f.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Seleccionar todas las facturas mostradas" />,
+      render: (f) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${f.numeroCompleto}`} /></span>,
     },
     { clave: "fecha", titulo: "Emisión", valor: (f) => f.fechaEmision, render: (f) => fecha(f.fechaEmision) },
-    { clave: "num", titulo: "Número", valor: (f) => f.numeroCompleto, render: (f) => <><strong className="mono entero">{f.numeroCompleto}</strong>{f.tipo !== "Ordinaria" && <span className="dato-menor">{nombreTipoFactura(f.tipo)}{!!f.corrige?.length && <> de <span className="mono">{unosCuantos(f.corrige)}</span></>}</span>}{!!f.tickets?.length && <span className="dato-menor">A cambio de <span className="mono">{unosCuantos(f.tickets)}</span></span>}{f.canjeadaEn && <span className="dato-menor">En la factura <span className="mono">{f.canjeadaEn}</span></span>}{!!f.corregidaPor?.length && <span className="dato-menor">Corregida por <span className="mono">{unosCuantos(f.corregidaPor)}</span></span>}{!!f.ivaRecuperadoCon?.length && <span className="dato-menor">IVA recuperado con <span className="mono">{unosCuantos(f.ivaRecuperadoCon)}</span>{!!f.ivaRepercutidoCon?.length && <> y repercutido con <span className="mono">{unosCuantos(f.ivaRepercutidoCon)}</span></>}</span>}</> },
+    { clave: "num", titulo: "Número", valor: (f) => f.numeroCompleto, render: (f) => <><strong className="mono entero">{f.numeroCompleto}</strong>{f.tipo !== "Ordinaria" && <span className="dato-menor">{nombreTipoFactura(f.tipo)}{!!f.corrige?.length && <> de <span className="mono">{unosCuantos(f.corrige)}</span></>}</span>}{!!f.tickets?.length && <span className="dato-menor">En canje de <span className="mono">{unosCuantos(f.tickets)}</span></span>}{f.canjeadaEn && <span className="dato-menor">En la factura <span className="mono">{f.canjeadaEn}</span></span>}{!!f.corregidaPor?.length && <span className="dato-menor">Corregida por <span className="mono">{unosCuantos(f.corregidaPor)}</span></span>}{!!f.ivaRecuperadoCon?.length && <span className="dato-menor">IVA recuperado con <span className="mono">{unosCuantos(f.ivaRecuperadoCon)}</span>{!!f.ivaRepercutidoCon?.length && <> y repercutido con <span className="mono">{unosCuantos(f.ivaRepercutidoCon)}</span></>}</span>}</> },
     { clave: "corrige", titulo: "Corrige a", soloExportar: true, valor: (f) => (f.corrige ?? []).join(", "), render: () => null },
     { clave: "corregida", titulo: "Corregida por", soloExportar: true, valor: (f) => (f.corregidaPor ?? []).join(", "), render: () => null },
-    { clave: "tickets", titulo: "A cambio de", soloExportar: true, valor: (f) => (f.tickets ?? []).join(", "), render: () => null },
+    { clave: "tickets", titulo: "En canje de", soloExportar: true, valor: (f) => (f.tickets ?? []).join(", "), render: () => null },
     { clave: "canjeada", titulo: "En la factura", soloExportar: true, valor: (f) => f.canjeadaEn ?? "", render: () => null },
     { clave: "recuperado", titulo: "IVA recuperado con", soloExportar: true, valor: (f) => (f.ivaRecuperadoCon ?? []).join(", "), render: () => null },
     { clave: "tipo", titulo: "Tipo", soloExportar: true, valor: (f) => nombreTipoFactura(f.tipo), render: () => null }, // Se busca arriba.
@@ -104,7 +104,7 @@ export function Facturas() {
     { clave: "nif", titulo: "NIF", soloExportar: true, valor: (f) => f.clienteNif ?? "", render: () => null },
     ...(conPedido ? [{
       clave: "pedidos", titulo: "Pedido", valor: (f: FacturaEnLista) => [...(f.pedidos ?? []), f.referencia ?? ""].filter(Boolean).join(" "),
-      render: (f: FacturaEnLista) => <><span className="mono">{unosCuantos(f.pedidos)}</span>{f.referencia && <span className="dato-menor">Su ref. {f.referencia}</span>}</>,
+      render: (f: FacturaEnLista) => <><span className="mono">{unosCuantos(f.pedidos)}</span>{f.referencia && <span className="dato-menor">Ref. cliente {f.referencia}</span>}</>,
     }] : []),
     ...(conPresupuesto ? [{ clave: "presupuestos", titulo: "Presupuesto", valor: (f: FacturaEnLista) => (f.presupuestos ?? []).join(" "), render: (f: FacturaEnLista) => <span className="mono">{unosCuantos(f.presupuestos)}</span> }] : []),
     ...(conAlbaran ? [{ clave: "albaranes", titulo: "Albarán", valor: (f: FacturaEnLista) => (f.albaranes ?? []).join(" "), render: (f: FacturaEnLista) => <span className="mono">{unosCuantos(f.albaranes)}</span> }] : []),
@@ -150,7 +150,7 @@ export function Facturas() {
           <div className="acciones-lista filtros-lista">
             <input className="buscador" type="search" aria-label="Buscar facturas" placeholder="Buscar" value={filtros.texto} onChange={(e) => poner({ texto: e.target.value })} />
             <select aria-label="Situación" value={filtros.situacion} onChange={(e) => poner({ situacion: e.target.value })}>
-              <option value="">Cobradas y sin cobrar</option>
+              <option value="">Cobradas y pendientes</option>
               {SITUACIONES_FILTRO_FACTURA.map((x) => <option key={x.valor} value={x.valor}>{x.nombre}</option>)}
             </select>
             <select aria-label="Tipo" value={filtros.tipo} onChange={(e) => poner({ tipo: e.target.value })}>
@@ -169,13 +169,13 @@ export function Facturas() {
           </div>
           {error && <p className="aviso error" role="alert">{error}</p>}
           {lista === null && !error && <p className="muted">Cargando…</p>}
-          {lista?.hayMas && <p className="aviso" role="note">Hay más facturas de las que caben. Acorta las fechas o busca algo concreto para verlas.</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
           {juntas.length > 0 && (
-            <div className="barra-elegidos" role="toolbar" aria-label="Con las facturas elegidas">
-              <strong>{juntas.length === 1 ? "1 elegida" : `${juntas.length} elegidas`} · {eur(juntas.reduce((t, f) => t + (f.situacion === "EnTickets" ? 0 : f.total), 0))}</strong>
+            <div className="barra-elegidos" role="toolbar" aria-label="Con las facturas seleccionadas">
+              <strong>{juntas.length === 1 ? "1 seleccionada" : `${juntas.length} seleccionadas`} · {eur(juntas.reduce((t, f) => t + (f.situacion === "EnTickets" ? 0 : f.total), 0))}</strong>
               <DocumentosJuntos clase="factura" documentos={juntas} />
               {puede && ir && seCorrigen && <button type="button" className="btn small secondary" onClick={() => ir(rutaRectificar(juntas.map((f) => f.id)))}>{juntas.length === 1 ? "Rectificar" : "Rectificar juntas"}</button>}
-              {puede && seCambian && <button type="button" className="btn small secondary" onClick={() => setCanjear(true)}>{juntas.length === 1 ? "Hacer factura" : "Hacer una factura con ellos"}</button>}
+              {puede && seCambian && <button type="button" className="btn small secondary" onClick={() => setCanjear(true)}>{juntas.length === 1 ? "Crear factura" : "Facturar seleccionados"}</button>}
               <button type="button" className="btn small terciario" onClick={() => setElegidas(new Set())}>Quitar la selección</button>
             </div>
           )}
@@ -186,7 +186,7 @@ export function Facturas() {
           {lista && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["factura", "facturas"]} exportarComo="facturas" claveFila={(f) => f.id} onFila={(f) => abrir(f)}
-                vacio={Object.values(filtros).some(Boolean) ? "Ninguna coincide con la búsqueda." : "Aún no hay facturas."} />
+                vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "No hay facturas."} />
             </div>
           )}
         </div>

@@ -126,7 +126,7 @@ public sealed class PrepararFacturacion
 
             if (dejados.Contains(a.Id))
             {
-                fuera.Add(Fuera(a, "Lo has dejado fuera.", elegido: true));
+                fuera.Add(Fuera(a, "Excluido manualmente.", elegido: true));
             }
             else if (a.PuedeFacturarse() is { EsFallo: true })
             {
@@ -176,7 +176,7 @@ public sealed class PrepararFacturacion
 
             if (PeriodosFactura.UltimoDia(g.Periodo.Hasta) is var limite && fecha > limite)
             {
-                avisos.Add($"Estas entregas había que facturarlas como muy tarde el {limite:dd/MM/yyyy}.");
+                avisos.Add($"El plazo para facturar estas entregas terminó el {limite:dd/MM/yyyy}.");
             }
 
             facturas.Add(new FacturaPropuesta(Clave(g), g.Cliente.Id, g.Albaranes[0].PagadorNombre, Detalle(g, pedidos, variosComerciales.Contains((g.Cliente.Id, g.Periodo)), variasFormas.Contains((g.Cliente.Id, g.Periodo)), variasMonedas.Contains((g.Cliente.Id, g.Periodo))),

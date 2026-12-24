@@ -84,7 +84,7 @@ describe("Interfaz clásica: el precio del cliente en las líneas", () => {
     expect(texto("fac_n_0")).toContain("Precio especial del cliente: 18,00 €");
     await cantidad(0, "5");
     expect(linea()).toEqual(["17.5", "0"]);
-    ui.boton("Poner su precio").click();
+    ui.boton("Aplicar tarifa").click();
     expect(linea()).toEqual(["18", "0"]);
     escribir("fac_p_0", "17.123456");
     await aceptar();
@@ -99,7 +99,7 @@ describe("Interfaz clásica: el precio del cliente en las líneas", () => {
     await ui.win.facLineaProd(0, "p1");
     expect([campo("fac_p_0").disabled, campo("fac_d_0").disabled]).toEqual([true, true]);
     ui.win.facPrecioUnidad(0);
-    expect(ui.textoToast()).toBe("Su tarifa no deja cambiar el precio en los documentos.");
+    expect(ui.textoToast()).toBe("Su tarifa no permite modificar el precio en los documentos.");
     // Una línea sin artículo sigue siendo libre.
     ui.win.facLineaAdd?.();
     expect(linea()).toEqual(["19", "0"]);

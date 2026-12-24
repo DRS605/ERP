@@ -6,7 +6,7 @@ import { eur, fecha } from "../lib/format";
 /** El servidor propone «Cobro» (abono que casa con una factura pendiente), «Pago» (cargo que casa con un gasto) o «Devolucion» (cargo que casa con lo que un cliente tiene a favor). */
 interface Sugerencia { tipo: "Cobro" | "Pago" | "Devolucion"; documentoId: string; documento: string; pendiente: number; }
 interface Apunte { fecha: string; importe: number; concepto: string; sugerencia: Sugerencia | null; }
-const QUE_ES = { Cobro: { de: "Cobro de ", hecho: "Cobro registrado." }, Pago: { de: "Pago de ", hecho: "Pago registrado." }, Devolucion: { de: "Devolución al cliente de ", hecho: "Devolución apuntada." } };
+const QUE_ES = { Cobro: { de: "Cobro de ", hecho: "Cobro registrado." }, Pago: { de: "Pago de ", hecho: "Pago registrado." }, Devolucion: { de: "Devolución al cliente de ", hecho: "Devolución registrada." } };
 interface Conciliacion {
   cuenta: string;
   desde: string | null;
@@ -45,7 +45,7 @@ export function Conciliacion() {
       else if (s.tipo === "Pago") await api.post("/pagos", { gastoId: s.documentoId, ...cuerpo });
       else await api.post(`/facturas/${s.documentoId}/devolver`, cuerpo);
     } catch (e) {
-      toast(e instanceof Error ? e.message : "No se ha podido apuntar.", "err");
+      toast(e instanceof Error ? e.message : "No se ha podido registrar.", "err");
       return;
     }
     toast(QUE_ES[s.tipo].hecho, "ok");

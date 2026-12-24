@@ -81,7 +81,7 @@ describe("Baja de un cliente desde su ficha", () => {
     fireEvent.click(within(ficha).getByRole("button", { name: "Dar de baja" }));
 
     const confirmar = await screen.findByRole("alertdialog", { name: "Dar de baja a «Mercados Levante SA»" });
-    expect(confirmar.textContent).toContain("No se le podrán hacer presupuestos, pedidos y facturas nuevos");
+    expect(confirmar.textContent).toContain("No se admitirá en presupuestos, pedidos y facturas nuevos");
     clienteGuardado = CLIENTE_BAJA;
     const cargasAntes = get.mock.calls.filter(([r]) => r === "/clientes").length;
     fireEvent.click(within(confirmar).getByRole("button", { name: "Dar de baja" }));
@@ -132,7 +132,7 @@ describe("Eliminar un cliente", () => {
     const ficha = await abrirCliente();
     fireEvent.click(within(ficha).getByRole("button", { name: "Eliminar" }));
     const confirmar = await screen.findByRole("alertdialog", { name: "Eliminar «Mercados Levante SA»" });
-    expect(confirmar.textContent).toContain("Solo es posible si el cliente no se ha usado");
+    expect(confirmar.textContent).toContain("Solo es posible si el cliente no tiene documentos ni apuntes");
     fireEvent.click(within(confirmar).getByRole("button", { name: "Eliminar" }));
 
     await waitFor(() => expect(del).toHaveBeenCalledWith("/clientes/c1"));
@@ -236,7 +236,7 @@ describe("Listas con bajas", () => {
     del.mockResolvedValue({ id: "p1", eliminado: true, activo: false });
     fireEvent.click(within(ficha).getByRole("button", { name: "Eliminar" }));
     const eliminar = await screen.findByRole("alertdialog", { name: "Eliminar «Asesoría Turia»" });
-    expect(eliminar.textContent).toContain("si el acreedor no se ha usado");
+    expect(eliminar.textContent).toContain("si el acreedor no tiene documentos ni apuntes");
     fireEvent.click(within(eliminar).getByRole("button", { name: "Eliminar" }));
     expect(await screen.findByText("Acreedor eliminado.")).toBeTruthy();
   });

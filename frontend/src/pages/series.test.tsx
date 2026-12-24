@@ -74,7 +74,7 @@ describe("Series y numeración", () => {
     escribir(/^Primer número de/, "250");
     const anio = new Date().getFullYear();
     expect(screen.getByRole("note")).toHaveTextContent(`El próximo será el NE${anio}/000250.`);
-    escribir(/^Qué numera/, "PedidoCompra");
+    escribir(/^Documento/, "PedidoCompra");
     expect(screen.getByRole("note")).toHaveTextContent(`NE${anio}/00250.`);
     pulsar("Guardar");
     await waitFor(() => expect(post).toHaveBeenCalledWith("/series", {
@@ -85,10 +85,10 @@ describe("Series y numeración", () => {
   it("la que ya ha numerado no cambia de prefijo, y su general no se quita sin poner otra", async () => {
     montar("/series/s1");
     expect(await screen.findByLabelText(/^Prefijo/)).toBeDisabled();
-    expect(screen.getByLabelText(/^Es la general/)).toBeDisabled();
+    expect(screen.getByLabelText(/^Serie general/)).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Dar de baja" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Eliminar" })).toBeNull();
-    fireEvent.click(screen.getByLabelText("Empieza de nuevo cada año"));
+    fireEvent.click(screen.getByLabelText("Reinicio anual"));
     pulsar("Guardar");
     await waitFor(() => expect(put).toHaveBeenCalledWith("/series/s1", expect.objectContaining({ prefijo: "FA", reiniciaCadaAnio: false, inicios: [] })));
   });
@@ -109,32 +109,32 @@ describe("Series y numeración", () => {
     montar("/series/s1");
     await screen.findByLabelText(/^Prefijo/);
     pestana("Numeración");
-    const tabla = await screen.findByRole("table", { name: "Números de cada año" });
+    const tabla = await screen.findByRole("table", { name: "Numeración por ejercicio" });
     expect(within(tabla).getByText("2025").closest("tr")).toHaveTextContent("Ninguno");
-    const de2026 = screen.getByRole("region", { name: "Lo que hay que mirar de 2026" });
+    const de2026 = screen.getByRole("region", { name: "Revisión de 2026" });
     expect(within(de2026).getByText("FA2026/000004 a FA2026/000005")).toBeInTheDocument();
     expect(within(de2026).getByText("FA2026/000008")).toBeInTheDocument();
-    expect(within(de2026).getByRole("table", { name: "Fechas desordenadas de 2026" })).toHaveTextContent("FA2026/00001002/11/2026FA2026/00000905/11/2026");
+    expect(within(de2026).getByRole("table", { name: "Fechas no correlativas de 2026" })).toHaveTextContent("FA2026/00001002/11/2026FA2026/00000905/11/2026");
     expect(within(de2026).getByText("Y otros 3.")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Lo que hay que mirar de 2025" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Revisión de 2025" })).toBeNull();
   });
 
   it("si los que faltan son los del principio, se dice por cuál empezó ese año", async () => {
     datos["/series/s1/numeracion"] = [{ ...ANIOS[1], primerNumero: null, faltan: 99, huecos: [{ desde: "FA2025/000001", hasta: "FA2025/000099", cuantos: 99 }] }];
     montar("/series/s1?pestana=numeracion");
-    fireEvent.click(await screen.findByRole("button", { name: "En 2025 se empezó por el FA2025/000100" }));
+    fireEvent.click(await screen.findByRole("button", { name: "En 2025 la numeración empezó en el FA2025/000100" }));
     datos["/series/s1/numeracion"] = [ANIOS[1]];
     await waitFor(() => expect(put).toHaveBeenCalledWith("/series/s1", { inicios: [{ ejercicio: 2025, primerNumero: 100 }] }));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Lo que hay que mirar de 2025" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Revisión de 2025" })).toBeNull());
   });
 
   it("dice quién la usa, se le pone a un cliente o a un centro y se le quita", async () => {
     const router = montar("/series/s2");
     await screen.findByLabelText(/^Prefijo/);
-    pestana("Quién la usa");
-    const quienes = await screen.findByRole("table", { name: "Quién la tiene" });
+    pestana("Asignada a");
+    const quienes = await screen.findByRole("table", { name: "Depositario" });
     expect(quienes).toHaveTextContent("ClienteBar Sol");
-    expect(screen.getByRole("table", { name: "Dónde está puesta" })).toHaveTextContent("CajaFeria");
+    expect(screen.getByRole("table", { name: "Asignaciones" })).toHaveTextContent("CajaFeria");
     fireEvent.change(document.getElementById("se_quien")!, { target: { value: "pe" } });
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Pérez/ }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/series/asignaciones", { tipoDocumento: "Factura", ambito: "Cliente", terceroId: "c2", prefijo: "EXP" }));
@@ -150,10 +150,10 @@ describe("Series y numeración", () => {
   it("los pasa a otra serie de los mismos documentos", async () => {
     post.mockResolvedValue({ cuantos: 1 });
     montar("/series/s2?pestana=quien");
-    fireEvent.click(await screen.findByRole("button", { name: "Pasarlos a otra serie" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cambiar de serie" }));
     const dialogo = screen.getByRole("dialog");
     await within(dialogo).findByRole("option", { name: "FA · Facturas" });
-    expect(within(dialogo).getAllByRole("option").map((o) => o.textContent)).toEqual(["Elige una serie", "FA · Facturas"]);
+    expect(within(dialogo).getAllByRole("option").map((o) => o.textContent)).toEqual(["Selecciona una serie", "FA · Facturas"]);
     fireEvent.change(within(dialogo).getByLabelText("Serie"), { target: { value: "FA" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Pasarlos" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/series/s2/pasar", { serieId: "s1" }));
@@ -175,14 +175,14 @@ describe("Series y numeración", () => {
     await screen.findByLabelText(/^Prefijo/);
     expect(screen.queryByRole("button", { name: "Guardar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Dar de baja" })).toBeNull();
-    pestana("Quién la usa");
-    await screen.findByRole("table", { name: "Quién la tiene" });
+    pestana("Asignada a");
+    await screen.findByRole("table", { name: "Depositario" });
     expect(screen.queryByRole("button", { name: /Quitar/ })).toBeNull();
-    expect(screen.queryByText("Ponérsela a otro")).toBeNull();
+    expect(screen.queryByText("Asignar a otro")).toBeNull();
   });
 });
 
-describe("Elegir la serie de un documento", () => {
+describe("Seleccionar la serie de un documento", () => {
   const FA = { prefijo: "FA", nombre: "Facturas" };
   const EXP = { prefijo: "EXP", nombre: "Exportación" };
   const opciones = () => within(screen.getByLabelText("Serie")).getAllByRole("option").map((o) => o.textContent);
@@ -201,8 +201,8 @@ describe("Elegir la serie de un documento", () => {
   });
 
   it("para varios clientes a la vez, la de cada uno o la misma para todos", () => {
-    render(<CampoSerie id="x" elegibles={{ suya: "FA", series: [FA, EXP] }} deVarios="La de cada cliente" valor="FA" onCambio={() => undefined} />);
-    expect(opciones()).toEqual(["La de cada cliente", "FA · Facturas", "EXP · Exportación"]);
+    render(<CampoSerie id="x" elegibles={{ suya: "FA", series: [FA, EXP] }} deVarios="Según cliente" valor="FA" onCambio={() => undefined} />);
+    expect(opciones()).toEqual(["Según cliente", "FA · Facturas", "EXP · Exportación"]);
     expect(screen.getByLabelText("Serie")).toHaveValue("FA");
   });
 

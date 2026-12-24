@@ -15,15 +15,15 @@ export function CobroFacturaNueva({ form, poner, prevista }: { form: Pick<Formul
   const plazos = form.plazos ?? propuestos;
   const poneUno = (clave: string, cambio: Partial<PlazoEscrito>) => poner({ plazos: plazos.map((p) => (p.clave === clave ? { ...p, ...cambio } : p)) });
   const suya = prevista?.cuentaCobro;
-  return !prevista ? <p className="vacio-ficha">Todavía no se factura nada.</p> : (
+  return !prevista ? <p className="vacio-ficha">Sin líneas.</p> : (
     <>
       <div className="rejilla">
-        <Campo etiqueta="Se ingresa en" id="fn_cuenta" ancho={4}>
+        <Campo etiqueta="Cuenta de ingreso" id="fn_cuenta" ancho={4}>
           <select id="fn_cuenta" value={form.cuentaId ?? LA_QUE_TOCA} onChange={(e) => poner({ cuentaId: e.target.value === LA_QUE_TOCA ? null : e.target.value })}>
-            <option value={LA_QUE_TOCA}>{suya ? `La que le toca · ${textoCuenta(suya)}` : "Su forma de pago no se ingresa en cuenta"}</option>
+            <option value={LA_QUE_TOCA}>{suya ? `Automática · ${textoCuenta(suya)}` : "Forma de pago sin ingreso en cuenta"}</option>
             {cuentas.map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)}</option>)}
-            {cuentas.length === 0 && <option value={CUENTA_DE_LA_EMPRESA}>La de los datos de la empresa</option>}
-            <option value="">No se le dice ninguna cuenta</option>
+            {cuentas.length === 0 && <option value={CUENTA_DE_LA_EMPRESA}>Cuenta de la empresa</option>}
+            <option value="">Sin cuenta indicada</option>
           </select>
         </Campo>
       </div>
@@ -43,7 +43,7 @@ export function CobroFacturaNueva({ form, poner, prevista }: { form: Pick<Formul
         </table>
       </div>
       <PieVencimientos plazos={plazos} total={prevista.total} otraFecha={prevista.fechaEmision} onCambio={(cambiados) => poner({ plazos: cambiados })}>
-        {form.plazos && <button type="button" className="btn small terciario" onClick={() => poner({ plazos: null })}>Poner los de su forma de pago</button>}
+        {form.plazos && <button type="button" className="btn small terciario" onClick={() => poner({ plazos: null })}>Aplicar los de la forma de pago</button>}
       </PieVencimientos>
     </>
   );

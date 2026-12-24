@@ -53,10 +53,10 @@ export function TrazabilidadLote({ lote, puede, onCambio }: Props) {
         {lista.map((p, i) => (
           <tr key={i}>
             <td data-titulo="Artículo" style={p.nivel > 1 ? { paddingLeft: 8 + (p.nivel - 1) * 18 } : undefined}>{p.nivel > 1 && <span aria-hidden>↳ </span>}{p.articulo}</td>
-            <td data-titulo="Lote">{enlaceLote(p.lote, p.loteId)}{p.loteProveedor && p.loteProveedor !== p.lote && <span className="dato-menor">Su lote <span className="mono">{p.loteProveedor}</span></span>}</td>
+            <td data-titulo="Lote">{enlaceLote(p.lote, p.loteId)}{p.loteProveedor && p.loteProveedor !== p.lote && <span className="dato-menor">Lote <span className="mono">{p.loteProveedor}</span></span>}</td>
             <td className="num" data-titulo={titulos[0]}>{cantidadCon(p.cantidad, p.unidad)}</td>
             <td data-titulo="Fecha">{fecha(p.fecha)}</td>
-            <td data-titulo={titulos[1]}>{titulos[1] === "De dónde vino" ? p.origen ?? p.documento : p.documento ?? p.motivo}</td>
+            <td data-titulo={titulos[1]}>{titulos[1] === "Origen" ? p.origen ?? p.documento : p.documento ?? p.motivo}</td>
           </tr>
         ))}
       </tbody>
@@ -77,44 +77,44 @@ export function TrazabilidadLote({ lote, puede, onCambio }: Props) {
         <div className="acciones-lista">
           {sesion.tienePermiso("datos.exportar") && <button type="button" className="btn small secondary" onClick={() => void descargar("csv")}>CSV</button>}
           <button type="button" className="btn small secondary" onClick={() => void descargar("pdf")}>PDF</button>
-          {puede && porBloquear.length > 0 && <button type="button" className="btn small" onClick={() => setBloqueando(true)}>Bloquear lo que queda</button>}
+          {puede && porBloquear.length > 0 && <button type="button" className="btn small" onClick={() => setBloqueando(true)}>Bloquear las existencias</button>}
         </div>
       </div>
-      {t.cortada && <p className="aviso error" role="note">Este lote ha pasado por tantas fabricaciones que no están todas.</p>}
-      {b.sinJustificar !== 0 && <p className="aviso" role="note">Hay existencias que se cargaron o cambiaron sin movimiento: esa parte no se puede seguir.</p>}
+      {t.cortada && <p className="aviso error" role="note">Trazabilidad incompleta: se ha superado el número máximo de fabricaciones encadenadas.</p>}
+      {b.sinJustificar !== 0 && <p className="aviso" role="note">Con existencias cargadas o modificadas sin movimiento, sin trazabilidad.</p>}
 
-      <h3 className="seccion-ficha">De dónde viene</h3>
+      <h3 className="seccion-ficha">Origen</h3>
       {t.proveedor && (
         <p className="nota-campo contacto-lote">
           {t.proveedorId && ir ? <button type="button" className="enlace" onClick={() => ir(`/proveedores/${t.proveedorId}`)}>{t.proveedor}</button> : <strong>{t.proveedor}</strong>}
           {t.proveedorTelefono && telefonos(t.proveedorTelefono)}
           {t.proveedorEmail && <a href={`mailto:${t.proveedorEmail}`}>{t.proveedorEmail}</a>}
-          {t.loteProveedor && <span>Su lote <span className="mono">{t.loteProveedor}</span></span>}
+          {t.loteProveedor && <span>Lote <span className="mono">{t.loteProveedor}</span></span>}
         </p>
       )}
-      {t.entradas.length === 0 ? <p className="vacio-ficha">{t.hechoCon.length > 0 ? "Se fabricó aquí." : t.origen ?? "No hay ninguna entrada apuntada."}</p> : (
+      {t.entradas.length === 0 ? <p className="vacio-ficha">{t.hechoCon.length > 0 ? "Fabricación propia." : t.origen ?? "Sin entradas registradas."}</p> : (
         <table className="tabla-ficha" aria-label="Entradas del lote">
-          <thead><tr><th>Fecha</th><th>Cómo entró</th><th>Documento</th><th>Su albarán</th><th className="num">Cantidad</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Entrada</th><th>Documento</th><th>Albarán</th><th className="num">Cantidad</th></tr></thead>
           <tbody>
             {t.entradas.map((e, i) => (
               <tr key={i}>
                 <td data-titulo="Fecha">{fecha(e.fecha)}</td>
-                <td data-titulo="Cómo entró">{e.motivo}</td>
+                <td data-titulo="Entrada">{e.motivo}</td>
                 <td data-titulo="Documento">{e.documento}</td>
-                <td data-titulo="Su albarán" className="mono">{e.suAlbaran}</td>
+                <td data-titulo="Albarán" className="mono">{e.suAlbaran}</td>
                 <td className="num" data-titulo="Cantidad">{cantidadCon(e.cantidad, t.unidad)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      {t.hechoCon.length > 0 && <><h3 className="seccion-ficha">Hecho con</h3>{pasos(t.hechoCon, "Hecho con", ["Gastado", "De dónde vino"])}</>}
-      {varios && <><h3 className="seccion-ficha">Usado para hacer</h3>{pasos(t.usadoEn, "Usado para hacer", ["Hecho", "Documento"])}</>}
+      {t.hechoCon.length > 0 && <><h3 className="seccion-ficha">Generado con</h3>{pasos(t.hechoCon, "Generado con", ["Consumido", "Origen"])}</>}
+      {varios && <><h3 className="seccion-ficha">Usado en la fabricación de</h3>{pasos(t.usadoEn, "Usado en la fabricación de", ["Aceptar", "Documento"])}</>}
 
-      <h3 className="seccion-ficha">{t.clientes.length === 0 ? "Clientes" : t.clientes.length === 1 ? "Ha llegado a un cliente" : `Ha llegado a ${t.clientes.length} clientes`}</h3>
-      {t.clientes.length === 0 ? <p className="vacio-ficha">No ha llegado a ningún cliente.</p> : (
-        <table className="tabla-ficha" aria-label="Clientes a los que ha llegado">
-          <thead><tr><th>Cliente</th><th>Contacto</th><th>Se llevó</th><th>Documentos</th></tr></thead>
+      <h3 className="seccion-ficha">{t.clientes.length === 0 ? "Clientes" : t.clientes.length === 1 ? "Entregado a un cliente" : `Entregado a ${t.clientes.length} clientes`}</h3>
+      {t.clientes.length === 0 ? <p className="vacio-ficha">Sin entregas a clientes.</p> : (
+        <table className="tabla-ficha" aria-label="Clientes con entregas">
+          <thead><tr><th>Cliente</th><th>Contacto</th><th>Entregado</th><th>Documentos</th></tr></thead>
           <tbody>
             {t.clientes.map((c) => (
               <tr key={c.clienteId ?? c.cliente}>
@@ -124,7 +124,7 @@ export function TrazabilidadLote({ lote, puede, onCambio }: Props) {
                   {c.email && <span className="dato-menor"><a href={`mailto:${c.email}`}>{c.email}</a></span>}
                   {!c.telefono && !c.email && <span className="neg">Sin teléfono ni correo</span>}
                 </td>
-                <td data-titulo="Se llevó">{c.lleva.map((l, i) => <div key={i}>{cantidadCon(l.cantidad, l.unidad)}{varios && ` de ${l.articulo}`}{l.lote && l.lote !== t.lote && <> · <span className="mono">{l.lote}</span></>}</div>)}</td>
+                <td data-titulo="Entregado">{c.lleva.map((l, i) => <div key={i}>{cantidadCon(l.cantidad, l.unidad)}{varios && ` de ${l.articulo}`}{l.lote && l.lote !== t.lote && <> · <span className="mono">{l.lote}</span></>}</div>)}</td>
                 <td data-titulo="Documentos">{c.documentos.join(", ")}</td>
               </tr>
             ))}
@@ -153,15 +153,15 @@ export function TrazabilidadLote({ lote, puede, onCambio }: Props) {
       )}
       {t.queda.length > 0 && (
         <>
-          <h3 className="seccion-ficha">Lo que queda</h3>
-          <table className="tabla-ficha" aria-label="Lo que queda">
-            <thead><tr><th>Artículo</th><th>Lote</th><th className="num">Hay</th><th className="num">En reservas</th><th>Estado</th></tr></thead>
+          <h3 className="seccion-ficha">Existencias</h3>
+          <table className="tabla-ficha" aria-label="Existencias">
+            <thead><tr><th>Artículo</th><th>Lote</th><th className="num">Existencias</th><th className="num">En reservas</th><th>Estado</th></tr></thead>
             <tbody>
               {t.queda.map((q) => (
                 <tr key={q.loteId}>
                   <td data-titulo="Artículo">{q.articulo}</td>
                   <td data-titulo="Lote">{enlaceLote(q.lote, q.loteId)}</td>
-                  <td className="num" data-titulo="Hay">{cantidadCon(q.stock, q.unidad)}</td>
+                  <td className="num" data-titulo="Existencias">{cantidadCon(q.stock, q.unidad)}</td>
                   <td className="num" data-titulo="En reservas">{q.reservado > 0 ? cantidad(q.reservado) : ""}</td>
                   <td data-titulo="Estado"><span className={`pill ${q.bloqueo ? SITUACIONES[q.bloqueo].clase : "ok"}`}>{q.bloqueo ? SITUACIONES[q.bloqueo].nombre : "Sin bloquear"}</span></td>
                 </tr>

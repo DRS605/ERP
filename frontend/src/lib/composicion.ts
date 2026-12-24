@@ -6,7 +6,7 @@ export type TipoComposicion = "Fabricacion" | "Kit";
 
 export const TIPOS_COMPOSICION: { valor: TipoComposicion; nombre: string }[] = [
   { valor: "Kit", nombre: "Kit: se vende por sus componentes" },
-  { valor: "Fabricacion", nombre: "Se fabrica o se confecciona" },
+  { valor: "Fabricacion", nombre: "Fabricación o confección" },
 ];
 
 export interface Componente {
@@ -120,13 +120,13 @@ export function cuerpoComposicion(f: ConComposicion) {
   const filas = f.componentes.filter((c) => c.componenteId);
   if (filas.length === 0) return { componentes: [] };
   if (new Set(filas.map((c) => c.componenteId)).size !== filas.length) {
-    throw new ErrorArticulo("Un componente aparece dos veces en la composición: suma las cantidades en una sola línea.", "composicion");
+    throw new ErrorArticulo("Componente repetido en la composición: agrupa las cantidades en una línea.", "composicion");
   }
   const kit = f.reglas.tipo === "Kit";
   return {
     componentes: filas.map((c) => {
       const cantidad = lee(c.cantidad, "Cantidad del componente");
-      if (cantidad <= 0) throw new ErrorArticulo("La cantidad de cada componente tiene que ser mayor que cero.", "composicion");
+      if (cantidad <= 0) throw new ErrorArticulo("La cantidad de cada componente debe ser mayor que cero.", "composicion");
       return { componenteId: c.componenteId, cantidad, merma: kit ? 0 : lee(c.merma, "Merma"), ajustePrecio: f.reglas.precioSegun ? lee(c.ajuste, "Ajuste del precio", true) : 0 };
     }),
     tipo: f.reglas.tipo,

@@ -184,7 +184,7 @@ public sealed class Almacen : RaizAgregadoEmpresaCompartible<Guid>
         var d = datos.Direccion ?? Direccion.Vacia;
         var direccion = Direccion.Crear(d.Calle, d.CodigoPostal, d.Poblacion, d.Provincia, d.Pais);
         if ((Largo("La calle", direccion.Calle, 200) ?? Largo("El código postal", direccion.CodigoPostal, 10) ?? Largo("La población", direccion.Poblacion, 120)
-            ?? Largo("La provincia", direccion.Provincia, 120) ?? Largo("El país, que va con su código de dos letras,", direccion.Pais, 2)) is { } larga)
+            ?? Largo("La provincia", direccion.Provincia, 120) ?? Largo("El país, con su código de dos letras,", direccion.Pais, 2)) is { } larga)
         {
             return Resultado.Fallo(larga);
         }
@@ -211,7 +211,7 @@ public sealed class Almacen : RaizAgregadoEmpresaCompartible<Guid>
         var cuenta = Texto(datos.CuentaExistencias);
         if (cuenta is not null && (cuenta.Length > LongitudMaximaCuenta || !CuentasExistencias.Es(cuenta)))
         {
-            return Fallo("almacen.cuenta_existencias", $"La cuenta {cuenta} no puede ser de existencias. Elige una del grupo 3 (300, 310, 350…).");
+            return Fallo("almacen.cuenta_existencias", $"La cuenta {cuenta} no puede ser de existencias. Selecciona una del grupo 3 (300, 310, 350…).");
         }
 
         Codigo = datos.Codigo.Trim();
@@ -248,7 +248,7 @@ public sealed class Almacen : RaizAgregadoEmpresaCompartible<Guid>
     {
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            return Fallo("almacen.motivo_vacio", "Di por qué se bloquea: es lo que verá quien intente usarlo.");
+            return Fallo("almacen.motivo_vacio", "Indica el motivo del bloqueo, que se muestra al intentar usarlo.");
         }
 
         if (Largo("El motivo", motivo, LongitudMaximaMotivo) is { } largo)
@@ -273,7 +273,7 @@ public sealed class Almacen : RaizAgregadoEmpresaCompartible<Guid>
     public void QuitarUbicacionEntrada() => UbicacionEntradaId = null;
 
     internal static Error? Largo(string que, string? texto, int maximo) =>
-        texto?.Trim().Length > maximo ? Error.Validacion("almacen.texto_largo", $"{que} no puede pasar de {maximo} caracteres.") : null;
+        texto?.Trim().Length > maximo ? Error.Validacion("almacen.texto_largo", $"{que} no puede superar {maximo} caracteres.") : null;
 
     internal static string? Texto(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
 
