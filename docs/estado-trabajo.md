@@ -1963,7 +1963,10 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **V5b · Análisis de ventas** ✅ — informe que se compone con los datos de facturación, albaranes, pedidos, presupuestos y devoluciones: dimensiones, medidas, columnas, filtros, comparación con el año o el periodo
   anterior, participación, ABC y gráfico; 35 informes predefinidos, informes guardados, paso del total a sus documentos, PDF, Excel y CSV. **Arreglado** en los informes anteriores: el embudo daba 0 € en los albaranes y no
   convertía la divisa; los conceptos de línea salían como artículos, y una factura sustituida se restaba a otro cliente. Ver `modulos/informes.md`.
-- Siguiente: el envío a VERI*FACTU (V5c) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V5c · VERI\*FACTU** ✅ — el registro de cada factura se genera en el formato oficial de la AEAT, con su clave de régimen y su calificación, y se remite con el certificado de la empresa: cola en orden, espera entre
+  envíos, reintentos, respuesta de cada registro, subsanación de los rechazados, aviso permanente, entorno de pruebas y de producción, y comprobación de la cadena. **Arreglado**: el fichero anterior no cumplía el esquema de
+  la AEAT. Falta la prueba con la AEAT real, que requiere un certificado, y el NIF del fabricante. Migraciones `RegistrosDeFacturacion`, `ClavesDeDeclaracion` y `RemisionVerifactu`. Ver `modulos/verifactu.md`.
+- Siguiente: el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

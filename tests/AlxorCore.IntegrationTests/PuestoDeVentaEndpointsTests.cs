@@ -115,7 +115,15 @@ public sealed class PuestoDeVentaEndpointsTests : IClassFixture<FabricaApiPrueba
     public async Task El_papel_dice_el_impuesto_que_es_y_lleva_el_QR_solo_si_toca(string modalidad, bool conQr)
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await JsonAsync(await c.PutAsJsonAsync("/empresas/actual/modalidad-facturacion", new { ModalidadFacturacion = modalidad }));
+        if (modalidad == "Verifactu")
+        {
+            await Ayudas.ActivarVerifactuAsync(c);
+        }
+        else
+        {
+            await JsonAsync(await c.PutAsJsonAsync("/empresas/actual/modalidad-facturacion", new { ModalidadFacturacion = modalidad }));
+        }
+
         await CrearAsync(c, "/tipos-iva/canarias", new { });
         var ticket = await CrearAsync(c, "/tickets", new
         {

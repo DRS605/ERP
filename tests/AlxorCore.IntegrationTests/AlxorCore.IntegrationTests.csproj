@@ -9,6 +9,11 @@
     <ProjectReference Include="..\..\src\AlxorCore.Identidad.Infraestructura\AlxorCore.Identidad.Infraestructura.csproj" />
   </ItemGroup>
 
+  <!-- Los esquemas de la AEAT con los que la simulada comprueba lo que recibe y lo que contesta. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Aeat\*.xsd" LogicalName="Aeat.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.10" />

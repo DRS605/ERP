@@ -83,7 +83,7 @@ internal static class ReglasRegistro
                 : nif == a.Factura.Nif ? No("nif_emisor", $"El NIF {nif} es el de la empresa que expide la factura.") : null;
         }
 
-        return a.TipoFactura == "R3" ? No("impago_extranjero", $"La recuperación del IVA de una factura impagada requiere que {d.Nombre} tenga NIF español.") : null;
+        return a.TipoFactura == "R3" && d.TipoId != CorreccionDeRegistro.TipoNoCensado ? No("impago_extranjero", $"La recuperación del IVA de una factura impagada requiere que {d.Nombre} tenga NIF español.") : null;
     }
 
     private static Error? Desglose(AltaRegistro a)

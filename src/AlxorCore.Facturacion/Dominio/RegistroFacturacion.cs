@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Dominio;
+using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Facturacion.Dominio;
@@ -44,8 +45,12 @@ public sealed record AltaRegistro(
     /// <summary>Corrige otro registro de la misma factura.</summary>
     public bool Subsanacion { get; init; }
 
-    /// <summary>De una subsanación: X si la factura no llegó a constar en la AEAT, S si lo rechazado fue otra subsanación. Null si el anterior se aceptó.</summary>
+    /// <summary>De una subsanación: X si la factura no consta en la AEAT, S si lo rechazado fue otra subsanación. Null si el anterior se aceptó.</summary>
     public string? RechazoPrevio { get; init; }
+
+    public const string NoConsta = "X";
+
+    public const string SubsanacionRechazada = "S";
 
     /// <summary>S (por sustitución), I (por diferencias). Null si no es una rectificativa.</summary>
     public string? TipoRectificativa { get; init; }
@@ -83,6 +88,12 @@ public sealed record AnulacionRegistro(IdFactura Factura)
 /// <param name="Anterior">Null si es el primero.</param>
 public sealed record CierreRegistro(IdFactura? Anterior, string? HuellaAnterior, SistemaInformatico Sistema, DateTimeOffset GeneradoEn, string Huella);
 
+/// <summary>Cómo factura la empresa al generar un registro y, si los remite, dónde.</summary>
+public readonly record struct DestinoRegistro(ModalidadFacturacion Modalidad, EntornoAeat? Entorno = null)
+{
+    public bool SeRemite => Modalidad == ModalidadFacturacion.Verifactu && Entorno is not null;
+}
+
 /// <summary>De qué es un registro de facturación.</summary>
 public enum ClaseRegistro
 {
@@ -103,13 +114,14 @@ public sealed class RegistroFacturacion : RaizAgregadoEmpresa<Guid>
     }
 
     private RegistroFacturacion(Guid id, Guid empresaId, ClaseRegistro clase, Guid facturaId, IdFactura factura, UltimoRegistro? anterior, DateTimeOffset generadoEn, string huella,
-        ModalidadFacturacion modalidad)
+        DestinoRegistro destino)
         : base(id, empresaId)
     {
         (Clase, FacturaId, NifEmisor, NumeroFactura, FechaFactura) = (clase, facturaId, factura.Nif, factura.Numero, factura.Fecha);
         (Orden, HuellaAnterior) = ((anterior?.Orden ?? 0) + 1, anterior?.Huella);
         (NifAnterior, NumeroAnterior, FechaAnterior) = (anterior?.Factura?.Nif, anterior?.Factura?.Numero, anterior?.Factura?.Fecha);
-        (GeneradoEn, Huso, Huella, Modalidad) = (generadoEn.ToUniversalTime(), (int)generadoEn.Offset.TotalMinutes, huella, modalidad);
+        (GeneradoEn, Huso, Huella, Modalidad) = (generadoEn.ToUniversalTime(), (int)generadoEn.Offset.TotalMinutes, huella, destino.Modalidad);
+        (Estado, Entorno) = destino.SeRemite ? (EstadoRemision.Pendiente, destino.Entorno) : (EstadoRemision.NoRemitido, null);
     }
 
     /// <summary>Su puesto en la cadena de la empresa.</summary>
@@ -154,6 +166,47 @@ public sealed class RegistroFacturacion : RaizAgregadoEmpresa<Guid>
     /// <summary>El registro tal como se remite. Null en los anteriores a que se guardara.</summary>
     public string? Xml { get; private set; }
 
+    /// <summary>Con la que se busca en la respuesta de la AEAT.</summary>
+    public string Referencia => Id.ToString("N");
+
+    /// <summary>El registro de la misma factura al que corrige. Null si no corrige ninguno.</summary>
+    public Guid? CorrigeId { get; private set; }
+
+    /// <summary>Se declaró que la factura no constaba en la AEAT: porque no se le remitió o porque lo rechazó.</summary>
+    public bool SinConstar { get; private set; }
+
+    /// <summary>Dónde se remite. Null si no se remite.</summary>
+    public EntornoAeat? Entorno { get; private set; }
+
+    public EstadoRemision Estado { get; private set; }
+
+    /// <summary>El último envío en el que ha ido.</summary>
+    public Guid? EnvioId { get; private set; }
+
+    public int Intentos { get; private set; }
+
+    /// <summary>Cuándo ha contestado la AEAT.</summary>
+    public DateTimeOffset? ContestadoEn { get; private set; }
+
+    /// <summary>Por qué lo ha rechazado o qué hay que corregir.</summary>
+    public int? CodigoError { get; private set; }
+
+    public string? DescripcionError { get; private set; }
+
+    /// <summary>Alguien ha comprobado que los errores con los que se aceptó no requieren otro registro.</summary>
+    public DateTimeOffset? RevisadoEn { get; private set; }
+
+    public string? RevisadoPor { get; private set; }
+
+    /// <summary>Consta en la AEAT.</summary>
+    public bool Consta => Estado is EstadoRemision.Aceptado or EstadoRemision.AceptadoConErrores;
+
+    /// <summary>Falta que la AEAT conteste.</summary>
+    public bool SinRespuesta => Estado is EstadoRemision.Pendiente or EstadoRemision.EnCurso;
+
+    /// <summary>Hay que corregirlo o darlo por revisado.</summary>
+    public bool RequiereAtencion => Estado == EstadoRemision.Rechazado || (Estado == EstadoRemision.AceptadoConErrores && RevisadoEn is null);
+
     /// <summary>El instante en que se generó, con el huso con el que se declara.</summary>
     public DateTimeOffset Generacion => GeneradoEn.ToOffset(TimeSpan.FromMinutes(Huso));
 
@@ -167,12 +220,13 @@ public sealed class RegistroFacturacion : RaizAgregadoEmpresa<Guid>
         : Verifactu.CalcularHuellaAnulacion(NifEmisor, NumeroFactura, FechaFactura, HuellaAnterior, Generacion));
 
     /// <summary>Genera el registro de alta de una factura y lo encadena detrás del último.</summary>
-    public static RegistroFacturacion DeAlta(Guid empresaId, Guid facturaId, AltaRegistro alta, UltimoRegistro? anterior, DateTimeOffset generadoEn, ModalidadFacturacion modalidad)
+    public static RegistroFacturacion DeAlta(Guid empresaId, Guid facturaId, AltaRegistro alta, UltimoRegistro? anterior, DateTimeOffset generadoEn, DestinoRegistro destino)
     {
         ArgumentNullException.ThrowIfNull(alta);
         var huella = Verifactu.CalcularHuella(alta.Factura.Nif, alta.Factura.Numero, alta.Factura.Fecha, alta.TipoFactura, alta.CuotaTotal, alta.ImporteTotal, anterior?.Huella, generadoEn);
-        return new RegistroFacturacion(Guid.NewGuid(), empresaId, ClaseRegistro.Alta, facturaId, alta.Factura, anterior, generadoEn, huella, modalidad)
+        return new RegistroFacturacion(Guid.NewGuid(), empresaId, ClaseRegistro.Alta, facturaId, alta.Factura, anterior, generadoEn, huella, destino)
         {
+            SinConstar = alta.RechazoPrevio == AltaRegistro.NoConsta,
             TipoFactura = alta.TipoFactura,
             CuotaTotal = alta.CuotaTotal,
             ImporteTotal = alta.ImporteTotal,
@@ -180,15 +234,55 @@ public sealed class RegistroFacturacion : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>Genera el registro de anulación de una factura y lo encadena detrás del último.</summary>
-    public static RegistroFacturacion DeAnulacion(Guid empresaId, Guid facturaId, IdFactura factura, UltimoRegistro? anterior, DateTimeOffset generadoEn, ModalidadFacturacion modalidad)
+    public static RegistroFacturacion DeAnulacion(Guid empresaId, Guid facturaId, AnulacionRegistro anulacion, UltimoRegistro? anterior, DateTimeOffset generadoEn, DestinoRegistro destino)
     {
-        ArgumentNullException.ThrowIfNull(factura);
-        var huella = Verifactu.CalcularHuellaAnulacion(factura.Nif, factura.Numero, factura.Fecha, anterior?.Huella, generadoEn);
-        return new RegistroFacturacion(Guid.NewGuid(), empresaId, ClaseRegistro.Anulacion, facturaId, factura, anterior, generadoEn, huella, modalidad);
+        ArgumentNullException.ThrowIfNull(anulacion);
+        var f = anulacion.Factura;
+        var huella = Verifactu.CalcularHuellaAnulacion(f.Nif, f.Numero, f.Fecha, anterior?.Huella, generadoEn);
+        return new RegistroFacturacion(Guid.NewGuid(), empresaId, ClaseRegistro.Anulacion, facturaId, f, anterior, generadoEn, huella, destino) { SinConstar = anulacion.SinRegistroPrevio };
+    }
+
+    /// <summary>Este registro sustituye a otro de la misma factura que la AEAT no ha aceptado o que estaba mal.</summary>
+    public RegistroFacturacion Corrigiendo(RegistroFacturacion otro)
+    {
+        ArgumentNullException.ThrowIfNull(otro);
+        CorrigeId = otro.Id;
+        return this;
     }
 
     /// <summary>Guarda el registro como se remite. Una vez puesto no cambia.</summary>
     public void GuardarXml(string xml) => Xml ??= xml;
+
+    /// <summary>Se incluye en un envío.</summary>
+    public void Enviar(EnvioVerifactu envio)
+    {
+        ArgumentNullException.ThrowIfNull(envio);
+        (Estado, EnvioId, Intentos) = (EstadoRemision.EnCurso, envio.Id, Intentos + 1);
+    }
+
+    /// <summary>El envío no se ha procesado: vuelve a la cola.</summary>
+    public void VolverALaCola() => Estado = EstadoRemision.Pendiente;
+
+    /// <summary>La empresa pasa a producción sin que se llegara a remitir en pruebas.</summary>
+    public void NoRemitir() => (Estado, Entorno) = (EstadoRemision.NoRemitido, null);
+
+    /// <summary>La AEAT ha contestado.</summary>
+    public void Contestar(EstadoRemision estado, int? codigo, string? descripcion, DateTimeOffset ahora)
+    {
+        (Estado, ContestadoEn, CodigoError) = (estado, ahora.ToUniversalTime(), codigo);
+        DescripcionError = descripcion is { Length: > EnvioVerifactu.LongitudMaximaMensaje } ? descripcion[..EnvioVerifactu.LongitudMaximaMensaje] : descripcion;
+    }
+
+    public Resultado DarPorRevisado(string? quien, DateTimeOffset ahora)
+    {
+        if (Estado != EstadoRemision.AceptadoConErrores)
+        {
+            return Resultado.Fallo(Error.Conflicto("verifactu.no_revisable", "Solo se dan por revisados los registros aceptados con errores. Uno rechazado requiere otro registro."));
+        }
+
+        (RevisadoEn, RevisadoPor) = (ahora.ToUniversalTime(), quien);
+        return Resultado.Ok();
+    }
 }
 
 /// <summary>El último de la cadena, detrás del que va el siguiente.</summary>

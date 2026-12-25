@@ -57,7 +57,7 @@ public class VerifactuTests
 
         primera.Huella.Should().NotBeNullOrEmpty();
         primera.HuellaAnterior.Should().BeNull();
-        primera.EstadoEnvioAeat.Should().Be("Registrado");
+        primera.RegistroDePruebas.Should().BeFalse();
         segunda.HuellaAnterior.Should().Be(primera.Huella);
         segunda.Huella.Should().NotBe(primera.Huella);
     }

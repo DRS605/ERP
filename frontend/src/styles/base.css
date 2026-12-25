@@ -2672,6 +2672,9 @@ button.enlace {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   margin: 0 0 12px;
 }
+.aviso + .cifras-informe {
+  margin-top: 12px;
+}
 .tabla-riesgo th,
 .tabla-riesgo td {
   padding-left: 8px;
@@ -2727,6 +2730,11 @@ button.enlace {
 @media (max-width: 1100px) {
   .cifras-informe {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .cifras-informe {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -4540,7 +4548,8 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
 .registro-fiscal .datos-lote {
   grid-template-columns: 1fr;
 }
-.registro-fiscal .huella {
+.registro-fiscal .huella,
+.datos-lote .huella {
   overflow-wrap: anywhere;
   font-size: 12.5px;
 }
@@ -6387,4 +6396,53 @@ input.mostrador-buscar {
 }
 .enlace-informe:hover {
   background: var(--band);
+}
+
+/* VERI*FACTU: el aviso a la vista en todas las pantallas, la configuración y la declaración responsable. */
+.aviso-permanente {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  padding: 7px 16px;
+  background: #fdf1d8;
+  border-bottom: 1px solid #ecd49a;
+  color: #4a3606;
+  font-size: 13px;
+}
+.aviso-permanente .enlace {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+:root[data-theme="dark"] .aviso-permanente {
+  background: #3a2f14;
+  border-color: #5c4a1e;
+  color: #f3e2b5;
+}
+.tarjeta-seccion > .cuerpo-tarjeta {
+  padding: 0 16px 16px;
+}
+.tarjeta-seccion > .cuerpo-tarjeta > .datos-lote:first-child {
+  margin-top: 0;
+}
+.tarjeta-seccion > .aviso {
+  margin: 0 16px 16px;
+}
+.subsanar-registro select {
+  width: 100%;
+  min-width: 190px;
+}
+.declaracion-responsable {
+  margin: 0;
+  padding: 0 16px 16px;
+  max-width: 90ch;
+}
+.declaracion-responsable dt {
+  margin-top: 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.declaracion-responsable dd {
+  margin: 2px 0 0;
 }

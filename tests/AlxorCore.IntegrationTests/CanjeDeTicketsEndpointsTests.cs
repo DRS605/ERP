@@ -75,7 +75,7 @@ public sealed class CanjeDeTicketsEndpointsTests : IClassFixture<FabricaApiPrueb
     public async Task Un_ticket_pagado_se_cambia_por_una_factura_que_no_cuenta_otra_vez()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await JsonAsync(await c.PutAsJsonAsync("/empresas/actual/modalidad-facturacion", new { ModalidadFacturacion = "Verifactu" }));
+        await Ayudas.ActivarVerifactuAsync(c);
         var cliente = await ClienteAsync(c);
         var ticket = await VenderAsync(c, 121m);
         var trimestre = $"anio={Ayudas.Hoy.Year}&trimestre={((Ayudas.Hoy.Month - 1) / 3) + 1}";

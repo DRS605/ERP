@@ -157,8 +157,7 @@ Orden HAC/1177/2024):
 
   El QR mide 32 mm sin contar su margen blanco (la Orden pide entre 30 y 40) y va arriba, antes que el contenido, con el rótulo «QR
   tributario:» encima.
-- Campos en `factura`: `huella`, `huella_anterior`, `id_registro`, `fecha_hora_gen_registro`,
-  `estado_envio_aeat` (`Registrado` = generado y almacenado localmente), `huella_anulacion`,
+- Campos en `factura`: `huella`, `huella_anterior`, `fecha_hora_gen_registro`, `registro_de_pruebas`, `huella_anulacion`,
   `huella_anterior_anulacion` y `fecha_hora_anulacion`. El DTO de la factura los expone y la ficha de
   la UI clásica muestra también el registro de anulación.
 
@@ -192,7 +191,10 @@ Orden HAC/1177/2024):
   Nunca impide facturar (Orden HAC/1177/2024, art. 7).
 - La factura guarda con qué modalidad se expidió (`modalidad_registro`): su QR y su leyenda no cambian si la empresa cambia después de modalidad.
 
-> **Pendiente**: el envío del registro al servicio web de la AEAT.
+- **Entorno de pruebas**: una factura expedida mientras la empresa remite en pruebas lleva `registro_de_pruebas`. Su QR apunta al servicio de cotejo de pruebas y se imprime
+  «VERI\*FACTU · PRUEBAS» con «Documento de prueba, sin efectos fiscales».
+
+La remisión a la AEAT, sus respuestas y la corrección de los rechazos están en [VERI\*FACTU](verifactu.md). La lista de facturas indica en qué punto está cada una.
 
 ## API
 

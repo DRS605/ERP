@@ -75,7 +75,7 @@ public sealed class SuplidosEndpointsTests : IClassFixture<FabricaApiPruebas>
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         await c.PutAsJsonAsync("/contabilidad/modo", new { Modo = "Completo" });
         await c.PutAsJsonAsync("/contabilidad/contabilizacion-automatica", new { Automatica = true });
-        await c.PutAsJsonAsync("/empresas/actual/modalidad-facturacion", new { ModalidadFacturacion = "Verifactu" });
+        await Ayudas.ActivarVerifactuAsync(c);
         var (cliente, gestoria) = (await ClienteAsync(c), await IdAsync(c, "/proveedores", new { Nombre = "Gestoría Mar", NifFiscal = Ayudas.GenerarNif() }));
 
         var f = await CrearAsync<FacturaDto>(c, "/facturas", new

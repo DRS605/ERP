@@ -51,8 +51,7 @@ public sealed class VerifactuXmlEndpointsTests : IClassFixture<FabricaApiPruebas
         return xml;
     }
 
-    private static async Task EnVerifactuAsync(HttpClient c) =>
-        (await c.PutAsJsonAsync("/empresas/actual/modalidad-facturacion", new { ModalidadFacturacion = "Verifactu" })).StatusCode.Should().Be(HttpStatusCode.OK);
+    private static Task EnVerifactuAsync(HttpClient c) => Ayudas.ActivarVerifactuAsync(c);
 
     [Fact]
     public async Task El_registro_de_alta_cumple_el_esquema_de_la_AEAT_y_lleva_la_huella_de_la_factura()

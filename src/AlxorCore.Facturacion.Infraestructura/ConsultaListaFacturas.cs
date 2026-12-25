@@ -12,7 +12,9 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
 {
     private readonly FacturacionDbContext _contexto;
 
-    public ConsultaListaFacturas(FacturacionDbContext contexto) => _contexto = contexto;
+    private readonly IConsultaVerifactu _verifactu;
+
+    public ConsultaListaFacturas(FacturacionDbContext contexto, IConsultaVerifactu verifactu) => (_contexto, _verifactu) = (contexto, verifactu);
 
     private sealed record CobroApuntado(Guid FacturaId, decimal Importe, decimal? EnDivisa);
 
@@ -100,6 +102,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
         var corrigen = correcciones.Count == 0 ? null
             : (await _contexto.Facturas.AsNoTracking().Where(f => correcciones.Contains(f.Id)).OrderBy(f => f.CreadoEn).Select(f => new { f.NumeroCompleto, f.Rectificadas, f.CausaRectificacion, f.VuelveARepercutirId }).ToListAsync(ct).ConfigureAwait(false))
                 .SelectMany(c => c.Rectificadas.Select(r => (r.Id, c.NumeroCompleto, DeImpago: ReglasRectificacion.EsDeImpago(c.CausaRectificacion), DeNuevo: c.VuelveARepercutirId is not null))).ToLookup(c => c.Id);
+        var registros = await _verifactu.SituacionesAsync(elegidas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
         return new ListaFacturasDto(elegidas.Take(FiltroListaFacturas.Maximo).Select(f =>
         {
             var vale = f.Estado == EstadoFactura.Emitida;
@@ -126,6 +129,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 IvaRepercutidoCon = corrigen?[f.Id].Where(c => c.DeNuevo).Select(c => c.NumeroCompleto).ToList() ?? [],
                 RecuperaIva = ReglasRectificacion.EsDeImpago(f.CausaRectificacion) ? f.VuelveARepercutirId is null : null,
                 EntregadoA = f.Origenes.Select(o => o.EntregadoANombre).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
+                Registro = registros.GetValueOrDefault(f.Id),
             };
         }).ToList(), elegidas.Count > FiltroListaFacturas.Maximo);
     }

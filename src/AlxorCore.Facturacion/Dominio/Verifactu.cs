@@ -10,15 +10,13 @@ namespace AlxorCore.Facturacion.Dominio;
 /// registro anterior, más la URL de cotejo para el código QR. La huella se calcula sobre una cadena
 /// canónica de campos en un orden fijo, tal como establece la especificación técnica de la AEAT.
 /// </summary>
-/// <remarks>
-/// Este núcleo activa la generación de la huella y el encadenamiento (los campos ya estaban
-/// reservados en <see cref="Factura"/>). El <b>envío en vivo del registro a la AEAT</b> (servicio web
-/// con certificado) es un paso posterior; aquí el registro queda generado y almacenado localmente.
-/// </remarks>
 public static class Verifactu
 {
     /// <summary>URL base del servicio de cotejo de la AEAT para facturas de un sistema VERI*FACTU.</summary>
     public const string BaseUrlCotejo = "https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR";
+
+    /// <summary>El servicio de cotejo de lo que se remite al entorno de pruebas.</summary>
+    public const string BaseUrlCotejoPruebas = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR";
 
     /// <summary>URL base del servicio de cotejo de la AEAT para facturas de un sistema no VERI*FACTU.</summary>
     public const string BaseUrlCotejoNoVerifactu = "https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQRNoVerifactu";
@@ -84,8 +82,8 @@ public static class Verifactu
     /// la modalidad: <c>ValidarQR</c> para un sistema VERI*FACTU (registros remitidos a la AEAT) y
     /// <c>ValidarQRNoVerifactu</c> para uno que los conserva él mismo.
     /// </summary>
-    public static string UrlCotejo(string nifEmisor, string numSerie, DateOnly fecha, decimal importeTotal, bool verifactu = true) =>
-        $"{(verifactu ? BaseUrlCotejo : BaseUrlCotejoNoVerifactu)}?nif={Uri.EscapeDataString(nifEmisor)}" +
+    public static string UrlCotejo(string nifEmisor, string numSerie, DateOnly fecha, decimal importeTotal, bool verifactu = true, bool pruebas = false) =>
+        $"{(!verifactu ? BaseUrlCotejoNoVerifactu : pruebas ? BaseUrlCotejoPruebas : BaseUrlCotejo)}?nif={Uri.EscapeDataString(nifEmisor)}" +
         $"&numserie={Uri.EscapeDataString(numSerie)}" +
         $"&fecha={fecha.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)}" +
         $"&importe={importeTotal.ToString("F2", CultureInfo.InvariantCulture)}";

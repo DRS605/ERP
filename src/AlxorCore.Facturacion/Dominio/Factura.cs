@@ -666,12 +666,13 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     // --- Campos VeriFactu/SII ---
     public string? Huella { get; private set; }
     public string? HuellaAnterior { get; private set; }
-    public string? IdRegistro { get; private set; }
     public string? TipoOperacion { get; private set; }
-    public string? EstadoEnvioAeat { get; private set; }
 
     /// <summary>Cómo facturaba la empresa al expedirla: decide el código QR que lleva, también si se reimprime después de cambiar. Null en las anteriores a que se guardara.</summary>
     public ModalidadFacturacion? ModalidadRegistro { get; private set; }
+
+    /// <summary>Su registro se remite al servicio de pruebas de la AEAT: su código QR se comprueba allí.</summary>
+    public bool RegistroDePruebas { get; private set; }
 
     /// <summary>
     /// El importe total que lleva su registro VeriFactu: la base con el IVA y el recargo que se declaran. La retención de IRPF no lo baja, porque es solo cómo se
@@ -722,7 +723,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public void Registrar(RegistroFacturacion alta)
     {
         ArgumentNullException.ThrowIfNull(alta);
-        (Huella, HuellaAnterior, IdRegistro, EstadoEnvioAeat) = (alta.Huella, alta.HuellaAnterior, alta.Id.ToString("N"), "Registrado");
+        (Huella, HuellaAnterior, RegistroDePruebas) = (alta.Huella, alta.HuellaAnterior, alta.Entorno == EntornoAeat.Pruebas);
         (FechaHoraGenRegistro, HusoGenRegistro) = (alta.GeneradoEn, alta.Huso);
         (CuotaRegistrada, ImporteRegistrado, ModalidadRegistro) = (alta.CuotaTotal, alta.ImporteTotal, alta.Modalidad);
     }

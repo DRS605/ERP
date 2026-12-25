@@ -17,6 +17,7 @@ import { RutaFicha, useConsulta, useFichaDeLista, useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
+import { estadoRemision } from "../lib/verifactu";
 import { FichaFactura } from "./FichaFactura";
 import { NuevaFactura, type FacturaHecha } from "./NuevaFactura";
 import { RectificarFactura } from "./RectificarFactura";
@@ -86,6 +87,7 @@ export function Facturas() {
   const conPedido = facturas.some((f) => f.pedidos?.length || f.referencia);
   const conPresupuesto = facturas.some((f) => f.presupuestos?.length);
   const conAlbaran = facturas.some((f) => f.albaranes?.length);
+  const conRegistro = facturas.some((f) => f.registro);
   const columnas = useMemo<Columna<FacturaEnLista>[]>(() => [
     {
       clave: "marca", titulo: "", cabecera: (v) => <MarcaFilas claves={v.map((f) => f.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Seleccionar todas las facturas mostradas" />,
@@ -108,7 +110,11 @@ export function Facturas() {
     }] : []),
     ...(conPresupuesto ? [{ clave: "presupuestos", titulo: "Presupuesto", valor: (f: FacturaEnLista) => (f.presupuestos ?? []).join(" "), render: (f: FacturaEnLista) => <span className="mono">{unosCuantos(f.presupuestos)}</span> }] : []),
     ...(conAlbaran ? [{ clave: "albaranes", titulo: "Albarán", valor: (f: FacturaEnLista) => (f.albaranes ?? []).join(" "), render: (f: FacturaEnLista) => <span className="mono">{unosCuantos(f.albaranes)}</span> }] : []),
-    { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (f) => situacionFactura(f).nombre, render: (f) => { const s = situacionFactura(f); return <span className={`pill ${s.clase}`}>{s.nombre}</span>; } },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (f) => situacionFactura(f).nombre, render: (f) => {
+      const s = situacionFactura(f), e = f.registro && estadoRemision(f.registro.estado);
+      return <><span className={`pill ${s.clase}`}>{s.nombre}</span>{e && <span className={`dato-menor${f.registro!.estado === "Rechazado" ? " mal" : ""}`}>AEAT: {e.nombre.toLowerCase()}</span>}</>;
+    } },
+    ...(conRegistro ? [{ clave: "aeat", titulo: "Registro AEAT", soloExportar: true, valor: (f: FacturaEnLista) => (f.registro ? estadoRemision(f.registro.estado).nombre : ""), render: () => null }] : []),
     { clave: "vence", titulo: "Vence", valor: (f) => f.proximoVencimiento ?? "", render: (f) => (f.proximoVencimiento ? <span className={f.situacion === "Vencida" ? "mal" : undefined}>{fecha(f.proximoVencimiento)}</span> : "") },
     { clave: "pago", titulo: "Forma de pago", soloExportar: true, valor: (f) => f.formaPagoNombre ?? "", render: () => null },
     { clave: "comercial", titulo: "Comercial", soloExportar: true, valor: (f) => f.comercialNombre ?? "", render: () => null },
@@ -119,7 +125,7 @@ export function Facturas() {
       render: (f) => (f.situacion === "EnTickets" ? <span className="muted">{eur(f.total)}</span> : f.situacion === "Anulada" || f.situacion === "Rectificada" ? <s className="muted">{eur(f.total)}</s> : <><strong>{eur(f.total)}</strong><EnSuMoneda divisa={f.divisa} importe={f.totalDivisa} /></>),
     },
     { clave: "pendiente", titulo: "Pendiente", numerica: true, valor: (f) => f.pendiente, suma: (t) => eur(t), render: (f) => (f.pendiente ? <>{eur(f.pendiente)}<EnSuMoneda divisa={f.divisa} importe={f.pendienteDivisa} /></> : "") },
-  ], [conPedido, conPresupuesto, conAlbaran, elegidas, marcar]);
+  ], [conPedido, conPresupuesto, conAlbaran, conRegistro, elegidas, marcar]);
   const tabla = useTabla(columnas, facturas);
 
   return (

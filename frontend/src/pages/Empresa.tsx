@@ -23,8 +23,8 @@ const POLITICAS_RIESGO: Record<string, string> = {
 };
 
 const MODALIDADES: Record<string, { nombre: string; texto: string }> = {
-  NoVerifactu: { nombre: "No VERI*FACTU", texto: "Los registros de facturación, encadenados con su huella, se guardan en Core Evolution. La factura lleva el QR de cotejo de la AEAT, sin la leyenda VERI*FACTU." },
-  Verifactu: { nombre: "VERI*FACTU", texto: "Los registros se remiten a la AEAT. La factura lleva el QR de cotejo y la leyenda «Factura verificable en la sede electrónica de la AEAT · VERI*FACTU». El envío automático a la AEAT no está activo: selecciona esta modalidad cuando esté disponible." },
+  NoVerifactu: { nombre: "Sin remisión a la AEAT", texto: "Los registros de facturación, encadenados con su huella, se guardan en Core Evolution. La factura lleva el QR de cotejo de la AEAT, sin la leyenda VERI*FACTU." },
+  Verifactu: { nombre: "VERI*FACTU", texto: "Los registros se remiten a la AEAT. La factura lleva el QR de cotejo y la leyenda «Factura verificable en la sede electrónica de la AEAT · VERI*FACTU». El certificado y el entorno se configuran en Impuestos › VERI*FACTU." },
   Sii: { nombre: "Acogida al SII", texto: "La empresa lleva sus libros en el SII, fuera del reglamento de sistemas de facturación: la factura no incluye QR ni leyenda." },
 };
 

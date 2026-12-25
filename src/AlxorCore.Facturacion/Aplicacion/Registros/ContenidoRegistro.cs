@@ -115,10 +115,13 @@ internal static class ContenidoRegistro
 
     private static string Descripcion(Factura f)
     {
-        var texto = Limpiar(string.Join("; ", f.Lineas.Select(l => l.Descripcion.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)),
-            c => c switch { '"' => '”', '\'' => '’', '<' => '‹', '>' => '›', '=' => '-', _ => c }, LongitudMaximaDescripcion);
+        var texto = Texto(string.Join("; ", f.Lineas.Select(l => l.Descripcion.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)));
         return texto.Length > 0 ? texto : f.NumeroCompleto;
     }
+
+    /// <summary>Una descripción de la operación como la admite la AEAT.</summary>
+    public static string Texto(string texto) =>
+        Limpiar(texto, c => c switch { '"' => '”', '\'' => '’', '<' => '‹', '>' => '›', '=' => '-', _ => c }, LongitudMaximaDescripcion);
 
     /// <summary>Un nombre como lo admite la AEAT: sin &lt; &gt; " ' =.</summary>
     public static string Nombre(string nombre) => Limpiar(nombre, c => c is '"' or '\'' or '<' or '>' or '=' ? ' ' : c, LongitudMaximaNombre);

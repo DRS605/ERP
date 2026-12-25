@@ -38,6 +38,18 @@ internal static class Ayudas
         return (await r.Content.ReadFromJsonAsync<EmpresaResp>())!.Id;
     }
 
+    /// <summary>La empresa pasa a remitir sus registros de facturación a la AEAT: carga un certificado, elige el entorno y activa la modalidad.</summary>
+    public static async Task ActivarVerifactuAsync(HttpClient cliente, string entorno = "Produccion")
+    {
+        (await cliente.PostAsJsonAsync("/verifactu/certificado", new { Fichero = CertificadosDePrueba.Pfx(), CertificadosDePrueba.Clave })).EnsureSuccessStatusCode();
+        (await cliente.PutAsJsonAsync("/verifactu/configuracion", new { Entorno = entorno })).EnsureSuccessStatusCode();
+        var r = await cliente.PutAsJsonAsync("/empresas/actual/modalidad-facturacion", new { ModalidadFacturacion = "Verifactu" });
+        if (!r.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(await r.Content.ReadAsStringAsync());
+        }
+    }
+
     /// <summary>Registra e inicia sesión; devuelve un cliente autenticado sin empresa activa.</summary>
     public static async Task<HttpClient> AutenticadoAsync(WebApplicationFactory<Program> fabrica)
     {

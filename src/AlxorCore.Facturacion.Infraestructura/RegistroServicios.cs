@@ -35,6 +35,13 @@ public static class RegistroServicios
         servicios.AddScoped<IConsultaSugerenciasVenta>(sp => sp.GetRequiredService<RepositorioFacturas>());
         servicios.AddScoped<IRepositorioRegistros, RepositorioRegistros>();
         servicios.AddScoped<RegistradorFacturas>();
+        servicios.AddScoped<RepositorioVerifactu>();
+        servicios.AddScoped<IRepositorioVerifactu>(sp => sp.GetRequiredService<RepositorioVerifactu>());
+        servicios.AddScoped<IConsultaVerifactu>(sp => sp.GetRequiredService<RepositorioVerifactu>());
+        servicios.AddScoped<GestionVerifactu>();
+        servicios.AddScoped<AlxorCore.Organizacion.Aplicacion.CasosDeUso.IReglasModalidadFacturacion>(sp => sp.GetRequiredService<GestionVerifactu>());
+        servicios.AddScoped<RemitirRegistros>();
+        servicios.AddSingleton<IServicioAeat, ClienteAeat>();
         servicios.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection(OpcionesVerifactu.Seccion).Get<OpcionesVerifactu>() ?? new OpcionesVerifactu());
         servicios.AddScoped<SugerirArticulosDeCliente>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IDemandaVentas, ConsultaDemandaVentas>();

@@ -21,6 +21,9 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.GetEnvironmentVariable("ALXOR_TEST_CONEXION")
         ?? "Host=localhost;Port=5432;Database=alxor_test;Username=postgres;Password=postgres";
 
+    /// <summary>El servicio de la AEAT al que se remiten los registros de facturación.</summary>
+    internal AeatSimulada Aeat { get; } = new();
+
     /// <summary>Cadena de conexión de la base de pruebas (rol propietario).</summary>
     internal static string Conexion => CadenaConexion;
 
@@ -52,6 +55,8 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Webhooks:Activo"] = "false",
                 // Quién fabrica el programa: hay que declararlo en cada registro de facturación.
                 ["Verifactu:Fabricante:Nif"] = "B98765431",
+                // Los registros se remiten a mano en las pruebas (POST /verifactu/envios), a una AEAT simulada.
+                ["Verifactu:Activo"] = "false",
                 // Límite de autenticación alto por defecto: la batería hace muchos logins desde el mismo cliente.
                 ["Seguridad:RateLimitPeticiones"] = "100000",
                 ["Seguridad:RateLimitDescargas"] = "100000",
@@ -62,6 +67,7 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureTestServices(servicios =>
         {
             servicios.AddSingleton<AlxorCore.Integraciones.Aplicacion.IClienteHttpWebhook, ClienteHttpWebhookFalso>();
+            servicios.AddSingleton<AlxorCore.Facturacion.Aplicacion.IServicioAeat>(Aeat);
         });
     }
 

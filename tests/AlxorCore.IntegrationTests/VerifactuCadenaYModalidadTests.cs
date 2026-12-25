@@ -162,6 +162,11 @@ public sealed class VerifactuCadenaYModalidadTests : IClassFixture<FabricaApiPru
 
     private static async Task ModalidadAsync(HttpClient c, string modalidad)
     {
+        if (modalidad == "Verifactu")
+        {
+            await Ayudas.ActivarVerifactuAsync(c);
+        }
+
         var r = await c.PutAsJsonAsync("/empresas/actual/modalidad-facturacion", new { ModalidadFacturacion = modalidad });
         r.StatusCode.Should().Be(HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
         (await r.Content.ReadFromJsonAsync<EmpresaResp>())!.ModalidadFacturacion.Should().Be(modalidad);

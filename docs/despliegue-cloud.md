@@ -32,6 +32,10 @@ Decisión de modelo: **BD compartida (pooled)** con RLS es lo recomendado para e
   útil para descargas puntuales; en cloud debe apuntar a **almacenamiento de objetos**, no a disco local.
 - **Región UE** por los datos fiscales (VeriFactu/SII/AEAT) y RGPD.
 
+- **Claves de cifrado de los certificados** (`Seguridad:CarpetaClaves`): en un volumen persistente **común a todas las instancias** y con su propia copia de
+  seguridad, separada de la de la base de datos. Sin ella hay que volver a cargar el certificado de cada empresa. Ver `modulos/verifactu.md`.
+- **Salida HTTPS** hacia los servidores de la AEAT (lista en `modulos/verifactu.md`).
+
 ## 3. Migraciones
 
 En **desarrollo** la app aplica las migraciones al arrancar (comodidad). En **producción no**: con
@@ -53,7 +57,7 @@ al despliegue. La lista de contextos está centralizada en `src/AlxorCore.Api/Co
 
 ## 4. Procesos en segundo plano al escalar
 
-Los procesos periódicos (webhooks, facturación recurrente, buzón de correo, copias) son `HostedService`
+Los procesos periódicos (webhooks, facturación recurrente, remisión a la AEAT, buzón de correo, copias) son `HostedService`
 que correrían en **cada** instancia. Con escalado horizontal eso duplicaría el trabajo (doble
 facturación, doble copia). Se garantiza **un único ejecutor** con un cerrojo distribuido sobre la propia
 base de datos (`pg_try_advisory_lock`, ver `src/AlxorCore.Api/Comun/CerrojoTareas.cs`): en cada ciclo

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json.Serialization;
 using AlxorCore.Api.Comun;
@@ -121,6 +122,18 @@ builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioWebhooks>();
 builder.Services.Configure<AlxorCore.Api.Servicios.OpcionesFacturacionRecurrente>(
     builder.Configuration.GetSection(AlxorCore.Api.Servicios.OpcionesFacturacionRecurrente.Seccion));
 builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioFacturacionRecurrente>();
+
+// --- Remisión de los registros de facturación a la AEAT (proceso en segundo plano) ---
+builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioVerifactu>();
+
+// Las claves con las que se cifran los certificados: fuera de la base de datos, en la carpeta que se indique o en la del usuario que ejecuta el programa.
+var proteccion = builder.Services.AddDataProtection().SetApplicationName("CoreEvolution");
+if (builder.Configuration["Seguridad:CarpetaClaves"] is { Length: > 0 } carpetaClaves)
+{
+    proteccion.PersistKeysToFileSystem(new DirectoryInfo(carpetaClaves));
+}
+
+builder.Services.AddSingleton<AlxorCore.Nucleo.Aplicacion.ICifradorSecretos, AlxorCore.Api.Comun.CifradorSecretos>();
 
 // --- Buzón de correo de facturas de proveedor (apagado salvo que esté configurado) ---
 builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioBuzonProveedores>();
@@ -318,6 +331,7 @@ app.MapearCambiosPrecio();
 app.MapearMargenes();
 app.MapearCargosAcreedor();
 app.MapearDocumentosPendientes();
+app.MapearVerifactu();
 app.MapearAnalisis();
 app.MapearTarifas();
 app.MapearReferenciasCliente();

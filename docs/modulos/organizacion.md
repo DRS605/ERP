@@ -66,7 +66,7 @@ cada módulo al guardar el documento, en su misma transacción, así que un fall
 | `GET` | `/empresas` | JWT | Lista las empresas del usuario, con su rol. |
 | `POST` | `/empresas/{id}/seleccionar` | JWT | Devuelve un token con el alcance de la empresa. |
 | `GET` | `/empresas/actual` | JWT + empresa | Empresa activa. |
-| `PUT` | `/empresas/actual/modalidad-facturacion` | permiso `empresa.ajustes` | Modalidad del sistema de facturación: `NoVerifactu` (por defecto), `Verifactu` o `Sii`. Decide el QR de cotejo y la leyenda «VERI*FACTU» de facturas y tickets (ver `facturacion.md`). |
+| `PUT` | `/empresas/actual/modalidad-facturacion` | permiso `empresa.ajustes` | Modalidad del sistema de facturación: `NoVerifactu` (por defecto), `Verifactu` o `Sii`. Decide el QR de cotejo y la leyenda «VERI*FACTU» de facturas y tickets (ver `facturacion.md`). `Verifactu` requiere certificado, NIF del fabricante, NIF de empresa y series válidos, y quien remite en producción no la deja hasta comunicarlo y acabar el año (**409**, ver `verifactu.md`). |
 | | `/series…` | | Ver [Series y numeración](numeracion-series.md#api). |
 | `GET` | `/usuarios` | permiso `usuario.gestionar` | Miembros de la empresa (usuario + rol). |
 | `POST` | `/usuarios/invitar` | permiso `usuario.gestionar` | Invita a un usuario con un rol. |

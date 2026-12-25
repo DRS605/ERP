@@ -5921,7 +5921,7 @@
     }
     const MODALIDADES_FACTURACION={
       NoVerifactu:["No VERI*FACTU","Los registros de facturación, encadenados con su huella, se guardan en Core Evolution. La factura lleva el QR de cotejo de la AEAT, sin la leyenda VERI*FACTU."],
-      Verifactu:["VERI*FACTU","Los registros se remiten a la AEAT. La factura lleva el QR de cotejo y la leyenda «Factura verificable en la sede electrónica de la AEAT · VERI*FACTU». El envío automático a la AEAT está pendiente de activación: selecciona esta modalidad cuando esté disponible."],
+      Verifactu:["VERI*FACTU","Los registros se remiten a la AEAT. La factura lleva el QR de cotejo y la leyenda «Factura verificable en la sede electrónica de la AEAT · VERI*FACTU». El certificado y el entorno se configuran en Impuestos › VERI*FACTU, en la interfaz nueva."],
       Sii:["Acogida al SII","La empresa lleva sus libros en el SII y queda fuera del reglamento de sistemas de facturación: la factura no lleva QR ni leyenda."]};
     async function panelAntifraudeHtml(){
       const emp=await api("/empresas/actual");

@@ -27,6 +27,7 @@ import { FormasPago } from "./pages/FormasPago";
 import { CentrosCoste } from "./pages/CentrosCoste";
 import { Caracteristicas } from "./pages/Caracteristicas";
 import { Series } from "./pages/Series";
+import { Verifactu } from "./pages/Verifactu";
 import { DevolucionesVenta } from "./pages/DevolucionesVenta";
 import { Divisas } from "./pages/Divisas";
 import { Usuarios } from "./pages/Usuarios";
@@ -129,6 +130,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/centros-coste", element: <CentrosCoste /> },
   { path: "/caracteristicas/:id?", element: <Caracteristicas /> },
   { path: "/series/:id?", element: <Series /> },
+  { path: "/verifactu/:id?", element: <Verifactu /> },
   { path: "/divisas/:id?", element: <Divisas /> },
   { path: "/entidades-bancarias/:id?", element: <EntidadesBancarias /> },
   { path: "/usuarios", element: <Usuarios /> },

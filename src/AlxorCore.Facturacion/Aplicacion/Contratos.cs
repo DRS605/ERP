@@ -248,7 +248,8 @@ public sealed record FacturaDto(
 
     public DateTimeOffset? CreadaEn { get; init; }
 
-    public string? EstadoEnvioAeat { get; init; }
+    /// <summary>Su registro se generó para el servicio de pruebas de la AEAT: no tiene efectos.</summary>
+    public bool RegistroDePruebas { get; init; }
 
     public Guid? ActividadNegocioId { get; init; }
 
@@ -388,7 +389,7 @@ public sealed record FacturaDto(
         EnviadaA = f.EnviadaA,
         CuentaCobro = CuentaCobroDto.De(f.CuentaCobro),
         CreadaEn = f.CreadoEn,
-        EstadoEnvioAeat = f.EstadoEnvioAeat,
+        RegistroDePruebas = f.RegistroDePruebas,
         ActividadNegocioId = f.ActividadNegocioId,
         Idioma = f.Idioma,
         Glosario = f.Glosario,

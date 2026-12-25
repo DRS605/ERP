@@ -66,6 +66,9 @@ public sealed record FacturaEnLista(Guid Id, string NumeroCompleto, string Tipo,
 
     /// <summary>De un ticket, la factura por la que se cambió.</summary>
     public string? CanjeadaEn { get; init; }
+
+    /// <summary>En qué punto está su último registro de facturación. Null si no se remite a la AEAT.</summary>
+    public SituacionRegistro? Registro { get; init; }
 }
 
 /// <param name="HayMas">Hay más de las que se enseñan: conviene acotar la búsqueda.</param>

@@ -7,6 +7,7 @@ import { dineroEn, type ConMoneda } from "./moneda";
 import { nombreDePais } from "./paises";
 import type { PlasticoDeLinea } from "./plastico";
 import type { CondicionPortes } from "./tipos";
+import type { EstadoRemision } from "./verifactu";
 
 // ---------------------------------------------------------------------------- La lista
 
@@ -60,6 +61,8 @@ export interface FacturaEnLista {
   tickets?: string[];
   /** De un ticket, la factura por la que se cambió. */
   canjeadaEn?: string | null;
+  /** En qué punto está su último registro de facturación. Null si no se remite a la AEAT. */
+  registro?: { estado: EstadoRemision; clase: "Alta" | "Anulacion"; requiereAtencion: boolean } | null;
 }
 export interface ListaFacturas {
   facturas: FacturaEnLista[];
@@ -255,7 +258,8 @@ export interface Factura extends ConMoneda {
   enviadaEn?: string | null;
   enviadaA?: string | null;
   creadaEn?: string | null;
-  estadoEnvioAeat?: string | null;
+  /** Su registro se generó para el servicio de pruebas de la AEAT. */
+  registroDePruebas?: boolean;
   huella?: string | null;
   huellaAnterior?: string | null;
   fechaHoraGenRegistro?: string | null;

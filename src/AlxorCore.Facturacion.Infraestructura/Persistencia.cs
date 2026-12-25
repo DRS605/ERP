@@ -59,6 +59,10 @@ public sealed class FacturacionDbContext : DbContextEmpresaBase, IUnidadDeTrabaj
 
     public DbSet<RegistroFacturacion> RegistrosFacturacion => Set<RegistroFacturacion>();
 
+    public DbSet<EnvioVerifactu> EnviosVerifactu => Set<EnvioVerifactu>();
+
+    public DbSet<ConfiguracionVerifactu> ConfiguracionesVerifactu => Set<ConfiguracionVerifactu>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -209,9 +213,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.ImporteRegistrado).HasColumnName("importe_registrado").HasColumnType("numeric(14,2)");
         builder.Property(f => f.CuotaRegistrada).HasColumnName("cuota_registrada").HasColumnType("numeric(14,2)");
         builder.Property(f => f.ModalidadRegistro).HasColumnName("modalidad_registro").HasMaxLength(20).HasConversion<string>();
-        builder.Property(f => f.IdRegistro).HasColumnName("id_registro").HasMaxLength(64);
+        builder.Property(f => f.RegistroDePruebas).HasColumnName("registro_de_pruebas").HasDefaultValue(false).IsRequired();
         builder.Property(f => f.TipoOperacion).HasColumnName("tipo_operacion").HasMaxLength(20);
-        builder.Property(f => f.EstadoEnvioAeat).HasColumnName("estado_envio_aeat").HasMaxLength(20);
         builder.Property(f => f.FechaHoraGenRegistro).HasColumnName("fecha_hora_gen_registro");
         builder.Property(f => f.HusoGenRegistro).HasColumnName("huso_gen_registro").HasDefaultValue(0).IsRequired();
         builder.Ignore(f => f.GeneracionRegistro);

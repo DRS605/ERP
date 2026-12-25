@@ -217,6 +217,18 @@ describe("La lista de facturas", () => {
     expect(screen.getByRole("note")).toHaveTextContent("Demasiados resultados.");
   });
 
+  it("dice cómo está en la AEAT si la empresa remite sus registros", async () => {
+    respuestas["/facturas/lista"] = {
+      hayMas: false, facturas: [
+        facturaEnLista({ registro: { estado: "Rechazado", clase: "Alta", requiereAtencion: true } }),
+        facturaEnLista({ id: "f2", numeroCompleto: "FA2026/000002", registro: null }),
+      ],
+    };
+    montar("/facturas");
+    expect((await screen.findByText("FA2026/000001")).closest("tr")).toHaveTextContent("AEAT: rechazado");
+    expect(screen.getByText("FA2026/000002").closest("tr")).not.toHaveTextContent("AEAT");
+  });
+
   it("lo que no cabe en palabras: filtros, vencimientos y formularios", () => {
     expect(filtrosDeConsulta(new URLSearchParams("situacion=Inventada&clienteId=c1"))).toMatchObject({ situacion: "", clienteId: "c1" });
     expect(filtrosApi({ ...filtrosDeConsulta(new URLSearchParams()), situacion: "sinEnviar" })).toEqual({ texto: "", tipo: "", comercialId: "", clienteId: "", desde: "", hasta: "", sinEnviar: "true" });

@@ -10,6 +10,7 @@ public static class ClavesCerrojo
     public const long Webhooks = 710_002;
     public const long BuzonProveedores = 710_003;
     public const long CopiasDiarias = 710_004;
+    public const long Verifactu = 710_005;
 }
 
 /// <summary>

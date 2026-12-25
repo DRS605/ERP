@@ -8,13 +8,14 @@ import { useAuth } from "../lib/auth";
 import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
 import { AREAS, areasDeRuta, baseDeRuta, nombreDePantalla, type Area } from "../lib/navegacion";
+import { AvisoVerifactu } from "./AvisoVerifactu";
 import { Logo } from "./Logo";
 import { Icono } from "./Icono";
 import { BuscadorGlobal } from "./BuscadorGlobal";
 import { PantallasDeTrabajo, ProveedorPestanas, usePestanasTrabajo } from "./PestanasTrabajo";
 import { anioActual } from "../lib/hoy";
 
-const MODALIDADES: Record<string, string> = { NoVerifactu: "No VERI*FACTU", Verifactu: "VERI*FACTU", Sii: "SII" };
+const MODALIDADES: Record<string, string> = { NoVerifactu: "Sin remisión a la AEAT", Verifactu: "VERI*FACTU", Sii: "SII" };
 
 function alternarTema() {
   const raiz = document.documentElement;
@@ -217,6 +218,7 @@ function Marco({ rutas }: { rutas: RouteObject[] }) {
           </div>
         </div>
 
+        <AvisoVerifactu empresaId={empresa?.id} activo={modalidad === "Verifactu" && sesion.tienePermiso("factura.leer")} />
         <main className="marco-pantalla">
           <PantallasDeTrabajo rutas={rutas} />
         </main>

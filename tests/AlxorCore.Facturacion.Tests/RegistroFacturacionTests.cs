@@ -231,8 +231,8 @@ public class RegistroFacturacionTests
         var alta = Emitir(Cliente(), Linea()).Contenido();
         var (empresa, factura) = (Guid.NewGuid(), Guid.NewGuid());
         var ahora = new DateTimeOffset(2026, 7, 1, 10, 0, 0, TimeSpan.FromHours(2));
-        var primero = RegistroFacturacion.DeAlta(empresa, factura, alta, null, ahora, ModalidadFacturacion.Verifactu);
-        var segundo = RegistroFacturacion.DeAnulacion(empresa, factura, alta.Factura, UltimoRegistro.De(primero), ahora.AddMinutes(5), ModalidadFacturacion.Verifactu);
+        var primero = RegistroFacturacion.DeAlta(empresa, factura, alta, null, ahora, Registros.Remite);
+        var segundo = RegistroFacturacion.DeAnulacion(empresa, factura, new AnulacionRegistro(alta.Factura), UltimoRegistro.De(primero), ahora.AddMinutes(5), Registros.Remite);
 
         (primero.Orden, primero.HuellaAnterior, primero.Anterior, primero.Huso).Should().Be((1L, null, null, 120));
         (segundo.Orden, segundo.HuellaAnterior, segundo.Anterior).Should().Be((2L, primero.Huella, alta.Factura));

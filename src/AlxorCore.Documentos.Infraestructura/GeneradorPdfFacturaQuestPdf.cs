@@ -62,7 +62,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         }
 
         var url = Verifactu.UrlCotejo(emisor.Nif, factura.NumeroCompleto, factura.FechaEmision, factura.ImporteRegistrado ?? factura.Total,
-            verifactu: modalidad == ModalidadFacturacion.Verifactu);
+            verifactu: modalidad == ModalidadFacturacion.Verifactu, pruebas: factura.RegistroDePruebas);
         using var generador = new QRCodeGenerator();
         var datos = generador.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
         // Sin el margen blanco: el código mide lo que manda la Orden y el margen lo da el papel.
@@ -282,7 +282,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
     /// <summary>
     /// El QR de cotejo arriba, en el centro y antes que el contenido, como pide la AEAT. La leyenda solo la lleva un sistema VERI*FACTU
-    /// (art. 20 de la Orden HAC/1177/2024).
+    /// (art. 20 de la Orden HAC/1177/2024); lo expedido para el servicio de pruebas dice que no tiene efectos.
     /// </summary>
     public QrImpreso? Qr(FacturaDto factura, EmpresaDto emisor) => QrDeCotejo(factura, emisor);
 
@@ -294,11 +294,17 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         }
 
         var verifactu = (factura.ModalidadRegistro ?? emisor.ModalidadFacturacion) == ModalidadFacturacion.Verifactu;
-        return new QrImpreso(qr, RotuloQr, verifactu ? "VERI*FACTU" : null, verifactu ? LeyendaVerifactu : null);
+        return (verifactu, factura.RegistroDePruebas) switch
+        {
+            (false, _) => new QrImpreso(qr, RotuloQr),
+            (_, true) => new QrImpreso(qr, RotuloQr, "VERI*FACTU · PRUEBAS", LeyendaPruebas),
+            _ => new QrImpreso(qr, RotuloQr, "VERI*FACTU", LeyendaVerifactu),
+        };
     }
 
     private const string RotuloQr = "QR tributario:";
     private const string LeyendaVerifactu = "Factura verificable en la sede electrónica de la AEAT";
+    private const string LeyendaPruebas = "Documento de prueba, sin efectos fiscales";
 
     /// <summary>Un texto centrado también cuando ocupa varios renglones.</summary>
     private static TextSpanDescriptor Centrado(IContainer hueco, string? texto, float letra)

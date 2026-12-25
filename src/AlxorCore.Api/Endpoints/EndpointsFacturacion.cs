@@ -60,7 +60,7 @@ public static class EndpointsFacturacion
             .RequierePermiso(Permisos.FacturaLeer);
 
         facturas.MapGet("/{id:guid}/verifactu.xml", VerifactuXmlAsync)
-            .WithSummary("Descarga el registro de alta VeriFactu (XML) de la factura.")
+            .WithSummary("El registro de facturación de la factura en el formato de la AEAT (XML): el de alta o, si se indica, el de anulación.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         facturas.MapGet("/{id:guid}/facturae.xml", FacturaeXmlAsync)
