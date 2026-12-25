@@ -11,7 +11,11 @@ namespace AlxorCore.Informes.Aplicacion;
 /// <summary>Una entrada del lote en el almacén.</summary>
 /// <param name="Documento">El albarán de compra, la orden de fabricación…</param>
 /// <param name="SuAlbaran">El número del albarán del proveedor.</param>
-public sealed record EntradaDeLoteDto(DateOnly Fecha, decimal Cantidad, string? Motivo, string? Documento, Guid? PedidoId, Guid? ProveedorId, string? Proveedor, string? SuAlbaran);
+public sealed record EntradaDeLoteDto(DateOnly Fecha, decimal Cantidad, string? Motivo, string? Documento, Guid? PedidoId, Guid? ProveedorId, string? Proveedor, string? SuAlbaran)
+{
+    /// <summary>El albarán de compra con el que entró. Null si no entró con ninguno.</summary>
+    public Guid? AlbaranId { get; init; }
+}
 
 /// <summary>Una venta del lote, o de algo que lo lleva.</summary>
 /// <param name="Cantidad">Lo que salió con ese documento menos lo que volvió.</param>
@@ -120,7 +124,7 @@ public sealed class GenerarTrazabilidadLote
         return entradas.ConvertAll(m =>
         {
             var compra = EsCompra(m) ? recepciones.GetValueOrDefault(new EntradaApuntada(m.Referencia!, m.CreadoEn)) : null;
-            return new EntradaDeLoteDto(m.Fecha, m.Cantidad, m.Motivo, compra is null ? m.Referencia : $"Albarán {compra.Numero}", compra?.PedidoId, compra?.ProveedorId, compra?.Proveedor, compra?.SuAlbaran);
+            return new EntradaDeLoteDto(m.Fecha, m.Cantidad, m.Motivo, compra is null ? m.Referencia : $"Albarán {compra.Numero}", compra?.PedidoId, compra?.ProveedorId, compra?.Proveedor, compra?.SuAlbaran) { AlbaranId = compra?.AlbaranId };
         });
     }
 

@@ -33,13 +33,12 @@ public enum OrigenConceptoAcreedor
     /// <summary>Un albarán de venta sin facturar.</summary>
     Albaran = 2,
 
-    /// <summary>Una recepción de un pedido de compra.</summary>
+    /// <summary>Un albarán de compra.</summary>
     Recepcion = 3,
 }
 
 /// <summary>Lo que un documento de venta o de compra le deja a pagar a un acreedor por uno de sus conceptos adicionales.</summary>
 /// <param name="Destino">En una venta, si se le cobró al cliente aparte, dentro del precio, o no se le cobró. En una compra es siempre coste de la mercancía.</param>
-/// <param name="DocumentoId">En una recepción, el de su pedido.</param>
 /// <param name="Tercero">El cliente de la venta o el proveedor de la mercancía.</param>
 /// <param name="Importe">En euros y sin IVA. Negativo si es un descuento o una rectificativa que lo quita.</param>
 public sealed record ConceptoDeAcreedorDto(OrigenConceptoAcreedor Origen, Guid DocumentoId, string Documento, DateOnly Fecha, string Concepto, DestinoCargo Destino, Guid? TerceroId, string Tercero, decimal Importe);
@@ -79,7 +78,7 @@ public sealed class ConsultarCargosAcreedor
         if (situacion is SituacionCargoAcreedor.Todo or SituacionCargoAcreedor.Compras)
         {
             var compras = await _compras.ListarAsync(empresaId, desde, hasta, acreedorId, ct).ConfigureAwait(false);
-            conceptos.AddRange(compras.Select(c => (c.Acreedor, new ConceptoDeAcreedorDto(OrigenConceptoAcreedor.Recepcion, c.PedidoId ?? c.AlbaranId, c.Recepcion, c.Fecha, c.Concepto, DestinoCargo.SoloCoste, c.ProveedorId, c.Proveedor, c.Importe))));
+            conceptos.AddRange(compras.Select(c => (c.Acreedor, new ConceptoDeAcreedorDto(OrigenConceptoAcreedor.Recepcion, c.AlbaranId, c.Recepcion, c.Fecha, c.Concepto, DestinoCargo.SoloCoste, c.ProveedorId, c.Proveedor, c.Importe))));
         }
 
         // Si le cambiaron el nombre, el del último documento.

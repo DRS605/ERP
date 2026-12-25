@@ -208,9 +208,11 @@ public sealed class ConceptosCompraPorDefectoTests : IClassFixture<FabricaApiPru
         (await Informe())!.Acreedores.Should().BeEmpty("aún no se ha recibido nada");
 
         // En tres recepciones, 33,33 + 33,34 + 33,33: entre las tres, lo que cuesta.
+        var albaranes = new List<Guid>();
         for (var i = 0; i < 3; i++)
         {
-            await LeerAsync<JsonElement>(await c.PostAsJsonAsync($"/compras/pedidos/{p.Id}/recibir", new { Lineas = new[] { new { LineaPedidoId = p.Lineas[0].Id, Cantidad = 1m } } }));
+            var recibido = await LeerAsync<JsonElement>(await c.PostAsJsonAsync($"/compras/pedidos/{p.Id}/recibir", new { Lineas = new[] { new { LineaPedidoId = p.Lineas[0].Id, Cantidad = 1m } } }));
+            albaranes.Add(recibido.GetProperty("id").GetGuid());
         }
 
         var cliente = await IdAsync(c, "/clientes", new { Nombre = "Frutas del Turia SL", NifFiscal = Ayudas.GenerarNif() });
@@ -221,7 +223,7 @@ public sealed class ConceptosCompraPorDefectoTests : IClassFixture<FabricaApiPru
 
         var suyo = (await Informe())!.Acreedores.Should().ContainSingle().Subject;
         suyo.Total.Should().Be(130m);
-        suyo.Cargos.Where(x => x.Origen == "Recepcion").Should().HaveCount(3).And.OnlyContain(x => x.DocumentoId == p.Id && x.TerceroId == proveedor && x.Tercero == "Hortofrutícola del Segura SL" && x.Destino == "SoloCoste")
+        suyo.Cargos.Where(x => x.Origen == "Recepcion").Should().HaveCount(3).And.OnlyContain(x => albaranes.Contains(x.DocumentoId) && x.TerceroId == proveedor && x.Tercero == "Hortofrutícola del Segura SL" && x.Destino == "SoloCoste")
             .And.Subject.Sum(x => x.Importe).Should().Be(100m);
         suyo.Cargos.Single(x => x.Origen == "Factura").Should().Match<CargoDto>(x => x.Concepto == "Portes" && x.TerceroId == cliente);
         (await Informe("?situacion=Compras"))!.Total.Should().Be(100m);

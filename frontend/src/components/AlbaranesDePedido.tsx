@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { ESTADOS_ALBARAN_COMPRA, type EstadoAlbaranCompra } from "../lib/albaranesCompra";
 import { api } from "../lib/cliente";
 import { cantidad, fecha } from "../lib/format";
 import { describirLote } from "../lib/lotes";
+import { Enlace } from "./Enlace";
 
 interface AlbaranRecibido {
   id: string;
@@ -9,6 +11,7 @@ interface AlbaranRecibido {
   fecha: string;
   referencia: string | null;
   almacenNombre: string | null;
+  estado?: EstadoAlbaranCompra;
   lineas: { lineaPedidoId: string; descripcion: string; cantidad: number; lotes?: { codigo: string; cantidad: number; caducidad: string | null }[] }[];
 }
 
@@ -31,7 +34,7 @@ export function AlbaranesDePedido({ pedidoId, version = "" }: { pedidoId: string
         <tbody>
           {albaranes.map((a) => (
             <tr key={a.id}>
-              <td data-titulo="Albarán" className="mono">{a.numeroCompleto}</td>
+              <td data-titulo="Albarán"><Enlace a={`/albaranes-compra/${a.id}`} className="mono entero">{a.numeroCompleto}</Enlace>{a.estado && <> <span className={`pill ${ESTADOS_ALBARAN_COMPRA[a.estado].clase}`}>{ESTADOS_ALBARAN_COMPRA[a.estado].nombre}</span></>}</td>
               <td data-titulo="Fecha">{fecha(a.fecha)}</td>
               <td data-titulo="Albarán del proveedor">{a.referencia ?? ""}</td>
               <td data-titulo="Almacén">{a.almacenNombre ?? ""}</td>

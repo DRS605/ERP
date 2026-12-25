@@ -62,6 +62,14 @@ public sealed class SelectorDeDisenosTests
     }
 
     [Fact]
+    public void Todo_documento_que_se_puede_disenar_admite_guardar_su_diseno()
+    {
+        var disenables = Enum.GetValues<TipoImpreso>();
+        disenables.Select(t => t.EnSeries()).Should().BeEquivalentTo(DisenoImpreso.Documentos);
+        disenables.Should().OnlyContain(t => t.EnSeries().EnImpresos() == t);
+    }
+
+    [Fact]
     public async Task En_un_pedido_de_compra_manda_el_del_proveedor_y_luego_el_de_la_empresa()
     {
         var proveedor = Guid.NewGuid();

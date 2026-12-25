@@ -96,6 +96,9 @@ public sealed class PreciosAlRecibirPedido
         _contexto = contexto;
     }
 
+    /// <summary>Si la empresa guarda los precios recibidos como los del proveedor cuando no se dice otra cosa.</summary>
+    public Task<bool> SeActualizanAsync(Guid empresaId, CancellationToken ct = default) => AjusteAsync(empresaId, CatalogoAjustes.ComprasPrecioProveedorAlRecibir, ct);
+
     /// <summary>Las líneas aún sin recibir del todo cuyo precio no es el que tenía el proveedor el día del pedido.</summary>
     public async Task<Resultado<CambiosPrecioPedidoDto>> CambiosAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default)
     {
@@ -105,7 +108,7 @@ public sealed class PreciosAlRecibirPedido
             return Resultado.Fallo<CambiosPrecioPedidoDto>(Error.NoEncontrado("pedido.no_encontrado", "No se encontró el pedido."));
         }
 
-        var actualizar = await AjusteAsync(empresaId, CatalogoAjustes.ComprasPrecioProveedorAlRecibir, ct).ConfigureAwait(false);
+        var actualizar = await SeActualizanAsync(empresaId, ct).ConfigureAwait(false);
         var pendientes = pedido.Lineas.Where(l => l.PendienteRecibir > 0m).Select(l => (Linea: (LineaDeCompra)l, Pedida: l.Cantidad, Recibido: l.PendienteRecibir));
         return Resultado.Ok(new CambiosPrecioPedidoDto(actualizar, pedido.ProveedorId is { } proveedor
             ? await _precios.CambiosAsync(proveedor, pedido.Fecha, Compradas(pendientes), pedido.Moneda, ct).ConfigureAwait(false)

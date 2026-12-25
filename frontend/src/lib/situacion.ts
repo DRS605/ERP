@@ -97,8 +97,9 @@ export interface AlbaranCompraPendiente {
   numeroCompleto: string;
   fecha: string;
   referencia: string | null;
-  pedidoId: string;
-  pedidoNumero: string;
+  /** Null si viene de varios pedidos o de ninguno. */
+  pedidoId: string | null;
+  pedidoNumero: string | null;
   base: number;
 }
 

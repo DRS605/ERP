@@ -1,6 +1,6 @@
 # Diseños de impresos
 
-El presupuesto, el pedido, el albarán, la factura y la devolución de venta, y el pedido de compra, se dibujan a partir de un **diseño**: qué bloques llevan, dónde y con qué datos.
+El presupuesto, el pedido, el albarán, la factura y la devolución de venta, y el pedido y el albarán de compra, se dibujan a partir de un **diseño**: qué bloques llevan, dónde y con qué datos.
 Sin un diseño propio salen con el **estándar**, que es también el punto de partida para hacer otro.
 
 El ticket (80 mm), la carta de porte y el DeCA, los recibos y los listados no usan diseños: ver `documentos.md`.

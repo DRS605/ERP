@@ -8,8 +8,9 @@ import type { FormaPago } from "../lib/formasPago";
 import type { ControlConceptosCompra } from "../lib/conceptosCompra";
 import { cargosEnOtraMoneda, conValor, usePasoADivisa } from "../lib/moneda";
 import type { Almacen } from "../lib/movimientosStock";
-import { conPrecioPropio, lineasCompraEnOtraMoneda, type FormularioPedidoCompra, type LineaForm } from "../lib/pedidosCompra";
+import { conPrecioPropio, lineasCompraEnOtraMoneda, type FormularioPedidoCompra, type LineaEscrita } from "../lib/pedidosCompra";
 import type { CondicionPortes, Opcion } from "../lib/tipos";
+import type { Transportista } from "../lib/transportistas";
 import { CampoCentro, CampoIncoterm } from "./CabeceraVenta";
 import { CampoDivisa, type ControlDivisa } from "./CampoDivisa";
 import { DireccionEnvio } from "./DireccionEnvio";
@@ -21,7 +22,7 @@ export type MaestrosCompra = ReturnType<typeof useMaestrosCompra>;
 /** Los maestros que se eligen en la cabecera de un documento de compra. */
 export function useMaestrosCompra(activo: boolean) {
   const [compradores, setCompradores] = useState<Opcion[]>([]);
-  const [transportistas, setTransportistas] = useState<Opcion[]>([]);
+  const [transportistas, setTransportistas] = useState<Transportista[]>([]);
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
   const [formasPago, setFormasPago] = useState<FormaPago[]>([]);
   const [divisas, setDivisas] = useState<DivisaConCambio[]>([]);
@@ -29,7 +30,7 @@ export function useMaestrosCompra(activo: boolean) {
   useEffect(() => {
     if (!activo) return;
     api.get<Opcion[]>("/compras/pedidos/compradores").then((l) => setCompradores(Array.isArray(l) ? l : [])).catch(() => undefined);
-    api.get<Opcion[]>("/transportistas").then((l) => setTransportistas(Array.isArray(l) ? l : [])).catch(() => undefined);
+    api.get<Transportista[]>("/transportistas").then((l) => setTransportistas(Array.isArray(l) ? l : [])).catch(() => undefined);
     api.get<FormaPago[]>("/formas-pago?uso=pagos").then((l) => setFormasPago(Array.isArray(l) ? l : [])).catch(() => undefined);
     void leerDivisas().then(setDivisas);
     void leerAlmacenes().then((l) => setAlmacenes(almacenesDeEntrada(l)));
@@ -37,9 +38,9 @@ export function useMaestrosCompra(activo: boolean) {
   return { compradores, transportistas, almacenes, centros, formasPago, divisas };
 }
 
-/** Pasa un pedido de compra a otra moneda: los precios del proveedor se vuelven a pedir, y los puestos a mano se convierten. */
-export function useDivisaDeCompra({ lineas, setLineas, conceptos, ...resto }: {
-  lineas: LineaForm[]; setLineas: (cambio: (antes: LineaForm[]) => LineaForm[]) => void; conceptos: Pick<ControlConceptosCompra, "lista" | "cambiar">;
+/** Pasa un documento de compra a otra moneda: los precios del proveedor se vuelven a pedir, y los puestos a mano se convierten. */
+export function useDivisaDeCompra<L extends LineaEscrita>({ lineas, setLineas, conceptos, ...resto }: {
+  lineas: L[]; setLineas: (cambio: (antes: L[]) => L[]) => void; conceptos: Pick<ControlConceptosCompra, "lista" | "cambiar">;
 } & Omit<Parameters<typeof usePasoADivisa>[0], "hayImportes" | "convertir">) {
   return usePasoADivisa({
     ...resto,
@@ -72,9 +73,9 @@ interface Props {
   poner: (cambio: Partial<FormularioPedidoCompra>) => void;
   maestros: MaestrosCompra;
 }
-/** Lo que ya tenía el pedido guardado: se ofrece aunque ahora esté de baja. */
+/** Lo que ya tenía el documento guardado: se ofrece aunque ahora esté de baja. */
 interface Guardado { compradorId?: string | null; compradorNombre?: string | null; almacenId?: string | null; almacenNombre?: string | null; transportistaId?: string | null; transportistaNombre?: string | null; formaPagoId?: string | null; formaPagoNombre?: string | null }
-const conElSuyo = <T extends { id: string; nombre: string }>(lista: T[], id: string | null | undefined, nombre: string | null | undefined): Opcion[] =>
+export const conElSuyo = <T extends { id: string; nombre: string }>(lista: T[], id: string | null | undefined, nombre: string | null | undefined): Opcion[] =>
   !id || lista.some((x) => x.id === id) ? lista : [...lista, { id, nombre: nombre ?? "—" }];
 
 /** De un pedido de compra: cuándo se hace y cuándo llega, con quién se trata, quién lo compra y cómo se paga. */

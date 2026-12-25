@@ -12,7 +12,7 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t"
 import { CargosAcreedor } from "./CargosAcreedor";
 
 const cargo = (mas: object) => ({ origen: "Factura", concepto: "Portes", destino: "Aparte", documentoId: "f1", documento: "FA2026/000001", fecha: "2026-12-03", terceroId: "c1", tercero: "Frutas Pérez", importe: 30, ...mas });
-const RECEPCION = { origen: "Recepcion", documentoId: "pc1", documento: "AC2026/00004", concepto: "Flete", destino: "SoloCoste", terceroId: "v7", tercero: "Papelería Turia", importe: 80 };
+const RECEPCION = { origen: "Recepcion", documentoId: "r1", documento: "AC2026/00004", concepto: "Flete", destino: "SoloCoste", terceroId: "v7", tercero: "Papelería Turia", importe: 80 };
 const INFORME = {
   desde: "2026-12-01", hasta: "2026-12-24", situacion: "Todo", total: 117.5, acreedores: [
     { acreedorId: "v2", acreedor: "Álamo Seguros", total: 12.5, cargos: [cargo({ concepto: "Seguro", destino: "EnElPrecio", importe: 12.5 })] },
@@ -43,7 +43,7 @@ describe("Conceptos por acreedor", () => {
     expect(texto(screen.getByRole("table"))).toMatch(/Total117,50 €$/);
   });
 
-  it.each([["FA2026/000001", "Transportes Vega", "/facturas/f1"], ["Albarán ALB2026/000004", "Transportes Vega", "/albaranes/a1"], ["Recepción AC2026/00004", "Transportes Vega", "/pedidos-compra/pc1"], ["Papelería Turia", "Transportes Vega", "/proveedores/v7"], ["Álamo Seguros", "Álamo Seguros", "/proveedores/v2"]])("%s lleva a su ficha", async (nombre, de, ruta) => {
+  it.each([["FA2026/000001", "Transportes Vega", "/facturas/f1"], ["Albarán ALB2026/000004", "Transportes Vega", "/albaranes/a1"], ["Albarán de compra AC2026/00004", "Transportes Vega", "/albaranes-compra/r1"], ["Papelería Turia", "Transportes Vega", "/proveedores/v7"], ["Álamo Seguros", "Álamo Seguros", "/proveedores/v2"]])("%s lleva a su ficha", async (nombre, de, ruta) => {
     abrir();
     fireEvent.click(within(await screen.findByRole("rowgroup", { name: de })).getByRole("button", { name: nombre }));
     await waitFor(() => expect(router.state.location.pathname).toBe(ruta));

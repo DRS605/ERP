@@ -8,6 +8,7 @@ import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { cantidadCon } from "../lib/unidades";
 import { BloquearLotes } from "./BloquearLotes";
+import { Enlace } from "./Enlace";
 import { EnlaceLote } from "./EnlaceLote";
 
 /** El fijo y el móvil: cada uno se puede marcar. */
@@ -100,7 +101,7 @@ export function TrazabilidadLote({ lote, puede, onCambio }: Props) {
               <tr key={i}>
                 <td data-titulo="Fecha">{fecha(e.fecha)}</td>
                 <td data-titulo="Entrada">{e.motivo}</td>
-                <td data-titulo="Documento">{e.documento}</td>
+                <td data-titulo="Documento">{e.albaranId ? <Enlace a={`/albaranes-compra/${e.albaranId}`}>{e.documento}</Enlace> : e.documento}</td>
                 <td data-titulo="Albarán" className="mono">{e.suAlbaran}</td>
                 <td className="num" data-titulo="Cantidad">{cantidadCon(e.cantidad, t.unidad)}</td>
               </tr>

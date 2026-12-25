@@ -219,6 +219,10 @@ export function useMonedaQueToca({ form, documentos, delPagador, poner, cambiarD
 }) {
   const puestos = new Set(form.lineas.map((l) => l.origen?.id));
   const toca = monedaDeOrigen(documentos.filter((d) => puestos.has(d.id))) ?? (delPagador === null ? null : { divisa: delPagador, cambio: "", obligada: false });
+  useMonedaPropuesta(toca, { form, poner, cambiarDivisa });
+}
+/** Pone en un documento nuevo la moneda que le toca, mientras no se elija otra. @param toca Null: aún no se sabe. */
+export function useMonedaPropuesta(toca: MonedaQueToca | null, { form, poner, cambiarDivisa }: DondePonerla) {
   const clave = toca ? JSON.stringify(toca) : "";
   const anterior = useRef<MonedaEscrita>({ divisa: EURO, cambio: "" });
   useEffect(() => {

@@ -2996,6 +2996,22 @@ button.enlace {
 .editor-lotes {
   margin: 4px 0 10px;
 }
+/* Los lotes se ajustan al ancho de las líneas, no al revés. */
+@media (min-width: 721px) {
+  .lineas-compra .editor-lotes {
+    width: 0;
+    min-width: 100%;
+  }
+  .lineas-compra .editor-lotes .tabla-lineas td input {
+    width: 100%;
+    min-width: 5em;
+  }
+}
+@media (max-width: 720px) {
+  .lineas-compra .articulo-linea {
+    min-width: 0;
+  }
+}
 .editor-lotes .tabla-ficha {
   margin-top: 0;
 }
@@ -4020,8 +4036,9 @@ td .contacto-lote {
 /* Bajo el artículo, su código y cómo lo llama el proveedor. */
 .sus-referencias {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   font-size: 12.5px;
 }
 .sus-referencias .enlace {

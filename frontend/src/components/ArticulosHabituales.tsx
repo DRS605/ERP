@@ -9,7 +9,7 @@ interface Habitual { productoId: string; descripcion: string; veces: number; ult
 export interface HabitualPedido { productoId: string; descripcion: string; cantidad: string; unidad: string | null }
 
 /** Los artículos que se le han comprado antes al proveedor, del más pedido al que menos, para poner de una vez cuánto se quiere de cada uno. */
-export function ArticulosHabituales({ proveedorId, puestos, onAnadir, onCerrar }: { proveedorId: string; /** Los que ya están en el pedido. */ puestos: string[]; onAnadir: (articulos: HabitualPedido[]) => void; onCerrar: () => void }) {
+export function ArticulosHabituales({ proveedorId, puestos, documento = "pedido", onAnadir, onCerrar }: { proveedorId: string; /** Los que ya están en el documento. */ puestos: string[]; documento?: "pedido" | "albarán"; onAnadir: (articulos: HabitualPedido[]) => void; onCerrar: () => void }) {
   const [lista, setLista] = useState<Habitual[] | null>(null);
   const [cantidades, setCantidades] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -25,7 +25,7 @@ export function ArticulosHabituales({ proveedorId, puestos, onAnadir, onCerrar }
     onAnadir(elegidos.map((a) => ({ productoId: a.productoId, descripcion: a.descripcion, unidad: a.unidad, cantidad: cantidades[a.productoId] })));
   }
   return (
-    <Modal titulo="Artículos habituales del proveedor" ancho={860} textoGuardar="Añadir al pedido" onCerrar={onCerrar} onGuardar={lista?.length ? anadir : undefined}>
+    <Modal titulo="Artículos habituales del proveedor" ancho={860} textoGuardar={`Añadir al ${documento}`} onCerrar={onCerrar} onGuardar={lista?.length ? anadir : undefined}>
       {lista === null ? <p className="muted">Cargando…</p> : lista.length === 0 ? <p className="vacio-ficha">Sin compras anteriores.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Artículos habituales">

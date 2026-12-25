@@ -187,6 +187,18 @@ sale con las condiciones del proveedor, como la de un pedido.
 - **Conceptos adicionales.** Los de sus pedidos que afectan al precio o al coste vienen con la línea; el albarán puede añadir los suyos, por línea o del documento.
 - **Periodo cerrado.** No se registra, cambia de mercancía, fecha o almacén, ni se anula. Precio y datos, sí.
 - **Moneda.** La de sus pedidos y su cambio; no se mezclan monedas en un albarán.
+- **Impreso.** Es un documento interno: sale en español, con sus líneas agrupadas por pedido, sus lotes y caducidades, el almacén de cada una y sitio para la firma de quien
+  recibe. `valorado=false` quita precios y totales, para el almacén. Uno anulado o cerrado sin factura lo dice arriba, con su motivo. Se puede cambiar el diseño y asignarlo a
+  un proveedor o a una serie: ver [`disenos-impresos.md`](disenos-impresos.md).
+
+**Interfaz** (**Compras → Albaranes de compra**, `/albaranes-compra`):
+- **Lista**: estado, almacén, fechas y texto; los seleccionados se imprimen juntos.
+- **Alta** (`/albaranes-compra/nuevo`): admite `proveedor`, `pedidos` (uno o varios, separados por comas) y `articulo`. «Recuperar de pedidos» añade lo que el proveedor tiene por
+  servir, eligiendo líneas y cantidades; el lector de códigos suma en la línea que lo espera, con su lote y su caducidad. También se abre desde la ficha del pedido y, con varios
+  seleccionados del mismo proveedor, desde su lista. «Recibir», en el pedido, sigue siendo el camino corto para uno solo.
+- **Ficha** (`/albaranes-compra/{id}`): pestañas Albarán, Transporte, Facturas y Notas, con anular, cerrar sin factura, reabrir, etiquetas e imprimir. Con algo facturado solo se
+  cambian los precios de lo que falta.
+- Los precios recibidos pasan a la ficha del proveedor según el ajuste de la empresa (`compras.precio_proveedor_al_recibir`); cada albarán puede decir otra cosa.
 
 | Método | Ruta | Permiso | Descripción |
 |---|---|---|---|
@@ -199,6 +211,8 @@ sale con las condiciones del proveedor, como la de un pedido.
 | `POST` | `/compras/albaranes/{id}/cerrar` | `compra.gestionar` | Lo cierra sin factura (`motivo`). |
 | `POST` | `/compras/albaranes/{id}/reabrir` | `compra.gestionar` | Vuelve a quedar pendiente de facturar. |
 | `POST` | `/compras/albaranes/{id}/anular` | `compra.gestionar` | Lo anula (`motivo`). |
+| `GET` | `/compras/albaranes/{id}/pdf` | `compra.leer` | El impreso: `valorado` (sí, si no se dice), `idioma` y `diseno`. |
+| `POST` | `/compras/albaranes/impresion` | `compra.leer` | Hasta 300 en un solo PDF (`ids`, `valorado`, `diseno`). |
 
 ## Precio de la línea y precios nuevos al recibir (A5b)
 
@@ -343,7 +357,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - `FacturacionPorRecepciones`: la tabla de facturaciones, sin relleno de datos antiguos.
   - `PedidoDeCompraCompleto` (C1): cabecera, divisa, envío, cierre del pendiente y almacén, fecha e IVA por línea.
   - `AlbaranDeCompraCompleto` (C3): el albarán deja de colgar de un pedido (cada línea lleva el suyo) y tiene proveedor, moneda, precios, IVA, estado, conceptos y lo facturado. A los
-    que había se les da lo de su pedido; los de pedidos cancelados quedan «Sin factura». Volver atrás elimina los que no son de un solo pedido y los anulados.
+    que había se les da lo de su pedido; los de pedidos cancelados quedan «Sin factura». Volver atrás elimina los anulados y lo que no tiene pedido; uno de varios queda en el primero.
   - `ConceptosDePedidoDeCompra` (C2): `concepto_pedido_compra`; lo que pone cada concepto por unidad y las medidas, en la línea; y la facturación de un concepto, que no lleva línea.
 
 ## Tests

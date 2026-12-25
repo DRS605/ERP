@@ -58,6 +58,7 @@ import { Recuentos } from "./pages/Recuentos";
 import { Caducidades } from "./pages/Caducidades";
 import { EntradasSalidasPeriodo, RotacionExistencias, ValoracionExistencias } from "./pages/InformesAlmacen";
 import { Lotes } from "./pages/Lotes";
+import { AlbaranesCompra } from "./pages/AlbaranesCompra";
 import { PedidosCompra } from "./pages/PedidosCompra";
 import { SolicitudesCompra } from "./pages/SolicitudesCompra";
 import { NivelesDeStock } from "./pages/NivelesDeStock";
@@ -175,6 +176,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/rotacion-existencias", element: <RotacionExistencias /> },
   { path: "/lotes/:id?", element: <Lotes /> },
   { path: "/pedidos-compra/:id?", element: <PedidosCompra /> },
+  { path: "/albaranes-compra/:id?", element: <AlbaranesCompra /> },
   { path: "/precios-compra", element: <PreciosCompra /> },
   { path: "/precios-venta", element: <PreciosVenta /> },
   { path: "/cambios-precio", element: <CambiosPrecio /> },

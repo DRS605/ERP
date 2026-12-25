@@ -14,8 +14,7 @@ export function DocumentosEnlazados({ documentos, base }: { documentos: { id: st
     <>
       {documentos.map((d, i) => (
         <span key={d.id}>
-          {i > 0 && ", "}
-          <Enlace a={`${base}/${d.id}`} className="mono entero">{d.estado === "Anulada" || d.estado === "Anulado" ? <s>{d.numero}</s> : d.numero}</Enlace>
+          <span className="entero"><Enlace a={`${base}/${d.id}`} className="mono entero">{d.estado === "Anulada" || d.estado === "Anulado" ? <s>{d.numero}</s> : d.numero}</Enlace>{i < documentos.length - 1 && ","}</span>{" "}
         </span>
       ))}
     </>

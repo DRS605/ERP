@@ -139,4 +139,6 @@ public sealed record DocumentoParaVer
     public static DocumentoParaVer De(DevolucionImpresa devolucion, EmpresaDto emisor) => new(TipoImpreso.DevolucionVenta, devolucion, emisor);
 
     public static DocumentoParaVer De(PedidoCompraImpreso pedido, EmpresaDto emisor) => new(TipoImpreso.PedidoCompra, pedido, emisor);
+
+    public static DocumentoParaVer De(AlbaranCompraImpreso albaran, EmpresaDto emisor) => new(TipoImpreso.AlbaranCompra, albaran, emisor);
 }

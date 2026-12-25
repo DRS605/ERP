@@ -6,6 +6,7 @@ using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
+using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Documentos.Infraestructura.Impresos;
 
@@ -25,20 +26,13 @@ internal static partial class VistasDeDocumentos
             Notas = borrador ? [t["Borrador, sin confirmar"]] : pendiente ? [t["Pendiente de aprobación"]]
                 : !cancelado && impreso.SustituyeAlDel is { } antes ? [t.Con("Sustituye al enviado el {0}", t.Dia(antes))] : [],
         };
-        var totales = p.Totales is { } suma
-            ? new TotalesVenta(suma.Base, suma.Iva, suma.Recargo, suma.Total, suma.Desglose.Select(d => new IvaDeTotal(d.CodigoIva, d.Porcentaje, d.Base, d.Cuota, d.PorcentajeRecargo, d.Recargo)).ToList()) : null;
-        var conceptos = p.Conceptos.Select(c => new CargoVentaDto(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto)
-        {
-            Cantidad = c.Cantidad, Importe = c.Importe, LineaId = c.LineaId,
-        }).ToList();
+        var (totales, conceptos) = (Totales(p.Totales), Conceptos(p.Conceptos));
         var (porcentajes, ficha, varias) = (Porcentajes(totales), apoyo.Proveedor, impreso.OtrasEntregas.Count > 0);
         var valores = DeTodos(t, emisor, titulo, p.Fecha);
         Importes(valores, t, totales, p.NetoLineas, conceptos, p.Divisa, p.Cambio, impuesto, p.Lineas.Any(l => l.Descuento != 0m || l.Descuento2 != 0m));
         valores.Remove("Suplidos");
+        DelProveedor(valores, t, impreso.Proveedor, ficha);
         Poner(valores,
-            ("Proveedor.Nombre", impreso.Proveedor.Nombre), ("Proveedor.Nif", impreso.Proveedor.Nif), ("Proveedor.Domicilio", string.Join('\n', impreso.Proveedor.Domicilio)), ("Proveedor.Codigo", ficha?.Codigo),
-            ("Proveedor.NombreComercial", ficha?.NombreComercial), ("Proveedor.Calle", ficha?.Calle), ("Proveedor.CodigoPostal", ficha?.CodigoPostal), ("Proveedor.Poblacion", ficha?.Poblacion),
-            ("Proveedor.Provincia", ficha?.Provincia), ("Proveedor.Pais", Pais(t, ficha?.Pais)), ("Proveedor.Email", ficha?.Email), ("Proveedor.Tipo", ficha?.Tipo),
             ("Referencia", p.Referencia), ("Observaciones", p.Observaciones), ("AtencionDe", p.AtencionDe), ("FechaEntrega", p.FechaPrevista), ("Comprador", p.CompradorNombre),
             ("EsBorrador", borrador), ("PendienteAprobacion", pendiente), ("SustituyeAlDel", impreso.SustituyeAlDel), ("VariasEntregas", varias),
             ("HayReferencias", p.Lineas.Any(l => !string.IsNullOrWhiteSpace(l.ReferenciaProveedor))),
@@ -74,4 +68,71 @@ internal static partial class VistasDeDocumentos
         visto.Poner(CamposDeImpreso.Impuesto, FilasDeImpuestos(t, visto.Cuadro));
         return visto;
     }
+
+    /// <summary>Lo que se ha recibido de un proveedor.</summary>
+    public static DocumentoVisto De(AlbaranCompraImpreso impreso, EmpresaDto emisor)
+    {
+        var a = impreso.Albaran;
+        var (t, apoyo, valorado) = (TextosImpreso.De(impreso.Idioma), Apoyo(impreso.Ajuste), impreso.Valorado);
+        // Sin valorar no lleva ningún importe, los pida el diseño o no.
+        var (totales, conceptos) = (Totales(valorado ? a.Totales : null), Conceptos(valorado ? a.Conceptos : []));
+        var impuesto = t[Impuesto.NombreDe((a.Totales?.Desglose.Select(d => (string?)d.CodigoIva) ?? []).Concat(a.Lineas.Select(l => l.CodigoIva)))];
+        var titulo = new TituloImpreso(t["Albarán de compra"], a.NumeroCompleto, t.Dia(a.Fecha)) { Anulado = a.Estado == EstadoAlbaranCompra.Anulado ? t["Anulado"] : null };
+        var (porcentajes, ficha, numeros) = (Porcentajes(totales), apoyo.Proveedor, a.Pedidos.ToDictionary(p => p.Id, p => p.NumeroCompleto));
+        var valores = DeTodos(t, emisor, titulo, a.Fecha);
+        Importes(valores, t, totales, valorado ? a.NetoLineas : null, conceptos, a.Divisa, a.Cambio, impuesto, valorado && a.Lineas.Any(l => l.Descuento != 0m || l.Descuento2 != 0m));
+        valores.Remove("Suplidos");
+        DelProveedor(valores, t, impreso.Proveedor, ficha);
+        Poner(valores,
+            ("Referencia", a.Referencia), ("Observaciones", a.Observaciones), ("Pedidos", string.Join(", ", a.Pedidos.Select(p => p.NumeroCompleto))), ("VariosPedidos", a.Pedidos.Count > 1), ("Valorado", valorado),
+            ("MotivoCierre", a.MotivoCierre), ("HayReferencias", a.Lineas.Any(l => !string.IsNullOrWhiteSpace(l.ReferenciaProveedor))), ("Moneda", valorado ? t.Moneda(a.Divisa) : null),
+            ("Almacen", a.AlmacenNombre), ("Transportista", a.TransportistaNombre), ("Incoterm", a.Incoterm), ("Portes", PlantillaImpreso.EscribirPortes(t, (PortesFactura)(int)a.Portes)),
+            ("Matricula", a.Matricula), ("Conductor", a.Conductor), ("FechaSalida", a.FechaSalida), ("FechaLlegada", a.FechaLlegada), ("Bultos", (decimal?)a.Bultos), ("Peso", a.PesoKg),
+            ("FormaPago", a.FormaPagoNombre ?? a.FormaPagoProveedor));
+        DelTercero(valores, apoyo, "proveedor", ficha?.Id);
+
+        var visto = new DocumentoVisto(TipoImpreso.AlbaranCompra, t, emisor, titulo, impreso.Proveedor, valores)
+        {
+            EtiquetaCliente = t["Proveedor"], Impuesto = impuesto, Divisa = a.Divisa, Cuadro = Cuadro(totales), Total = valorado ? totales?.Total ?? a.Total : null, EtiquetaTotal = t[totales is null ? "Total sin IVA" : "Total"],
+            Sumas = !valorado ? [] : totales is null ? PlantillaImpreso.SumaConCargos(t, a.NetoLineas, conceptos) : Sumas(t, totales, a.NetoLineas, conceptos, impuesto),
+        };
+
+        // Con lo de varios pedidos, lo de cada uno debajo de su número.
+        visto.Poner(CamposDeImpreso.Linea, a.Lineas.SelectMany(l =>
+        {
+            var pedido = l.PedidoId is { } suyo ? numeros.GetValueOrDefault(suyo) : null;
+            var conPrecio = valorado && !l.SinPrecio;
+            return ConConceptos(t, apoyo, new LineaVista(l.Descripcion, l.Cantidad, l.ProductoId)
+            {
+                Precio = conPrecio ? l.PrecioUnitario : null, Descuento = valorado ? l.Descuento : 0m, CodigoIva = l.CodigoIva, Base = conPrecio ? l.Importe : null,
+                PorcentajeIva = conPrecio && l.CodigoIva is { } codigo && porcentajes.TryGetValue(codigo, out var iva) ? iva : null, Origen = pedido is null || numeros.Count < 2 ? null : t.Con("Pedido {0}", pedido),
+                Detalles = l.Lotes.Where(x => !string.IsNullOrWhiteSpace(x.Codigo)).Select(x => x.Caducidad is { } dia ? t.Con("Lote {0}: {1}. Caducidad: {2}", x.Codigo, t.Cantidad(x.Cantidad), t.Dia(dia)) : t.Con("Lote {0}: {1}", x.Codigo, t.Cantidad(x.Cantidad)))
+                    .Concat(l.AlmacenNombre is { } otro && l.AlmacenId != a.AlmacenId ? [t.Con("Almacén: {0}", otro)] : []).ToList(),
+                Otros =
+                [
+                    ("Linea.Descuento2", valorado && l.Descuento2 != 0m ? l.Descuento2 : null), ("Linea.PrecioNeto", conPrecio ? l.PrecioUnitario * (1m - (l.Descuento / 100m)) * (1m - (l.Descuento2 / 100m)) : null),
+                    ("Linea.PrecioPendiente", valorado && l.SinPrecio ? t["Por fijar"] : null), ("Linea.CosteEntrada", conPrecio ? l.CosteUnitario : null), ("Linea.Referencia", l.ReferenciaProveedor), ("Linea.Unidad", l.Unidad),
+                    ("Linea.Contenido", l.FactorUnidad != 1m ? l.FactorUnidad : null), ("Linea.Almacen", l.AlmacenNombre ?? a.AlmacenNombre), ("Linea.Pedido", pedido),
+                    ("Linea.Lotes", string.Join(", ", l.Lotes.Select(x => x.Codigo).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct())), ("Linea.Caducidad", l.Lotes.Min(x => x.Caducidad)),
+                ],
+            }, l.Id, conceptos, porcentajes);
+        }));
+        visto.Poner(CamposDeImpreso.Impuesto, FilasDeImpuestos(t, visto.Cuadro));
+        return visto;
+    }
+
+    /// <summary>Los totales de una compra, como los de una venta.</summary>
+    private static TotalesVenta? Totales(TotalesPedidoDto? suma) => suma is null ? null
+        : new TotalesVenta(suma.Base, suma.Iva, suma.Recargo, suma.Total, suma.Desglose.Select(d => new IvaDeTotal(d.CodigoIva, d.Porcentaje, d.Base, d.Cuota, d.PorcentajeRecargo, d.Recargo)).ToList());
+
+    private static List<CargoVentaDto> Conceptos(IReadOnlyList<ConceptoPedidoDto> conceptos) =>
+        conceptos.Select(c => new CargoVentaDto(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto)
+        {
+            Cantidad = c.Cantidad, Importe = c.Importe, LineaId = c.LineaId,
+        }).ToList();
+
+    private static void DelProveedor(Dictionary<string, object?> valores, TextosImpreso t, DestinatarioImpreso proveedor, ProveedorDto? ficha) => Poner(valores,
+        ("Proveedor.Nombre", proveedor.Nombre), ("Proveedor.Nif", proveedor.Nif), ("Proveedor.Domicilio", string.Join('\n', proveedor.Domicilio)), ("Proveedor.Codigo", ficha?.Codigo),
+        ("Proveedor.NombreComercial", ficha?.NombreComercial), ("Proveedor.Calle", ficha?.Calle), ("Proveedor.CodigoPostal", ficha?.CodigoPostal), ("Proveedor.Poblacion", ficha?.Poblacion),
+        ("Proveedor.Provincia", ficha?.Provincia), ("Proveedor.Pais", Pais(t, ficha?.Pais)), ("Proveedor.Email", ficha?.Email), ("Proveedor.Tipo", ficha?.Tipo));
 }

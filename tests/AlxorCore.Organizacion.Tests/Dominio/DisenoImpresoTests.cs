@@ -47,7 +47,7 @@ public sealed class DisenoImpresoTests
     [Theory]
     [InlineData(TipoDocumento.Ticket)]
     [InlineData(TipoDocumento.Rectificativa)]
-    [InlineData(TipoDocumento.AlbaranCompra)]
+    [InlineData(TipoDocumento.ReciboCompensacion)]
     public void Hay_documentos_sin_diseno_propio(TipoDocumento documento) =>
         DisenoImpreso.Crear(Empresa, documento, "Otro", "{}", true, null, Reloj).Error.Codigo.Should().Be("diseno.documento");
 

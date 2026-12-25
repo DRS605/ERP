@@ -11,6 +11,7 @@ import { EnviarDocumento } from "../components/EnviarDocumento";
 import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
 import { FacturarPedidoCompra } from "../components/FacturarPedidoCompra";
 import { ErrorFicha, Ficha } from "../components/Ficha";
+import { GastosDeCompra } from "../components/GastosDeCompra";
 import { CompraLeida, LineasCompra } from "../components/LineasCompra";
 import { OtrosDisenos } from "../components/OtrosDisenos";
 import { PedidoCompraEnviado } from "../components/PedidoCompraEnviado";
@@ -21,7 +22,7 @@ import { api } from "../lib/cliente";
 import { PORTES_COMPRA } from "../lib/comercioExterior";
 import { useConceptosCompra } from "../lib/conceptosCompra";
 import type { EtiquetaPedida } from "../lib/etiquetas";
-import { eur, fecha, fechaHora } from "../lib/format";
+import { fecha, fechaHora } from "../lib/format";
 import { EN_ESPANOL, nombreDeIdioma } from "../lib/idiomas";
 import { useImpuestos } from "../lib/impuestos";
 import { descargarListado } from "../lib/listadoTerceros";
@@ -29,7 +30,6 @@ import { ContextoMoneda, monedaDe, textoMoneda, useMonedaDeVenta } from "../lib/
 import {
   conRecepciones, cuerpoDeCompra, faltaEnCompra, formularioDeCompra, lineasPorCalcular, nombreViaEnvio, porRecibir, situacionDeCompra, type FormularioPedidoCompra, type LineaForm, type Pedido,
 } from "../lib/pedidosCompra";
-import { usePorId } from "../lib/porId";
 import { useEmpresaEnRecargo, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
@@ -98,7 +98,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaForm[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
   const [setConceptos] = useState(() => (cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => setForm((f) => ({ ...f, conceptos: cambio(f.conceptos) })));
   const conceptos = useConceptosCompra({
-    lista: edita ? form.conceptos : [], cambiar: setConceptos, pedidoId: p.id, proveedorId: p.proveedorId, lineas: lineasPorCalcular(form.lineas), fecha: form.fecha, moneda, conMovimiento: fijo,
+    lista: edita ? form.conceptos : [], cambiar: setConceptos, documentoId: p.id, proveedorId: p.proveedorId, lineas: lineasPorCalcular(form.lineas), fecha: form.fecha, moneda, conMovimiento: fijo,
   });
   const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos, poner, moneda, fecha: form.fecha, guardada: p });
   const guardado = useMemo(() => escrito(formularioDeCompra(p)), [p]);
@@ -120,6 +120,11 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   const avisando = (hacer: () => Promise<unknown>) => () => void hacer().catch((e: Error) => toast(e.message, "err"));
   const reabrir = async () => { onCambio(await api.post<Pedido>(`/compras/pedidos/${p.id}/reabrir`, {})); toast("Pendiente de recibir de nuevo.", "ok"); };
   const sinEnviar = async () => { onCambio(await api.del<Pedido>(`/compras/pedidos/${p.id}/marcar-enviado`)); toast("Envío anulado.", "ok"); };
+  /** Un albarán completo, con su transporte, sus precios y lo que llegue sin pedido. */
+  const albaranar = async () => {
+    if (cambiado) await guardar();
+    ir?.(`/albaranes-compra/nuevo?pedidos=${p.id}`);
+  };
   const imprimir = async (consulta = "") => {
     if (cambiado) await guardar();
     await descargarListado(`/compras/pedidos/${p.id}/pdf${consulta}`, `Pedido-${p.numeroCompleto.replace(/\//g, "-")}.pdf`);
@@ -157,6 +162,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
             {puedeCancelarse && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("cancelar")}>Cancelar pedido</button>}
             {puede && falta && !puedeCancelarse && <button type="button" className="btn small terciario" onClick={avisando(conLoEscrito("cerrar"))}>Cerrar pendiente</button>}
             {puede && enCurso && p.lineas.some((l) => !!l.cantidadAnulada) && <button type="button" className="btn small terciario" onClick={avisando(reabrir)}>Volver a abrir</button>}
+            {puede && ir && falta && p.proveedorId && <button type="button" className="btn small terciario" onClick={avisando(albaranar)}>Nuevo albarán</button>}
             {puede && ir && <button type="button" className="btn small terciario" onClick={() => ir(`/pedidos-compra/nuevo?copia=${p.id}`)}>Repetir</button>}
             {puede && enCurso && <button type="button" className="btn small terciario" onClick={avisando(conLoEscrito("enviar"))}>Enviar</button>}
             {nombreDeIdioma(p.idioma) && <button type="button" className="btn small terciario" onClick={avisando(() => imprimir(EN_ESPANOL))}>Imprimir en español</button>}
@@ -197,7 +203,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
             contenido: recibido || gastos.length > 0 ? (
               <>
                 {recibido && <AlbaranesDePedido pedidoId={p.id} version={p.lineas.map((l) => l.cantidadRecibida).join()} />}
-                <GastosDePedido ids={gastos} />
+                <GastosDeCompra ids={gastos} />
               </>
             ) : <p className="vacio-ficha">Sin recepciones ni facturas.</p>,
           },
@@ -230,32 +236,5 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
       )}
       {etiquetar.length > 0 && <EtiquetasArticulos ids={[...new Set(etiquetar.map((e) => e.productoId))]} pedidas={etiquetar} onCerrar={() => setEtiquetar([])} />}
     </ContextoMoneda.Provider>
-  );
-}
-
-interface GastoDePedido { id: string; concepto: string; fecha: string; numeroFacturaProveedor: string | null; baseImponible: number; codigoIva: string; cuotaIva: number; retencionIrpf: number; total: number; estado: string }
-
-/** Las facturas del proveedor registradas desde el pedido. */
-function GastosDePedido({ ids }: { ids: string[] }) {
-  const leidos = usePorId<GastoDePedido>(ids, (id) => `/gastos/${id}`);
-  const gastos = ids.map((id) => leidos.get(id)).filter((g): g is GastoDePedido => !!g);
-  return gastos.length === 0 ? null : (
-    <>
-      <h3 className="seccion-ficha">Facturas</h3>
-      <div className="tabla-desplazable">
-        <table className="tabla-ficha" aria-label="Facturas">
-          <thead><tr><th>Nº factura del proveedor</th><th>Fecha</th><th>Impuesto</th><th className="num">Base</th><th className="num">Cuota</th><th className="num">Retención</th><th className="num">Total</th></tr></thead>
-          <tbody>
-            {gastos.map((g) => (
-              <tr key={g.id}>
-                <td data-titulo="Nº factura del proveedor">{g.numeroFacturaProveedor ? <span className="mono">{g.numeroFacturaProveedor}</span> : g.concepto}{g.estado === "Anulado" && <> <span className="pill err">Anulada</span></>}</td>
-                <td data-titulo="Fecha">{fecha(g.fecha)}</td><td data-titulo="Impuesto">{g.codigoIva}</td><td data-titulo="Base" className="num">{eur(g.baseImponible)}</td><td data-titulo="Cuota" className="num">{eur(g.cuotaIva)}</td>
-                <td data-titulo="Retención" className="num">{g.retencionIrpf ? eur(g.retencionIrpf) : ""}</td><td data-titulo="Total" className="num"><strong>{eur(g.total)}</strong></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
   );
 }

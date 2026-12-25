@@ -13,7 +13,7 @@ import {
   ESTADOS_FILTRO_COMPRA, filtrosCompraApi, filtrosDeCompra, situacionDeCompra, type FiltrosPedidosCompra, type ListaPedidosCompra, type ResumenPedidoCompra,
 } from "../lib/pedidosCompra";
 import { redondear } from "../lib/redondeo";
-import { RutaFicha, useConsulta, useFichaDeLista } from "../lib/ruta";
+import { RutaFicha, useConsulta, useFichaDeLista, useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
@@ -27,6 +27,7 @@ const ENVIADO = { No: "", Si: "Enviado", Cambiado: "Modificado tras el envío" }
 export function PedidosCompra() {
   const toast = useToast();
   const inicial = useConsulta();
+  const ir = useIr();
   const [lista, setLista] = useState<ListaPedidosCompra | null>(null);
   const [error, setError] = useState("");
   const [filtros, setFiltros] = useState<FiltrosPedidosCompra>(() => filtrosDeCompra(inicial));
@@ -99,6 +100,9 @@ export function PedidosCompra() {
   }, [elegidos, compradores.length]);
   const tabla = useTabla(columnas, pedidos);
   const marcados = pedidos.filter((p) => elegidos.has(p.id));
+  // Un albarán es de un solo proveedor.
+  const recibibles = marcados.filter((p) => !p.recibidoCompleto && !["Borrador", "PendienteAprobacion", "Cancelado"].includes(p.situacion));
+  const deUnProveedor = recibibles.length > 0 && !!recibibles[0].proveedorId && recibibles.every((p) => p.proveedorId === recibibles[0].proveedorId);
 
   return (
     <>
@@ -147,6 +151,7 @@ export function PedidosCompra() {
           {marcados.length > 0 && (
             <div className="barra-elegidos" role="toolbar" aria-label="Con los pedidos seleccionados">
               <strong>{marcados.length} {marcados.length === 1 ? "seleccionado" : "seleccionados"} · {eur(redondear(marcados.reduce((t, p) => t + p.base, 0), 2))}</strong>
+              {puede && ir && deUnProveedor && <button type="button" className="btn small" onClick={() => ir(`/albaranes-compra/nuevo?pedidos=${recibibles.map((p) => p.id).join(",")}`)}>Nuevo albarán</button>}
               <DocumentosJuntos clase="pedidoCompra" sinEnviar={!puede} documentos={marcados.map((p) => ({ id: p.id, numeroCompleto: p.numeroCompleto, clienteNombre: p.proveedorNombre }))} onIntento={cargar} />
               <button type="button" className="btn small ghost" onClick={() => setElegidos(new Set())}>Quitar la selección</button>
             </div>

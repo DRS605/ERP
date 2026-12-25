@@ -14,6 +14,10 @@ public static class EndpointsImpresosCompra
     /// <param name="Diseno">Vacío = el que corresponda a cada uno; «estandar»; o el de un diseño.</param>
     public sealed record PeticionImprimir(IReadOnlyList<Guid>? Ids, string? Diseno = null);
 
+    /// <param name="Diseno">Vacío = el que corresponda a cada uno; «estandar»; o el de un diseño.</param>
+    /// <param name="Valorado">Con los precios y los totales.</param>
+    public sealed record PeticionImprimirAlbaranes(IReadOnlyList<Guid>? Ids, string? Diseno = null, bool Valorado = true);
+
     /// <param name="Email">Varias direcciones, separadas por comas. Vacío = las del proveedor para pedidos.</param>
     public sealed record PeticionEnviar(string? Email = null);
 
@@ -49,6 +53,22 @@ public static class EndpointsImpresosCompra
         pedidos.MapPost("/enviar", async (PeticionEnviarVarios d, IContextoEmpresa c, EnviarPedidoCompraPorEmail caso, CancellationToken ct) =>
                 c.EmpresaId is { } e ? (await caso.VariosAsync(e, d.Ids, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
             .WithSummary("Envía varios pedidos, cada uno a su proveedor, y dice cuáles no se han podido enviar y por qué.").RequierePermiso(Permisos.CompraGestionar);
+
+        var albaranes = rutas.MapGroup("/compras/albaranes").WithTags("Compras · Albaranes");
+
+        albaranes.MapGet("/{id:guid}/pdf", async (Guid id, bool? valorado, string? idioma, string? diseno, IContextoEmpresa c, GenerarPdfAlbaranCompra caso, CancellationToken ct) =>
+            {
+                var pedido = DisenoPedido.Leer(diseno);
+                return c.EmpresaId is not { } e ? SinEmpresa() : pedido.EsFallo ? ResultadosHttp.AProblema(pedido.Error) : Pdf(await caso.EjecutarAsync(e, id, valorado ?? true, idioma, pedido.Valor, ct).ConfigureAwait(false));
+            })
+            .WithSummary("El albarán de compra en PDF, con precios o sin ellos (valorado=false).").RequierePermiso(Permisos.CompraLeer);
+
+        albaranes.MapPost("/impresion", async (PeticionImprimirAlbaranes d, IContextoEmpresa c, GenerarPdfAlbaranCompra caso, CancellationToken ct) =>
+            {
+                var pedido = DisenoPedido.Leer(d.Diseno);
+                return c.EmpresaId is not { } e ? SinEmpresa() : pedido.EsFallo ? ResultadosHttp.AProblema(pedido.Error) : Pdf(await caso.VariosAsync(e, d.Ids, d.Valorado, diseno: pedido.Valor, ct: ct).ConfigureAwait(false));
+            })
+            .WithSummary("Un solo PDF con varios albaranes de compra, en el orden en que se piden.").RequierePermiso(Permisos.CompraLeer);
 
         return rutas;
     }

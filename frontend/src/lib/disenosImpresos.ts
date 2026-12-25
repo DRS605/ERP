@@ -10,6 +10,7 @@ export const IMPRESOS = [
   { tipo: "Factura", nombre: "Facturas", singular: "Factura", series: ["Factura", "Rectificativa", "Ticket"] },
   { tipo: "DevolucionVenta", nombre: "Devoluciones de clientes", singular: "Devolución de cliente", series: ["DevolucionVenta"] },
   { tipo: "PedidoCompra", nombre: "Pedidos de compra", singular: "Pedido de compra", series: ["PedidoCompra"], deCompra: true },
+  { tipo: "AlbaranCompra", nombre: "Albaranes de compra", singular: "Albarán de compra", series: ["AlbaranCompra"], deCompra: true },
 ] as const;
 export type TipoImpreso = (typeof IMPRESOS)[number]["tipo"];
 export const impreso = (tipo: TipoImpreso) => IMPRESOS.find((i) => i.tipo === tipo) ?? IMPRESOS[3];

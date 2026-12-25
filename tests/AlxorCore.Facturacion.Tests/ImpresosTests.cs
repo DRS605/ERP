@@ -1,3 +1,4 @@
+using AlxorCore.Compras.Dominio;
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Documentos.Disenos;
 using AlxorCore.Documentos.Infraestructura.Impresos;
@@ -285,6 +286,35 @@ public sealed class ImpresosTests
         visto.Total.Should().Be(2625.65m);
         motor.Campos(TipoImpreso.PedidoCompra, Propios).Select(c => c.Campo.Clave).Should().Contain("Proveedor.Campo.zona").And.NotContain(c => c.StartsWith("Cliente."));
         motor.Campos(TipoImpreso.PedidoVenta, Propios).Select(c => c.Campo.Clave).Should().Contain("Cliente.Campo.num_socio").And.NotContain(c => c.StartsWith("Proveedor."));
+    }
+
+    [Fact]
+    public void Un_albaran_de_compra_lleva_lo_recibido_de_cada_pedido_con_sus_lotes_y_sin_valorar_ningun_importe()
+    {
+        var motor = Motor;
+        var ejemplo = motor.Ejemplo(TipoImpreso.AlbaranCompra, EjemplosDeImpreso.Empresa);
+        var impreso = (AlbaranCompraImpreso)ejemplo.Documento;
+        var visto = MotorImpresos.Ver(ejemplo, Con(motor.Estandar(TipoImpreso.AlbaranCompra)));
+        var lector = new LectorDeDiseno(visto, Propios, new Dictionary<string, IReadOnlyDictionary<string, string>>(), new DateOnly(2026, 3, 12));
+        List<string> Lineas(DocumentoVisto v, string texto) => v.FilasDe("Linea").Select(f => new LectorDeDiseno(v, Propios, new Dictionary<string, IReadOnlyDictionary<string, string>>(), new DateOnly(2026, 3, 12)).Escribir(texto, f, "Linea")).ToList();
+
+        (visto.EtiquetaCliente, visto.Titulo.Numero, visto.Titulo.Anulado).Should().Be(("Proveedor", "AC2026/00001", null));
+        lector.Escribir("{Referencia} · {Pedidos} · {Proveedor.Codigo} · {Matricula} · {Bultos}").Should().Be("A-26/0418 · PC2026/00001, PC2026/00004 · 400012 · 1234 BCD · 24");
+        Lineas(visto, "{Linea.Documento}").Should().Equal("Pedido PC2026/00001", "Pedido PC2026/00001", "Pedido PC2026/00001", "Pedido PC2026/00004");
+        Lineas(visto, "{Linea.Detalle}").Should().Equal("Lote L26-0311: 48. Caducidad: 30/09/2027\nLote L26-0312: 32. Caducidad: 31/10/2027", "", "Lote CR22-7: 120", "Almacén: Almacén de Valencia");
+        Lineas(visto, "{Linea.Caducidad}")[0].Should().Be("30/09/2027", "la que caduca antes");
+        Lineas(visto, "{Linea.CosteEntrada}")[0].Should().Be("82,88");
+        visto.Total.Should().Be(2625.65m);
+        motor.Campos(TipoImpreso.AlbaranCompra, Propios).Select(c => c.Campo.Clave).Should().Contain("Proveedor.Campo.zona").And.NotContain(c => c.StartsWith("Cliente."));
+
+        // Con una línea por valorar, se dice en su precio.
+        var sinPrecio = MotorImpresos.Ver(DocumentoParaVer.De(impreso with { Albaran = impreso.Albaran with { Lineas = impreso.Albaran.Lineas.Select(l => l with { SinPrecio = true }).ToList() } }, ejemplo.Emisor), null);
+        Lineas(sinPrecio, "{Linea.Precio}{Linea.PrecioPendiente}")[0].Should().Be("Por fijar");
+
+        var almacen = MotorImpresos.Ver(DocumentoParaVer.De(impreso with { Valorado = false, Albaran = impreso.Albaran with { Estado = EstadoAlbaranCompra.Anulado } }, ejemplo.Emisor), null);
+        almacen.Titulo.Anulado.Should().Be("Anulado");
+        (almacen.Total, almacen.Sumas.Count, almacen.Cuadro.Count).Should().Be((null, 0, 0));
+        Lineas(almacen, "{Linea.Precio}{Linea.Base}{Linea.Descuento}{Linea.CosteEntrada}").Should().OnlyContain(x => x.Length == 0).And.HaveCount(3, "sin valorar tampoco salen los conceptos adicionales");
     }
 
     [Theory]

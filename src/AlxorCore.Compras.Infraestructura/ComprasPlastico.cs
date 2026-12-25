@@ -52,7 +52,7 @@ internal sealed class ComprasPlastico : IComprasPlastico
             {
                 if (linea is { Plastico: { } p, ProductoId: { } productoId })
                 {
-                    resultado.Add(new OperacionPlastico(DocumentoPlastico.AlbaranCompra, linea.PedidoId ?? albaran.Id, albaran.Referencia is { Length: > 0 } suyo ? $"{suyo} (albarán {albaran.NumeroCompleto})" : $"Albarán {albaran.NumeroCompleto}",
+                    resultado.Add(new OperacionPlastico(DocumentoPlastico.AlbaranCompra, albaran.Id, albaran.Referencia is { Length: > 0 } suyo ? $"{suyo} (albarán {albaran.NumeroCompleto})" : $"Albarán {albaran.NumeroCompleto}",
                         albaran.FechaSalida ?? albaran.Fecha, productoId, p.Articulo, p.Clave, p.Kg, p.KgNoReciclado, p.Regimen, proveedor.Nombre, proveedor.NifIva ?? proveedor.NifFiscal,
                         FechaFactura: albaran.Facturaciones.Where(f => f.LineaId == linea.Id && facturas.ContainsKey(f.GastoId)).OrderBy(f => f.Orden).Select(f => (DateOnly?)facturas[f.GastoId]).FirstOrDefault()));
                 }

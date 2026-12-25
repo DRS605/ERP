@@ -11,6 +11,7 @@ internal static class TablasDeTextos
         Pedido | Order | Commande | Auftrag | Ordine | Encomenda
         Pedidos | Orders | Commandes | Aufträge | Ordini | Encomendas
         Pedido de compra | Purchase order | Bon de commande | Bestellung | Ordine di acquisto | Nota de encomenda
+        Albarán de compra | Goods received note | Bon de réception | Wareneingangsschein | Bolla di entrata | Nota de receção
         Albarán | Delivery note | Bon de livraison | Lieferschein | Bolla di consegna | Nota de entrega
         Albaranes | Delivery notes | Bons de livraison | Lieferscheine | Bolle di consegna | Notas de entrega
         Facturas | Invoices | Factures | Rechnungen | Fatture | Faturas
@@ -171,6 +172,12 @@ internal static class TablasDeTextos
         Factura {0} del {1} | Invoice {0} of {1} | Facture {0} du {1} | Rechnung {0} vom {1} | Fattura {0} del {1} | Fatura {0} de {1}
         Lote {0} | Batch {0} | Lot {0} | Charge {0} | Lotto {0} | Lote {0}
         Lote {0}: {1} | Batch {0}: {1} | Lot {0} : {1} | Charge {0}: {1} | Lotto {0}: {1} | Lote {0}: {1}
+        Albarán de compra {0} | Goods received note {0} | Bon de réception {0} | Wareneingangsschein {0} | Bolla di entrata {0} | Nota de receção {0}
+        Almacén: {0} | Warehouse: {0} | Entrepôt : {0} | Lager: {0} | Magazzino: {0} | Armazém: {0}
+        Albarán del proveedor | Supplier delivery note | Bon de livraison du fournisseur | Lieferschein des Lieferanten | Bolla del fornitore | Guia do fornecedor
+        Lote {0}: {1}. Caducidad: {2} | Batch {0}: {1}. Expiry date: {2} | Lot {0} : {1}. Péremption : {2} | Charge {0}: {1}. Verfallsdatum: {2} | Lotto {0}: {1}. Scadenza: {2} | Lote {0}: {1}. Validade: {2}
+        Documento interno de recepción de mercancía. | Internal goods receipt document. | Document interne de réception de marchandises. | Interner Wareneingangsbeleg. | Documento interno di ricevimento merci. | Documento interno de receção de mercadorias.
+        Recibido por (nombre y firma) | Received by (name and signature) | Reçu par (nom et signature) | Empfangen von (Name und Unterschrift) | Ricevuto da (nome e firma) | Recebido por (nome e assinatura)
         Pedido de compra {0} | Purchase order {0} | Bon de commande {0} | Bestellung {0} | Ordine di acquisto {0} | Nota de encomenda {0}
         Rogamos indiquen el número de este pedido en su albarán y en su factura. | Please quote this order number on your delivery note and invoice. | Merci d'indiquer le numéro de cette commande sur votre bon de livraison et votre facture. | Bitte geben Sie diese Bestellnummer auf Ihrem Lieferschein und Ihrer Rechnung an. | Si prega di indicare il numero di questo ordine sulla bolla di consegna e sulla fattura. | Agradecemos que indiquem o número desta encomenda na nota de entrega e na fatura.
         Adjuntamos nuestro pedido. Rogamos confirmen su recepción y la fecha de entrega. | Please find our purchase order attached. Kindly confirm receipt and the delivery date. | Veuillez trouver ci-joint notre bon de commande. Merci d'en confirmer la réception et la date de livraison. | Anbei erhalten Sie unsere Bestellung. Bitte bestätigen Sie den Eingang und den Liefertermin. | In allegato il nostro ordine di acquisto. Si prega di confermare la ricezione e la data di consegna. | Segue em anexo a nossa nota de encomenda. Agradecemos a confirmação da receção e da data de entrega.

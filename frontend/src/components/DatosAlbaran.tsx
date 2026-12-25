@@ -38,13 +38,22 @@ export function CamposAlbaran({ suAlmacen = "", almacenFijo, formaPagoCliente, d
 
 /** Adónde va, quién lo lleva y en qué condiciones. */
 export function CamposEnvio({ direcciones, ...suyos }: Props & { direcciones: string[] }) {
-  const { form, poner, maestros } = suyos;
+  return (
+    <div className="rejilla">
+      <CamposDestino {...suyos} direcciones={direcciones} />
+      <CamposViaje {...suyos} />
+    </div>
+  );
+}
+
+type Viaje = Pick<FormularioAlbaran, "transportistaId" | "matricula" | "conductor" | "fechaSalida" | "fechaLlegada" | "incoterm" | "bultos" | "pesoKg">;
+/** De un albarán de venta o de compra: con qué vehículo viaja la mercancía, cuándo, en qué condiciones y cuánto abulta. */
+export function CamposViaje({ form, poner, maestros }: { form: Viaje; poner: (cambio: Partial<Viaje>) => void; maestros: Pick<MaestrosVenta, "transportistas"> }) {
   const transportista = maestros.transportistas.find((x) => x.id === form.transportistaId);
   const matriculas = (transportista?.vehiculos ?? []).filter((v) => v.activo).map((v) => v.matricula);
   const conductores = (transportista?.conductores ?? []).filter((c) => c.activo).map((c) => c.nombre);
   return (
-    <div className="rejilla">
-      <CamposDestino {...suyos} direcciones={direcciones} />
+    <>
       <Campo etiqueta="Matrícula" id="av_matricula" ancho={3}>
         <input id="av_matricula" maxLength={20} list="av_matriculas" value={form.matricula} onChange={(e) => poner({ matricula: e.target.value })} />
         <datalist id="av_matriculas">{matriculas.map((m) => <option key={m} value={m} />)}</datalist>
@@ -55,9 +64,9 @@ export function CamposEnvio({ direcciones, ...suyos }: Props & { direcciones: st
       </Campo>
       <Campo etiqueta="Salida el" id="av_salida"><input id="av_salida" type="date" value={form.fechaSalida} onChange={(e) => poner({ fechaSalida: e.target.value })} /></Campo>
       <Campo etiqueta="Llegada" id="av_llegada"><input id="av_llegada" type="date" value={form.fechaLlegada} onChange={(e) => poner({ fechaLlegada: e.target.value })} /></Campo>
-      <CampoIncoterm {...suyos} />
+      <CampoIncoterm form={form} poner={poner} />
       <Campo etiqueta="Bultos" id="av_bultos"><input id="av_bultos" type="number" min={0} step={1} className="num" value={form.bultos} onChange={(e) => poner({ bultos: e.target.value })} /></Campo>
       <Campo etiqueta="Peso en kg" id="av_peso"><input id="av_peso" type="number" min={0} step="any" className="num" value={form.pesoKg} onChange={(e) => poner({ pesoKg: e.target.value })} /></Campo>
-    </div>
+    </>
   );
 }

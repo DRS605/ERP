@@ -123,6 +123,9 @@ public sealed record AlbaranDto(Guid Id, Guid? PedidoId, int Numero, string Nume
     /// <summary>Cómo se le paga si el albarán no lo dice. Solo al consultar uno.</summary>
     public string? FormaPagoProveedor { get; init; }
 
+    /// <summary>Si la empresa guarda los precios recibidos como los del proveedor cuando no se dice otra cosa. Solo al consultar uno.</summary>
+    public bool ActualizarPrecios { get; init; }
+
     public int? Bultos { get; init; }
 
     public decimal? PesoKg { get; init; }

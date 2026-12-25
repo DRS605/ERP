@@ -14,13 +14,15 @@ public sealed class ObtenerAlbaranCompra
     private readonly IRepositorioPedidos _pedidos;
     private readonly CabecerasDePedido _cabeceras;
     private readonly IvaDePedido _iva;
+    private readonly PreciosAlRecibirPedido _precios;
 
-    public ObtenerAlbaranCompra(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, IvaDePedido iva)
+    public ObtenerAlbaranCompra(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, IvaDePedido iva, PreciosAlRecibirPedido precios)
     {
         _albaranes = albaranes;
         _pedidos = pedidos;
         _cabeceras = cabeceras;
         _iva = iva;
+        _precios = precios;
     }
 
     internal static Error NoExiste() => Error.NoEncontrado("albaran.no_encontrado", "No se encontró el albarán.");
@@ -45,6 +47,7 @@ public sealed class ObtenerAlbaranCompra
                 PrecioPedido = l.SinPrecio || l.PrecioSinConceptos != pedida.PrecioUnitario || l.Descuento != pedida.Descuento || l.Descuento2 != pedida.Descuento2 ? pedida.PrecioUnitario : null,
             } : l).ToList(),
             Totales = await TotalesAsync(albaran, proveedor, dto.Conceptos, ct).ConfigureAwait(false),
+            ActualizarPrecios = await _precios.SeActualizanAsync(albaran.EmpresaId, ct).ConfigureAwait(false),
             FormaPagoProveedor = proveedor is null ? null : (await _cabeceras.FormaPagoHabitualAsync(albaran.EmpresaId, proveedor, ct).ConfigureAwait(false)).Nombre,
         };
     }
@@ -55,11 +58,42 @@ public sealed class ObtenerAlbaranCompra
 
 /// <summary>Un pedido con mercancía por recibir.</summary>
 /// <param name="Referencia">El número que le da el proveedor.</param>
-public sealed record PedidoPorRecibirDto(Guid Id, string NumeroCompleto, DateOnly Fecha, string? Referencia, string Divisa, IReadOnlyList<LineaPorRecibirDto> Lineas);
+public sealed record PedidoPorRecibirDto(Guid Id, string NumeroCompleto, DateOnly Fecha, string? Referencia, string Divisa, IReadOnlyList<LineaPorRecibirDto> Lineas)
+{
+    /// <summary>Las unidades de su moneda que se dan por un euro.</summary>
+    public decimal Cambio { get; init; } = 1m;
+
+    /// <summary>El cambio se acordó con el proveedor: no es el del día.</summary>
+    public bool CambioPactado { get; init; }
+
+    public DateOnly? FechaPrevista { get; init; }
+
+    public DeMaestro Almacen { get; init; } = DeMaestro.Ninguno;
+
+    public string? Incoterm { get; init; }
+
+    public PortesCompra Portes { get; init; }
+
+    public DeMaestro Transportista { get; init; } = DeMaestro.Ninguno;
+
+    /// <summary>Ninguna = la del proveedor.</summary>
+    public DeMaestro FormaPago { get; init; } = DeMaestro.Ninguno;
+
+    public Guid? CentroCosteId { get; init; }
+
+    public string? Observaciones { get; init; }
+
+    internal static PedidoPorRecibirDto De(PedidoCompra p, IReadOnlyList<LineaPorRecibirDto> lineas) => new(p.Id, p.NumeroCompleto, p.Fecha, p.Referencia, p.Divisa, lineas)
+    {
+        Cambio = p.Moneda.PorEuro, CambioPactado = p.CambioPactado, FechaPrevista = p.FechaPrevista, Almacen = new(p.AlmacenId, p.AlmacenNombre), Incoterm = p.Incoterm, Portes = p.Portes, Transportista = new(p.TransportistaId, p.TransportistaNombre),
+        FormaPago = new(p.FormaPagoId, p.FormaPagoNombre), CentroCosteId = p.CentroCosteId, Observaciones = p.Observaciones,
+    };
+}
 
 /// <summary>Con qué se empieza un albarán de un proveedor: lo habitual en él y lo que le falta por servir.</summary>
 /// <param name="Aviso">Por qué no se le puede recibir mercancía, si no se puede.</param>
-public sealed record InicioAlbaranCompra(PropuestaPedidoCompra Propuesta, IReadOnlyList<PedidoPorRecibirDto> Pedidos, string? Aviso);
+/// <param name="ActualizarPrecios">Si la empresa guarda los precios recibidos como los del proveedor cuando no se dice otra cosa.</param>
+public sealed record InicioAlbaranCompra(PropuestaPedidoCompra Propuesta, IReadOnlyList<PedidoPorRecibirDto> Pedidos, string? Aviso, bool ActualizarPrecios);
 
 /// <summary>Lo que hace falta para hacer un albarán: la propuesta del proveedor y sus pedidos con mercancía por recibir.</summary>
 public sealed class EmpezarAlbaranCompra
@@ -68,14 +102,16 @@ public sealed class EmpezarAlbaranCompra
     private readonly CabecerasDePedido _cabeceras;
     private readonly ReglasDeAlbaranCompra _reglas;
     private readonly ConsultarPorRecibir _porRecibir;
+    private readonly PreciosAlRecibirPedido _precios;
     private readonly IReloj _reloj;
 
-    public EmpezarAlbaranCompra(IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, ReglasDeAlbaranCompra reglas, ConsultarPorRecibir porRecibir, IReloj reloj)
+    public EmpezarAlbaranCompra(IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, ReglasDeAlbaranCompra reglas, ConsultarPorRecibir porRecibir, PreciosAlRecibirPedido precios, IReloj reloj)
     {
         _pedidos = pedidos;
         _cabeceras = cabeceras;
         _reglas = reglas;
         _porRecibir = porRecibir;
+        _precios = precios;
         _reloj = reloj;
     }
 
@@ -91,7 +127,7 @@ public sealed class EmpezarAlbaranCompra
         var lineas = await _porRecibir.LineasAsync(pedidos, ct).ConfigureAwait(false);
         var noSePuede = await _reglas.NoSeLeRecibeAsync(empresaId, proveedorId, proveedor, dia, conPedido: pedidos.Count > 0, ct).ConfigureAwait(false);
         return Resultado.Ok(new InicioAlbaranCompra(await _cabeceras.DelProveedorAsync(empresaId, proveedor, dia, ct).ConfigureAwait(false),
-            pedidos.Zip(lineas, (p, suyas) => new PedidoPorRecibirDto(p.Id, p.NumeroCompleto, p.Fecha, p.Referencia, p.Divisa, suyas)).ToList(), noSePuede?.Mensaje));
+            pedidos.Zip(lineas, PedidoPorRecibirDto.De).ToList(), noSePuede?.Mensaje, await _precios.SeActualizanAsync(empresaId, ct).ConfigureAwait(false)));
     }
 }
 

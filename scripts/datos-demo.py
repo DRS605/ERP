@@ -902,6 +902,21 @@ def main():
     llamar("POST", f"/compras/pedidos/{estantes['id']}/recibir", {"referencia": "A-1190", "lineas": [{"lineaPedidoId": estantes["lineas"][0]["id"], "cantidad": 8}]})
     llamar("POST", f"/compras/pedidos/{estantes['id']}/cerrar-pendiente", {"motivo": "Modelo descatalogado"})
     paso(f"{en_tienda['numeroCompleto']} de papel con entrega vencida, {en_dolares['numeroCompleto']} en dólares y {estantes['numeroCompleto']} servido en parte, con el resto cerrado")
+    # Dos pedidos a la distribuidora que llegan en un solo albarán, con su transporte, un lote para cada fecha y un expositor sin cargo; y una compra de mostrador, sin
+    # pedido, en la que falta por saber un precio.
+    para_general = pedir({"proveedorId": proveedores["distribuidora"], "fecha": (HOY - timedelta(days=6)).isoformat(), "referencia": "W-5512", "almacenId": general, "lineas": [
+        {"productoId": zumo, "cantidad": 60}, {"productoId": productos["LIBRO"], "cantidad": 6}]})
+    para_tienda = pedir({"proveedorId": proveedores["distribuidora"], "fecha": (HOY - timedelta(days=3)).isoformat(), "almacenId": tienda, "lineas": [{"productoId": productos["LIBRO"], "cantidad": 4}]})
+    juntos = llamar("POST", "/compras/albaranes", {"proveedorId": proveedores["distribuidora"], "fecha": (HOY - timedelta(days=1)).isoformat(), "referencia": "ALB-21644", "matricula": "4821 LKM", "conductor": "Andrés Pla",
+        "fechaSalida": (HOY - timedelta(days=1)).isoformat(), "fechaLlegada": (HOY - timedelta(days=1)).isoformat(), "bultos": 7, "pesoKg": 74.5, "observaciones": "Una caja de libros abierta, sin faltas.", "lineas": [
+            {"lineaPedidoId": para_general["lineas"][0]["id"], "cantidad": 60, "lotes": [
+                {"codigo": "ZN-0611", "cantidad": 36, "caducidad": (HOY + timedelta(days=150)).isoformat()}, {"codigo": "ZN-0612", "cantidad": 24, "caducidad": (HOY + timedelta(days=172)).isoformat()}]},
+            {"lineaPedidoId": para_general["lineas"][1]["id"], "cantidad": 5}, {"lineaPedidoId": para_tienda["lineas"][0]["id"], "cantidad": 4},
+            {"descripcion": "Expositor de cartón", "cantidad": 1, "precioUnitario": 0, "codigoIva": "IVA21"}],
+        "conceptos": [{"concepto": "Portes", "valor": 12.5, "cuenta": "624", "enCoste": True}]})
+    directo = llamar("POST", "/compras/albaranes", {"proveedorId": proveedores["papeleria"], "fecha": (HOY - timedelta(days=2)).isoformat(), "referencia": "TK-0092", "almacenId": tienda, "lineas": [
+        {"productoId": papel, "cantidad": 5}, {"descripcion": "Archivadores de palanca", "cantidad": 12, "sinPrecio": True, "codigoIva": "IVA21"}]})
+    paso(f"albarán {juntos['numeroCompleto']} con lo de dos pedidos de la distribuidora y {directo['numeroCompleto']} de la papelería, sin pedido y con un precio pendiente")
     # Impuesto de los envases de plástico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
     # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aquí y vendidas fuera (A22).
     print("Impuesto de los envases de plástico")

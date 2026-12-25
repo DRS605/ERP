@@ -9,7 +9,7 @@ internal static class DisenosEstandar
     private static readonly Lazy<Dictionary<TipoImpreso, Diseno>> PorTipo = new(() => new()
     {
         [TipoImpreso.Presupuesto] = Presupuesto(), [TipoImpreso.PedidoVenta] = Pedido(), [TipoImpreso.AlbaranVenta] = Albaran(), [TipoImpreso.Factura] = Factura(),
-        [TipoImpreso.DevolucionVenta] = Devolucion(), [TipoImpreso.PedidoCompra] = PedidoCompra(),
+        [TipoImpreso.DevolucionVenta] = Devolucion(), [TipoImpreso.PedidoCompra] = PedidoCompra(), [TipoImpreso.AlbaranCompra] = AlbaranCompra(),
     });
 
     public static Diseno De(TipoImpreso tipo) => PorTipo.Value[tipo];
@@ -82,14 +82,42 @@ internal static class DisenosEstandar
                 Id = "lineas", Tipo = TipoElemento.Tabla, Grupo = "{Linea.LugarEntrega}", ReunirGrupos = true,
                 Columnas =
                 [
-                    new("Referencia", "{Linea.Referencia}") { Ancho = 64, Condicion = "HayReferencias" }, Descripcion, Cifra("Cantidad", "{UNIR(\" \"; Linea.Cantidad; Linea.Unidad)}", 68),
-                    Cifra("Precio", "{Linea.Precio}", 62), Cifra("Dto.", "{UNIR(\" + \"; Linea.Descuento; Linea.Descuento2)}", 48, "HayDescuentos"), Cifra("{NombreImpuesto}", "{Linea.Impuesto}", 42),
-                    Cifra("Base", "{Linea.Base}", 70),
+                    new("Referencia", "{Linea.Referencia}") { Ancho = 84, Condicion = "HayReferencias" }, Descripcion, Cifra("Cantidad", "{UNIR(\" \"; Linea.Cantidad; Linea.Unidad)}", 62),
+                    Cifra("Precio", "{Linea.Precio}", 58), Cifra("Dto.", "{UNIR(\" + \"; Linea.Descuento; Linea.Descuento2)}", 54, "HayDescuentos"), Cifra("{NombreImpuesto}", "{Linea.Impuesto}", 38),
+                    Cifra("Base", "{Linea.Base}", 64),
                 ],
             }),
             Cierre(),
             Observaciones(),
             Franja.De(Aclaracion("aclaracion", "Rogamos indiquen el número de este pedido en su albarán y en su factura.") with { Condicion = "VACIO(Sello)" }));
+    }
+
+    private static Diseno AlbaranCompra()
+    {
+        ColumnaDiseno Cifra(string titulo, string valor, decimal ancho, string? si = "Valorado") => new(titulo, valor) { Ancho = ancho, Alineacion = Alineacion.Derecha, Condicion = si };
+        return Con(Cabecera(),
+            Franja.De(new Elemento { Id = "cliente", Tipo = TipoElemento.Cliente }),
+            Franja.De(Datos(
+                ("Motivo", "{MotivoCierre}"), ("Albarán del proveedor", "{Referencia}"), ("Pedido", "{SI(NO(VariosPedidos); Pedidos)}"), ("Pedidos", "{SI(VariosPedidos; Pedidos)}"), ("Almacén", "{Almacen}"), ("Forma de pago", "{FormaPago}"),
+                ("Transportista", "{Transportista}"), ("Matrícula", "{Matricula}"), ("Conductor", "{Conductor}"), ("Salida", "{FechaSalida}"), ("Llegada", "{FechaLlegada}"), ("Bultos", "{Bultos}"),
+                ("Peso", "{Peso} kg"), ("Incoterm", "{Incoterm}"), ("Portes", "{Portes}"), ("Moneda", "{Moneda}"))) with { Junta = true },
+            Franja.De(new Elemento
+            {
+                Id = "lineas", Tipo = TipoElemento.Tabla, Grupo = "{Linea.Documento}", ReunirGrupos = true,
+                Columnas =
+                [
+                    new("Referencia", "{Linea.Referencia}") { Ancho = 84, Condicion = "HayReferencias" }, Descripcion, Cifra("Cantidad", "{UNIR(\" \"; Linea.Cantidad; Linea.Unidad)}", 62, null),
+                    Cifra("Precio", "{Linea.Precio}{Linea.PrecioPendiente}", 58), Cifra("Dto.", "{UNIR(\" + \"; Linea.Descuento; Linea.Descuento2)}", 54, "HayDescuentos"), Cifra("{NombreImpuesto}", "{Linea.Impuesto}", 38),
+                    Cifra("Base", "{Linea.Base}", 64),
+                ],
+            }),
+            Cierre() with { Condicion = "Valorado" },
+            Observaciones(),
+            new Franja
+            {
+                Junta = true, Hueco = 26, Antes = 10,
+                Columnas = [ColumnaFranja.Con(Aclaracion("aclaracion", "Documento interno de recepción de mercancía.")) with { Abajo = true }, ColumnaFranja.Con(Firma("Recibido por (nombre y firma)"))],
+            });
     }
 
     private static Diseno Factura() => Con(

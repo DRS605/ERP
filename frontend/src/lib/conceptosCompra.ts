@@ -1,4 +1,4 @@
-// Los conceptos adicionales de un pedido de compra (portes, envases, seguro, descuentos, el flete de otro proveedor…): lo que cambia respecto a los de un documento de venta.
+// Los conceptos adicionales de un pedido o de un albarán de compra (portes, envases, seguro, descuentos, el flete de otro proveedor…): lo que cambia respecto a los de un documento de venta.
 import { useEffect, useRef } from "react";
 import {
   cargoEscrito, cargoNuevo, conLosDeHoy, losQueVan, useCalculoDeCargos, useCargosDeSiempre, type CargoEscrito, type CargosPrevistos, type CargoVenta, type ControlCargos, type DatosCargo, type DestinoCargo,
@@ -6,7 +6,7 @@ import {
 import { esEuro, type MonedaEnUso } from "./moneda";
 import type { LineaPedido, TotalesPedido } from "./pedidosCompra";
 
-/** Uno de un pedido guardado o calculado, con lo que suma. */
+/** Uno de un documento guardado o calculado, con lo que suma. */
 export interface ConceptoCompra extends CargoVenta {
   /** Está en alguna factura del proveedor. */
   facturado?: boolean;
@@ -37,13 +37,13 @@ export const cuerpoConceptos = (lista: CargoEscrito[], lineas: string[]) => losQ
 }));
 
 interface Previstos extends Omit<CargosPrevistos, "totales"> { totales: TotalesPedido }
-/** Los de un pedido mientras se escribe. */
+/** Los de un pedido o un albarán mientras se escribe. */
 export interface ControlConceptosCompra extends Pick<ControlCargos, "lista" | "cambiar" | "enLaFactura" | "linea" | "cargo" | "error" | "alDia"> {
   previstos: Previstos | null;
   /** Uno nuevo puede entrar en el coste de la mercancía: no se ha recibido nada. */
   enCoste: boolean;
 }
-/** Una línea del pedido que se está escribiendo: su puesto, su clave y lo que se manda de ella. */
+/** Una línea del documento que se está escribiendo: su puesto, su clave y lo que se manda de ella. */
 export interface LineaCompraPorCalcular { i: number; clave: string; cuerpo: object }
 
 /** Lo que contesta la API, como lo de ventas. */
@@ -55,11 +55,17 @@ function leer(respuesta: unknown): Previstos | null {
   };
 }
 
-export function useConceptosCompra({ lista, cambiar, pedidoId, proveedorId, lineas, fecha, moneda, conMovimiento = false }: {
+/** Los documentos de compra que llevan conceptos adicionales: dónde se calculan y cómo se dice cuál es. */
+const CALCULOS = { pedido: { ruta: "/compras/conceptos/calcular", id: "pedidoId" }, albaran: { ruta: "/compras/albaranes/calcular", id: "albaranId" } };
+
+/** @param siempre Se calcula aunque no se haya escrito ninguno: las líneas pueden traerlos de su pedido. */
+export function useConceptosCompra({ de = "pedido", lista, cambiar, documentoId, proveedorId, lineas, fecha, moneda, conMovimiento = false, siempre = false }: {
+  de?: keyof typeof CALCULOS;
+  siempre?: boolean;
   lista: CargoEscrito[];
   cambiar: ControlCargos["cambiar"];
   /** El que se cambia. Sin él, es nuevo. */
-  pedidoId?: string;
+  documentoId?: string;
   proveedorId?: string | null;
   lineas: LineaCompraPorCalcular[];
   fecha: string;
@@ -68,23 +74,27 @@ export function useConceptosCompra({ lista, cambiar, pedidoId, proveedorId, line
 }): ControlConceptosCompra {
   const claves = lineas.map((l) => l.clave);
   const utiles = losQueVan(lista, claves);
-  const pedido = utiles.length > 0 && lineas.length > 0 && moneda.aplicado !== null ? JSON.stringify({
-    pedidoId: pedidoId ?? null, proveedorId: proveedorId || null, fecha: fecha || null, divisa: moneda.divisa, cambio: esEuro(moneda.divisa) ? null : moneda.aplicado,
+  const pedido = (siempre || utiles.length > 0) && lineas.length > 0 && moneda.aplicado !== null ? JSON.stringify({
+    [CALCULOS[de].id]: documentoId ?? null, proveedorId: proveedorId || null, fecha: fecha || null, divisa: moneda.divisa, cambio: esEuro(moneda.divisa) ? null : moneda.aplicado,
     lineas: lineas.map((l) => l.cuerpo), conceptos: cuerpoConceptos(utiles, claves).map((c) => ({ ...c, concepto: c.concepto || "Sin nombre" })),
   }) : "";
-  const { olvidar: _, previstos, ...calculado } = useCalculoDeCargos({ ruta: "/compras/conceptos/calcular", pedido, lineas: lineas.map((l) => l.i), cargos: utiles, leer });
+  const { olvidar: _, previstos, ...calculado } = useCalculoDeCargos({ ruta: CALCULOS[de].ruta, pedido, lineas: lineas.map((l) => l.i), cargos: utiles, leer });
   return { ...calculado, previstos: previstos as Previstos | null, lista, cambiar, enLaFactura: [], enCoste: !conMovimiento };
 }
 
 /**
  * Los que la empresa añade siempre a los pedidos de un proveedor entran al elegirlo y, si se cambia, salen los del anterior. Los que se han escrito se quedan. Con otro cambio valen otra cosa.
- * @param quien El proveedor; el identificador a ceros si no tiene ficha. Vacío: aún no se ha elegido.
+ * @param quien El proveedor; el identificador a ceros si no tiene ficha. Vacío: aún no se ha elegido, o el documento no los lleva.
  * @returns Si ya se saben. Mientras no, los pone el servidor.
  */
 export function useConceptosDeSiempre(quien: string, moneda: MonedaEnUso, cambiar: ControlCargos["cambiar"]): boolean {
   const suyos = useCargosDeSiempre(quien, moneda, "/compras/conceptos/proveedor");
   const puestos = useRef<{ de: string; lista: DatosCargo[] }>({ de: "", lista: [] });
   useEffect(() => {
+    if (!quien && puestos.current.de) {
+      puestos.current = { de: "", lista: [] };
+      cambiar((lista) => lista.filter((c) => !c.porDefecto));
+    }
     if (!suyos) return;
     const antes = puestos.current;
     puestos.current = { de: quien, lista: suyos };

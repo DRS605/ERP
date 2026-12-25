@@ -215,7 +215,7 @@ internal sealed partial class RevisorDeDisenos
     {
         TipoElemento.QrTributario or TipoElemento.Avisos or TipoElemento.Contravalor or TipoElemento.Vencimientos or TipoElemento.CuentaCobro => tipo == TipoImpreso.Factura,
         TipoElemento.Impuestos or TipoElemento.Totales => tipo != TipoImpreso.DevolucionVenta,
-        TipoElemento.Menciones => tipo is not (TipoImpreso.DevolucionVenta or TipoImpreso.PedidoCompra),
+        TipoElemento.Menciones => tipo is not (TipoImpreso.DevolucionVenta or TipoImpreso.PedidoCompra or TipoImpreso.AlbaranCompra),
         _ => true,
     };
 

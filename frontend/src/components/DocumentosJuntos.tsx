@@ -23,6 +23,10 @@ const CLASES = {
     tipo: "PedidoCompra", api: "/compras/pedidos", ficha: "/pedidos-compra", archivo: (n: string) => `pedido-${n}`, varios: "pedidos", el: "el pedido", uno: "1 pedido enviado", muchos: "pedidos enviados", juntos: "Imprimir en un PDF",
     fallo: "1 no enviado:", cada: "Cada pedido se envía a los emails para pedidos de su proveedor.", emails: "emails para pedidos",
   },
+  albaranCompra: {
+    tipo: "AlbaranCompra", api: "/compras/albaranes", ficha: "/albaranes-compra", archivo: (n: string) => `albaran-${n}`, varios: "albaranes", el: "el albarán", uno: "1 albarán enviado", muchos: "albaranes enviados", juntos: "Imprimir en un PDF",
+    fallo: "1 no enviado:", cada: "Cada albarán se envía a los emails para albaranes de su proveedor.", emails: "emails para albaranes",
+  },
   factura: {
     tipo: "Factura", api: "/facturas", ficha: "/facturas", archivo: (n: string) => n, varios: "facturas", el: "la factura", uno: "1 factura enviada", muchos: "facturas enviadas", juntos: "Imprimir en un PDF",
     fallo: "1 no enviada:", cada: "Cada factura se envía a los emails para facturas de su cliente.", emails: "emails para facturas",

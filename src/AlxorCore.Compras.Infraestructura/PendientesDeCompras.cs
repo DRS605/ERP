@@ -14,6 +14,6 @@ internal sealed class PendientesDeCompras : IPendientesDePeriodo
     public async Task<IReadOnlyList<PendienteDePeriodo>> HastaAsync(Guid empresaId, DateOnly hasta, CancellationToken ct = default) =>
     [
         new("Albaranes de compra pendientes de facturar", await _contexto.Albaranes.CountAsync(a => a.EmpresaId == empresaId && a.Fecha <= hasta
-            && (a.Estado == EstadoAlbaranCompra.PendienteValorar || a.Estado == EstadoAlbaranCompra.PendienteFacturar || a.Estado == EstadoAlbaranCompra.FacturadoParcial), ct).ConfigureAwait(false), "/pedidos-compra"),
+            && (a.Estado == EstadoAlbaranCompra.PendienteValorar || a.Estado == EstadoAlbaranCompra.PendienteFacturar || a.Estado == EstadoAlbaranCompra.FacturadoParcial), ct).ConfigureAwait(false), "/albaranes-compra?estado=pendientes"),
     ];
 }

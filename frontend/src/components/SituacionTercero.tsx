@@ -327,9 +327,9 @@ export function PestanaSituacionProveedor({ proveedorId }: { proveedorId: string
             <tbody>
               {c.albaranes.map((a) => (
                 <tr key={a.albaranId}>
-                  <td className="mono">{a.numeroCompleto}</td>
+                  <td><Enlace a={`/albaranes-compra/${a.albaranId}`} className="mono">{a.numeroCompleto}</Enlace></td>
                   <td>{fecha(a.fecha)}</td>
-                  <td className="mono">{a.pedidoNumero}</td>
+                  <td>{a.pedidoId ? <Enlace a={`/pedidos-compra/${a.pedidoId}`} className="mono">{a.pedidoNumero}</Enlace> : <span className="mono">{a.pedidoNumero}</span>}</td>
                   <td className="texto">{a.referencia ?? "—"}</td>
                   <td className="num">{eur(a.base)}</td>
                 </tr>

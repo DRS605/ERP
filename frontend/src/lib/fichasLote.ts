@@ -81,7 +81,7 @@ export interface TrazabilidadDeLote {
   proveedorTelefono: string | null;
   proveedorEmail: string | null;
   balance: { entrado: number; vendido: number; usado: number; otros: number; queda: number; sinJustificar: number };
-  entradas: { fecha: string; cantidad: number; motivo: string | null; documento: string | null; proveedor: string | null; suAlbaran: string | null }[];
+  entradas: { fecha: string; cantidad: number; motivo: string | null; documento: string | null; albaranId?: string | null; proveedor: string | null; suAlbaran: string | null }[];
   hechoCon: PasoLote[];
   usadoEn: PasoLote[];
   ventas: { fecha: string; articulo: string; unidad: string | null; lote: string | null; cantidad: number; tipoDocumento: string | null; documento: string | null; clienteId: string | null; cliente: string; direccionEnvio: string | null }[];

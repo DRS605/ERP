@@ -145,6 +145,7 @@ Implementado con `System.Net.Mail` (sin dependencias externas).
 | `GET` | `/pedidos-venta/{id}/pdf` · `POST /…/enviar` | `factura.leer` | PDF / correo del pedido de venta. |
 | `GET` | `/albaranes-venta/{id}/pdf?valorado=` · `POST /…/enviar` | `factura.leer` | PDF / correo del albarán, con precios o sin ellos según su cliente o lo que se pida. |
 | `GET` | `/compras/pedidos/{id}/pdf` · `POST /…/enviar` | `compra.leer` · `compra.gestionar` | PDF / correo del pedido de compra: ver `compras.md`. |
+| `GET` | `/compras/albaranes/{id}/pdf` | `compra.leer` | PDF del albarán de compra, valorado o sin precios: ver `compras.md`. |
 | `PUT` | `/empresas/actual/plantilla` | permiso `empresa.ajustes` | Configura la plantilla (logo, color, contacto, pie). |
 
 ## Puertos

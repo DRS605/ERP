@@ -800,6 +800,23 @@ $null = Call POST "/compras/pedidos/$($estantes.id)/marcar-enviado" @{ via = "Te
 $null = Call POST "/compras/pedidos/$($estantes.id)/recibir" @{ referencia = "A-1190"; lineas = @(@{ lineaPedidoId = $estantes.lineas[0].id; cantidad = 8 }) }
 $null = Call POST "/compras/pedidos/$($estantes.id)/cerrar-pendiente" @{ motivo = "Modelo descatalogado" }
 Paso "$($enTienda.numeroCompleto) de papel con entrega vencida, $($enDolares.numeroCompleto) en dolares y $($estantes.numeroCompleto) servido en parte, con el resto cerrado"
+# Dos pedidos a la distribuidora que llegan en un solo albaran, con su transporte, un lote para cada fecha y un expositor sin cargo; y una compra de mostrador, sin
+# pedido, en la que falta por saber un precio.
+$paraGeneral = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorId = $proveedores.distribuidora; fecha = $hoyCompras.AddDays(-6).ToString("yyyy-MM-dd"); referencia = "W-5512"; almacenId = $general
+    lineas = @(@{ productoId = $zumo; cantidad = 60 }, @{ productoId = $productos['LIBRO']; cantidad = 6 }) }
+$paraTienda = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorId = $proveedores.distribuidora; fecha = $hoyCompras.AddDays(-3).ToString("yyyy-MM-dd"); almacenId = $tienda
+    lineas = @(@{ productoId = $productos['LIBRO']; cantidad = 4 }) }
+$ayerCompras = $hoyCompras.AddDays(-1).ToString("yyyy-MM-dd")
+$juntos = Call POST "/compras/albaranes" @{ proveedorId = $proveedores.distribuidora; fecha = $ayerCompras; referencia = "ALB-21644"; matricula = "4821 LKM"; conductor = "Andres Pla"
+    fechaSalida = $ayerCompras; fechaLlegada = $ayerCompras; bultos = 7; pesoKg = 74.5; observaciones = "Una caja de libros abierta, sin faltas."; lineas = @(
+        @{ lineaPedidoId = $paraGeneral.lineas[0].id; cantidad = 60; lotes = @(
+            @{ codigo = "ZN-0611"; cantidad = 36; caducidad = $hoyCompras.AddDays(150).ToString("yyyy-MM-dd") }, @{ codigo = "ZN-0612"; cantidad = 24; caducidad = $hoyCompras.AddDays(172).ToString("yyyy-MM-dd") }) },
+        @{ lineaPedidoId = $paraGeneral.lineas[1].id; cantidad = 5 }, @{ lineaPedidoId = $paraTienda.lineas[0].id; cantidad = 4 },
+        @{ descripcion = "Expositor de carton"; cantidad = 1; precioUnitario = 0; codigoIva = "IVA21" })
+    conceptos = @(, @{ concepto = "Portes"; valor = 12.5; cuenta = "624"; enCoste = $true }) }
+$directo = Call POST "/compras/albaranes" @{ proveedorId = $proveedores.papeleria; fecha = $hoyCompras.AddDays(-2).ToString("yyyy-MM-dd"); referencia = "TK-0092"; almacenId = $tienda; lineas = @(
+    @{ productoId = $papel; cantidad = 5 }, @{ descripcion = "Archivadores de palanca"; cantidad = 12; sinPrecio = $true; codigoIva = "IVA21" }) }
+Paso "albaran $($juntos.numeroCompleto) con lo de dos pedidos de la distribuidora y $($directo.numeroCompleto) de la papeleria, sin pedido y con un precio pendiente"
 
 # Impuesto de los envases de plastico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
 # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aqui y vendidas fuera (A22).

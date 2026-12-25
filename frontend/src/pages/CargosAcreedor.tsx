@@ -15,9 +15,9 @@ const SITUACIONES: { valor: Situacion; nombre: string }[] = [
   { valor: "Todo", nombre: "Todo" }, { valor: "Facturado", nombre: "Ventas facturadas" }, { valor: "SinFacturar", nombre: "Ventas sin facturar" }, { valor: "Compras", nombre: "Compras recibidas" },
 ];
 type Origen = "Factura" | "Albaran" | "Recepcion";
-/** De qué documento es: cómo se llama, dónde está su ficha y la de su cliente o proveedor. Una recepción se ve en su pedido. */
+/** De qué documento es: cómo se llama, dónde está su ficha y la de su cliente o proveedor. */
 const ORIGENES: Record<Origen, { nombre: string; ruta: string; tercero: string }> = {
-  Factura: { nombre: "", ruta: "/facturas", tercero: "/clientes" }, Albaran: { nombre: "Albarán ", ruta: "/albaranes", tercero: "/clientes" }, Recepcion: { nombre: "Recepción ", ruta: "/pedidos-compra", tercero: "/proveedores" },
+  Factura: { nombre: "", ruta: "/facturas", tercero: "/clientes" }, Albaran: { nombre: "Albarán ", ruta: "/albaranes", tercero: "/clientes" }, Recepcion: { nombre: "Albarán de compra ", ruta: "/albaranes-compra", tercero: "/proveedores" },
 };
 /** Cómo se le ha cobrado al cliente. */
 const AL_CLIENTE: Record<DestinoCargo, string> = { Aparte: "Aparte", EnElPrecio: "En el precio", SoloCoste: "Sin repercutir", Suplido: "Suplido" };

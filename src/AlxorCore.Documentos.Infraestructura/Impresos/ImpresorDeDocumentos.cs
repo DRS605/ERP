@@ -90,6 +90,12 @@ internal sealed class GeneradorPdfPedidoCompraQuestPdf(ImpresorDeDocumentos impr
     public byte[] Generar(IReadOnlyList<PedidoCompraImpreso> pedidos, EmpresaDto emisor) => impresor.Pdf(pedidos.Select(p => (VistasDeDocumentos.De(p, emisor), p.Ajuste)).ToList());
 }
 
+/// <summary>Los albaranes de compra: lo recibido del proveedor con sus lotes, el transporte y, si se piden valorados, los precios y los totales con IVA.</summary>
+internal sealed class GeneradorPdfAlbaranCompraQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfAlbaranCompra
+{
+    public byte[] Generar(IReadOnlyList<AlbaranCompraImpreso> albaranes, EmpresaDto emisor) => impresor.Pdf(albaranes.Select(a => (VistasDeDocumentos.De(a, emisor), a.Ajuste)).ToList());
+}
+
 /// <summary>El justificante de una devolución: lo que vuelve y por qué. No lleva importes.</summary>
 internal sealed class GeneradorPdfDevolucionVentaQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfDevolucionVenta
 {

@@ -2,7 +2,7 @@
 // propone para cada una según las condiciones del proveedor.
 import { useEffect, useState } from "react";
 import { api } from "./cliente";
-import { nuevaClave } from "./articulos";
+import { nuevaClave, type SeguimientoArticulo } from "./articulos";
 import { escrito as o, NINGUNO } from "./cabeceraVenta";
 import type { CargoDeLinea, CargoEscrito } from "./cargosVenta";
 import type { ArticuloLeido } from "./codigosBarras";
@@ -12,6 +12,7 @@ import { hoyIso } from "./hoy";
 import { impuestoDeCompra, ivaGeneral, type Impuesto } from "./impuestos";
 import { cuerpoMoneda, monedaEscrita, type ConMoneda } from "./moneda";
 import { ivaDeCompra, type TipoIvaEmpresa } from "./regimenIva";
+import { usePorId } from "./porId";
 import { numeroDeTexto } from "./tabla";
 import type { CondicionPortes, Proveedor } from "./tipos";
 import { cantidadCon, mismaUnidad, unidadPara } from "./unidades";
@@ -135,6 +136,7 @@ export interface ParaPedidoCompra {
 export interface ProductoCompra {
   id: string; referencia: string; nombre: string; precioCompra?: number; seCompra?: boolean; codigoIva?: string; codigoIvaCompra?: string | null;
   unidad?: string; unidadCompra?: string | null; factorCompra?: number; unidades?: { unidad: string; factor: number }[] | null;
+  seguimiento?: SeguimientoArticulo; vidaUtilDias?: number | null; diasMinimosVida?: number | null;
 }
 
 /** Lo que se propone al pedir un artículo a un proveedor (GET /compras/precio). Los precios, en la moneda del pedido y por `unidad`. */
@@ -150,18 +152,15 @@ export interface PropuestaCompra {
 export interface CambioPrecio { lineaId: string; productoId: string; articulo: string; unidad: string; anterior: number | null; nuevo: number; }
 export interface CambiosPrecio { actualizar: boolean; cambios: CambioPrecio[]; }
 
-/** Una línea que se está escribiendo. */
-export interface LineaForm {
+/** Una línea de un documento de compra que se está escribiendo. */
+export interface LineaEscrita {
   clave: string;
-  /** La línea guardada que se cambia. Sin ella, es nueva. */
-  guardada?: LineaPedido;
   /** Su artículo, si se acaba de elegir; el de una guardada se lee aparte. */
   articulo?: ProductoCompra;
   /** Vacío: el que le toca por el proveedor y el artículo. */
   codigoIva?: string;
-  /** Dónde y cuándo entra. Vacío: como el pedido. */
+  /** Dónde entra. Vacío: como el documento. */
   almacenId?: string;
-  fechaPrevista?: string;
   productoId: string;
   descripcion: string;
   referencia: string;
@@ -175,16 +174,25 @@ export interface LineaForm {
   propuesta: PropuestaCompra | null;
   /** Se está preguntando el precio de lo que hay escrito. */
   leyendo: boolean;
+  /** Su precio viene de otro documento en la moneda de este: no se convierte. */
+  enSuMoneda?: boolean;
+}
+/** Una de un pedido. */
+export interface LineaForm extends LineaEscrita {
+  /** La línea guardada que se cambia. Sin ella, es nueva. */
+  guardada?: LineaPedido;
+  /** Cuándo entra. Vacío: como el pedido. */
+  fechaPrevista?: string;
 }
 
-export const lineaVacia = (): LineaForm => ({
+export const lineaVacia = (): LineaEscrita => ({
   clave: nuevaClave(), productoId: "", descripcion: "", referencia: "", cantidad: "1", unidad: "", precioUnitario: "", descuento: "", aMano: {}, propuesta: null, leyendo: false,
 });
 
 /** Los decimales de un precio de compra: 12,35 € cada mil unidades son 0,01235 € cada una. */
 export const DECIMALES_PRECIO = 6;
 const redondear = (n: number, decimales: number) => Math.round((n + Number.EPSILON) * 10 ** decimales) / 10 ** decimales;
-const precioTexto = (n: number) => String(redondear(n, DECIMALES_PRECIO));
+export const precioTexto = (n: number) => String(redondear(n, DECIMALES_PRECIO));
 /** El precio de una línea, con los decimales que tenga. */
 export const eurLinea = (n: number) => eurPrecio(n, DECIMALES_PRECIO);
 
@@ -209,28 +217,29 @@ export const textoDescuento = (uno?: number, dos?: number) => (uno || dos ? [uno
 
 const conDescuento = (precio: number, [uno, dos]: [number, number]) => precio * (1 - uno / 100) * (1 - dos / 100);
 
-/** Lo que suma una línea, sin lo que ya no se espera, con sus descuentos y redondeada al céntimo. */
-export function importeLinea(l: LineaForm): number {
-  return redondear(((Number(l.cantidad) || 0) - (l.guardada?.cantidadAnulada ?? 0)) * conDescuento(Number(l.precioUnitario) || 0, leerDescuento(l.descuento) ?? [0, 0]), 2);
-}
+/** Lo que suma una línea, con sus descuentos y redondeada al céntimo. @param sin Lo que ya no se espera de ella. */
+export const importeEscrito = (l: Pick<LineaEscrita, "cantidad" | "precioUnitario" | "descuento">, sin = 0): number =>
+  redondear(((Number(l.cantidad) || 0) - sin) * conDescuento(Number(l.precioUnitario) || 0, leerDescuento(l.descuento) ?? [0, 0]), 2);
+/** Lo de una de un pedido, sin lo que ya no se espera. */
+export const importeLinea = (l: LineaForm): number => importeEscrito(l, l.guardada?.cantidadAnulada);
 
 /** Elegir el artículo de una línea: con lo de su ficha mientras llega lo del proveedor. */
-export function conArticulo(l: LineaForm, p: ProductoCompra | undefined): LineaForm {
-  const base: LineaForm = { ...l, articulo: undefined, aMano: {}, propuesta: null, leyendo: false, referencia: "", descuento: "", codigoIva: "" };
+export function conArticulo<L extends LineaEscrita>(l: L, p: ProductoCompra | undefined): L {
+  const base: L = { ...l, articulo: undefined, aMano: {}, propuesta: null, leyendo: false, referencia: "", descuento: "", codigoIva: "" };
   if (!p) return { ...base, productoId: "", unidad: "" };
   const unidad = p.unidadCompra ?? p.unidad ?? "";
   return { ...base, productoId: p.id, articulo: p, descripcion: p.nombre, unidad, precioUnitario: p.precioCompra != null ? precioTexto(p.precioCompra * factorDeProducto(p, unidad)) : "" };
 }
 
 /** Cambiar la unidad: un precio escrito a mano pasa a la nueva (1,50 € la caja de 6 son 0,25 € la botella). */
-export function conUnidad(l: LineaForm, unidad: string, p: ProductoCompra | undefined): LineaForm {
+export function conUnidad<L extends LineaEscrita>(l: L, unidad: string, p: ProductoCompra | undefined): L {
   const factor = factorDeProducto(p, unidad) / factorDeProducto(p, l.unidad);
   const precioUnitario = p && l.precioUnitario !== "" && factor !== 1 ? precioTexto(Number(l.precioUnitario) * factor) : l.precioUnitario;
   return { ...l, unidad, precioUnitario, aMano: { ...l.aMano, unidad: true } };
 }
 
 /** Pone en la línea lo que propone el proveedor, menos lo que el usuario ha escrito. */
-export function conPropuesta(l: LineaForm, propuesta: PropuestaCompra | null): LineaForm {
+export function conPropuesta<L extends LineaEscrita>(l: L, propuesta: PropuestaCompra | null): L {
   if (!propuesta) return { ...l, propuesta, leyendo: false };
   return {
     ...l, propuesta, leyendo: false,
@@ -254,7 +263,7 @@ export function conLeido(lineas: LineaForm[], leido: ArticuloLeido): LineaForm[]
 }
 
 /** Si lo que se pide no llega a lo que sirve el proveedor, o no es uno de sus múltiplos, lo que habría que pedirle, en su unidad. */
-export function cantidadQueSirve(l: LineaForm, p: ProductoCompra | undefined): { cantidad: number; unidad: string } | null {
+export function cantidadQueSirve(l: LineaEscrita, p: ProductoCompra | undefined): { cantidad: number; unidad: string } | null {
   const x = l.propuesta;
   const pedida = Number(l.cantidad) || 0;
   if (!x || pedida <= 0) return null;
@@ -289,10 +298,10 @@ export function cuerpoLinea(l: LineaForm, n: number) {
   };
 }
 
-/** Las que ya se pueden calcular. Con un descuento que no se entiende, ninguna: primero se corrige. */
-export function lineasPorCalcular(lineas: LineaForm[]): LineaCompraPorCalcular[] {
+/** Las que ya se pueden calcular. Con un descuento que no se entiende, ninguna: primero se corrige. @param cuerpo Lo que se manda de una. */
+export function lineasPorCalcular<L extends LineaEscrita = LineaForm>(lineas: L[], cuerpo: (l: L, n: number) => object = cuerpoLinea): LineaCompraPorCalcular[] {
   const suyas = lineas.map((l, i) => ({ l, i })).filter(({ l }) => Number(l.cantidad) > 0 && (l.productoId || l.descripcion.trim()));
-  return suyas.some(({ l }) => !leerDescuento(l.descuento)) ? [] : suyas.map(({ l, i }) => ({ i, clave: l.clave, cuerpo: cuerpoLinea(l, i + 1) }));
+  return suyas.some(({ l }) => !leerDescuento(l.descuento)) ? [] : suyas.map(({ l, i }) => ({ i, clave: l.clave, cuerpo: cuerpo(l, i + 1) }));
 }
 
 /** Una línea guardada, para cambiarla: lo que tiene no lo mueve la propuesta del proveedor. */
@@ -316,14 +325,14 @@ const copiaDeLineasCompra = (p: Pedido): LineaForm[] => p.lineas.map((l) => ({
 }));
 
 /** El precio lo ha puesto una persona: no vuelve de las condiciones del proveedor. */
-export const conPrecioPropio = (l: LineaForm) => Number(l.precioUnitario) > 0 && (!l.productoId || !!l.aMano.precio);
+export const conPrecioPropio = (l: LineaEscrita) => !l.enSuMoneda && Number(l.precioUnitario) > 0 && (!l.productoId || !!l.aMano.precio);
 /** Las líneas en otra moneda. Las que siguen al proveedor se quedan como están: traen su precio de nuevo. */
-export const lineasCompraEnOtraMoneda = (lineas: LineaForm[], factor: number): LineaForm[] =>
+export const lineasCompraEnOtraMoneda = <L extends LineaEscrita>(lineas: L[], factor: number): L[] =>
   lineas.map((l) => (conPrecioPropio(l) ? { ...l, precioUnitario: precioTexto(Number(l.precioUnitario) * factor), propuesta: null } : l));
 
 /** Lo que impide guardar el pedido. */
-export function faltaEnCompra(lineas: LineaForm[]): string {
-  if (lineas.length === 0) return "El pedido no tiene líneas.";
+export function faltaEnCompra(lineas: LineaEscrita[], documento = "El pedido"): string {
+  if (lineas.length === 0) return `${documento} no tiene líneas.`;
   const i = lineas.findIndex((l) => !l.descripcion.trim() || !(Number(l.cantidad) > 0));
   return i < 0 ? "" : `Línea ${i + 1}: ${lineas[i].descripcion.trim() ? `indica la cantidad de «${lineas[i].descripcion.trim()}»` : "indica la descripción"}.`;
 }
@@ -337,7 +346,7 @@ export interface ReglaIvaCompra {
   impuestos: Impuesto[];
 }
 /** El de una línea: el elegido; si el régimen del proveedor no es el general, el suyo; el de compra del artículo; y si no, el habitual del proveedor o el general. */
-export function ivaDeLineaCompra(l: LineaForm, articulo: ProductoCompra | null | undefined, { proveedor, tipos, impuestos }: ReglaIvaCompra): string {
+export function ivaDeLineaCompra(l: Pick<LineaEscrita, "codigoIva">, articulo: ProductoCompra | null | undefined, { proveedor, tipos, impuestos }: ReglaIvaCompra): string {
   if (l.codigoIva) return l.codigoIva;
   const delRegimen = proveedor?.regimenIva && proveedor.regimenIva !== "General" ? ivaDeCompra(proveedor, tipos) : null;
   const delArticulo = articulo && (articulo.codigoIvaCompra || (articulo.codigoIva && impuestoDeCompra(articulo.codigoIva, impuestos)?.codigo));
@@ -431,6 +440,12 @@ export function leerPropuesta(c: ConsultaPrecio): Promise<PropuestaCompra | null
   if (c.divisa) q.set("divisa", c.divisa);
   if (c.divisa && c.cambio) q.set("cambio", String(c.cambio));
   return api.get<PropuestaCompra>(`/compras/precio?${q}`).then((p) => (p && typeof p.precio === "number" ? p : null));
+}
+
+/** El artículo de cada línea: el que se acaba de elegir o, si no, el que se lee. */
+export function useArticulosDeLineas(lineas: LineaEscrita[]): <L extends LineaEscrita>(l: L) => ProductoCompra | undefined {
+  const leidos = usePorId<ProductoCompra>(lineas.filter((l) => !l.articulo).map((l) => l.productoId), (id) => `/productos/${id}`);
+  return (l) => l.articulo ?? leidos.get(l.productoId) ?? undefined;
 }
 
 /** Pregunta el precio cuando cambia lo que se pide, sin preguntar por cada tecla, y descarta las respuestas atrasadas. */
