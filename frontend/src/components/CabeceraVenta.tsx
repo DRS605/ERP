@@ -69,7 +69,7 @@ export function CampoFormaPago({ form, poner, maestros: { formasPago }, delClien
   return <Campo etiqueta="Forma de pago" id="dv_pago"><SelectorMaestro id="dv_pago" valor={form.formaPagoId} opciones={formasPago} onCambio={(formaPagoId) => poner({ formaPagoId })} vacioTexto={laDelCliente(delCliente, !!form.facturarAId)} /></Campo>;
 }
 
-export function CampoCentro({ form, poner, maestros: { centros } }: De<"centroCosteId">) {
+export function CampoCentro({ form, poner, maestros: { centros } }: Omit<De<"centroCosteId">, "maestros"> & { maestros: Pick<MaestrosVenta, "centros"> }) {
   return centros.length === 0 && !form.centroCosteId ? null : (
     <Campo etiqueta="Centro de coste" id="dv_centro"><SelectorCentroCoste id="dv_centro" centros={centros} valor={form.centroCosteId} onCambio={(centroCosteId) => poner({ centroCosteId })} vacio="Según artículo" /></Campo>
   );
@@ -88,7 +88,7 @@ export function CamposDestino({ form, poner, maestros: { transportistas }, direc
   );
 }
 
-export function CampoIncoterm({ form, poner, ancho }: Omit<PropsCabecera, "maestros"> & { ancho?: 2 | 3 }) {
+export function CampoIncoterm({ form, poner, ancho }: { form: Pick<CabeceraVenta, "incoterm">; poner: (cambio: { incoterm: string }) => void; ancho?: 2 | 3 }) {
   return (
     <Campo etiqueta="Incoterm" id="dv_incoterm" ancho={ancho}>
       <select id="dv_incoterm" value={form.incoterm} onChange={(e) => poner({ incoterm: e.target.value })}>
@@ -105,7 +105,7 @@ export const CamposEnvio = ({ direcciones, ...suyos }: PropsCabecera & { direcci
 );
 
 /** @param salen Dónde se leen las observaciones: «en el albarán y en su factura». */
-export function CamposNotas({ form, poner, salen }: Omit<PropsCabecera, "maestros"> & { salen: string }) {
+export function CamposNotas({ form, poner, salen }: { form: Pick<CabeceraVenta, "observaciones" | "notasInternas">; poner: (cambio: { observaciones: string } | { notasInternas: string }) => void; salen: string }) {
   return (
     <div className="rejilla">
       <Campo etiqueta={`Observaciones ${salen}`} id="dv_obs" ancho={6}><textarea id="dv_obs" rows={5} value={form.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} /></Campo>

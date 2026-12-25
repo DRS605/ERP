@@ -115,6 +115,20 @@ export function ivaDeCompra(
   return elegido?.codigo ?? propio;
 }
 
+/** La empresa está en recargo de equivalencia: sus proveedores se lo cobran. */
+export function useEmpresaEnRecargo(activo: boolean): boolean {
+  const [conRecargo, setConRecargo] = useState(false);
+  useEffect(() => {
+    if (!activo) return;
+    let vigente = true;
+    api.get<{ regimenIva?: string }>("/empresas/actual").then((e) => vigente && setConRecargo(e?.regimenIva === "RecargoEquivalencia")).catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [activo]);
+  return conRecargo;
+}
+
 /** Nombre del régimen de un proveedor. */
 export function nombreRegimenProveedor(regimen: RegimenIvaProveedor | undefined | null): string {
   return REGIMENES_IVA_PROVEEDOR.find((r) => r.valor === regimen)?.nombre ?? "General";

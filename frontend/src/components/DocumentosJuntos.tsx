@@ -6,7 +6,7 @@ import { Confirmacion } from "./BajaTercero";
 import { Enlace } from "./Enlace";
 import { OtrosDisenos } from "./OtrosDisenos";
 
-export interface DocumentoElegido { id: string; numeroCompleto: string; clienteNombre: string }
+export interface DocumentoElegido { id: string; numeroCompleto: string; /** De quién es: el cliente o, en una compra, el proveedor. */ clienteNombre: string }
 interface NoEnviado extends DocumentoElegido { motivo: string }
 
 /** De cada clase de documento, su ruta en la API y en la pantalla, y cómo se nombra. */
@@ -18,6 +18,10 @@ const CLASES = {
   pedido: {
     tipo: "PedidoVenta", api: "/pedidos-venta", ficha: "/pedidos-venta", archivo: (n: string) => `pedido-${n}`, varios: "pedidos", el: "el pedido", uno: "1 pedido enviado", muchos: "pedidos enviados", juntos: "Imprimir en un PDF",
     fallo: "1 no enviado:", cada: "Cada pedido se envía a los emails para pedidos de su cliente.", emails: "emails para pedidos",
+  },
+  pedidoCompra: {
+    tipo: "PedidoCompra", api: "/compras/pedidos", ficha: "/pedidos-compra", archivo: (n: string) => `pedido-${n}`, varios: "pedidos", el: "el pedido", uno: "1 pedido enviado", muchos: "pedidos enviados", juntos: "Imprimir en un PDF",
+    fallo: "1 no enviado:", cada: "Cada pedido se envía a los emails para pedidos de su proveedor.", emails: "emails para pedidos",
   },
   factura: {
     tipo: "Factura", api: "/facturas", ficha: "/facturas", archivo: (n: string) => n, varios: "facturas", el: "la factura", uno: "1 factura enviada", muchos: "facturas enviadas", juntos: "Imprimir en un PDF",
@@ -31,9 +35,13 @@ const CLASES = {
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : "No se ha podido generar.");
 
-/** Lo que se hace con varios documentos a la vez: imprimirlos en un solo PDF o mandar cada uno a su cliente. */
-/** @param onEnviados Después de enviarlos todos. */
-export function DocumentosJuntos({ clase, documentos, onEnviados }: { clase: keyof typeof CLASES; documentos: DocumentoElegido[]; onEnviados?: () => void }) {
+/** Lo que se hace con varios documentos a la vez: imprimirlos en un solo PDF o mandar cada uno a su cliente o proveedor. */
+/**
+ * @param sinEnviar Solo se pueden imprimir.
+ * @param onEnviados Después de enviarlos todos.
+ * @param onIntento Después de enviarlos, aunque alguno haya fallado.
+ */
+export function DocumentosJuntos({ clase, documentos, sinEnviar, onEnviados, onIntento }: { clase: keyof typeof CLASES; documentos: DocumentoElegido[]; sinEnviar?: boolean; onEnviados?: () => void; onIntento?: () => void }) {
   const c = CLASES[clase];
   const toast = useToast();
   const [imprimiendo, setImprimiendo] = useState(false);
@@ -72,15 +80,16 @@ export function DocumentosJuntos({ clase, documentos, onEnviados }: { clase: key
     const faltan = van.length - hechos;
     if (bien > 0) toast(`${bien === 1 ? c.uno : `${bien} ${c.muchos}`}${faltan > 0 ? `; ${faltan} sin enviar` : ""}.`, "ok");
     if (malos.length === 0 && faltan === 0) onEnviados?.();
+    onIntento?.();
   }
 
   return (
     <>
       <button type="button" className="btn small secondary" disabled={imprimiendo || documentos.length === 0} onClick={() => void imprimir()}>{imprimiendo ? "Preparando el PDF…" : documentos.length > 1 ? c.juntos : "Imprimir"}</button>
       {documentos.length > 0 && <OtrosDisenos tipo={c.tipo} onElegir={(diseno) => void imprimir(diseno)} />}
-      {enviando === null
+      {!sinEnviar && (enviando === null
         ? <button type="button" className="btn small secondary" disabled={documentos.length === 0} onClick={() => setPreguntando(true)}>Enviar por correo</button>
-        : <span role="status">Enviando {enviando + 1} de {documentos.length}… <button type="button" className="btn small terciario" onClick={() => { parar.current = true; }}>Parar</button></span>}
+        : <span role="status">Enviando {enviando + 1} de {documentos.length}… <button type="button" className="btn small terciario" onClick={() => { parar.current = true; }}>Parar</button></span>)}
       {fallos.length > 0 && (
         <div className="aviso error" role="alert">
           {fallos.length === 1 ? c.fallo : `${fallos.length} no enviados:`}

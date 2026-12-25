@@ -55,7 +55,7 @@ export const EN_EUROS: MonedaEnUso = { divisa: EURO, aplicado: 1 };
 export const ContextoMoneda = createContext<MonedaEnUso>(EN_EUROS);
 export const useMonedaEnUso = () => useContext(ContextoMoneda);
 /** «USD · 1 € = 1,0850 USD, acordado con el cliente». Vacío si va en euros. */
-export const textoMoneda = (d: ConMoneda) => (esEuro(d.divisa) ? "" : [d.divisa, d.cambio && `${textoCambio(d.cambio, d.divisa!)}${d.cambioPactado ? ", acordado con el cliente" : ""}`].filter(Boolean).join(" · "));
+export const textoMoneda = (d: ConMoneda, con = "el cliente") => (esEuro(d.divisa) ? "" : [d.divisa, d.cambio && `${textoCambio(d.cambio, d.divisa!)}${d.cambioPactado ? `, acordado con ${con}` : ""}`].filter(Boolean).join(" · "));
 /** La de un documento guardado que no se está cambiando. */
 export const monedaDe = (d: ConMoneda): MonedaEnUso => (esEuro(d.divisa) ? EN_EUROS : { divisa: d.divisa!, aplicado: d.cambio ?? null });
 
@@ -126,12 +126,12 @@ export const lineasEnOtraMoneda = (lineas: LineaEnAlbaran[], factor: number): Li
 /** Los cargos y abonos en otra moneda; los tantos por ciento son los mismos. */
 export const cargosEnOtraMoneda = (cargos: CargoEscrito[], factor: number): CargoEscrito[] => cargos.map((c) => (conValor(c) ? { ...c, valor: String(redondear(Number(c.valor) * factor, c.calculo === "Importe" ? 2 : 4)) } : c));
 
-/** Pasa un documento a otra moneda: los precios de tarifa se vuelven a pedir, y los puestos a mano y los cargos se convierten. */
-export function useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fecha, guardada }: {
-  form: { lineas: LineaEnAlbaran[] };
+/** Pasa un documento a otra moneda y convierte lo que se haya escrito en la que tenía. */
+export function usePasoADivisa({ hayImportes, convertir, poner, moneda, fecha, guardada }: {
+  /** Hay importes puestos por una persona, que no vuelven a pedirse; y si es para avisar de que se han convertido. */
+  hayImportes: () => { algunos: boolean; avisar: boolean };
+  convertir: (factor: number) => void;
   poner: (cambio: MonedaEscrita) => void;
-  setLineas: (cambio: (antes: LineaEnAlbaran[]) => LineaEnAlbaran[]) => void;
-  cargos: Pick<ControlCargos, "lista" | "cambiar">;
   moneda: MonedaDeVenta;
   fecha: string;
   guardada?: MonedaGuardada;
@@ -142,18 +142,38 @@ export function useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fech
     // Al volver a la que tenía vuelve también su cambio.
     const laSuya = guardada?.divisa === divisa && !esEuro(divisa);
     const cambio = esEuro(divisa) ? "" : acordado || (laSuya ? monedaEscrita(guardada).cambio : DEL_DIA);
-    const [precios, valores] = [form.lineas.some(conPrecioPropio), cargos.lista.some(conValor)];
-    if (!precios && !valores) return poner({ divisa, cambio });
+    const { algunos, avisar } = hayImportes();
+    if (!algunos) return poner({ divisa, cambio });
     const nuevo = esEuro(divisa) ? 1 : Number(cambio) > 0 ? Number(cambio) : laSuya && guardada.fecha === fecha ? guardada.cambio ?? null : (await leerCambio(divisa, fecha))?.porEuro ?? null;
     const factor = nuevo && moneda.aplicado ? nuevo / moneda.aplicado : null;
     poner({ divisa, cambio });
-    if (factor !== null) {
+    if (factor !== null) convertir(factor);
+    if (factor === null) toast(`Los precios existentes conservan su importe, ahora en ${enPalabras(divisa)}. Revísalos.`, "err");
+    else if (avisar) toast(`Los precios existentes se han convertido a ${enPalabras(divisa)}.`);
+  };
+}
+
+/** Pasa un documento de venta a otra moneda: los precios de tarifa se vuelven a pedir, y los puestos a mano y los cargos se convierten. */
+export function useCambioDeDivisa({ form, setLineas, cargos, ...resto }: {
+  form: { lineas: LineaEnAlbaran[] };
+  poner: (cambio: MonedaEscrita) => void;
+  setLineas: (cambio: (antes: LineaEnAlbaran[]) => LineaEnAlbaran[]) => void;
+  cargos: Pick<ControlCargos, "lista" | "cambiar">;
+  moneda: MonedaDeVenta;
+  fecha: string;
+  guardada?: MonedaGuardada;
+}) {
+  return usePasoADivisa({
+    ...resto,
+    hayImportes: () => {
+      const precios = form.lineas.some(conPrecioPropio);
+      return { algunos: precios || cargos.lista.some(conValor), avisar: precios || cargos.lista.some((c) => conValor(c) && !c.porDefecto) };
+    },
+    convertir: (factor) => {
       setLineas((ls) => lineasEnOtraMoneda(ls, factor));
       cargos.cambiar((cs) => cargosEnOtraMoneda(cs, factor));
-    }
-    if (factor === null) toast(`Los precios existentes conservan su importe, ahora en ${enPalabras(divisa)}. Revísalos.`, "err");
-    else if (precios || cargos.lista.some((c) => conValor(c) && !c.porDefecto)) toast(`Los precios existentes se han convertido a ${enPalabras(divisa)}.`);
-  };
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------- La que le toca

@@ -1,277 +1,167 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { almacenesDeEntrada, leerAlmacenes } from "../lib/almacenes";
+import { EnSuMoneda } from "../components/CampoDivisa";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
+import { DocumentosJuntos } from "../components/DocumentosJuntos";
+import { FichaEnPagina } from "../components/Ficha";
+import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
+import { leerAlmacenes } from "../lib/almacenes";
 import { api } from "../lib/cliente";
+import { consultaDe } from "../lib/documentosAlmacen";
+import { eur, fecha } from "../lib/format";
 import type { Almacen } from "../lib/movimientosStock";
+import {
+  ESTADOS_FILTRO_COMPRA, filtrosCompraApi, filtrosDeCompra, situacionDeCompra, type FiltrosPedidosCompra, type ListaPedidosCompra, type ResumenPedidoCompra,
+} from "../lib/pedidosCompra";
+import { redondear } from "../lib/redondeo";
+import { RutaFicha, useConsulta, useFichaDeLista } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
+import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
-import { eur, fecha, cantidad } from "../lib/format";
-import { DataTable, type Columna } from "../components/DataTable";
-import { Modal } from "../components/Modal";
-import { NuevoPedidoCompra } from "../components/NuevoPedidoCompra";
-import { AlbaranesDePedido } from "../components/AlbaranesDePedido";
-import { RecibirPedidoCompra } from "../components/RecibirPedidoCompra";
-import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
-import type { EtiquetaPedida } from "../lib/etiquetas";
-import { PORTES_COMPRA } from "../lib/comercioExterior";
-import { etiquetaImpuesto, impuestosDeCompra, useImpuestos } from "../lib/impuestos";
-import { SelectorIva } from "../components/SelectorIva";
-import { ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
-import { eurLinea, textoDescuento, type LineaPedido, type Pedido, type ProductoCompra } from "../lib/pedidosCompra";
-import type { Opcion, Proveedor } from "../lib/tipos";
-import { cantidadCon } from "../lib/unidades";
-import { hoyIso } from "../lib/hoy";
+import { FichaPedidoCompra } from "./FichaPedidoCompra";
+import { NuevoPedidoCompra } from "./NuevoPedidoCompra";
 
-/** Lo que se registraría al facturar ahora el pedido (GET /compras/pedidos/{id}/propuesta-factura). */
-interface PropuestaFactura {
-  porcentajeIrpf: number; base: number; cuota: number;
-  impuestos: { codigoIva: string; nombre: string; porcentaje: number; base: number; cuota: number }[];
-}
-interface FacturaForm { numeroFacturaProveedor: string; fechaFactura: string; codigoIva: string; porcentajeIrpf: string; }
+const unaLinea = (nombre: string | null | undefined) => nombre && <span className="una-linea" title={nombre}>{nombre}</span>;
+const ENVIADO = { No: "", Si: "Enviado", Cambiado: "Modificado tras el envío" };
 
-/** Cantidad con su unidad; una línea antigua o libre puede no llevarla. */
-const conUnidad = (n: number, l: LineaPedido) => cantidadCon(n, l.unidad);
-
-/** Con alguna recepción, la factura cubre solo lo recibido y aún sin facturar. */
-function conRecepciones(p: Pedido) {
-  return p.lineas.some((l) => l.cantidadRecibida > 0);
-}
-
-function estadoPill(e: string) {
-  const map: Record<string, string> = { Borrador: "", Confirmado: "ok", Recibido: "ok", Facturado: "ok", Cancelado: "err", PendienteAprobacion: "" };
-  const txt: Record<string, string> = { PendienteAprobacion: "Pend. aprobación" };
-  return <span className={`pill ${map[e] ?? ""}`}>{txt[e] ?? e}</span>;
-}
-
+/** Los pedidos de compra: qué se ha pedido a los proveedores, para cuándo y qué falta por recibir o facturar. Cada uno se abre a página completa (/pedidos-compra/{id}). */
 export function PedidosCompra() {
   const toast = useToast();
-  const [pedidos, setPedidos] = useState<Pedido[] | null>(null);
-  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
-  const [productos, setProductos] = useState<ProductoCompra[]>([]);
-  const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
+  const inicial = useConsulta();
+  const [lista, setLista] = useState<ListaPedidosCompra | null>(null);
   const [error, setError] = useState("");
+  const [filtros, setFiltros] = useState<FiltrosPedidosCompra>(() => filtrosDeCompra(inicial));
+  const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
+  const [compradores, setCompradores] = useState<Opcion[]>([]);
+  const [elegidos, setElegidos] = useState<Set<string>>(new Set());
+  const puede = sesion.tienePermiso("compra.gestionar");
 
-  const [nuevo, setNuevo] = useState(false);
-  const [transportistas, setTransportistas] = useState<Opcion[]>([]);
-  const [tiposIva, setTiposIva] = useState<TipoIvaEmpresa[]>([]);
-
-  const [detalle, setDetalle] = useState<Pedido | null>(null);
-  const [recibir, setRecibir] = useState<Pedido | null>(null);
-  const [etiquetar, setEtiquetar] = useState<EtiquetaPedida[]>([]);
-  const [facturando, setFacturando] = useState<Pedido | null>(null);
-  const [facForm, setFacForm] = useState<FacturaForm>({ numeroFacturaProveedor: "", fechaFactura: hoyIso(), codigoIva: "", porcentajeIrpf: "0" });
-  const [propuesta, setPropuesta] = useState<PropuestaFactura | null>(null);
-  const [errorPropuesta, setErrorPropuesta] = useState("");
-  const { impuestos } = useImpuestos(facturando !== null);
-
+  const consulta = consultaDe(filtrosCompraApi(filtros));
   const cargar = useCallback(() => {
-    api.get<Pedido[]>("/compras/pedidos").then(setPedidos).catch((e: Error) => setError(e.message));
-  }, []);
+    let vigente = true;
+    api.get<ListaPedidosCompra>(`/compras/pedidos/lista${consulta}`)
+      .then((l) => { if (vigente) { setLista({ pedidos: l?.pedidos ?? [], hayMas: !!l?.hayMas }); setError(""); } })
+      .catch((e: Error) => vigente && setError(e.message));
+    return () => {
+      vigente = false;
+    };
+  }, [consulta]);
+  // Al escribir se busca cuando se para, no en cada letra.
   useEffect(() => {
-    cargar();
-    api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
-    api.get<ProductoCompra[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    void leerAlmacenes().then((l) => setAlmacenes(almacenesDeEntrada(l)));
-    api.get<TipoIvaEmpresa[]>("/tipos-iva").then((t) => setTiposIva(Array.isArray(t) ? t : [])).catch(() => setTiposIva([]));
-    api.get<Opcion[]>("/transportistas").then((t) => setTransportistas(Array.isArray(t) ? t : [])).catch(() => setTransportistas([]));
+    let parar: (() => void) | undefined;
+    const espera = setTimeout(() => { parar = cargar(); }, filtros.texto ? 250 : 0);
+    return () => {
+      clearTimeout(espera);
+      parar?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cargar]);
-
-  const nombreProv = useMemo(() => new Map(proveedores.map((p) => [p.id, p.nombre])), [proveedores]);
-  const fichaProv = useMemo(() => new Map(proveedores.map((p) => [p.id, p])), [proveedores]);
-  const opcionesIva = useMemo(() => {
-    const catalogo = ivasDeCompra(tiposIva);
-    return catalogo.length ? catalogo : impuestosDeCompra(impuestos);
-  }, [tiposIva, impuestos]);
-  // Base y cuota de cada tipo antes de registrar, para cotejarlas con la factura del proveedor.
-  const idFacturando = facturando?.id;
   useEffect(() => {
-    if (!idFacturando) return;
-    let vivo = true;
-    setErrorPropuesta("");
-    api.get<PropuestaFactura>(`/compras/pedidos/${idFacturando}/propuesta-factura${facForm.codigoIva ? `?codigoIva=${encodeURIComponent(facForm.codigoIva)}` : ""}`)
-      .then((p) => { if (vivo) setPropuesta(p); })
-      .catch((e: Error) => { if (vivo) { setPropuesta(null); setErrorPropuesta(e.message); } });
-    return () => { vivo = false; };
-  }, [idFacturando, facForm.codigoIva]);
-  // Cada tipo de IVA es un gasto y redondea su retención, como al registrar.
-  const retencion = (propuesta?.impuestos ?? []).reduce((t, i) => t + Math.round(i.base * (Number(facForm.porcentajeIrpf) || 0)) / 100, 0);
-  const nombreTransportista = (id: string) => transportistas.find((t) => t.id === id)?.nombre;
+    void leerAlmacenes().then(setAlmacenes);
+    api.get<Opcion[]>("/compras/pedidos/compradores").then((l) => setCompradores(Array.isArray(l) ? l : [])).catch(() => undefined);
+  }, []);
 
-  const quienEs = (p: Pedido) => p.proveedorTexto || (p.proveedorId ? nombreProv.get(p.proveedorId) ?? "Proveedor" : "—");
+  const pedidos = useMemo(() => lista?.pedidos ?? [], [lista]);
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista<{ id: string }>(lista && pedidos, {
+    // La ficha lee el pedido entero, esté o no en la lista.
+    cargar: (id) => Promise.resolve({ id }),
+    alFallar: (m) => toast(m, "err"),
+  });
 
-  async function accion(p: Pedido, verbo: "confirmar" | "cancelar") {
-    const r = await api.post<Pedido>(`/compras/pedidos/${p.id}/${verbo}`).catch((e: Error) => { toast(e.message, "err"); return null; });
-    if (!r) return;
-    toast(verbo === "confirmar" ? "Pedido confirmado." : "Pedido cancelado.", "ok");
-    setDetalle(null); cargar();
-  }
-  function abrirFacturar(p: Pedido) {
-    // El IVA lo reparte el servidor (régimen del proveedor o el de compra de cada artículo); la retención, de la ficha.
-    const prov = p.proveedorId ? fichaProv.get(p.proveedorId) : undefined;
-    setFacForm({
-      numeroFacturaProveedor: "", fechaFactura: hoyIso(),
-      codigoIva: "",
-      porcentajeIrpf: String(prov?.porcentajeIrpfDefecto ?? 0),
-    });
-    setPropuesta(null); setFacturando(p); setDetalle(null);
-  }
-  async function facturar() {
-    if (!facturando) return;
-    // El error lo muestra el propio diálogo (Modal) y lo deja abierto para corregir.
-    await api.post<Pedido>(`/compras/pedidos/${facturando.id}/facturar`, {
-      codigoIva: facForm.codigoIva || null,
-      porcentajeIrpf: Number(facForm.porcentajeIrpf) || 0,
-      numeroFacturaProveedor: facForm.numeroFacturaProveedor.trim() || null,
-      fechaFactura: facForm.fechaFactura || null,
-    });
-    const tipos = propuesta?.impuestos.length ?? 1;
-    toast(tipos > 1 ? `Pedido facturado: ${tipos} gastos, uno por tipo de IVA.` : "Pedido facturado.", "ok"); setFacturando(null); cargar();
-  }
-
-  const conDescuentos = detalle?.lineas.some((l) => l.descuento || l.descuento2);
-  const cols: Columna<Pedido>[] = [
-    { clave: "num", titulo: "Nº", render: (p) => <strong className="mono">{p.numeroCompleto}</strong> },
-    { clave: "prov", titulo: "Proveedor", render: (p) => quienEs(p) },
-    { clave: "fecha", titulo: "Fecha", render: (p) => fecha(p.fecha) },
-    { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (p) => <strong>{eur(p.total)}</strong> },
-    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (p) => estadoPill(p.estado) },
-  ];
+  const poner = (cambio: Partial<FiltrosPedidosCompra>) => {
+    setFiltros((f) => ({ ...f, ...cambio }));
+    setElegidos(new Set());
+  };
+  const columnas = useMemo<Columna<ResumenPedidoCompra>[]>(() => {
+    const marcar = (claves: string[], marcado: boolean) => setElegidos((antes) => marcarFilas(antes, claves, marcado));
+    return [
+      {
+        clave: "marca", titulo: "", cabecera: (visibles) => <MarcaFilas claves={visibles.map((p) => p.id)} elegidos={elegidos} onMarcar={marcar} etiqueta="Seleccionar todos" />,
+        render: (p) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[p.id]} elegidos={elegidos} onMarcar={marcar} etiqueta={`Seleccionar ${p.numeroCompleto}`} /></span>,
+      },
+      { clave: "fecha", titulo: "Fecha", valor: (p) => p.fecha, render: (p) => fecha(p.fecha) },
+      { clave: "numero", titulo: "Número", valor: (p) => p.numeroCompleto, render: (p) => <><strong className="mono entero">{p.numeroCompleto}</strong>{p.referencia && <span className="dato-menor entero">{p.referencia}</span>}</> },
+      { clave: "proveedor", titulo: "Proveedor", minimo: 150, valor: (p) => p.proveedorNombre, render: (p) => p.proveedorNombre },
+      { clave: "referencia", titulo: "Referencia del proveedor", soloExportar: true, valor: (p) => p.referencia ?? "", render: () => null },
+      { clave: "entrega", titulo: "Entrega", valor: (p) => p.fechaPrevista ?? "", render: (p) => (p.fechaPrevista ? <>{fecha(p.fechaPrevista)}{p.retrasado && <span className="dato-menor mal">Con retraso</span>}</> : "") },
+      {
+        clave: "estado", titulo: "Estado", filtro: "opciones", valor: (p) => situacionDeCompra(p).nombre,
+        render: (p) => <><span className={`pill ${situacionDeCompra(p).clase}`}>{situacionDeCompra(p).nombre}</span>{p.enviado !== "No" && <span className={`dato-menor${p.enviado === "Cambiado" ? " mal" : ""}`}>{ENVIADO[p.enviado]}</span>}</>,
+      },
+      { clave: "enviado", titulo: "Envío", soloExportar: true, valor: (p) => ENVIADO[p.enviado], render: () => null },
+      { clave: "comprador", titulo: "Comprador", filtro: "opciones", soloExportar: compradores.length < 2, valor: (p) => p.compradorNombre ?? "", render: (p) => unaLinea(p.compradorNombre) },
+      { clave: "almacen", titulo: "Almacén", soloExportar: true, valor: (p) => p.almacenNombre ?? "", render: () => null }, // Se busca arriba.
+      { clave: "pago", titulo: "Forma de pago", soloExportar: true, valor: (p) => p.formaPagoNombre ?? "", render: () => null },
+      // Lo cancelado no suma.
+      { clave: "base", titulo: "Base", numerica: true, valor: (p) => (p.situacion === "Cancelado" ? 0 : p.base), suma: (t) => eur(t), render: (p) => (p.situacion === "Cancelado" ? <s className="muted">{eur(p.base)}</s> : <>{eur(p.base)}<EnSuMoneda divisa={p.divisa} importe={p.baseDivisa} /></>) },
+      { clave: "recibir", titulo: "Por recibir", numerica: true, valor: (p) => p.porRecibir, suma: (t) => eur(t), render: (p) => (p.porRecibir !== 0 ? <strong>{eur(p.porRecibir)}</strong> : "") },
+      { clave: "facturar", titulo: "Por facturar", numerica: true, valor: (p) => p.porFacturar, suma: (t) => eur(t), render: (p) => (p.porFacturar !== 0 ? eur(p.porFacturar) : "") },
+    ];
+  }, [elegidos, compradores.length]);
+  const tabla = useTabla(columnas, pedidos);
+  const marcados = pedidos.filter((p) => elegidos.has(p.id));
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Pedidos de compra</h1>
-        <button className="btn" onClick={() => setNuevo(true)}>Nuevo pedido</button>
-      </div>
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {pedidos === null && !error && <p className="muted">Cargando…</p>}
-      {pedidos && (
-        <div className="tarjeta-lista">
-          <DataTable nombres={["pedido", "pedidos"]} exportarComo="pedidos-compra" columnas={cols} filas={pedidos} claveFila={(p) => p.id} onFila={setDetalle} vacio="No hay pedidos de compra." />
+    <>
+      <RutaFicha base="/pedidos-compra" {...ruta} />
+      {ficha?.registro ? (
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
+          <FichaPedidoCompra key={ficha.apertura} id={ficha.registro.id} onCerrar={cerrar} onCambio={cargar} />
+        </FichaEnPagina>
+      ) : ficha ? (
+        <FichaEnPagina>
+          <NuevoPedidoCompra key={ficha.apertura} consulta={ficha.consulta} onCerrar={cerrar}
+            onHecho={(p) => {
+              toast(p.estado === "Borrador" ? `Pedido ${p.numeroCompleto} guardado en borrador.` : p.estado === "PendienteAprobacion" ? `Pedido ${p.numeroCompleto} pendiente de aprobación.` : `Pedido ${p.numeroCompleto} confirmado.`, "ok");
+              cargar();
+              abrir({ id: p.id });
+            }} />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>Pedidos de compra</h1>
+            <div className="acciones-lista">{puede && <button type="button" className="btn small" onClick={() => abrir(null)}>+ Nuevo pedido</button>}</div>
+          </div>
+          <div className="acciones-lista filtros-lista">
+            <input className="buscador" type="search" aria-label="Buscar pedidos" placeholder="Buscar" value={filtros.texto} onChange={(e) => poner({ texto: e.target.value })} />
+            <select aria-label="Estado" value={filtros.estado} onChange={(e) => poner({ estado: e.target.value })}>
+              <option value="">Todos los estados</option>
+              {ESTADOS_FILTRO_COMPRA.map((x) => <option key={x.valor} value={x.valor}>{x.nombre}</option>)}
+            </select>
+            {almacenes.length > 1 && (
+              <select aria-label="Almacén" value={filtros.almacenId} onChange={(e) => poner({ almacenId: e.target.value })}>
+                <option value="">Todos los almacenes</option>
+                {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+              </select>
+            )}
+            {compradores.length > 1 && (
+              <select aria-label="Comprador" value={filtros.compradorId} onChange={(e) => poner({ compradorId: e.target.value })}>
+                <option value="">Todos los compradores</option>
+                {compradores.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              </select>
+            )}
+            <label className="entre-fechas">Desde <input type="date" value={filtros.desde} onChange={(e) => poner({ desde: e.target.value })} /></label>
+            <label className="entre-fechas">Hasta <input type="date" value={filtros.hasta} onChange={(e) => poner({ hasta: e.target.value })} /></label>
+            <label className="entre-fechas">Entrega hasta <input type="date" value={filtros.entregaHasta} onChange={(e) => poner({ entregaHasta: e.target.value })} /></label>
+          </div>
+          {marcados.length > 0 && (
+            <div className="barra-elegidos" role="toolbar" aria-label="Con los pedidos seleccionados">
+              <strong>{marcados.length} {marcados.length === 1 ? "seleccionado" : "seleccionados"} · {eur(redondear(marcados.reduce((t, p) => t + p.base, 0), 2))}</strong>
+              <DocumentosJuntos clase="pedidoCompra" sinEnviar={!puede} documentos={marcados.map((p) => ({ id: p.id, numeroCompleto: p.numeroCompleto, clienteNombre: p.proveedorNombre }))} onIntento={cargar} />
+              <button type="button" className="btn small ghost" onClick={() => setElegidos(new Set())}>Quitar la selección</button>
+            </div>
+          )}
+          {error && <p className="aviso error" role="alert">{error}</p>}
+          {lista === null && !error && <p className="muted">Cargando…</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
+          {lista && (
+            <div className="tarjeta-lista">
+              <DataTable tabla={tabla} nombres={["pedido", "pedidos"]} exportarComo="pedidos-compra" claveFila={(p) => p.id} onFila={(p) => abrir(p)}
+                vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "No hay pedidos de compra."} />
+            </div>
+          )}
         </div>
       )}
-
-      {nuevo && (
-        <NuevoPedidoCompra proveedores={proveedores} productos={productos} transportistas={transportistas} onCerrar={() => setNuevo(false)}
-          onCreado={(p) => { setNuevo(false); toast(p?.numeroCompleto ? `Pedido ${p.numeroCompleto} creado.` : "Pedido creado.", "ok"); cargar(); }} />
-      )}
-
-      {detalle && (
-        <Modal titulo={`Pedido ${detalle.numeroCompleto}`} ancho={860} onCerrar={() => setDetalle(null)}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-            <span>{estadoPill(detalle.estado)} <span className="muted">· {quienEs(detalle)} · {fecha(detalle.fecha)}</span></span>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {detalle.estado === "Borrador" && <button className="btn small" onClick={() => accion(detalle, "confirmar")}>Confirmar</button>}
-              {(detalle.estado === "Confirmado" || detalle.estado === "Recibido" || detalle.estado === "Facturado") && !detalle.recibidoCompleto && <button className="btn small" onClick={() => { setRecibir(detalle); setDetalle(null); }}>Recibir</button>}
-              {detalle.hayQueFacturar && <button className="btn small secondary" onClick={() => abrirFacturar(detalle)}>{conRecepciones(detalle) ? "Facturar recepciones" : "Facturar"}</button>}
-              {detalle.estado !== "Cancelado" && detalle.estado !== "Facturado" && <button className="btn small ghost" onClick={() => accion(detalle, "cancelar")}>Cancelar</button>}
-            </div>
-          </div>
-          {(detalle.incoterm || (detalle.portes && detalle.portes !== "NoAplica") || detalle.transportistaNombre || detalle.observaciones) && (
-            <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 12px", margin: "0 0 12px", fontSize: 13 }}>
-              {detalle.portes && detalle.portes !== "NoAplica" && (<><dt className="muted">Portes</dt><dd style={{ margin: 0 }}>{PORTES_COMPRA.find((p) => p.valor === detalle.portes)?.nombre}</dd></>)}
-              {detalle.incoterm && (<><dt className="muted">Incoterm</dt><dd style={{ margin: 0 }}>{detalle.incoterm}</dd></>)}
-              {(detalle.transportistaNombre || detalle.transportistaId) && (<><dt className="muted">Transportista</dt><dd style={{ margin: 0 }}>{detalle.transportistaNombre ?? nombreTransportista(detalle.transportistaId ?? "")}</dd></>)}
-              {detalle.observaciones && (<><dt className="muted">Observaciones</dt><dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>{detalle.observaciones}</dd></>)}
-            </dl>
-          )}
-          <div className="tabla-desplazable">
-            <table className="tabla-ficha tabla-lineas" aria-label="Líneas del pedido">
-              <thead>
-                <tr>
-                  <th>Descripción</th>
-                  <th className="num">Cantidad</th>
-                  <th className="num">Recibido</th>
-                  <th className="num">Facturado</th>
-                  <th className="num">Precio</th>
-                  {conDescuentos && <th className="num">Dto. %</th>}
-                  <th className="num">Importe</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detalle.lineas.map((l) => (
-                  <tr key={l.id}>
-                    <td data-titulo="Descripción"><div>{l.descripcion}{l.referenciaProveedor && <span className="dato-menor">Ref. cliente <span className="mono">{l.referenciaProveedor}</span></span>}</div></td>
-                    <td data-titulo="Cantidad" className="num" title={l.unidad && (l.factorUnidad ?? 1) !== 1 ? `${l.unidad} de ${cantidad(l.factorUnidad ?? 1)}` : undefined}>{conUnidad(l.cantidad, l)}</td>
-                    <td data-titulo="Recibido" className="num">{cantidad(l.cantidadRecibida)}</td>
-                    <td data-titulo="Facturado" className="num">{cantidad(l.cantidadFacturada)}</td>
-                    <td data-titulo="Precio" className="num">{eurLinea(l.precioUnitario)}</td>
-                    {conDescuentos && <td data-titulo="Dto. %" className="num">{textoDescuento(l.descuento, l.descuento2)}</td>}
-                    <td data-titulo="Importe" className="num">{eur(l.importe)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div style={{ textAlign: "right", fontWeight: 700, marginTop: 10 }}>Total: {eur(detalle.total)}</div>
-          {conRecepciones(detalle) && <AlbaranesDePedido pedidoId={detalle.id} />}
-        </Modal>
-      )}
-
-      {facturando && (
-        <Modal titulo={`Facturar · ${facturando.numeroCompleto}`} onGuardar={facturar} onCerrar={() => setFacturando(null)} textoGuardar="Registrar factura">
-          <p style={{ margin: "0 0 12px" }}>
-            {conRecepciones(facturando)
-              ? "Se facturan las recepciones pendientes de facturar."
-              : "Sin recepciones: se factura el pedido completo."}
-          </p>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>
-              <label htmlFor="fac_num">Nº factura del proveedor</label>
-              <input id="fac_num" maxLength={60} value={facForm.numeroFacturaProveedor} onChange={(e) => setFacForm({ ...facForm, numeroFacturaProveedor: e.target.value })} />
-            </div>
-            <div>
-              <label htmlFor="fac_fecha">Fecha de la factura</label>
-              <input id="fac_fecha" type="date" value={facForm.fechaFactura} onChange={(e) => setFacForm({ ...facForm, fechaFactura: e.target.value })} />
-            </div>
-            <div>
-              <label htmlFor="fac_iva">IVA</label>
-              <SelectorIva id="fac_iva" valor={facForm.codigoIva} opciones={opcionesIva} vacio="Según proveedor y artículos" onCambio={(codigoIva) => setFacForm({ ...facForm, codigoIva })} />
-            </div>
-            <div>
-              <label htmlFor="fac_irpf">IRPF (%)</label>
-              <input id="fac_irpf" type="number" value={facForm.porcentajeIrpf} onChange={(e) => setFacForm({ ...facForm, porcentajeIrpf: e.target.value })} />
-            </div>
-          </div>
-          {errorPropuesta && <p role="alert" style={{ color: "var(--neg)", margin: "12px 0 0" }}>{errorPropuesta}</p>}
-          {propuesta && (
-            <table aria-label="Impuestos de la factura" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 16 }}>
-              <thead>
-                <tr style={{ textAlign: "left" }}>
-                  <th style={{ padding: "6px 8px" }}>Impuesto</th>
-                  <th style={{ padding: "6px 8px", textAlign: "right" }}>Base</th>
-                  <th style={{ padding: "6px 8px", textAlign: "right" }}>Cuota</th>
-                </tr>
-              </thead>
-              <tbody>
-                {propuesta.impuestos.map((i) => (
-                  <tr key={i.codigoIva} style={{ borderTop: "1px solid var(--line)" }}>
-                    <td style={{ padding: "6px 8px" }}>{etiquetaImpuesto(i)}</td>
-                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(i.base)}</td>
-                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(i.cuota)}</td>
-                  </tr>
-                ))}
-                {retencion > 0 && (
-                  <tr style={{ borderTop: "1px solid var(--line)" }}>
-                    <td style={{ padding: "6px 8px" }} colSpan={2}>Retención IRPF ({facForm.porcentajeIrpf}%)</td>
-                    <td style={{ padding: "6px 8px", textAlign: "right" }}>−{eur(retencion)}</td>
-                  </tr>
-                )}
-                <tr style={{ borderTop: "1px solid var(--line)", fontWeight: 700 }}>
-                  <td style={{ padding: "6px 8px" }} colSpan={2}>Total de la factura</td>
-                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(propuesta.base + propuesta.cuota - retencion)}</td>
-                </tr>
-              </tbody>
-            </table>
-          )}
-          {propuesta && propuesta.impuestos.length > 1 && (
-            <p className="aviso" role="note">La factura genera {propuesta.impuestos.length} gastos, uno por tipo de IVA.</p>
-          )}
-        </Modal>
-      )}
-
-      {etiquetar.length > 0 && <EtiquetasArticulos ids={[...new Set(etiquetar.map((e) => e.productoId))]} pedidas={etiquetar} onCerrar={() => setEtiquetar([])} />}
-      {recibir && (
-        <RecibirPedidoCompra pedido={recibir} almacenes={almacenes} onCerrar={() => setRecibir(null)} onRecibido={(avisos, etiquetas) => { setRecibir(null); setEtiquetar(etiquetas); if (avisos.length) toast(avisos.join(" "), "err"); else toast("Mercancía recibida.", "ok"); cargar(); }} />
-      )}
-    </div>
+    </>
   );
 }

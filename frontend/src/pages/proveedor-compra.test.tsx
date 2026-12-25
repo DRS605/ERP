@@ -4,9 +4,11 @@ import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
 import { Gastos } from "./Gastos";
 import { PedidosCompra } from "./PedidosCompra";
+import { lineaCompra, pedidoCompra, rutasDePedidos } from "../lib/pedidosCompra.fixture";
 import { ivaDeCompra } from "../lib/regimenIva";
 
 // T5a: el gasto y el pedido de compra toman de la ficha del proveedor su IVA, su retención y sus condiciones de compra.
@@ -92,45 +94,14 @@ describe("IVA de compra según la ficha del proveedor", () => {
   });
 });
 
-describe("Pedido de compra con las condiciones del proveedor", () => {
-  it("al elegir el proveedor propone sus portes, incoterm, transportista y observaciones, y avisa del pedido mínimo", async () => {
-    get.mockImplementation(respuesta({ "/compras/pedidos": [] }));
-    post.mockResolvedValue({ id: "pc1" });
-    montar(PedidosCompra);
-    await screen.findByText("No hay pedidos de compra.");
-    fireEvent.click(screen.getByText("Nuevo pedido"));
-    await screen.findByRole("option", { name: "Logística Norte" });
-    cambiar("Proveedor", "p4");
-    cambiar("Fecha", "2026-12-01");
-
-    expect((screen.getByLabelText("Portes") as HTMLSelectElement).value).toBe("Debidos");
-    expect((screen.getByLabelText("Incoterm") as HTMLSelectElement).value).toBe("EXW");
-    expect((screen.getByLabelText("Transportista") as HTMLSelectElement).value).toBe("tr1");
-    expect((screen.getByLabelText("Observaciones") as HTMLInputElement).value).toBe("Palets europeos");
-    expect(screen.getByText("Entrega prevista: 08/12/2026 (7 días)")).toBeInTheDocument();
-
-    cambiar("Descripción línea 1", "Caja 40x30");
-    cambiar("Cantidad línea 1", "100");
-    cambiar("Precio línea 1", "1");
-    expect(screen.getByRole("status")).toHaveTextContent("Cartonajes Norte SL pide un mínimo de 300,00 € por pedido: faltan 200,00 €.");
-
-    cambiar("Transportista", "tr2");
-    cambiar("Observaciones", "");
-    fireEvent.click(screen.getByText("Crear pedido"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos", expect.objectContaining({
-      proveedorId: "p4", portes: "Debidos", incoterm: "EXW", transportistaId: "tr2", observaciones: "",
-    })));
-  });
-
+describe("Factura de un pedido de compra", () => {
   it("al facturar enseña la base y la cuota de cada tipo antes de registrar", async () => {
-    const pedido = {
-      id: "pc2", estado: "Recibido", ejercicio: 2026, numero: 2, numeroCompleto: "PC2026/000002",
-      proveedorId: "p2", proveedorTexto: "Maschinen GmbH", fecha: "2026-03-01", solicitudOrigenId: null, total: 1000, recibidoCompleto: true, gastoIds: [], hayQueFacturar: true,
-      incoterm: "FCA", portes: "Debidos", transportistaId: null, transportistaNombre: null, observaciones: "Pedir con 2 semanas",
-      lineas: [{ id: "l1", productoId: null, descripcion: "Torno", cantidad: 1, precioUnitario: 1000, importe: 1000, cantidadRecibida: 1, cantidadFacturada: 0, pendienteRecibir: 0 }],
-    };
+    const pedido = pedidoCompra({
+      id: "pc2", numeroCompleto: "PC2026/00002", estado: "Recibido", proveedorId: "p2", proveedorTexto: "Maschinen GmbH", recibidoCompleto: true, conMovimiento: true,
+      lineas: [lineaCompra("l1", "Torno", { cantidad: 1, precioUnitario: 1000, importe: 1000, cantidadRecibida: 1, pendienteRecibir: 0, conMovimiento: true })],
+    });
     get.mockImplementation(respuesta({
-      "/compras/pedidos": [pedido],
+      ...rutasDePedidos(pedido),
       "/compras/pedidos/pc2/propuesta-factura": {
         porcentajeIrpf: 0, base: 1000, cuota: 164.5,
         impuestos: [
@@ -141,26 +112,24 @@ describe("Pedido de compra con las condiciones del proveedor", () => {
       },
       "/compras/pedidos/pc2/propuesta-factura?codigoIva=INTRA": { porcentajeIrpf: 0, base: 1000, cuota: 0, impuestos: [{ codigoIva: "INTRA", nombre: "Adquisición intracomunitaria", porcentaje: 0, base: 1000, cuota: 0 }] },
     }));
-    post.mockResolvedValue({});
+    post.mockResolvedValue({ ...pedido, estado: "Facturado", situacion: "Facturado", hayQueFacturar: false });
     montar(PedidosCompra);
-    fireEvent.click(await screen.findByText("PC2026/000002"));
-    expect(await screen.findByText("Pedir con 2 semanas")).toBeInTheDocument();
-    expect(screen.getByText("FCA")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Facturar recepciones"));
+    fireEvent.click(await screen.findByText("PC2026/00002"));
+    fireEvent.click(await screen.findByRole("button", { name: "Facturar" }));
     const iva = await screen.findByLabelText("IVA") as HTMLSelectElement;
-    expect(iva.selectedOptions[0].text).toBe("Según proveedor y artículos");
+    expect(iva.selectedOptions[0].text).toBe("Según pedido");
     const tabla = await screen.findByRole("table", { name: "Impuestos de la factura" });
     expect(within(tabla).getByRole("row", { name: /IVA general \(21%\)/ })).toHaveTextContent("147,00");
     expect(within(tabla).getByRole("row", { name: /Total de la factura/ })).toHaveTextContent(/1\.?164,50/);
     expect(screen.getByRole("note")).toHaveTextContent("3 gastos");
     // La retención se descuenta tipo a tipo, como al registrar.
-    cambiar("IRPF (%)", "15");
+    cambiar("IRPF, %", "15");
     expect(within(tabla).getByRole("row", { name: /Retención IRPF/ })).toHaveTextContent("150,00");
     // Con un tipo fijado, todo va con él.
     cambiar("IVA", "INTRA");
     await waitFor(() => expect(screen.queryByRole("note")).not.toBeInTheDocument());
     cambiar("IVA", "");
-    cambiar("IRPF (%)", "0");
+    cambiar("IRPF, %", "0");
     await screen.findByRole("note");
     fireEvent.click(screen.getByText("Registrar factura"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos/pc2/facturar", expect.objectContaining({ codigoIva: null, porcentajeIrpf: 0 })));

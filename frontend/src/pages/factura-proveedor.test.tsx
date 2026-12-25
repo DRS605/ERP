@@ -4,10 +4,12 @@ import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
 import { Gastos } from "./Gastos";
 import { Proveedores } from "./Proveedores";
 import { PedidosCompra } from "./PedidosCompra";
+import { lineaCompra, pedidoCompra, rutasDePedidos } from "../lib/pedidosCompra.fixture";
 
 // B0-6: nº y NIF de la factura del proveedor y clave de retención en gastos, proveedores y pedidos.
 
@@ -121,20 +123,17 @@ describe("Factura del proveedor y clave de retención", () => {
   });
 
   it("facturar un pedido pide el nº y la fecha de la factura del proveedor", async () => {
-    const pedido = {
-      id: "pc1", estado: "Recibido", ejercicio: 2026, numero: 1, numeroCompleto: "PC2026/000001",
-      proveedorId: "pr1", proveedorTexto: "Inmuebles Centro SL", fecha: "2026-03-01", solicitudOrigenId: null, total: 100, recibidoCompleto: true, gastoIds: [], hayQueFacturar: true,
-      lineas: [{ id: "l1", productoId: null, descripcion: "Cajas", cantidad: 10, precioUnitario: 10, importe: 100, cantidadRecibida: 10, cantidadFacturada: 0, pendienteRecibir: 0 }],
-    };
-    get.mockImplementation(resp({ "/compras/pedidos": [pedido] }));
+    const pedido = pedidoCompra({ estado: "Recibido", proveedorId: "pr1", proveedorTexto: "Inmuebles Centro SL", recibidoCompleto: true, conMovimiento: true, lineas: [lineaCompra("l1", "Cajas", { cantidadRecibida: 10, pendienteRecibir: 0, conMovimiento: true })] });
+    get.mockImplementation(resp({ ...rutasDePedidos(pedido), "/proveedores/pr1": PROVEEDORES[0], "/compras/pedidos/pc1/propuesta-factura": { base: 100, cuota: 21, impuestos: [{ codigoIva: "IVA21", nombre: "IVA general", porcentaje: 21, base: 100, cuota: 21 }] } }));
     post.mockResolvedValue({ ...pedido, estado: "Facturado" });
     montar(PedidosCompra);
-    fireEvent.click(await screen.findByText("PC2026/000001"));
-    fireEvent.click(await screen.findByText("Facturar recepciones"));
+    fireEvent.click(await screen.findByText("PC2026/00001"));
+    fireEvent.click(await screen.findByRole("button", { name: "Facturar" }));
+    await screen.findByLabelText("Nº factura del proveedor");
     cambiar("Nº factura del proveedor", "E-7781");
     cambiar("Fecha de la factura", "2026-03-20");
     // La retención se propone de la ficha del proveedor (19 %).
-    expect((screen.getByLabelText("IRPF (%)") as HTMLInputElement).value).toBe("19");
+    await waitFor(() => expect(screen.getByLabelText("IRPF, %")).toHaveValue(19));
     cambiar("IVA", "IVA10");
     fireEvent.click(screen.getByText("Registrar factura"));
 

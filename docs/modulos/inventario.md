@@ -141,9 +141,9 @@ La ficha del artículo dice cuánto debe haber en toda la empresa (mínimo, máx
 pestaña **Almacén**, se afina **por almacén o temporada** (`NivelStock`), en la empresa activa:
 
 - **Ámbito**: un almacén, o toda la empresa si se quiere otra cosa que la de la ficha (que es la misma para todas las del grupo).
-- **Fecha y hora**: todo el año o de un mes a otro (de noviembre a enero pasa por fin de año). En temporada manda el suyo. Dos niveles del mismo
+- **Temporada**: todo el año o de un mes a otro (de noviembre a enero pasa por fin de año). En temporada manda el suyo. Dos niveles del mismo
   almacén no pueden valer en el mismo mes.
-- **Cantidad o importe**: mínimo, máximo, seguridad y **punto de pedido**; sin este se calcula con el consumo medio, el plazo y la seguridad. Lo que se repone
+- **Cantidades**: mínimo, máximo, seguridad y **punto de pedido**; sin este se calcula con el consumo medio, el plazo y la seguridad. Lo que se repone
   puede ir **en múltiplos** (de 6 en 6, un palé).
 - **Origen**: **comprando**, al proveedor que se diga o al habitual, o **con un traspaso** desde otro almacén. Dos almacenes no pueden reponerse
   el uno del otro.

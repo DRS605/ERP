@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Aplicacion;
 using System.Security.Claims;
 using AlxorCore.Api.Comun;
 using AlxorCore.Compras.Aplicacion;
@@ -57,6 +58,9 @@ public static class EndpointsCompras
                 CambiarAsync(c, obtener, e => caso.DesmarcarEnviadoAsync(e, id, ct), ct))
             .WithSummary("Quita la marca de enviado de un pedido.").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/confirmar", ConfirmarPedidoAsync).WithSummary("Confirma un pedido.").RequierePermiso(Permisos.CompraGestionar);
+        ped.MapGet("/compradores", async (IContextoEmpresa contexto, IUsuariosDeEmpresa usuarios, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? Results.Ok(await usuarios.ActivosAsync(empresaId, ct).ConfigureAwait(false)) : SinEmpresa())
+            .WithSummary("Quiénes pueden figurar como comprador de un pedido: los usuarios de la empresa, por su nombre.").RequierePermiso(Permisos.CompraLeer);
         ped.MapGet("/{id:guid}/por-recibir", PorRecibirAsync)
             .WithSummary("Líneas pendientes de recibir, con lo que pide cada artículo de sus lotes o números de serie.").RequierePermiso(Permisos.CompraLeer);
         ped.MapPost("/{id:guid}/recibir", RecibirAsync).WithSummary("Registra un albarán de recepción.").RequierePermiso(Permisos.CompraGestionar);

@@ -15,6 +15,7 @@ import {
   type SituacionCliente,
   type SituacionProveedor,
 } from "../lib/situacion";
+import { situacionDeCompra } from "../lib/pedidosCompra";
 import type { ActividadTercero, EstadoRiesgo } from "../lib/tipos";
 import { ESTADOS_RIESGO } from "./RiesgoCliente";
 
@@ -305,9 +306,9 @@ export function PestanaSituacionProveedor({ proveedorId }: { proveedorId: string
             <tbody>
               {c.pedidos.map((p) => (
                 <tr key={p.pedidoId}>
-                  <td className="mono">{p.numeroCompleto}</td>
+                  <td><Enlace a={`/pedidos-compra/${p.pedidoId}`} className="mono">{p.numeroCompleto}</Enlace></td>
                   <td>{fecha(p.fecha)}</td>
-                  <td>{p.estado}</td>
+                  <td>{situacionDeCompra({ situacion: p.estado === "Recibido" && p.pendienteRecibir > 0 ? "RecibidoParcial" : p.estado }).nombre}</td>
                   <td className="num">{eur(p.recibidoSinFacturar)}</td>
                   <td className="num">{eur(p.pendienteRecibir)}</td>
                   <td className="num">{eur(p.pendienteFacturar)}</td>

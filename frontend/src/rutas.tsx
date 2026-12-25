@@ -172,7 +172,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/entradas-salidas", element: <EntradasSalidasPeriodo /> },
   { path: "/rotacion-existencias", element: <RotacionExistencias /> },
   { path: "/lotes/:id?", element: <Lotes /> },
-  { path: "/pedidos-compra", element: <PedidosCompra /> },
+  { path: "/pedidos-compra/:id?", element: <PedidosCompra /> },
   { path: "/precios-compra", element: <PreciosCompra /> },
   { path: "/precios-venta", element: <PreciosVenta /> },
   { path: "/cambios-precio", element: <CambiosPrecio /> },

@@ -9,6 +9,7 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t"
 
 import { Caducidades } from "./Caducidades";
 import { PedidosCompra } from "./PedidosCompra";
+import { lineaCompra, pedidoCompra, rutasDePedidos } from "../lib/pedidosCompra.fixture";
 import { Produccion } from "./Produccion";
 import { Stock } from "./Stock";
 
@@ -23,17 +24,12 @@ describe("Lotes y caducidad en las pantallas", () => {
     put.mockReset();
   });
 
-  const linea = (id: string, descripcion: string, pendienteRecibir: number, mas = {}) => ({
-    id, productoId: id, descripcion, cantidad: pendienteRecibir, precioUnitario: 1, importe: pendienteRecibir, cantidadRecibida: 0, cantidadFacturada: 0, pendienteRecibir, ...mas,
-  });
-  const PEDIDO = {
-    id: "pc1", estado: "Confirmado", ejercicio: 2026, numero: 1, numeroCompleto: "PC2026/000001", proveedorId: null, proveedorTexto: "Cooperativa", fecha: "2026-12-10",
-    solicitudOrigenId: null, total: 12, recibidoCompleto: false, lineas: [linea("z", "Zumo", 10), linea("b", "Báscula", 1, { unidad: "caja", factorUnidad: 2 }), linea("g", "Guantes", 3)],
-  };
+  const linea = (id: string, descripcion: string, pendienteRecibir: number, mas = {}) => lineaCompra(id, descripcion, { productoId: id, cantidad: pendienteRecibir, pendienteRecibir, ...mas });
+  const PEDIDO = pedidoCompra({ proveedorTexto: "Cooperativa", lineas: [linea("z", "Zumo", 10), linea("b", "Báscula", 1, { unidad: "caja", factorUnidad: 2 }), linea("g", "Guantes", 3)] });
 
   it("al recibir, una línea puede entrar en dos lotes y cada unidad lleva su número de serie", async () => {
     responder({
-      "/compras/pedidos": [PEDIDO],
+      ...rutasDePedidos(PEDIDO),
       "/inventario/almacenes": [{ id: "a1", nombre: "Central" }],
       "/compras/pedidos/pc1/por-recibir": [
         { lineaPedidoId: "z", factorUnidad: 1, trazabilidad: "Lote", vidaUtilDias: 90, diasMinimosVida: 30, unidadStock: "ud" },
@@ -43,8 +39,9 @@ describe("Lotes y caducidad en las pantallas", () => {
     });
     post.mockResolvedValue({ avisos: ["«Guantes» no ha entrado en el almacén: no lleva control de stock."] });
     montar(PedidosCompra);
-    fireEvent.click(await screen.findByText("PC2026/000001"));
-    fireEvent.click(await screen.findByText("Recibir"));
+    fireEvent.click(await screen.findByText("PC2026/00001"));
+    fireEvent.click(await screen.findByRole("button", { name: "Recibir" }));
+    await screen.findByLabelText("Fecha de recepción");
     escribir("Fecha de recepción", "2026-12-10");
     fireEvent.change(await screen.findByLabelText("Lote de Zumo"), { target: { value: "Z-1" } });
     expect(screen.getByText("Sin indicarla, 10/03/2027")).toBeInTheDocument();
@@ -78,11 +75,12 @@ describe("Lotes y caducidad en las pantallas", () => {
 
   it("el pedido enseña lo que se ha recibido y en qué lotes", async () => {
     responder({
-      "/compras/pedidos": [{ ...PEDIDO, lineas: [{ ...PEDIDO.lineas[0], cantidadRecibida: 6, pendienteRecibir: 4 }] }],
+      ...rutasDePedidos({ ...PEDIDO, lineas: [{ ...PEDIDO.lineas[0], cantidadRecibida: 6, pendienteRecibir: 4 }] }),
       "/compras/pedidos/pc1/albaranes": [{ id: "ac", numeroCompleto: "AC2026/000003", fecha: "2026-12-12", referencia: "ALB-77", almacenNombre: "Central", lineas: [{ lineaPedidoId: "z", descripcion: "Zumo", cantidad: 6, lotes: [{ codigo: "Z-1", cantidad: 6, caducidad: "2027-03-05" }] }] }],
     });
     montar(PedidosCompra);
-    fireEvent.click(await screen.findByText("PC2026/000001"));
+    fireEvent.click(await screen.findByText("PC2026/00001"));
+    fireEvent.click(await screen.findByRole("tab", { name: "Recepciones y facturas" }));
     const tabla = await screen.findByRole("table", { name: "Recepciones" });
     expect(tabla).toHaveTextContent("AC2026/00000312/12/2026ALB-77Central6 × ZumoZ-1: 6 · cad. 05/03/2027");
   });

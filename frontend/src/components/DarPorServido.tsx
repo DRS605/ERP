@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../lib/cliente";
 import { cantidad } from "../lib/format";
+import type { Pedido } from "../lib/pedidosCompra";
 import type { PedidoVenta } from "../lib/pedidosVenta";
 import type { Presupuesto } from "../lib/presupuestos";
 import { Campo } from "./Ficha";
@@ -55,6 +56,16 @@ export function DarPorServido({ pedido: p, onHecho, onCerrar }: { pedido: Pedido
       explicacion="Las líneas marcadas dejan de estar pendientes: no se reservan ni se facturan. Se pueden reabrir."
       lineas={p.lineas.filter((l) => l.pendienteServir > 0).map((l) => ({ id: l.id, descripcion: l.descripcion, cantidad: l.cantidad, hecho: l.cantidadServida, falta: l.pendienteServir }))}
       onAceptar={async (cuerpo) => onHecho(await api.post<PedidoVenta>(`/pedidos-venta/${p.id}/dar-por-servido`, cuerpo))} />
+  );
+}
+
+/** Lo que falta por recibir de un pedido de compra ya no se espera. */
+export function CerrarPendienteCompra({ pedido: p, onHecho, onCerrar }: { pedido: Pedido; onHecho: (pedido: Pedido) => void; onCerrar: () => void }) {
+  return (
+    <LoQueFalta titulo={`Cerrar pendiente de ${p.numeroCompleto}`} textoGuardar="Cerrar pendiente" columna="Recibido" sinElegir="Selecciona las líneas a cerrar." onCerrar={onCerrar}
+      explicacion="Las líneas marcadas dejan de estar pendientes de recibir y de facturar. Se pueden reabrir."
+      lineas={p.lineas.filter((l) => l.pendienteRecibir > 0).map((l) => ({ id: l.id, descripcion: l.descripcion, cantidad: l.cantidad, hecho: l.cantidadRecibida, falta: l.pendienteRecibir }))}
+      onAceptar={async ({ lineas, motivo }) => onHecho(await api.post<Pedido>(`/compras/pedidos/${p.id}/cerrar-pendiente`, { lineaIds: lineas, motivo }))} />
   );
 }
 

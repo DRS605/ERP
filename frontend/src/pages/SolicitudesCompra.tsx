@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
+import { useIr } from "../lib/ruta";
 import { useToast } from "../lib/toast";
 import { cantidad, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
@@ -18,6 +19,7 @@ function estadoPill(e: string) {
 
 export function SolicitudesCompra() {
   const toast = useToast();
+  const ir = useIr();
   const [lista, setLista] = useState<Solicitud[] | null>(null);
   const [error, setError] = useState("");
   const [nuevo, setNuevo] = useState(false);
@@ -42,12 +44,14 @@ export function SolicitudesCompra() {
     toast("Solicitud creada.", "ok"); cargar();
   }
   async function aprobar(s: Solicitud) {
-    await api.post(`/compras/solicitudes/${s.id}/aprobar`).catch((e: Error) => toast(e.message, "err"));
-    toast("Solicitud aprobada.", "ok"); setDetalle(null); cargar();
+    const hecha = await api.post(`/compras/solicitudes/${s.id}/aprobar`).then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
+    if (hecha) toast("Solicitud aprobada.", "ok");
+    setDetalle(null); cargar();
   }
   async function rechazar(s: Solicitud) {
-    await api.post(`/compras/solicitudes/${s.id}/rechazar`, { motivo: null }).catch((e: Error) => toast(e.message, "err"));
-    toast("Solicitud rechazada.", "ok"); setDetalle(null); cargar();
+    const hecha = await api.post(`/compras/solicitudes/${s.id}/rechazar`, { motivo: null }).then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
+    if (hecha) toast("Solicitud rechazada.", "ok");
+    setDetalle(null); cargar();
   }
 
   const cols: Columna<Solicitud>[] = [
@@ -102,6 +106,7 @@ export function SolicitudesCompra() {
         <Modal titulo="Solicitud de compra" onCerrar={() => setDetalle(null)}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
             <span>{estadoPill(detalle.estado)} <span className="muted">· {fecha(detalle.creadoEn)}{detalle.proveedorSugerido ? ` · ${detalle.proveedorSugerido}` : ""}</span></span>
+            {detalle.estado === "Aprobada" && ir && <button className="btn small" onClick={() => ir(`/pedidos-compra/nuevo?solicitud=${detalle.id}`)}>Crear pedido</button>}
             {detalle.estado === "Borrador" && (
               <div style={{ display: "flex", gap: 8 }}>
                 <button className="btn small" onClick={() => aprobar(detalle)}>Aprobar</button>

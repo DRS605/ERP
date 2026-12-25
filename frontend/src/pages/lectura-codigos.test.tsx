@@ -62,6 +62,8 @@ describe("Artículo leído en una línea de venta", () => {
   });
 });
 
+const comoElPedido = { codigoIva: null, almacenId: null, fechaPrevista: null };
+
 describe("Lectura en los documentos", () => {
   it("un presupuesto añade las unidades de la caja leída y avisa del código que no existe", async () => {
     Object.assign(datos, { "/clientes/c1": { id: "c1", codigo: "C-1", nombre: "ACME SL" }, "/presupuestos/nuevo?clienteId=c1": { propuesta: { portes: "NoAplica" }, diasValidez: 30, abiertos: [] } });
@@ -76,28 +78,32 @@ describe("Lectura en los documentos", () => {
   });
 
   it("un pedido de compra va en cajas y a precio de caja; cambiar la unidad cambia el precio", async () => {
-    montar(PedidosCompra);
-    fireEvent.click(await screen.findByText("Nuevo pedido"));
-    await screen.findByRole("option", { name: "Agua 1,5 l" });
+    Object.assign(datos, { "/productos/a1": AGUA });
+    const deBuscar = get.getMockImplementation()!;
+    get.mockImplementation((ruta: string) => (ruta.startsWith("/productos/buscar?") ? Promise.resolve({ elementos: [AGUA] }) : deBuscar(ruta)));
+    render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: "/pedidos-compra/:id?", element: <PedidosCompra /> }], { initialEntries: ["/pedidos-compra/nuevo"] })} /></ProveedorToast>);
+    fireEvent.click(await screen.findByText("Proveedor sin ficha"));
+    fireEvent.change(screen.getByLabelText("Nombre del proveedor"), { target: { value: "Manantial" } });
     // Al elegir el artículo: antes proponía 0,25 € (la botella) en una línea que se pedía por cajas.
-    fireEvent.change(screen.getAllByRole("combobox").find((s) => [...(s as HTMLSelectElement).options].some((o) => o.text === "Agua 1,5 l"))!, { target: { value: "a1" } });
-    expect(valor("Unidad línea 1")).toBe("caja");
-    expect(valor("Precio línea 1")).toBe("1.5");
-    fireEvent.change(screen.getByLabelText("Unidad línea 1"), { target: { value: "palé" } });
-    expect(valor("Precio línea 1")).toBe("120");
-    fireEvent.change(screen.getByLabelText("Unidad línea 1"), { target: { value: "caja" } });
+    fireEvent.change(screen.getByLabelText("Añadir un artículo"), { target: { value: "agua" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Agua 1,5 l/ }));
+    const campos = (cual: string) => screen.getAllByLabelText(`${cual} de Agua 1,5 l`) as HTMLInputElement[];
+    await waitFor(() => expect(campos("Unidad")[0].value).toBe("caja"));
+    expect(campos("Precio")[0].value).toBe("1.5");
+    fireEvent.change(campos("Unidad")[0], { target: { value: "palé" } });
+    expect(campos("Precio")[0].value).toBe("120");
+    fireEvent.change(campos("Unidad")[0], { target: { value: "caja" } });
     leer("18412345678902");
-    await waitFor(() => expect(valor("Cantidad línea 1")).toBe("2"));
+    await waitFor(() => expect(campos("Cantidad")[0].value).toBe("2"));
     leer("8412345678905");
-    await waitFor(() => expect(valor("Unidad línea 2")).toBe("botella"));
-    expect(valor("Precio línea 2")).toBe("0.25");
+    await waitFor(() => expect(campos("Unidad")[1].value).toBe("botella"));
+    expect(campos("Precio")[1].value).toBe("0.25");
     // Con la respuesta del precio ya recibida (aquí, sin propuesta), viaja lo que se ve.
     await waitFor(() => expect(get.mock.calls.some(([r]) => String(r).includes("unidad=botella"))).toBe(true));
-    await screen.findByText("Crear pedido");
-    fireEvent.click(screen.getByText("Crear pedido"));
+    fireEvent.click(screen.getByText("Confirmar pedido"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos", expect.objectContaining({ lineas: [
-      { productoId: "a1", descripcion: "Agua 1,5 l", cantidad: 2, unidad: "caja", precioUnitario: 1.5, descuento: 0, descuento2: 0, referenciaProveedor: "" },
-      { productoId: "a1", descripcion: "Agua 1,5 l", cantidad: 1, unidad: "botella", precioUnitario: 0.25, descuento: 0, descuento2: 0, referenciaProveedor: "" },
+      { productoId: "a1", descripcion: "Agua 1,5 l", cantidad: 2, unidad: "caja", precioUnitario: 1.5, descuento: 0, descuento2: 0, referenciaProveedor: "", ...comoElPedido },
+      { productoId: "a1", descripcion: "Agua 1,5 l", cantidad: 1, unidad: "botella", precioUnitario: 0.25, descuento: 0, descuento2: 0, referenciaProveedor: "", ...comoElPedido },
     ] })));
   });
 

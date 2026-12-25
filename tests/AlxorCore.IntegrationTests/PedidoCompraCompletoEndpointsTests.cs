@@ -124,6 +124,22 @@ public sealed class PedidoCompraCompletoEndpointsTests : IClassFixture<FabricaAp
     }
 
     [Fact]
+    public async Task Como_comprador_se_ofrecen_los_usuarios_de_la_empresa()
+    {
+        var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        (await c.PostAsJsonAsync("/usuarios/invitar", new { Email = Ayudas.EmailUnico(), Nombre = "Zoe Compras", Rol = "usuario" })).EnsureSuccessStatusCode();
+        // Otra empresa no los ve, ni ella a los suyos.
+        var (otra, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        var compradores = await LeerAsync<List<MaestroDto>>(await c.GetAsync("/compras/pedidos/compradores"));
+        compradores.Select(x => x.Nombre).Should().Equal("Ana", "Zoe Compras");
+        (await LeerAsync<List<MaestroDto>>(await otra.GetAsync("/compras/pedidos/compradores"))).Should().ContainSingle().Which.Id.Should().NotBe(compradores[0].Id!.Value);
+
+        var pedido = await PedidoAsync(c, new { ProveedorTexto = "Ferretería", CompradorId = compradores[1].Id, Lineas = new[] { new { Descripcion = "Cajas", Cantidad = 1m, PrecioUnitario = 2m } } });
+        pedido.CompradorNombre.Should().Be("Zoe Compras");
+    }
+
+    [Fact]
     public async Task Cada_linea_con_su_iva_y_el_recargo_si_la_empresa_esta_en_equivalencia()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);

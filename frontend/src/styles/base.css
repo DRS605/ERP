@@ -3997,6 +3997,29 @@ td .contacto-lote {
 .tabla-lineas input.num.corto {
   width: 5em;
 }
+.lineas-compra .cantidad-unidad select {
+  max-width: 8.5em;
+}
+.lineas-compra td[data-titulo="Impuesto"] select {
+  min-width: 6.5em;
+}
+/* Bajo el artículo, su código y cómo lo llama el proveedor. */
+.sus-referencias {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.sus-referencias .enlace {
+  font-size: inherit;
+  white-space: nowrap;
+}
+.sus-referencias input {
+  flex: 0 1 11em;
+  min-width: 6em;
+  padding-block: 3px;
+  font-size: inherit;
+}
 .elegido-documento {
   display: flex;
   flex-wrap: wrap;

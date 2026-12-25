@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
+import { Enlace } from "../components/Enlace";
 import { Modal } from "../components/Modal";
 
 interface Regla { id: string; tipoDocumento: string; umbralImporte: number; activa: boolean; }
@@ -10,10 +11,13 @@ interface Solicitud {
   solicitanteUsuarioId: string; estado: string; aprobadorUsuarioId: string | null; motivo: string | null;
   creadoEn: string; resueltaEn: string | null;
 }
-const TIPOS = ["Factura", "Gasto", "PedidoCompra", "PedidoVenta", "Presupuesto"];
+/** Los documentos cuya emisión se puede sujetar a aprobación, como los llama el servidor. */
+const TIPOS = [{ valor: "Factura", nombre: "Factura de venta" }, { valor: "Gasto", nombre: "Gasto" }, { valor: "Pedido", nombre: "Pedido de compra" }];
+const OTROS_NOMBRES: Record<string, string> = { PedidoCompra: "Pedido de compra", PedidoVenta: "Pedido de venta", Presupuesto: "Presupuesto" };
+const nombreTipo = (tipo: string) => TIPOS.find((t) => t.valor === tipo)?.nombre ?? OTROS_NOMBRES[tipo] ?? tipo;
 
 function estadoPill(e: string) {
-  const map: Record<string, string> = { Pendiente: "", Aprobada: "ok", Rechazada: "err" };
+  const map: Record<string, string> = { Pendiente: "warn", Aprobada: "ok", Rechazada: "err" };
   return <span className={`pill ${map[e] ?? ""}`}>{e}</span>;
 }
 
@@ -45,8 +49,8 @@ export function Aprobaciones() {
   }
   async function resolver(s: Solicitud, verbo: "aprobar" | "rechazar") {
     const body = verbo === "rechazar" ? { motivo: null } : undefined;
-    await api.post(`/aprobaciones/solicitudes/${s.id}/${verbo}`, body).catch((e: Error) => toast(e.message, "err"));
-    toast(verbo === "aprobar" ? "Solicitud aprobada." : "Solicitud rechazada.", "ok");
+    const hecha = await api.post(`/aprobaciones/solicitudes/${s.id}/${verbo}`, body).then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
+    if (hecha) toast(verbo === "aprobar" ? "Solicitud aprobada." : "Solicitud rechazada.", "ok");
     cargarSolicitudes();
   }
 
@@ -68,7 +72,7 @@ export function Aprobaciones() {
             <tbody>
               {reglas.map((r) => (
                 <tr key={r.id} style={{ borderTop: "1px solid var(--line)", cursor: "pointer" }} onClick={() => { setReglaForm({ tipoDocumento: r.tipoDocumento, umbralImporte: String(r.umbralImporte), activa: r.activa }); setConfig(true); }}>
-                  <td style={{ padding: "8px 12px" }}><strong>{r.tipoDocumento}</strong></td>
+                  <td style={{ padding: "8px 12px" }}><strong>{nombreTipo(r.tipoDocumento)}</strong></td>
                   <td style={{ padding: "8px 12px", textAlign: "right" }}>{eur(r.umbralImporte)}</td>
                   <td style={{ padding: "8px 12px" }}>{r.activa ? <span className="pill ok">Activa</span> : <span className="pill">Inactiva</span>}</td>
                 </tr>
@@ -86,6 +90,7 @@ export function Aprobaciones() {
             <option value="Pendiente">Pendientes</option>
             <option value="Aprobada">Aprobadas</option>
             <option value="Rechazada">Rechazadas</option>
+            <option value="Anulada">Anuladas</option>
             <option value="">Todas</option>
           </select>
         </div>
@@ -105,8 +110,8 @@ export function Aprobaciones() {
             <tbody>
               {solicitudes.map((s) => (
                 <tr key={s.id} style={{ borderTop: "1px solid var(--line)" }}>
-                  <td style={{ padding: "8px 12px" }}>{s.tipoDocumento}</td>
-                  <td style={{ padding: "8px 12px" }}><strong>{s.referencia}</strong></td>
+                  <td style={{ padding: "8px 12px" }}>{nombreTipo(s.tipoDocumento)}</td>
+                  <td style={{ padding: "8px 12px" }}><strong>{s.tipoDocumento === "Pedido" ? <Enlace a={`/pedidos-compra/${s.documentoId}`}>{s.referencia}</Enlace> : s.referencia}</strong></td>
                   <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>{eur(s.importe)}</td>
                   <td style={{ padding: "8px 12px" }}>{fecha(s.creadoEn)}</td>
                   <td style={{ padding: "8px 12px" }}>{estadoPill(s.estado)}</td>
@@ -127,7 +132,8 @@ export function Aprobaciones() {
         <Modal titulo="Configurar regla de aprobación" onGuardar={guardarRegla} onCerrar={() => setConfig(false)} textoGuardar="Guardar">
           <label htmlFor="rg_tipo">Tipo de documento</label>
           <select id="rg_tipo" value={reglaForm.tipoDocumento} onChange={(e) => setReglaForm({ ...reglaForm, tipoDocumento: e.target.value })}>
-            {TIPOS.map((t) => (<option key={t} value={t}>{t}</option>))}
+            {TIPOS.map((t) => (<option key={t.valor} value={t.valor}>{t.nombre}</option>))}
+            {!TIPOS.some((t) => t.valor === reglaForm.tipoDocumento) && <option value={reglaForm.tipoDocumento}>{nombreTipo(reglaForm.tipoDocumento)}</option>}
           </select>
           <label htmlFor="rg_umbral">Umbral de importe (€)</label>
           <input id="rg_umbral" type="number" step="0.01" value={reglaForm.umbralImporte} onChange={(e) => setReglaForm({ ...reglaForm, umbralImporte: e.target.value })} />

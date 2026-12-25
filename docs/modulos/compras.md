@@ -60,8 +60,7 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 
    El pedido queda `Facturado` cuando todo está facturado; mientras tanto sigue `Confirmado` o `Recibido`.
    Cada gasto queda anotado en el pedido (tabla `facturacion_pedido_compra`) y `GastoIds` los devuelve en
-   orden. `HayQueFacturar` le dice a la UI si mostrar **Facturar** («Facturar recepciones» si hay
-   recepciones).
+   orden. `HayQueFacturar` le dice a la UI si mostrar **Facturar**.
 
    **Anular el gasto** (`POST /gastos/{id}/anular`) **libera el pedido**: lo que facturó vuelve a estar
    pendiente de facturar. Gastos llama al puerto `IOrigenGasto`, que implementa Compras con
@@ -135,6 +134,18 @@ la ampliación se rechaza (`pedido.ampliacion_con_aprobacion`) y va en otro pedi
 `pendientes` = `DeRecibir`, `DeFacturar`, `Retrasados` o `DeEnviar`; con lo que falta por recibir y por facturar en euros. `GET /compras/pedidos` sigue dando
 la lista entera de antes.
 
+**Interfaz** (**Compras → Pedidos de compra**, `/pedidos-compra`), a página completa como la de ventas:
+
+- **Lista**: los filtros de arriba van en la dirección, así que se puede guardar o enviar. Señala lo retrasado, lo que falta por enviar y lo que ha cambiado
+  después de enviarlo; los seleccionados se imprimen en un PDF y se envía cada uno a su proveedor. El comprador se enseña cuando hay más de uno
+  (`GET /compras/pedidos/compradores`: los usuarios activos de la empresa).
+- **Alta** (`/pedidos-compra/nuevo`): admite `proveedor`, `copia` (repite otro pedido, a los precios de hoy), `solicitud` (una aprobada) y `articulo`. Enseña lo que ya se
+  le ha pedido, lo que falta para su pedido mínimo y sus **artículos habituales**, que se añaden de una vez. Sin ficha basta el nombre del proveedor.
+- **Ficha** (`/pedidos-compra/{id}`): pestañas Pedido, Entrega, Recepciones y facturas, y Notas. El botón principal es lo siguiente que toca: confirmar, recibir o facturar;
+  lo escrito se guarda antes. El almacén y la fecha de una línea se cambian con **Entrega**, debajo de su artículo. En **Enviar** se puede anotar un envío por otro medio.
+  «Cancelar pedido» se ofrece mientras no haya llegado ni se haya facturado nada; después, «Cerrar pendiente».
+- Desde **Aprobaciones** se abre el pedido de la solicitud, y desde **Solicitudes de compra**, el pedido de una aprobada.
+
 ## Precio de la línea y precios nuevos al recibir (A5b)
 
 **Al pedir.** Una línea con artículo toma de las [condiciones del proveedor](catalogo.md#multiproveedor) lo que no se le indique:
@@ -142,7 +153,7 @@ la unidad en la que lo sirve, el precio del tramo que alcanza la cantidad el dí
 no tiene precio ese día (o lo tiene en una divisa sin tipo de cambio), el de compra de la ficha. Un precio escrito manda, y entonces
 los descuentos de la tarifa no se le suman. Los precios en otra divisa se pasan a la del pedido.
 
-La pantalla **Nuevo pedido** pregunta esa propuesta (`GET /compras/precio`) cada vez que cambia el proveedor, el artículo, la
+La pantalla del pedido pregunta esa propuesta (`GET /compras/precio`) cada vez que cambia el proveedor, el artículo, la
 cantidad, la unidad o la fecha, y no toca lo que ya se ha escrito a mano. Avisa si no se llega al mínimo del proveedor o no es uno
 de sus múltiplos, y ofrece pedir la cantidad que sí sirve.
 
@@ -179,6 +190,7 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `GET` | `/compras/pedidos` | `compra.leer` | Lista pedidos. |
 | `GET` | `/compras/pedidos/lista` | `compra.leer` | Lista con filtros y lo pendiente de cada uno. |
 | `GET` | `/compras/pedidos/nuevo` | `compra.leer` | Lo que propone la ficha del proveedor (`proveedorId`, `fecha`) y sus pedidos abiertos. |
+| `GET` | `/compras/pedidos/compradores` | `compra.leer` | Los usuarios activos de la empresa, para elegir el comprador. |
 | `GET` | `/compras/pedidos/{id}` | `compra.leer` | Obtiene un pedido. |
 | `PUT` | `/compras/pedidos/{id}` | `compra.gestionar` | Lo cambia: cabecera y líneas. Lo que no se envía queda como está. |
 | `POST` | `/compras/pedidos/{id}/cerrar-pendiente` | `compra.gestionar` | Cierra lo que no se va a recibir (`lineaIds`, `motivo`). |
@@ -214,17 +226,17 @@ ha llegado a sus niveles de stock. Antes eran dos listas que no se conocían y p
 - **Previsto** = lo que hay y se puede servir + lo pedido a proveedores sin recibir + lo que viene en un traspaso + lo que se está fabricando − lo comprometido: pedidos de
   venta pendientes de servir (`IDemandaVentas`), componentes de las órdenes de fabricación abiertas (`IDemandaProduccion`) y reservas a mano. Los
   lotes que hoy no se pueden servir (`IStockParaReponer`) no cuentan.
-- **Fecha y hora**: si el previsto es negativo (**falta para servir**), o si llega al **umbral**, que es el mayor entre el mínimo y el punto de pedido.
+- **Condición**: si el previsto es negativo (**falta para servir**), o si llega al **umbral**, que es el mayor entre el mínimo y el punto de pedido.
   Este es el puesto a mano o, si no lo hay, `consumo diario × plazo + seguridad`, con el consumo de los últimos 90 días (en un almacén, también lo
   que otros se llevan de él). Sin plazo en el nivel ni en la ficha vale el del proveedor.
-- **Cantidad o importe**: hasta el máximo o, sin él, hasta el umbral, en los múltiplos del nivel.
+- **Cantidad**: hasta el máximo o, sin él, hasta el umbral, en los múltiplos del nivel.
 - **Ámbito**: primero cada almacén con [niveles propios](inventario.md#niveles-de-stock-por-almacén-y-temporada) y después toda la empresa. El que da a
   otro cuenta lo que le van a pedir; lo que ya se propone comprar para un almacén cuenta en el total.
 - **Origen**: comprando, o con un traspaso si el nivel lo dice (hasta donde llegue lo que el origen tiene libre).
 - Lo que está en **pedidos en borrador** o en **traspasos sin enviar** se avisa y se descuenta de lo que se pide; si ya está todo, no se vuelve a pedir solo.
 - Los artículos sin control de existencias o de baja salen solo por lo que falte para servir; un servicio, si se compra a un proveedor.
 
-**Persona** se propone pedir cada artículo lo dice el criterio: el proveedor **habitual** (por defecto: el del nivel de stock o, si no dice, el del
+**Proveedor propuesto.** Lo decide el criterio: el proveedor **habitual** (por defecto: el del nivel de stock o, si no dice, el del
 artículo; si no lo hay o no se le puede pedir, el más barato), el **más barato** o el que **antes lo sirve**. De cada proveedor se da lo que habría
 que pedirle, en su unidad y con su mínimo y sus múltiplos, y el precio de esa cantidad. No se propone a los que están de baja o bloqueados para
 pedidos de compra (`ProveedoresParaPedir`); si es el que tocaba, se dice por qué.
