@@ -367,7 +367,7 @@ public sealed class EdicionPeriodicas
             suyos.Add(leido.Valor);
         }
 
-        var comprobados = await _detalles.ComprobarAsync(empresaId, suyos, ct).ConfigureAwait(false);
+        var comprobados = await _detalles.ComprobarAsync(empresaId, suyos, ct: ct).ConfigureAwait(false);
         return comprobados.EsFallo ? Resultado.Fallo<IReadOnlyList<DatosCargo>?>(comprobados.Error) : Resultado.Ok<IReadOnlyList<DatosCargo>?>(comprobados.Valor);
     }
 

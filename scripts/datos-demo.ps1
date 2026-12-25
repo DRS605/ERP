@@ -773,19 +773,24 @@ Paso "presupuesto $($presupuesto.numeroCompleto) a Talleres Ebro, con sus precio
 $oferta = Call POST "/presupuestos" @{ clienteId = $clientes[3]; diasValidez = 30; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 5000 }, @{ productoId = $film; cantidad = 2 }) }
 Paso "presupuesto $($oferta.numeroCompleto) a Bar La Plaza: avisa del impuesto del plastico que se anadira en la factura"
 
-# Pedidos de compra: uno que debia haber llegado, repartido entre el almacen y la tienda; otro en dolares a un proveedor de Estados Unidos, enviado
-# y cambiado despues; y otro servido en parte, con lo que no va a llegar cerrado.
+# Pedidos de compra: uno que debia haber llegado, repartido entre el almacen y la tienda, con sus portes y sus pales; otro en dolares a un proveedor de
+# Estados Unidos, enviado y cambiado despues, con el flete que factura el transitario; y otro servido en parte, con lo que no va a llegar cerrado.
 Write-Host "Pedidos de compra"
 $hoyCompras = (Get-Date).Date
 $enTienda = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorId = $proveedores.papeleria; fecha = $hoyCompras.AddDays(-9).ToString("yyyy-MM-dd"); fechaPrevista = $hoyCompras.AddDays(-2).ToString("yyyy-MM-dd")
-    almacenId = $general; referencia = "PRES-0448"; atencionDe = "Rosa Climent"; lineas = @(@{ productoId = $papel; cantidad = 20 }, @{ productoId = $papel; cantidad = 3; almacenId = $tienda }) }
+    almacenId = $general; referencia = "PRES-0448"; atencionDe = "Rosa Climent"; lineas = @(@{ productoId = $papel; cantidad = 20 }, @{ productoId = $papel; cantidad = 3; almacenId = $tienda })
+    conceptos = @(@{ concepto = "Pales retornables"; valor = 7.5; linea = 1 }, @{ concepto = "Portes"; valor = 18; cuenta = "624"; enCoste = $true }
+        @{ concepto = "Descuento de campana"; valor = 3; calculo = "Porcentaje"; esAbono = $true; destino = "EnElPrecio" }) }
 $null = Call POST "/compras/pedidos/$($enTienda.id)/marcar-enviado" @{ via = "Email"; destinatario = "pedidos@papeleriaturia.example" }
 $boston = (Call POST "/proveedores" @{ nombre = "Boston Packaging Inc"; pais = "US"; poblacion = "Boston"; provincia = "Massachusetts"; calle = "88 Harbor Street"; codigoPostal = "02110"
     divisa = "USD"; idioma = "en"; regimenIva = "Importacion"; incoterm = "FOB"; plazoEntregaDias = 30 }).id
+$transitario = (Call POST "/proveedores" @{ nombre = "Transitarios del Puerto SL"; nifFiscal = "B46331203"; poblacion = "Valencia"; provincia = "Valencia"; calle = "Avenida del Puerto 210"; codigoPostal = "46023" }).id
 $enDolares = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorId = $boston; referencia = "Q-3381"; notasInternas = "Recogera el transitario en Boston."; lineas = @(
-        @{ descripcion = "Precintadora semiautomatica CS-50"; cantidad = 2; precioUnitario = 1480 }, @{ descripcion = "Rodillo de recambio"; cantidad = 12; precioUnitario = 38.5; descuento = 5 }) }
+        @{ descripcion = "Precintadora semiautomatica CS-50"; cantidad = 2; precioUnitario = 1480 }, @{ descripcion = "Rodillo de recambio"; cantidad = 12; precioUnitario = 38.5; descuento = 5 }
+        @{ productoId = $film; cantidad = 60; precioUnitario = 5.1 })
+    conceptos = @(@{ concepto = "Embalaje de exportacion"; valor = 65; enCoste = $true }, @{ concepto = "Flete maritimo"; valor = 420; destino = "SoloCoste"; acreedorId = $transitario }) }
 $null = Call POST "/compras/pedidos/$($enDolares.id)/marcar-enviado" @{ via = "Web"; destinatario = "orders.bostonpackaging.example" }
-$null = Call PUT "/compras/pedidos/$($enDolares.id)" @{ fechaPrevista = $hoyCompras.AddDays(45).ToString("yyyy-MM-dd") }
+$null = Call PUT "/compras/pedidos/$($enDolares.id)" @{ referencia = $enDolares.referencia; notasInternas = $enDolares.notasInternas; incoterm = $enDolares.incoterm; compradorId = $enDolares.compradorId; almacenId = $enDolares.almacenId; fechaPrevista = $hoyCompras.AddDays(45).ToString("yyyy-MM-dd") }
 $estantes = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorTexto = "Metalicas del Jucar"; fecha = $hoyCompras.AddDays(-5).ToString("yyyy-MM-dd")
     lineas = @(@{ descripcion = "Estanteria metalica 200 x 100 x 40"; cantidad = 10; precioUnitario = 64; codigoIva = "IVA21" }) }
 $null = Call POST "/compras/pedidos/$($estantes.id)/marcar-enviado" @{ via = "Telefono"; destinatario = "Ramon" }

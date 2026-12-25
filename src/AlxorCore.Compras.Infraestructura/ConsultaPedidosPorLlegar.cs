@@ -14,7 +14,7 @@ internal sealed class ConsultaPedidosPorLlegar : IMovimientosPrevistos
     public async Task<IReadOnlyList<MovimientoPrevisto>> DeArticuloAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) =>
         (await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && (p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido || p.Estado == EstadoPedido.Facturado) && p.Lineas.Any(l => l.ProductoId == productoId))
-            .ToListAsync(ct).ConfigureAwait(false))
+            .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false))
         .SelectMany(p => p.Lineas.Where(l => l.ProductoId == productoId && p.SeEspera(l))
             .GroupBy(l => (Dia: p.FechaPrevistaDe(l) ?? p.Fecha, AlmacenId: p.AlmacenDe(l)))
             .Select(g => new MovimientoPrevisto(ClasePrevision.PedidoCompra, p.Id, p.NumeroCompleto, g.Key.Dia, p.ProveedorTexto, g.Key.AlmacenId,

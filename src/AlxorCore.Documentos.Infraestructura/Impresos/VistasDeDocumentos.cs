@@ -447,12 +447,15 @@ internal static partial class VistasDeDocumentos
 
     private static object? Propio(DatosDeApoyo apoyo, Guid ficha, string clave) => apoyo.Valores.TryGetValue(ficha, out var suyos) ? suyos.GetValueOrDefault(clave) : null;
 
+    /// <summary>Por lo que se reúnen las líneas de un pedido de compra: sus conceptos adicionales van con ellas.</summary>
+    private const string LugarDeEntrega = "Linea.LugarEntrega";
+
     /// <summary>La línea y, detrás, sus conceptos adicionales: cada uno con su impuesto y su importe.</summary>
     private static IEnumerable<FilaVista> ConConceptos(TextosImpreso t, DatosDeApoyo apoyo, LineaVista linea, Guid lineaId, IReadOnlyList<CargoVentaDto> cargos, Dictionary<string, decimal> porcentajes) =>
         PlantillaImpreso.Aparte(cargos).Where(c => c.LineaId == lineaId).Select(c => De(t, apoyo, new LineaVista(PlantillaImpreso.Cargo(t, c), null)
         {
             CodigoIva = c.CodigoIva, PorcentajeIva = c.PorcentajeIva ?? (porcentajes.TryGetValue(c.CodigoIva, out var iva) ? iva : null), Base = c.Importe, EsConcepto = true, Origen = linea.Origen,
-            Otros = linea.Otros.Select(o => (o.Campo, (object?)null)),
+            Otros = linea.Otros.Select(o => (o.Campo, o.Campo == LugarDeEntrega ? o.Valor : null)),
         }, true)).Prepend(De(t, apoyo, linea, false));
 
     private static FilaVista De(TextosImpreso t, DatosDeApoyo apoyo, LineaVista l, bool deLaDeEncima)

@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Dominio;
 using System.Globalization;
 using AlxorCore.Facturacion.Aplicacion;
@@ -306,11 +307,11 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             suplido.Property(s => s.EmpresaId).HasColumnName("empresa_id").IsRequired();
             suplido.Property(s => s.Orden).HasColumnName("orden").IsRequired();
             suplido.Property(s => s.Concepto).HasColumnName("concepto").HasMaxLength(DatosCargo.LongitudConcepto).IsRequired();
-            suplido.Property(s => s.Justificante).HasColumnName("justificante").HasMaxLength(Dominio.DetalleCargo.LongitudMaximaJustificante);
+            suplido.Property(s => s.Justificante).HasColumnName("justificante").HasMaxLength(DetalleCargo.LongitudMaximaJustificante);
             suplido.Property(s => s.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
             suplido.Property(s => s.ImporteDivisa).HasColumnName("importe_divisa").HasColumnType("numeric(14,2)");
             suplido.Ignore(s => s.ImporteDocumento);
-            suplido.Property(s => s.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(Dominio.DetalleCargo.LongitudMaximaCuenta);
+            suplido.Property(s => s.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(DetalleCargo.LongitudMaximaCuenta);
             suplido.Property(s => s.AcreedorId).HasColumnName("acreedor_id");
             suplido.Property(s => s.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
             suplido.Property(s => s.RectificaFacturaId).HasColumnName("rectifica_factura_id");

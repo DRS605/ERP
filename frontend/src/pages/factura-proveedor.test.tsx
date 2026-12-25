@@ -138,7 +138,7 @@ describe("Factura del proveedor y clave de retención", () => {
     fireEvent.click(screen.getByText("Registrar factura"));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos/pc1/facturar", {
-      codigoIva: "IVA10", porcentajeIrpf: 19, numeroFacturaProveedor: "E-7781", fechaFactura: "2026-03-20",
+      codigoIva: "IVA10", porcentajeIrpf: 19, numeroFacturaProveedor: "E-7781", fechaFactura: "2026-03-20", sinConceptos: [],
     }));
   });
 });

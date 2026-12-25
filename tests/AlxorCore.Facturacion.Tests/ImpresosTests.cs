@@ -274,13 +274,15 @@ public sealed class ImpresosTests
 
         (visto.EtiquetaCliente, visto.EtiquetaEnvio, visto.Recibe).Should().Be(("Proveedor", "Entregar en", "Almacén central"));
         lector.Escribir("{Proveedor.Nombre} · {Proveedor.Codigo} · {Proveedor.Campo.zona} · {Comprador}").Should().Be("Cooperativa Ejemplo · 400012 · Zona de compra · Marta Sanz");
-        Lineas("{UNIR(\" \"; Linea.Cantidad; Linea.Unidad)}").Should().Equal("20 caja", "120 ud", "12 ud");
-        Lineas("{UNIR(\" + \"; Linea.Descuento; Linea.Descuento2)}").Should().Equal("10% + 5%", "", "");
+        Lineas("{UNIR(\" \"; Linea.Cantidad; Linea.Unidad)}").Should().Equal("20 caja", "", "120 ud", "12 ud");
+        Lineas("{UNIR(\" + \"; Linea.Descuento; Linea.Descuento2)}").Should().Equal("10% + 5%", "", "", "");
         Lineas("{Linea.PrecioNeto}")[0].Should().Be("82,08");
-        Lineas("{Linea.Detalle}").Should().Equal("", "Entregar el 17/03/2026", "Cantidad pedida: 15. Cantidad cancelada: 3.");
-        Lineas("{Linea.LugarEntrega}").Should().Equal("Entregar en: Almacén central · Polígono Industrial Norte, nave 7 · 44002 Teruel", "Entregar en: Almacén central · Polígono Industrial Norte, nave 7 · 44002 Teruel",
+        Lineas("{Linea.Detalle}").Should().Equal("", "", "Entregar el 17/03/2026", "Cantidad pedida: 15. Cantidad cancelada: 3.");
+        Lineas("{Linea.Descripcion}")[1].Should().Be("Envases (20 bultos a 1,50)", "el concepto de una línea va debajo de ella, en su mismo lugar de entrega");
+        visto.Sumas.Take(2).Should().Equal(("Suma de las líneas", 2355.6m), ("Portes", 45m));
+        Lineas("{Linea.LugarEntrega}").Should().Equal("Entregar en: Almacén central · Polígono Industrial Norte, nave 7 · 44002 Teruel", "Entregar en: Almacén central · Polígono Industrial Norte, nave 7 · 44002 Teruel", "Entregar en: Almacén central · Polígono Industrial Norte, nave 7 · 44002 Teruel",
             "Entregar en: Almacén de Valencia · Calle del Puerto 8 · 46024 Valencia");
-        visto.Total.Should().Be(2534.9m);
+        visto.Total.Should().Be(2625.65m);
         motor.Campos(TipoImpreso.PedidoCompra, Propios).Select(c => c.Campo.Clave).Should().Contain("Proveedor.Campo.zona").And.NotContain(c => c.StartsWith("Cliente."));
         motor.Campos(TipoImpreso.PedidoVenta, Propios).Select(c => c.Campo.Clave).Should().Contain("Cliente.Campo.num_socio").And.NotContain(c => c.StartsWith("Proveedor."));
     }

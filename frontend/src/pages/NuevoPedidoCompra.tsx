@@ -10,13 +10,15 @@ import { LineasCompra } from "../components/LineasCompra";
 import { useCampoSerie } from "../components/SelectorSerie";
 import type { Articulo } from "../lib/articulos";
 import { conPropuesta } from "../lib/cabeceraVenta";
+import type { CargoEscrito } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
+import { useConceptosCompra } from "../lib/conceptosCompra";
 import { eur, fecha } from "../lib/format";
 import { masDias } from "../lib/hoy";
 import { useImpuestos } from "../lib/impuestos";
 import { ContextoMoneda, useMonedaDeVenta } from "../lib/moneda";
 import {
-  cabeceraDelProveedor, conArticulo, copiaDeLineasCompra, cuerpoCompraNueva, faltaEnCompra, formularioCompraVacio, lineaVacia, situacionDeCompra, type FormularioPedidoCompra, type LineaForm, type ParaPedidoCompra, type Pedido,
+  cabeceraDelProveedor, conArticulo, copiaDeCompra, cuerpoCompraNueva, faltaEnCompra, formularioCompraVacio, lineasPorCalcular, lineaVacia, situacionDeCompra, type FormularioPedidoCompra, type LineaForm, type ParaPedidoCompra, type Pedido,
 } from "../lib/pedidosCompra";
 import { useEmpresaEnRecargo, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Proveedor } from "../lib/tipos";
@@ -54,7 +56,9 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
   const moneda = useMonedaDeVenta(form, form.fecha);
   const poner = (cambio: Partial<FormularioPedidoCompra>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaForm[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
-  const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, poner, moneda, fecha: form.fecha });
+  const [setConceptos] = useState(() => (cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => setForm((f) => ({ ...f, conceptos: cambio(f.conceptos) })));
+  const conceptos = useConceptosCompra({ lista: form.conceptos, cambiar: setConceptos, proveedorId: proveedor?.id, lineas: lineasPorCalcular(form.lineas), fecha: form.fecha, moneda });
+  const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos, poner, moneda, fecha: form.fecha });
 
   /** Con el proveedor llegan lo habitual en él y lo que ya se le ha pedido. */
   async function empezar(p: Proveedor, divisa?: string) {
@@ -84,7 +88,7 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
         const p = await api.get<Pedido>(`/compras/pedidos/${copia}`);
         setCopiado(p);
         poner({
-          almacenId: p.almacenId ?? "", direccionEntrega: p.direccionEntrega ?? "", atencionDe: p.atencionDe ?? "", formaPagoId: p.formaPagoId ?? "", centroCosteId: p.centroCosteId ?? "", divisa: p.divisa ?? "EUR", lineas: copiaDeLineasCompra(p),
+          almacenId: p.almacenId ?? "", direccionEntrega: p.direccionEntrega ?? "", atencionDe: p.atencionDe ?? "", formaPagoId: p.formaPagoId ?? "", centroCosteId: p.centroCosteId ?? "", divisa: p.divisa ?? "EUR", ...copiaDeCompra(p),
           ...(!p.proveedorId && { incoterm: p.incoterm ?? "", portes: p.portes ?? "NoAplica", transportistaId: p.transportistaId ?? "", observaciones: p.observaciones ?? "" }),
         });
         if (p.proveedorId) await empezar(await api.get<Proveedor>(`/proveedores/${p.proveedorId}`), p.divisa ?? "EUR");
@@ -161,7 +165,7 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
                     {repetido && <p className="aviso error" role="alert"><span>La referencia {repetido.referencia} figura en el pedido <Enlace a={`/pedidos-compra/${repetido.id}`} className="mono">{repetido.numeroCompleto}</Enlace>: posible duplicado.</span></p>}
                     <h3 className="seccion-ficha">Líneas</h3>
                     {copiado && <p className="aviso" role="note">Copia del {copiado.numeroCompleto}, con precios actuales.</p>}
-                    <LineasCompra lineas={form.lineas} onCambio={setLineas} proveedorId={proveedor?.id ?? ""} fecha={form.fecha} almacenes={maestros.almacenes} iva={{ proveedor, tipos, impuestos }} conRecargo={conRecargo} minimo={minimo} />
+                    <LineasCompra lineas={form.lineas} onCambio={setLineas} proveedorId={proveedor?.id ?? ""} fecha={form.fecha} almacenes={maestros.almacenes} iva={{ proveedor, tipos, impuestos }} conRecargo={conRecargo} minimo={minimo} conceptos={conceptos} />
                   </>
                 )}
               </>

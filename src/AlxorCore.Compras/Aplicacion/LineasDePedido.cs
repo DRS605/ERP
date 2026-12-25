@@ -50,6 +50,8 @@ public sealed class LineasDePedido
             return Resultado.Fallo<LineasPreparadas>(regla.Error);
         }
 
+        // Lo que pesa y abulta cada artículo, para los conceptos adicionales. Una línea que ya estaba se queda con lo que decía la ficha al pedirla.
+        var medidas = await _productos.MedidasAsync(lineas.Select(l => l.ProductoId ?? (l.Id is { } i ? suyas.GetValueOrDefault(i)?.ProductoId : null)).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         var preparadas = new List<DatosLineaPedidoCompra>(lineas.Count);
         var plazo = 0;
         foreach (var l in lineas)
@@ -80,7 +82,11 @@ public sealed class LineasDePedido
                 return Resultado.Fallo<LineasPreparadas>(Error.Validacion("pedido.entrega_anterior", $"La fecha de entrega de «{datos.Valor.Datos.Descripcion}» no puede ser anterior a la del pedido."));
             }
 
-            preparadas.Add(datos.Valor.Datos with { LineaId = l.Id, CodigoIva = iva.Valor, AlmacenId = almacen.Valor.Id, AlmacenNombre = almacen.Valor.Nombre, FechaPrevista = l.FechaPrevista });
+            preparadas.Add(datos.Valor.Datos with
+            {
+                LineaId = l.Id, NuevoId = l.Id is null ? Guid.NewGuid() : null, CodigoIva = iva.Valor, AlmacenId = almacen.Valor.Id, AlmacenNombre = almacen.Valor.Nombre, FechaPrevista = l.FechaPrevista,
+                Medidas = datos.Valor.Datos.Medidas ?? (datos.Valor.Datos.ProductoId is { } suArticulo ? PorUnidad(medidas.GetValueOrDefault(suArticulo), datos.Valor.Datos.Factor) : null),
+            });
             plazo = Math.Max(plazo, datos.Valor.Plazo);
         }
 
@@ -94,6 +100,10 @@ public sealed class LineasDePedido
             LineaId = l.Id, CodigoIva = l.CodigoIva, AlmacenId = l.AlmacenId, AlmacenNombre = l.AlmacenNombre, FechaPrevista = l.FechaPrevista,
         }).ToList();
 
+    /// <summary>Las medidas de la ficha son de una unidad de stock; las de la línea, de la unidad en la que se pide.</summary>
+    private static MedidasDeLinea? PorUnidad(MedidasDeArticulo? medidas, decimal factor) =>
+        medidas is null || factor <= 0m ? null : new(medidas.KilosPorUnidad * factor, medidas.UnidadesPorBulto / factor, medidas.UnidadesPorPale / factor);
+
     private static bool MismoArticulo(LineaPedidoComando l, Dictionary<Guid, LineaPedido> suyas) =>
         l.ProductoId is null || (l.Id is { } id && suyas.TryGetValue(id, out var suya) && suya.ProductoId == l.ProductoId);
 
@@ -102,8 +112,8 @@ public sealed class LineasDePedido
         && (suya.ProductoId is null || string.IsNullOrWhiteSpace(l.Unidad) || string.Equals(l.Unidad.Trim(), suya.Unidad, StringComparison.OrdinalIgnoreCase));
 
     private static DatosLineaPedidoCompra DeLaSuya(LineaPedidoComando l, LineaPedido suya, MonedaDocumento moneda, MonedaDocumento anterior) =>
-        new(suya.ProductoId, string.IsNullOrWhiteSpace(l.Descripcion) ? suya.Descripcion : l.Descripcion, l.Cantidad, l.PrecioUnitario ?? moneda.PrecioDesde(suya.PrecioUnitario, anterior),
-            suya.ProductoId is null && l.Unidad is not null ? l.Unidad : suya.Unidad, suya.FactorUnidad, l.Descuento ?? suya.Descuento, l.Descuento2 ?? suya.Descuento2, l.ReferenciaProveedor ?? suya.ReferenciaProveedor);
+        new(suya.ProductoId, string.IsNullOrWhiteSpace(l.Descripcion) ? suya.Descripcion : l.Descripcion, l.Cantidad, l.PrecioUnitario ?? moneda.PrecioDesde(suya.PrecioSinConceptos, anterior),
+            suya.ProductoId is null && l.Unidad is not null ? l.Unidad : suya.Unidad, suya.FactorUnidad, l.Descuento ?? suya.Descuento, l.Descuento2 ?? suya.Descuento2, l.ReferenciaProveedor ?? suya.ReferenciaProveedor) { Medidas = suya.Medidas };
 
     // Completa la línea con lo que deja sin decir. Una sin artículo se queda como se escriba.
     private async Task<Resultado<(DatosLineaPedidoCompra Datos, int Plazo)>> NuevaAsync(Guid empresaId, Guid? proveedorId, MonedaDocumento moneda, DateOnly fecha, LineaPedidoComando l, LineaPedido? suya, ProductoDto? producto,

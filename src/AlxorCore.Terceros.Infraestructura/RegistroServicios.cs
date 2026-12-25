@@ -148,6 +148,7 @@ public static class RegistroServicios
         servicios.AddScoped<UsoTransportistas>();
         servicios.AddScoped<SiguienteCodigoTransportista>();
         servicios.AddScoped<PropuestaTransportista>();
+        servicios.AddScoped<DetallesDeCargos>();
 
         return servicios;
     }

@@ -11,18 +11,27 @@ using AlxorCore.Terceros.Dominio;
 namespace AlxorCore.Compras.Aplicacion;
 
 /// <summary>Lo que se factura de un pedido de compra con un mismo tipo de IVA, en euros: el gasto y su asiento se llevan en euros aunque el pedido vaya en otra moneda.</summary>
-public sealed record GrupoIvaPedido(string CodigoIva, string Nombre, decimal Porcentaje, IReadOnlyList<LineaAFacturarCompra> Lineas, MonedaDocumento Moneda)
+/// <param name="Conceptos">Los conceptos adicionales que van aparte.</param>
+public sealed record GrupoIvaPedido(string CodigoIva, string Nombre, decimal Porcentaje, IReadOnlyList<LineaAFacturarCompra> Lineas, IReadOnlyList<ConceptoAFacturarCompra> Conceptos, MonedaDocumento Moneda)
 {
-    public decimal Base => Moneda.AEuros(Redondeo.Dos(Lineas.Sum(l => l.Importe)));
+    public decimal Base => Moneda.AEuros(Redondeo.Dos(Lineas.Sum(l => l.Importe) + Conceptos.Sum(c => c.Importe)));
 
     public decimal Cuota => Redondeo.Dos(Base * Porcentaje / 100m);
+
+    /// <summary>El artículo de cada línea del pedido: lo que se añade a una sin cuenta propia va a la de su artículo.</summary>
+    public IReadOnlyDictionary<Guid, Guid?> Articulos { get; init; } = new Dictionary<Guid, Guid?>();
 
     /// <summary>La base por artículos, con lo de cada línea que ya entró con albarán: para contabilizar cada uno en su cuenta.</summary>
     public IReadOnlyList<LineaContabilizable> Reparto
     {
         get
         {
-            var suyas = Lineas.Select(l => new LineaContabilizable(l.Linea.ProductoId, Moneda.AEuros(l.Importe), Moneda.AEuros(l.Linea.ImporteDe(l.CantidadRecibida)))).ToList();
+            var suyas = Lineas.Select(l => new LineaContabilizable(l.Linea.ProductoId, Moneda.AEuros(l.Importe), Moneda.AEuros(l.Linea.ImporteDe(l.CantidadRecibida))))
+                .Concat(Conceptos.Select(c =>
+                {
+                    var articulo = c.Concepto is { CuentaContable: null, LineaId: { } linea } ? Articulos.GetValueOrDefault(linea) : null;
+                    return new LineaContabilizable(articulo, Moneda.AEuros(c.Importe), Descuento: articulo is null && c.Concepto.CuentaContable is null && c.Importe < 0m) { Cuenta = c.Concepto.CuentaContable };
+                })).ToList();
 
             // Al pasar cada línea a euros pueden bailar unos céntimos: los lleva la mayor.
             if (suyas.Count > 0 && Base - suyas.Sum(l => l.Base) is not 0m and var baile)
@@ -44,6 +53,11 @@ internal sealed record ReglaIva(string? Comun, string Defecto, CatalogoIva Catal
 /// <summary>Una línea de la propuesta de factura, con el IVA que le toca.</summary>
 public sealed record LineaPropuestaFacturaDto(Guid LineaId, string Descripcion, decimal Cantidad, string? Unidad, decimal Importe, string CodigoIva);
 
+/// <summary>Un concepto adicional que va aparte y falta por facturar.</summary>
+/// <param name="Fijo">Es un importe que se factura una sola vez. Los demás van con la mercancía de cada factura.</param>
+/// <param name="Incluido">Va en esta factura.</param>
+public sealed record ConceptoPropuestaFacturaDto(Guid Id, string Concepto, decimal Cantidad, decimal Importe, string CodigoIva, bool Fijo, bool Incluido, Guid? LineaId);
+
 public sealed record ImpuestoPropuestaFacturaDto(string CodigoIva, string Nombre, decimal Porcentaje, decimal Base, decimal Cuota);
 
 /// <summary>
@@ -53,7 +67,10 @@ public sealed record ImpuestoPropuestaFacturaDto(string CodigoIva, string Nombre
 public sealed record PropuestaFacturaPedidoDto(
     Guid PedidoId, string Numero, string ProveedorTexto, decimal PorcentajeIrpf,
     IReadOnlyList<LineaPropuestaFacturaDto> Lineas, IReadOnlyList<ImpuestoPropuestaFacturaDto> Impuestos,
-    decimal Base, decimal Cuota, decimal Retencion, decimal Total);
+    decimal Base, decimal Cuota, decimal Retencion, decimal Total)
+{
+    public IReadOnlyList<ConceptoPropuestaFacturaDto> Conceptos { get; init; } = [];
+}
 
 /// <summary>
 /// El IVA de las líneas de un pedido de compra y lo que suma cada tipo. A una línea le toca el de la clase del proveedor cuando
@@ -82,11 +99,13 @@ public sealed class IvaDePedido
         _resolverIva = resolverIva;
     }
 
-    public async Task<Resultado<IReadOnlyList<GrupoIvaPedido>>> RepartirAsync(Guid empresaId, PedidoCompra pedido, IReadOnlyList<LineaAFacturarCompra> lineas,
+    /// <param name="conceptos">Los conceptos adicionales que van aparte en esa factura.</param>
+    public async Task<Resultado<IReadOnlyList<GrupoIvaPedido>>> RepartirAsync(Guid empresaId, PedidoCompra pedido, IReadOnlyList<LineaAFacturarCompra> lineas, IReadOnlyList<ConceptoAFacturarCompra> conceptos,
         string? codigoIva, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
         ArgumentNullException.ThrowIfNull(lineas);
+        ArgumentNullException.ThrowIfNull(conceptos);
         var proveedor = pedido.ProveedorId is { } id ? await _proveedores.ObtenerAsync(id, ct).ConfigureAwait(false) : null;
         var indicado = string.IsNullOrWhiteSpace(codigoIva) ? null : codigoIva.Trim();
 
@@ -98,11 +117,14 @@ public sealed class IvaDePedido
         }
 
         var catalogo = regla.Valor.Catalogo;
-        var conCodigo = new List<(string Codigo, LineaAFacturarCompra Linea)>(lineas.Count);
+        var conCodigo = new List<(string Codigo, string Que, LineaAFacturarCompra? Linea, ConceptoAFacturarCompra? Concepto)>(lineas.Count + conceptos.Count);
         foreach (var linea in lineas)
         {
-            conCodigo.Add((indicado ?? linea.Linea.CodigoIva ?? await QueLeTocaAsync(regla.Valor, linea.Linea.ProductoId, ct).ConfigureAwait(false), linea));
+            conCodigo.Add((indicado ?? linea.Linea.CodigoIva ?? await QueLeTocaAsync(regla.Valor, linea.Linea.ProductoId, ct).ConfigureAwait(false), linea.Linea.Descripcion, linea, null));
         }
+
+        conCodigo.AddRange(conceptos.Select(c => (indicado ?? c.Concepto.CodigoIva, c.Concepto.Concepto, (LineaAFacturarCompra?)null, (ConceptoAFacturarCompra?)c)));
+        var articulos = pedido.Lineas.ToDictionary(l => l.Id, l => l.ProductoId);
 
         var grupos = new List<GrupoIvaPedido>();
         foreach (var grupo in conCodigo.GroupBy(x => x.Codigo, StringComparer.OrdinalIgnoreCase))
@@ -111,11 +133,18 @@ public sealed class IvaDePedido
             if (iva.EsFallo)
             {
                 return Resultado.Fallo<IReadOnlyList<GrupoIvaPedido>>(Error.Validacion(iva.Error.Codigo,
-                    $"«{grupo.First().Linea.Linea.Descripcion}»: la empresa no tiene el tipo de IVA «{grupo.Key}». Créalo en Tipos de IVA o selecciona otro para esta factura."));
+                    $"«{grupo.First().Que}»: la empresa no tiene el tipo de IVA «{grupo.Key}». Créalo en Tipos de IVA o selecciona otro para esta factura."));
             }
 
-            grupos.Add(new GrupoIvaPedido(iva.Valor.Codigo, catalogo.Buscar(iva.Valor.Codigo)?.Nombre ?? iva.Valor.Codigo, iva.Valor.Porcentaje,
-                grupo.Select(x => x.Linea).ToList(), pedido.Moneda));
+            var suyo = new GrupoIvaPedido(iva.Valor.Codigo, catalogo.Buscar(iva.Valor.Codigo)?.Nombre ?? iva.Valor.Codigo, iva.Valor.Porcentaje,
+                grupo.Select(x => x.Linea).OfType<LineaAFacturarCompra>().ToList(), grupo.Select(x => x.Concepto).OfType<ConceptoAFacturarCompra>().ToList(), pedido.Moneda) { Articulos = articulos };
+            if (suyo.Base < 0m)
+            {
+                return Resultado.Fallo<IReadOnlyList<GrupoIvaPedido>>(Error.Validacion("pedido.descuento_sin_base",
+                    $"Los descuentos con «{suyo.Nombre}» superan lo que se factura con ese tipo de IVA: revisa el IVA de «{suyo.Conceptos.First(c => c.Importe < 0m).Concepto.Concepto}» en el pedido."));
+            }
+
+            grupos.Add(suyo);
         }
 
         return Resultado.Ok<IReadOnlyList<GrupoIvaPedido>>(grupos.OrderByDescending(g => g.Porcentaje).ThenBy(g => g.CodigoIva, StringComparer.Ordinal).ToList());
@@ -160,10 +189,11 @@ public sealed class IvaDePedido
         regla.Comun ?? (productoId is { } id && await _productos.ObtenerAsync(id, ct).ConfigureAwait(false) is { } articulo ? regla.Catalogo.DeCompra(articulo.CodigoIva, articulo.CodigoIvaCompra) : null)
             ?? regla.Defecto;
 
-    /// <summary>Lo que suma un pedido con sus impuestos, en su moneda. Un tipo que la empresa ya no tiene sale sin cuota.</summary>
-    public async Task<TotalesPedidoDto> TotalesAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<LineaPedidoDto> lineas, CancellationToken ct = default)
+    /// <summary>Lo que suma un pedido con sus impuestos, en su moneda: las líneas y los conceptos adicionales que van aparte. Un tipo que la empresa ya no tiene sale sin cuota.</summary>
+    public async Task<TotalesPedidoDto> TotalesAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<LineaPedidoDto> lineas, IReadOnlyList<ConceptoPedidoDto> conceptos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
+        ArgumentNullException.ThrowIfNull(conceptos);
         var deSuClase = await ReglaAsync(empresaId, lineas.Any(l => l.CodigoIva is null) ? proveedor : null, null, ct).ConfigureAwait(false);
         var regla = deSuClase.EsFallo ? (await ReglaAsync(empresaId, null, null, ct).ConfigureAwait(false)).Valor : deSuClase.Valor;
         var conRecargo = (await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false))?.RegimenIva is Organizacion.Dominio.RegimenIva.RecargoEquivalencia;
@@ -172,6 +202,8 @@ public sealed class IvaDePedido
         {
             conCodigo.Add((l.CodigoIva ?? await QueLeTocaAsync(regla, l.ProductoId, ct).ConfigureAwait(false), l.Importe));
         }
+
+        conCodigo.AddRange(conceptos.Where(c => c.Destino == DestinoCargo.Aparte).Select(c => (c.CodigoIva, c.Importe)));
 
         var desglose = new List<IvaDePedidoDto>();
         foreach (var grupo in conCodigo.GroupBy(x => x.Codigo, StringComparer.OrdinalIgnoreCase))
@@ -202,7 +234,8 @@ public sealed class ProponerFacturaPedido
         _proveedores = proveedores;
     }
 
-    public async Task<Resultado<PropuestaFacturaPedidoDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, string? codigoIva = null, decimal? porcentajeIrpf = null,
+    /// <param name="sinConceptos">Los conceptos adicionales de importe fijo que esa factura no trae.</param>
+    public async Task<Resultado<PropuestaFacturaPedidoDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, string? codigoIva = null, decimal? porcentajeIrpf = null, IReadOnlyCollection<Guid>? sinConceptos = null,
         CancellationToken ct = default)
     {
         var pedido = await _pedidos.ObtenerPorIdAsync(pedidoId, ct).ConfigureAwait(false);
@@ -217,7 +250,13 @@ public sealed class ProponerFacturaPedido
             return Resultado.Fallo<PropuestaFacturaPedidoDto>(preparada.Error);
         }
 
-        var reparto = await _iva.RepartirAsync(empresaId, pedido, preparada.Valor, codigoIva, ct).ConfigureAwait(false);
+        if (pedido.NoPuedenQuedarFuera(sinConceptos) is { } noVale)
+        {
+            return Resultado.Fallo<PropuestaFacturaPedidoDto>(noVale);
+        }
+
+        var (faltan, van) = (pedido.ConceptosAFacturar(preparada.Valor), pedido.ConceptosAFacturar(preparada.Valor, sinConceptos));
+        var reparto = await _iva.RepartirAsync(empresaId, pedido, preparada.Valor, van, codigoIva, ct).ConfigureAwait(false);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<PropuestaFacturaPedidoDto>(reparto.Error);
@@ -235,6 +274,11 @@ public sealed class ProponerFacturaPedido
         // Igual que al registrarla: cada gasto redondea su retención.
         var retencion = impuestos.Sum(i => Redondeo.Dos(i.Base * irpf / 100m));
         return Resultado.Ok(new PropuestaFacturaPedidoDto(pedido.Id, pedido.NumeroCompleto, pedido.ProveedorTexto, irpf, lineas, impuestos,
-            baseTotal, cuota, retencion, baseTotal + cuota - retencion));
+            baseTotal, cuota, retencion, baseTotal + cuota - retencion)
+        {
+            Conceptos = faltan.Select(c => (Suyo: van.FirstOrDefault(v => v.Concepto.Id == c.Concepto.Id), c)).Select(x => new ConceptoPropuestaFacturaDto(x.c.Concepto.Id, x.c.Concepto.Concepto,
+                (x.Suyo ?? x.c).Calculado.Cantidad, pedido.Moneda.AEuros((x.Suyo ?? x.c).Importe), codigoIva is { Length: > 0 } ? codigoIva : x.c.Concepto.CodigoIva, x.c.Concepto.Calculo == CalculoCargo.Importe,
+                x.Suyo is not null, x.c.Concepto.LineaId)).ToList(),
+        });
     }
 }

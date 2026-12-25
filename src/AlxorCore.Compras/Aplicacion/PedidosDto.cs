@@ -27,6 +27,15 @@ public sealed record LineaPedidoDto(Guid Id, Guid? ProductoId, string Descripcio
     /// <summary>Se ha recibido, facturado o cerrado algo: ya no cambian el artículo, la unidad, el precio ni el IVA.</summary>
     public bool ConMovimiento { get; init; }
 
+    /// <summary>Lo que da el proveedor, sin los conceptos adicionales que entran en el precio.</summary>
+    public decimal PrecioSinConceptos { get; init; }
+
+    /// <summary>Lo que cuesta cada unidad, con los descuentos y con los conceptos adicionales que son parte de su coste: con él entra en el almacén.</summary>
+    public decimal CosteUnitario { get; init; }
+
+    /// <summary>Los conceptos adicionales que han entrado en su precio o en su coste.</summary>
+    public IReadOnlyList<CargoDeLinea> Conceptos { get; init; } = [];
+
     public static LineaPedidoDto De(LineaPedido l)
     {
         ArgumentNullException.ThrowIfNull(l);
@@ -40,6 +49,9 @@ public sealed record LineaPedidoDto(Guid Id, Guid? ProductoId, string Descripcio
             CantidadAnulada = l.CantidadAnulada,
             MotivoAnulada = l.MotivoAnulada,
             ConMovimiento = l.ConMovimiento,
+            PrecioSinConceptos = l.PrecioSinConceptos,
+            CosteUnitario = Redondeo.PrecioLinea(l.CosteUnitario),
+            Conceptos = l.Conceptos,
         };
     }
 }
@@ -112,6 +124,12 @@ public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero
 
     public decimal TotalEnEuros { get; init; }
 
+    /// <summary>Lo que suman las líneas, sin los conceptos adicionales que van aparte.</summary>
+    public decimal NetoLineas { get; init; }
+
+    /// <summary>Todos, en el orden en que se aplican.</summary>
+    public IReadOnlyList<ConceptoPedidoDto> Conceptos { get; init; } = [];
+
     /// <summary>Cuándo se le mandó la última vez, por dónde y a quién. Null = no se le ha mandado.</summary>
     public DateTimeOffset? EnviadoEn { get; init; }
 
@@ -155,6 +173,8 @@ public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero
             Cambio = p.Moneda.PorEuro,
             CambioPactado = p.CambioPactado,
             TotalEnEuros = p.TotalEnEuros,
+            NetoLineas = p.NetoLineas,
+            Conceptos = ConceptoPedidoDto.De(p),
             EnviadoEn = p.EnviadoEn,
             EnviadoPor = p.EnviadoPor,
             EnviadoA = p.EnviadoA,

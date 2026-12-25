@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { api } from "./cliente";
 import { nuevaClave } from "./articulos";
 import { escrito as o, NINGUNO } from "./cabeceraVenta";
+import type { CargoDeLinea, CargoEscrito } from "./cargosVenta";
 import type { ArticuloLeido } from "./codigosBarras";
+import { conceptoEscrito, copiaDeConceptos, cuerpoConceptos, type ConceptoCompra, type LineaCompraPorCalcular } from "./conceptosCompra";
 import { cantidad, eurPrecio } from "./format";
 import { hoyIso } from "./hoy";
 import { impuestoDeCompra, ivaGeneral, type Impuesto } from "./impuestos";
@@ -44,7 +46,14 @@ export const VIAS_ENVIO: { valor: ViaEnvio; nombre: string }[] = [
 export const nombreViaEnvio = (via: string | null | undefined) => VIAS_ENVIO.find((v) => v.valor === via)?.nombre ?? "";
 
 export interface LineaPedido {
-  id: string; productoId: string | null; descripcion: string; cantidad: number; precioUnitario: number;
+  id: string; productoId: string | null; descripcion: string; cantidad: number;
+  /** Con los conceptos adicionales que entran en él. */
+  precioUnitario: number;
+  precioSinConceptos?: number;
+  /** Lo que cuesta cada unidad: su precio con descuento, más lo que le toca de los conceptos que entran en el coste. */
+  costeUnitario?: number;
+  /** Lo que cada concepto adicional suma a cada unidad. */
+  conceptos?: CargoDeLinea[];
   descuento?: number; descuento2?: number; referenciaProveedor?: string | null;
   importe: number; cantidadRecibida: number; cantidadFacturada: number; pendienteRecibir: number;
   /** Unidad en la que se pide y las unidades base que contenía al pedirla. */
@@ -92,6 +101,9 @@ export interface Pedido extends ConMoneda {
   enviadoEn?: string | null; enviadoPor?: ViaEnvio | null; enviadoA?: string | null;
   /** Ha cambiado algo de lo que ve el proveedor desde que se le envió. */
   cambiadoTrasEnviar?: boolean;
+  /** Lo que suman las líneas, sin los conceptos que van aparte. */
+  netoLineas?: number;
+  conceptos?: ConceptoCompra[];
   totales?: TotalesPedido | null;
 }
 
@@ -276,17 +288,30 @@ export function cuerpoLinea(l: LineaForm, n: number) {
   };
 }
 
+/** Las que ya se pueden calcular. Con un descuento que no se entiende, ninguna: primero se corrige. */
+export function lineasPorCalcular(lineas: LineaForm[]): LineaCompraPorCalcular[] {
+  const suyas = lineas.map((l, i) => ({ l, i })).filter(({ l }) => Number(l.cantidad) > 0 && (l.productoId || l.descripcion.trim()));
+  return suyas.some(({ l }) => !leerDescuento(l.descuento)) ? [] : suyas.map(({ l, i }) => ({ i, clave: l.clave, cuerpo: cuerpoLinea(l, i + 1) }));
+}
+
 /** Una línea guardada, para cambiarla: lo que tiene no lo mueve la propuesta del proveedor. */
 export const lineaDePedido = (l: LineaPedido): LineaForm => ({
   ...lineaVacia(), clave: l.id, guardada: l, productoId: l.productoId ?? "", descripcion: l.descripcion, referencia: l.referenciaProveedor ?? "", cantidad: String(l.cantidad), unidad: l.unidad ?? "",
-  precioUnitario: String(l.precioUnitario), descuento: textoDescuento(l.descuento, l.descuento2), aMano: { precio: true, unidad: true, referencia: true },
+  precioUnitario: String(sinConceptos(l)), descuento: textoDescuento(l.descuento, l.descuento2), aMano: { precio: true, unidad: true, referencia: true },
   codigoIva: l.codigoIva ?? "", almacenId: l.almacenId ?? "", fechaPrevista: l.fechaPrevista ?? "",
 });
 
-/** Las líneas de un pedido para repetirlo: los artículos, con el precio que tengan ahora; lo que no es un artículo, con el que tenía. */
-export const copiaDeLineasCompra = (p: Pedido): LineaForm[] => p.lineas.map((l) => ({
+/** El precio que se puso: lo que le suman los conceptos adicionales se calcula de nuevo. */
+const sinConceptos = (l: LineaPedido) => l.precioSinConceptos ?? l.precioUnitario;
+
+/** Las líneas y los conceptos adicionales de un pedido para repetirlo: los artículos, con el precio que tengan ahora; lo que no es un artículo, con el que tenía. */
+export function copiaDeCompra(p: Pedido): Pick<FormularioPedidoCompra, "lineas" | "conceptos"> {
+  const lineas = copiaDeLineasCompra(p);
+  return { lineas, conceptos: copiaDeConceptos(p.conceptos, (id) => lineas[p.lineas.findIndex((l) => l.id === id)]?.clave) };
+}
+const copiaDeLineasCompra = (p: Pedido): LineaForm[] => p.lineas.map((l) => ({
   ...lineaVacia(), productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: String(l.cantidad), unidad: l.unidad ?? "", almacenId: l.almacenId ?? "",
-  aMano: { unidad: !!l.unidad }, ...(!l.productoId && { precioUnitario: String(l.precioUnitario), descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva ?? "" }),
+  aMano: { unidad: !!l.unidad }, ...(!l.productoId && { precioUnitario: String(sinConceptos(l)), descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva ?? "" }),
 }));
 
 /** El precio lo ha puesto una persona: no vuelve de las condiciones del proveedor. */
@@ -361,15 +386,16 @@ export interface FormularioPedidoCompra {
   incoterm: string; portes: CondicionPortes; transportistaId: string;
   observaciones: string; notasInternas: string;
   lineas: LineaForm[];
+  conceptos: CargoEscrito[];
 }
 export const formularioCompraVacio = (): FormularioPedidoCompra => ({
   fecha: hoyIso(), fechaPrevista: "", almacenId: "", direccionEntrega: "", compradorId: "", atencionDe: "", referencia: "", formaPagoId: "", centroCosteId: "", divisa: "EUR", cambio: "",
-  incoterm: "", portes: "NoAplica", transportistaId: "", observaciones: "", notasInternas: "", lineas: [],
+  incoterm: "", portes: "NoAplica", transportistaId: "", observaciones: "", notasInternas: "", lineas: [], conceptos: [],
 });
 export const formularioDeCompra = (p: Pedido): FormularioPedidoCompra => ({
   fecha: p.fecha, fechaPrevista: p.fechaPrevista ?? "", almacenId: p.almacenId ?? "", direccionEntrega: p.direccionEntrega ?? "", compradorId: p.compradorId ?? "", atencionDe: p.atencionDe ?? "",
   referencia: p.referencia ?? "", formaPagoId: p.formaPagoId ?? "", centroCosteId: p.centroCosteId ?? "", ...monedaEscrita(p), incoterm: p.incoterm ?? "", portes: p.portes ?? "NoAplica",
-  transportistaId: p.transportistaId ?? "", observaciones: p.observaciones ?? "", notasInternas: p.notasInternas ?? "", lineas: p.lineas.map(lineaDePedido),
+  transportistaId: p.transportistaId ?? "", observaciones: p.observaciones ?? "", notasInternas: p.notasInternas ?? "", lineas: p.lineas.map(lineaDePedido), conceptos: (p.conceptos ?? []).map(conceptoEscrito),
 });
 /** Lo habitual en el proveedor, puesto en la cabecera de un pedido nuevo. */
 export const cabeceraDelProveedor = ({ propuesta: x }: ParaPedidoCompra): Partial<FormularioPedidoCompra> => ({
@@ -381,6 +407,7 @@ export const cuerpoDeCompra = (f: FormularioPedidoCompra) => ({
   fecha: f.fecha || null, fechaPrevista: f.fechaPrevista || null, almacenId: f.almacenId || null, direccionEntrega: o(f.direccionEntrega), compradorId: f.compradorId || null, atencionDe: o(f.atencionDe),
   referencia: o(f.referencia), formaPagoId: f.formaPagoId || null, centroCosteId: f.centroCosteId || null, ...cuerpoMoneda(f), incoterm: f.incoterm || null, portes: f.portes,
   transportistaId: f.transportistaId || null, observaciones: o(f.observaciones), notasInternas: o(f.notasInternas), lineas: f.lineas.map((l, i) => cuerpoLinea(l, i + 1)),
+  conceptos: cuerpoConceptos(f.conceptos, f.lineas.map((l) => l.clave)),
 });
 /** Un pedido nuevo (POST). Lo que se ha quitado viaja vacío, y no sin decir: así no se vuelve a tomar de la ficha del proveedor. */
 export const cuerpoCompraNueva = (f: FormularioPedidoCompra) => ({

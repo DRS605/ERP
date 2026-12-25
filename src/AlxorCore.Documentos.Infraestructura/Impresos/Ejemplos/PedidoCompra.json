@@ -7,7 +7,7 @@
   "proveedorId": "00000000-0000-0000-0000-000000000002",
   "proveedorTexto": "Cooperativa Ejemplo",
   "fecha": "2026-03-05",
-  "total": 2325.6,
+  "total": 2400.6,
   "recibidoCompleto": false,
   "almacenNombre": "Almacén central",
   "incoterm": "DAP",
@@ -76,20 +76,20 @@
   "formaPagoNombre": "Transferencia a 30 y 60 días",
   "divisa": "EUR",
   "cambio": 1,
-  "totalEnEuros": 2325.6,
+  "totalEnEuros": 2400.6,
   "totales": {
-    "base": 2325.6,
-    "iva": 209.3,
+    "base": 2400.6,
+    "iva": 225.05,
     "recargo": 0,
-    "total": 2534.9,
+    "total": 2625.65,
     "desglose": [
       {
         "codigoIva": "IVA21",
         "nombre": "IVA general",
         "porcentaje": 21,
         "porcentajeRecargo": 0,
-        "base": 684.0,
-        "cuota": 143.64,
+        "base": 759.0,
+        "cuota": 159.39,
         "recargo": 0
       },
       {
@@ -102,5 +102,43 @@
         "recargo": 0
       }
     ]
-  }
+  },
+  "conceptos": [
+    {
+      "id": "00000000-0000-0000-0000-000000000075",
+      "concepto": "Envases",
+      "valor": 1.5,
+      "codigoIva": "IVA21",
+      "esAbono": false,
+      "calculo": "PorBulto",
+      "destino": "Aparte",
+      "reparto": "PorImporte",
+      "base": "Neto",
+      "porDefecto": false,
+      "cantidad": 20,
+      "importe": 30.0,
+      "enCoste": true,
+      "facturado": false,
+      "fijado": false,
+      "lineaId": "00000000-0000-0000-0000-000000000071"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000076",
+      "concepto": "Portes",
+      "valor": 45.0,
+      "codigoIva": "IVA21",
+      "esAbono": false,
+      "calculo": "Importe",
+      "destino": "Aparte",
+      "reparto": "PorImporte",
+      "base": "Neto",
+      "porDefecto": false,
+      "cantidad": 1,
+      "importe": 45.0,
+      "enCoste": true,
+      "facturado": false,
+      "fijado": false
+    }
+  ],
+  "netoLineas": 2325.6
 }

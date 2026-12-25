@@ -29,7 +29,7 @@ internal sealed class ConsultaRecepciones : IConsultaRecepciones
                 : null))
             .Where(x => x.Albaran is not null).ToList();
         var ids = deEntrada.Select(x => x.Albaran!.PedidoId).Distinct().ToList();
-        var pedidos = await _ctx.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
+        var pedidos = await _ctx.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id)).AsSplitQuery().ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
         foreach (var (entrada, a) in deEntrada)
         {
             var pedido = pedidos.GetValueOrDefault(a!.PedidoId);

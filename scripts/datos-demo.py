@@ -875,8 +875,8 @@ def main():
     paso(f"presupuesto {presupuesto['numeroCompleto']} a Talleres Ebro, con sus precios")
     oferta = llamar("POST", "/presupuestos", {"clienteId": clientes[3], "diasValidez": 30, "lineas": [{"productoId": productos["TARRINA"], "cantidad": 5000}, {"productoId": film, "cantidad": 2}]})
     paso(f"presupuesto {oferta['numeroCompleto']} a Bar La Plaza: avisa del impuesto del plástico que se añadirá en la factura")
-    # Pedidos de compra: uno que debía haber llegado, repartido entre el almacén y la tienda; otro en dólares a un proveedor de Estados Unidos, enviado
-    # y cambiado después; y otro servido en parte, con lo que no va a llegar cerrado.
+    # Pedidos de compra: uno que debía haber llegado, repartido entre el almacén y la tienda, con sus portes y sus palés; otro en dólares a un proveedor de
+    # Estados Unidos, enviado y cambiado después, con el flete que factura el transitario; y otro servido en parte, con lo que no va a llegar cerrado.
     print("Pedidos de compra")
     def pedir(datos, via=None, a=None):
         p = llamar("POST", "/compras/pedidos", {"confirmar": True, **datos})
@@ -884,12 +884,17 @@ def main():
             llamar("POST", f"/compras/pedidos/{p['id']}/marcar-enviado", {"via": via, "destinatario": a})
         return p
     en_tienda = pedir({"proveedorId": proveedores["papeleria"], "fecha": (HOY - timedelta(days=9)).isoformat(), "fechaPrevista": (HOY - timedelta(days=2)).isoformat(), "almacenId": general,
-                       "referencia": "PRES-0448", "atencionDe": "Rosa Climent", "lineas": [{"productoId": papel, "cantidad": 20}, {"productoId": papel, "cantidad": 3, "almacenId": tienda}]}, "Email", "pedidos@papeleriaturia.example")
+                       "referencia": "PRES-0448", "atencionDe": "Rosa Climent", "lineas": [{"productoId": papel, "cantidad": 20}, {"productoId": papel, "cantidad": 3, "almacenId": tienda}], "conceptos": [
+                           {"concepto": "Palés retornables", "valor": 7.5, "linea": 1}, {"concepto": "Portes", "valor": 18, "cuenta": "624", "enCoste": True}, {"concepto": "Descuento de campaña", "valor": 3, "calculo": "Porcentaje", "esAbono": True, "destino": "EnElPrecio"}]},
+                      "Email", "pedidos@papeleriaturia.example")
     boston = llamar("POST", "/proveedores", {"nombre": "Boston Packaging Inc", "pais": "US", "poblacion": "Boston", "provincia": "Massachusetts", "calle": "88 Harbor Street", "codigoPostal": "02110",
                                              "divisa": "USD", "idioma": "en", "regimenIva": "Importacion", "incoterm": "FOB", "plazoEntregaDias": 30})["id"]
+    transitario = llamar("POST", "/proveedores", {"nombre": "Transitarios del Puerto SL", "nifFiscal": "B46331203", "poblacion": "València", "provincia": "Valencia", "calle": "Avenida del Puerto 210", "codigoPostal": "46023"})["id"]
     en_dolares = pedir({"proveedorId": boston, "referencia": "Q-3381", "notasInternas": "Recogerá el transitario en Boston.", "lineas": [
-        {"descripcion": "Precintadora semiautomática CS-50", "cantidad": 2, "precioUnitario": 1480}, {"descripcion": "Rodillo de recambio", "cantidad": 12, "precioUnitario": 38.5, "descuento": 5}]}, "Web", "orders.bostonpackaging.example")
-    llamar("PUT", f"/compras/pedidos/{en_dolares['id']}", {"fechaPrevista": (HOY + timedelta(days=45)).isoformat()})
+        {"descripcion": "Precintadora semiautomática CS-50", "cantidad": 2, "precioUnitario": 1480}, {"descripcion": "Rodillo de recambio", "cantidad": 12, "precioUnitario": 38.5, "descuento": 5},
+        {"productoId": film, "cantidad": 60, "precioUnitario": 5.1}],
+        "conceptos": [{"concepto": "Embalaje de exportación", "valor": 65, "enCoste": True}, {"concepto": "Flete marítimo", "valor": 420, "destino": "SoloCoste", "acreedorId": transitario}]}, "Web", "orders.bostonpackaging.example")
+    llamar("PUT", f"/compras/pedidos/{en_dolares['id']}", {**{c: en_dolares[c] for c in ("referencia", "notasInternas", "incoterm", "compradorId", "almacenId")}, "fechaPrevista": (HOY + timedelta(days=45)).isoformat()})
     estantes = pedir({"proveedorTexto": "Metálicas del Júcar", "fecha": (HOY - timedelta(days=5)).isoformat(), "lineas": [{"descripcion": "Estantería metálica 200 × 100 × 40", "cantidad": 10, "precioUnitario": 64, "codigoIva": "IVA21"}]}, "Telefono", "Ramón")
     llamar("POST", f"/compras/pedidos/{estantes['id']}/recibir", {"referencia": "A-1190", "lineas": [{"lineaPedidoId": estantes["lineas"][0]["id"], "cantidad": 8}]})
     llamar("POST", f"/compras/pedidos/{estantes['id']}/cerrar-pendiente", {"motivo": "Modelo descatalogado"})

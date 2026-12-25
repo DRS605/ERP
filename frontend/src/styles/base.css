@@ -4003,6 +4003,20 @@ td .contacto-lote {
 .lineas-compra td[data-titulo="Impuesto"] select {
   min-width: 6.5em;
 }
+/* Cada línea ocupa dos renglones: sus botones van uno encima del otro y la tabla cabe en un portátil. */
+@media (min-width: 721px) {
+  .lineas-compra .acciones-fila .btn {
+    display: block;
+    width: 100%;
+    padding-inline: 7px;
+  }
+  .lineas-compra .acciones-fila .btn + .btn {
+    margin: 4px 0 0;
+  }
+  .lineas-compra .acciones-fila {
+    padding-inline: 0;
+  }
+}
 /* Bajo el artículo, su código y cómo lo llama el proveedor. */
 .sus-referencias {
   display: flex;
@@ -4224,6 +4238,16 @@ td .contacto-lote {
   background: var(--band);
   border-radius: 6px;
 }
+/* Uno que ya no se cambia: qué es, a cuánto y lo que suma, alineado con los que sí. */
+.linea-cargo.fijo {
+  grid-template-columns: minmax(0, 1fr) 256px 92px 28px;
+}
+.linea-cargo.fijo .cuanto {
+  color: var(--muted);
+}
+.modal .conceptos-factura {
+  margin: 0 0 14px;
+}
 .anadir-cargo {
   display: flex;
   flex-wrap: wrap;
@@ -4280,6 +4304,15 @@ td .contacto-lote {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 28px;
     padding-top: 10px;
     border-top: 1px solid var(--line);
+  }
+  .linea-cargo.fijo {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .linea-cargo.fijo .cuanto:empty {
+    display: none;
+  }
+  .linea-cargo.fijo .suma {
+    grid-area: 1 / 2;
   }
   .linea-cargo > input:first-child {
     grid-column: 1 / 4;

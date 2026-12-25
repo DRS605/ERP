@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 

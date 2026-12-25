@@ -11,13 +11,15 @@ import { EnviarDocumento } from "../components/EnviarDocumento";
 import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
 import { FacturarPedidoCompra } from "../components/FacturarPedidoCompra";
 import { ErrorFicha, Ficha } from "../components/Ficha";
-import { LineasCompra, LineasCompraLeidas, TotalesCompra } from "../components/LineasCompra";
+import { CompraLeida, LineasCompra } from "../components/LineasCompra";
 import { OtrosDisenos } from "../components/OtrosDisenos";
 import { PedidoCompraEnviado } from "../components/PedidoCompraEnviado";
 import { RecibirPedidoCompra } from "../components/RecibirPedidoCompra";
+import type { CargoEscrito } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES_COMPRA } from "../lib/comercioExterior";
+import { useConceptosCompra } from "../lib/conceptosCompra";
 import type { EtiquetaPedida } from "../lib/etiquetas";
 import { eur, fecha, fechaHora } from "../lib/format";
 import { EN_ESPANOL, nombreDeIdioma } from "../lib/idiomas";
@@ -25,7 +27,7 @@ import { useImpuestos } from "../lib/impuestos";
 import { descargarListado } from "../lib/listadoTerceros";
 import { ContextoMoneda, monedaDe, textoMoneda, useMonedaDeVenta } from "../lib/moneda";
 import {
-  conRecepciones, cuerpoDeCompra, faltaEnCompra, formularioDeCompra, nombreViaEnvio, porRecibir, situacionDeCompra, type FormularioPedidoCompra, type LineaForm, type Pedido,
+  conRecepciones, cuerpoDeCompra, faltaEnCompra, formularioDeCompra, lineasPorCalcular, nombreViaEnvio, porRecibir, situacionDeCompra, type FormularioPedidoCompra, type LineaForm, type Pedido,
 } from "../lib/pedidosCompra";
 import { usePorId } from "../lib/porId";
 import { useEmpresaEnRecargo, useTiposIvaEmpresa } from "../lib/regimenIva";
@@ -94,7 +96,11 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   const moneda = useMonedaDeVenta(form, form.fecha, p);
   const poner = (cambio: Partial<FormularioPedidoCompra>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaForm[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
-  const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, poner, moneda, fecha: form.fecha, guardada: p });
+  const [setConceptos] = useState(() => (cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => setForm((f) => ({ ...f, conceptos: cambio(f.conceptos) })));
+  const conceptos = useConceptosCompra({
+    lista: edita ? form.conceptos : [], cambiar: setConceptos, pedidoId: p.id, proveedorId: p.proveedorId, lineas: lineasPorCalcular(form.lineas), fecha: form.fecha, moneda, conMovimiento: fijo,
+  });
+  const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos, poner, moneda, fecha: form.fecha, guardada: p });
   const guardado = useMemo(() => escrito(formularioDeCompra(p)), [p]);
   const cambiado = edita && escrito(form) !== guardado;
 
@@ -173,8 +179,8 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
                 {edita && <CamposPedidoCompra form={form} poner={poner} maestros={maestros} guardado={p} formaPagoProveedor={p.formaPagoProveedor} personas={personas} fechaFija={fijo} divisa={{ moneda, cambiar: cambiarDivisa, fija: fijo }} />}
                 <h3 className="seccion-ficha">Líneas</h3>
                 {edita ? (
-                  <LineasCompra lineas={form.lineas} onCambio={setLineas} proveedorId={p.proveedorId ?? ""} fecha={form.fecha} almacenes={maestros.almacenes} iva={{ proveedor, tipos, impuestos }} conRecargo={conRecargo} minimo={minimo} />
-                ) : <><LineasCompraLeidas lineas={p.lineas} totales={p.totales} /><TotalesCompra totales={p.totales} /></>}
+                  <LineasCompra lineas={form.lineas} onCambio={setLineas} proveedorId={p.proveedorId ?? ""} fecha={form.fecha} almacenes={maestros.almacenes} iva={{ proveedor, tipos, impuestos }} conRecargo={conRecargo} minimo={minimo} conceptos={conceptos} />
+                ) : <CompraLeida pedido={p} />}
               </>
             ),
           },

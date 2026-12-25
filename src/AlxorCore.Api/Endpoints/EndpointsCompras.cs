@@ -67,9 +67,14 @@ public static class EndpointsCompras
         ped.MapGet("/{id:guid}/cambios-precio", async (Guid id, IContextoEmpresa contexto, PreciosAlRecibirPedido caso, CancellationToken ct) =>
                 contexto.EmpresaId is { } empresaId ? (await caso.CambiosAsync(empresaId, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
             .WithSummary("Líneas por recibir compradas a un precio que no es el que tenía el proveedor el día del pedido.").RequierePermiso(Permisos.CompraLeer);
-        ped.MapGet("/{id:guid}/propuesta-factura", PropuestaFacturaAsync).WithSummary("Lo que se registraría al facturar ahora el pedido: líneas, base y cuota de cada tipo de IVA y retención. «codigoIva» fuerza un tipo para todo.").RequierePermiso(Permisos.CompraLeer);
+        ped.MapGet("/{id:guid}/propuesta-factura", PropuestaFacturaAsync).WithSummary("Lo que se registraría al facturar ahora el pedido: líneas, base y cuota de cada tipo de IVA y retención. «codigoIva» fuerza un tipo para todo; «sinConceptos» deja fuera los conceptos adicionales de importe fijo que esa factura no trae.").RequierePermiso(Permisos.CompraLeer);
         ped.MapPost("/{id:guid}/facturar", FacturarAsync).WithSummary("Factura lo recibido y aún sin facturar, o el pedido entero si no hay recepciones (genera el gasto y, en modo Completo, el asiento).").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/cancelar", CancelarPedidoAsync).WithSummary("Cancela un pedido.").RequierePermiso(Permisos.CompraGestionar);
+
+        rutas.MapPost("/compras/conceptos/calcular", async (PreverPedidoCompraComando d, IContextoEmpresa c, PreverPedidoCompra caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.EjecutarAsync(e, d, ct).ConfigureAwait(false)).AOk())
+            .WithTags("Compras · Conceptos adicionales").WithSummary("Calcula un pedido sin guardarlo: los conceptos adicionales repartidos en el precio y en el coste de cada línea, los que van aparte y los totales.")
+            .RequierePermiso(Permisos.CompraLeer);
 
         rutas.MapGet("/compras/precio", PrecioAsync).WithTags("Compras · Pedidos")
             .WithSummary("A cuánto se pide un artículo a un proveedor: unidad, precio de su tramo, descuentos, referencia, mínimo y plazo. Sin precio suyo, el de la ficha.")
@@ -174,10 +179,10 @@ public static class EndpointsCompras
         return r.EsCorrecto ? r.ACreado($"/compras/pedidos/{id}/albaranes") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> PropuestaFacturaAsync(Guid id, string? codigoIva, decimal? porcentajeIrpf, IContextoEmpresa contexto, ProponerFacturaPedido caso, CancellationToken ct)
+    private static async Task<IResult> PropuestaFacturaAsync(Guid id, string? codigoIva, decimal? porcentajeIrpf, Guid[]? sinConceptos, IContextoEmpresa contexto, ProponerFacturaPedido caso, CancellationToken ct)
     {
         if (Empresa(contexto) is null) return SinEmpresa();
-        return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, codigoIva, porcentajeIrpf, ct).ConfigureAwait(false)).AOk();
+        return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, codigoIva, porcentajeIrpf, sinConceptos, ct).ConfigureAwait(false)).AOk();
     }
 
     private static Task<IResult> FacturarAsync(Guid id, FacturarPedidoComando comando, IContextoEmpresa contexto, FacturarPedido caso, ObtenerPedido obtener, CancellationToken ct) =>

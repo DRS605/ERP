@@ -206,7 +206,11 @@ public sealed record RecibirMercanciaComando(IReadOnlyList<RecepcionLineaComando
 /// lleva el suyo (véase <see cref="IvaDePedido"/>); sin <paramref name="PorcentajeIrpf"/>, el del proveedor.
 /// </summary>
 public sealed record FacturarPedidoComando(
-    string? CodigoIva = null, decimal? PorcentajeIrpf = null, string? NumeroFacturaProveedor = null, DateOnly? FechaFactura = null);
+    string? CodigoIva = null, decimal? PorcentajeIrpf = null, string? NumeroFacturaProveedor = null, DateOnly? FechaFactura = null)
+{
+    /// <summary>Los conceptos adicionales de importe fijo que esta factura no trae. Null = trae todos los que falten.</summary>
+    public IReadOnlyList<Guid>? SinConceptos { get; init; }
+}
 
 // ---------------------------------------------------------------------------- Solicitudes
 public sealed class CrearSolicitud
@@ -456,7 +460,7 @@ public sealed class RecibirMercancia
                 }
 
                 var entrada = await _inventario.RegistrarEntradaAsync(empresaId, productoId, destino, pedido.ProveedorId,
-                    recibida.Cantidad, lp.FactorUnidad, referencia, fecha, suyos, lp.PrecioNeto * pedido.Moneda.Tasa, origen, albaran.Valor.Id, ct).ConfigureAwait(false);
+                    recibida.Cantidad, lp.FactorUnidad, referencia, fecha, suyos, lp.CosteUnitario * pedido.Moneda.Tasa, origen, albaran.Valor.Id, ct).ConfigureAwait(false);
                 if (entrada.EsFallo)
                 {
                     avisos.Add($"«{lp.Descripcion}» no ha entrado en el almacén: {entrada.Error.Mensaje}");
@@ -644,8 +648,14 @@ public sealed class FacturarPedido
             return Resultado.Fallo<PedidoDto>(preparada.Error);
         }
 
+        if (pedido.NoPuedenQuedarFuera(comando.SinConceptos) is { } noVale)
+        {
+            return Resultado.Fallo<PedidoDto>(noVale);
+        }
+
         // Los tipos de IVA se comprueban todos antes de registrar el primer gasto.
-        var reparto = await _iva.RepartirAsync(empresaId, pedido, preparada.Valor, comando.CodigoIva, ct).ConfigureAwait(false);
+        var conceptos = pedido.ConceptosAFacturar(preparada.Valor, comando.SinConceptos);
+        var reparto = await _iva.RepartirAsync(empresaId, pedido, preparada.Valor, conceptos, comando.CodigoIva, ct).ConfigureAwait(false);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<PedidoDto>(reparto.Error);
@@ -670,7 +680,7 @@ public sealed class FacturarPedido
                     return Resultado.Fallo<PedidoDto>(contabilizado.Error);
                 }
 
-                var facturado = pedido.Facturar(contabilizado.Valor.GastoId, grupo.Lineas);
+                var facturado = pedido.Facturar(contabilizado.Valor.GastoId, grupo.Lineas, grupo.Conceptos);
                 if (facturado.EsFallo)
                 {
                     return Resultado.Fallo<PedidoDto>(facturado.Error);

@@ -133,9 +133,41 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             l.Property(x => x.AlmacenId).HasColumnName("almacen_id");
             l.Property(x => x.AlmacenNombre).HasColumnName("almacen_nombre").HasMaxLength(PedidoCompra.LongitudMaximaTexto);
             l.Property(x => x.FechaPrevista).HasColumnName("fecha_prevista");
+            l.OwnsOne(x => x.Medidas, m =>
+            {
+                m.Property(x => x.KilosPorUnidad).HasColumnName("kilos_por_unidad").HasColumnType("numeric(18,6)");
+                m.Property(x => x.UnidadesPorBulto).HasColumnName("unidades_por_bulto").HasColumnType("numeric(18,6)");
+                m.Property(x => x.UnidadesPorPale).HasColumnName("unidades_por_pale").HasColumnType("numeric(18,6)");
+            });
+            l.Property(x => x.Conceptos).HasColumnName("conceptos").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+                .HasConversion(ConversionJson.Lista<CargoDeLinea>(), ConversionJson.ComparadorLista<CargoDeLinea>());
         });
 
-        // Lo que cada factura de compra (gasto) facturó de cada línea (para deshacerlo si se anula).
+        builder.OwnsMany(p => p.Conceptos, c =>
+        {
+            c.ToTable("concepto_pedido_compra");
+            c.WithOwner().HasForeignKey("pedido_id");
+            c.HasKey(x => x.Id);
+            c.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            c.Property(x => x.Orden).HasColumnName("orden").IsRequired();
+            c.Property(x => x.Concepto).HasColumnName("concepto").HasMaxLength(DatosCargo.LongitudConcepto).IsRequired();
+            c.Property(x => x.Valor).HasColumnName("valor").HasColumnType("numeric(14,4)").IsRequired();
+            c.Property(x => x.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(Impuesto.LongitudMaximaCodigo).IsRequired();
+            c.Property(x => x.Calculo).HasColumnName("calculo").HasConversion<string>().HasMaxLength(20).IsRequired();
+            c.Property(x => x.EsAbono).HasColumnName("es_abono").IsRequired();
+            c.Property(x => x.Destino).HasColumnName("destino").HasConversion<string>().HasMaxLength(20).IsRequired();
+            c.Property(x => x.Reparto).HasColumnName("reparto").HasConversion<string>().HasMaxLength(20).IsRequired();
+            c.Property(x => x.Base).HasColumnName("base").HasConversion<string>().HasMaxLength(20).IsRequired();
+            c.Property(x => x.PorDefecto).HasColumnName("por_defecto").IsRequired();
+            c.Property(x => x.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(DetalleCargo.LongitudMaximaCuenta);
+            c.Property(x => x.AcreedorId).HasColumnName("acreedor_id");
+            c.Property(x => x.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
+            c.Property(x => x.EnCoste).HasColumnName("en_coste").IsRequired();
+            c.Property(x => x.LineaId).HasColumnName("linea_id");
+        });
+        builder.Ignore(p => p.ConceptosAparte);
+
+        // Lo que cada factura de compra (gasto) facturó de cada línea y de cada concepto adicional (para deshacerlo si se anula).
         builder.OwnsMany(p => p.Facturaciones, f =>
         {
             f.ToTable("facturacion_pedido_compra");
@@ -144,7 +176,9 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             f.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
             f.Property(x => x.Orden).HasColumnName("orden").IsRequired();
             f.Property(x => x.GastoId).HasColumnName("gasto_id").IsRequired();
-            f.Property(x => x.LineaPedidoId).HasColumnName("linea_pedido_id").IsRequired();
+            f.Property(x => x.LineaPedidoId).HasColumnName("linea_pedido_id");
+            f.Property(x => x.ConceptoId).HasColumnName("concepto_id");
+            f.Property(x => x.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)");
             f.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
             f.HasIndex(x => x.GastoId).HasDatabaseName("ix_facturacion_pedido_compra_gasto");
         });
@@ -245,14 +279,14 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         _contexto.Pedidos.SingleOrDefaultAsync(p => p.Id == id, ct);
 
     public async Task<IReadOnlyList<PedidoCompra>> ListarPorGastoAsync(Guid gastoId, CancellationToken ct = default) =>
-        await _contexto.Pedidos.Where(p => p.Facturaciones.Any(f => f.GastoId == gastoId)).ToListAsync(ct).ConfigureAwait(false);
+        await _contexto.Pedidos.Where(p => p.Facturaciones.Any(f => f.GastoId == gastoId)).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
     public void Agregar(PedidoCompra pedido) => _contexto.Pedidos.Add(pedido);
 
     public async Task<IReadOnlyList<PedidoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default)
     {
         var lista = await _contexto.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId)
-            .OrderByDescending(p => p.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+            .OrderByDescending(p => p.CreadoEn).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
         return lista.Select(PedidoDto.Desde).ToList();
     }
 
@@ -323,7 +357,7 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
             .Where(p => p.EmpresaId == empresaId
                         && (p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido || p.Estado == EstadoPedido.PendienteAprobacion)
                         && (proveedorId == null || p.ProveedorId == proveedorId))
-            .OrderBy(p => p.Fecha).ThenBy(p => p.Numero).ToListAsync(ct).ConfigureAwait(false);
+            .OrderBy(p => p.Fecha).ThenBy(p => p.Numero).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<PedidoDto?> ObtenerDtoAsync(Guid empresaId, Guid id, CancellationToken ct = default)
     {
@@ -346,14 +380,14 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.ProveedorId == proveedorId)
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { l.ProductoId, l.Descripcion, PrecioUnitario = l.PrecioUnitario * p.Cambio, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
+                .Select(l => new { l.ProductoId, l.Descripcion, l.PrecioUnitario, l.Conceptos, p.Cambio, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.GroupBy(x => x.ProductoId!.Value)
             .Select(g =>
             {
                 var ultima = g.OrderByDescending(x => x.Fecha).ThenByDescending(x => x.CreadoEn).First();
-                return new SugerenciaArticuloCompra(g.Key, ultima.Descripcion, g.Count(), Neto(ultima.PrecioUnitario, ultima.Descuento, ultima.Descuento2), ultima.Fecha, ultima.Unidad);
+                return new SugerenciaArticuloCompra(g.Key, ultima.Descripcion, g.Count(), Neto(ultima.PrecioUnitario, ultima.Conceptos, ultima.Cambio, ultima.Descuento, ultima.Descuento2), ultima.Fecha, ultima.Unidad);
             })
             .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
             .Take(limite).ToList();
@@ -364,21 +398,22 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.ProveedorId != null)
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId == productoId)
-                .Select(l => new { p.ProveedorId, p.ProveedorTexto, PrecioUnitario = l.PrecioUnitario * p.Cambio, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
+                .Select(l => new { p.ProveedorId, p.ProveedorTexto, l.PrecioUnitario, l.Conceptos, p.Cambio, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.GroupBy(x => x.ProveedorId!.Value)
             .Select(g =>
             {
                 var ultima = g.OrderByDescending(x => x.Fecha).ThenByDescending(x => x.CreadoEn).First();
-                return new SugerenciaProveedorCompra(g.Key, ultima.ProveedorTexto ?? string.Empty, g.Count(), Neto(ultima.PrecioUnitario, ultima.Descuento, ultima.Descuento2), ultima.Fecha, ultima.Unidad);
+                return new SugerenciaProveedorCompra(g.Key, ultima.ProveedorTexto ?? string.Empty, g.Count(), Neto(ultima.PrecioUnitario, ultima.Conceptos, ultima.Cambio, ultima.Descuento, ultima.Descuento2), ultima.Fecha, ultima.Unidad);
             })
             .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
             .Take(limite).ToList();
     }
 
-    private static decimal Neto(decimal precio, decimal descuento, decimal descuento2) =>
-        Math.Round(precio * (1m - (descuento / 100m)) * (1m - (descuento2 / 100m)), PedidoCompra.DecimalesPrecio, MidpointRounding.AwayFromZero);
+    /// <summary>Lo que dio el proveedor por una unidad, en euros: sin los conceptos adicionales que ese pedido llevaba en el precio.</summary>
+    private static decimal Neto(decimal precio, IReadOnlyList<CargoDeLinea> conceptos, decimal cambio, decimal descuento, decimal descuento2) =>
+        Math.Round((precio - CalculoCargos.EnElPrecio(conceptos)) * cambio * (1m - (descuento / 100m)) * (1m - (descuento2 / 100m)), PedidoCompra.DecimalesPrecio, MidpointRounding.AwayFromZero);
 
     public async Task<IReadOnlyList<CompraPendiente>> PendienteRecibirAsync(Guid empresaId, CancellationToken ct = default)
     {

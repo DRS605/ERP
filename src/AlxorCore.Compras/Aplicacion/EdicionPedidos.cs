@@ -69,6 +69,9 @@ public sealed record CrearPedidoComando(string? ProveedorTexto, IReadOnlyList<Li
     /// <summary>Las unidades que se dan por un euro, si se ha acordado. Null = el cambio del día.</summary>
     public decimal? Cambio { get; init; }
 
+    /// <summary>Los conceptos adicionales: portes, envases, descuentos… Null = ninguno.</summary>
+    public IReadOnlyList<ConceptoCompraComando>? Conceptos { get; init; }
+
     /// <summary>Queda ya confirmado, o pendiente de aprobación si su importe la requiere.</summary>
     public bool Confirmar { get; init; }
 }
@@ -83,7 +86,11 @@ public sealed record CrearPedidoComando(string? ProveedorTexto, IReadOnlyList<Li
 /// <param name="Confirmar">Si está en borrador, queda ya confirmado o pendiente de aprobación.</param>
 public sealed record ModificarPedidoCompraComando(DateOnly? Fecha = null, DateOnly? FechaPrevista = null, string? DireccionEntrega = null, Guid? AlmacenId = null, string? Incoterm = null, Guid? TransportistaId = null,
     PortesCompra Portes = PortesCompra.NoAplica, Guid? CentroCosteId = null, Guid? FormaPagoId = null, Guid? CompradorId = null, string? AtencionDe = null, string? Referencia = null, string? Observaciones = null,
-    string? NotasInternas = null, string? Divisa = null, decimal? Cambio = null, IReadOnlyList<LineaPedidoComando>? Lineas = null, bool Confirmar = false);
+    string? NotasInternas = null, string? Divisa = null, decimal? Cambio = null, IReadOnlyList<LineaPedidoComando>? Lineas = null, bool Confirmar = false)
+{
+    /// <summary>Todos los conceptos adicionales con los que ha de quedar: los que lleven su identificador se cambian, los demás se añaden y los que falten se quitan. Null = los que tiene.</summary>
+    public IReadOnlyList<ConceptoCompraComando>? Conceptos { get; init; }
+}
 
 /// <summary>Con qué se empieza un pedido a un proveedor.</summary>
 /// <param name="Abiertos">Sus pedidos sin recibir del todo, los últimos primero: para no repetir uno que ya está.</param>
@@ -124,6 +131,7 @@ public sealed class CrearPedido
     private readonly IRepositorioSolicitudes _solicitudes;
     private readonly CabecerasDePedido _cabeceras;
     private readonly LineasDePedido _lineas;
+    private readonly ConceptosDeCompra _conceptos;
     private readonly MonedasDeDocumento _monedas;
     private readonly DecidirPedido _decidir;
     private readonly IResolverSerie _resolverSerie;
@@ -132,9 +140,10 @@ public sealed class CrearPedido
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, CabecerasDePedido cabeceras, LineasDePedido lineas, MonedasDeDocumento monedas, DecidirPedido decidir,
+    public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, CabecerasDePedido cabeceras, LineasDePedido lineas, ConceptosDeCompra conceptos, MonedasDeDocumento monedas, DecidirPedido decidir,
         IResolverSerie resolverSerie, ImputacionCentros centros, IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
+        _conceptos = conceptos;
         _pedidos = pedidos;
         _solicitudes = solicitudes;
         _cabeceras = cabeceras;
@@ -187,6 +196,12 @@ public sealed class CrearPedido
             return No(lineas.Error);
         }
 
+        var conConceptos = await _conceptos.PonerAsync(empresaId, proveedor, lineas.Valor.Lineas, comando.Conceptos, moneda.Valor, null, ct).ConfigureAwait(false);
+        if (conConceptos.EsFallo)
+        {
+            return No(conConceptos.Error);
+        }
+
         var cabecera = await _cabeceras.NuevaAsync(empresaId, comando, proveedor, fecha, lineas.Valor.PlazoDias, ct).ConfigureAwait(false);
         if (cabecera.EsFallo)
         {
@@ -194,7 +209,7 @@ public sealed class CrearPedido
         }
 
         var numero = await _pedidos.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
-        var creado = PedidoCompra.Crear(empresaId, comando.ProveedorId, proveedor?.Nombre ?? comando.ProveedorTexto, fecha, numero, comando.SolicitudOrigenId, lineas.Valor.Lineas, _reloj, serie.Valor.PrefijoONulo);
+        var creado = PedidoCompra.Crear(empresaId, comando.ProveedorId, proveedor?.Nombre ?? comando.ProveedorTexto, fecha, numero, comando.SolicitudOrigenId, conConceptos.Valor.Lineas, _reloj, serie.Valor.PrefijoONulo);
         if (creado.EsFallo)
         {
             return No(creado.Error);
@@ -202,6 +217,11 @@ public sealed class CrearPedido
 
         var pedido = creado.Valor;
         pedido.EstablecerMoneda(moneda.Valor);
+        if (pedido.EstablecerConceptos(conConceptos.Valor.Conceptos) is { EsFallo: true } conceptoNoValido)
+        {
+            return No(conceptoNoValido.Error);
+        }
+
         if (proveedor is not null)
         {
             pedido.EstablecerProveedor(CabecerasDePedido.Retrato(proveedor));
@@ -223,6 +243,7 @@ public sealed class CrearPedido
             return No(aprobacion.Error);
         }
 
+        ModificarPedidoCompra.Avisar(_avisos, conConceptos.Valor.Avisos);
         await ModificarPedidoCompra.AvisarSiRepetidoAsync(_pedidos, _avisos, pedido, ct).ConfigureAwait(false);
         _pedidos.Agregar(pedido);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -245,6 +266,7 @@ public sealed class ModificarPedidoCompra
     private readonly IRepositorioPedidos _pedidos;
     private readonly CabecerasDePedido _cabeceras;
     private readonly LineasDePedido _lineas;
+    private readonly ConceptosDeCompra _conceptos;
     private readonly MonedasDeDocumento _monedas;
     private readonly DecidirPedido _decidir;
     private readonly ImputacionCentros _centros;
@@ -252,9 +274,10 @@ public sealed class ModificarPedidoCompra
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public ModificarPedidoCompra(IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, LineasDePedido lineas, MonedasDeDocumento monedas, DecidirPedido decidir, ImputacionCentros centros, IAvisosPeticion avisos,
-        IUnidadDeTrabajoCompras unidad, IReloj reloj)
+    public ModificarPedidoCompra(IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, LineasDePedido lineas, ConceptosDeCompra conceptos, MonedasDeDocumento monedas, DecidirPedido decidir, ImputacionCentros centros,
+        IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
+        _conceptos = conceptos;
         _pedidos = pedidos;
         _cabeceras = cabeceras;
         _lineas = lineas;
@@ -308,16 +331,22 @@ public sealed class ModificarPedidoCompra
         }
 
         // Pedirle algo más es como hacerle otro pedido.
-        var quedan = lineas?.Valor.Lineas ?? (moneda.Valor.MismaDivisa(pedido.Moneda) ? null : LineasDePedido.EnOtraMoneda(pedido, moneda.Valor));
         var antes = pedido.Lineas.ToDictionary(l => l.Id, l => l.Cantidad);
-        var pideMas = quedan?.Any(l => l.LineaId is not { } suya || l.Cantidad > antes[suya]) == true;
+        var pideMas = lineas?.Valor.Lineas.Any(l => l.LineaId is not { } suya || l.Cantidad > antes[suya]) == true;
         if (pideMas && pedido.ProveedorId is not null && await _cabeceras.NoSeLePideAsync(proveedor, fecha, ct).ConfigureAwait(false) is { } noSeLePide)
         {
             return No(noSeLePide);
         }
 
+        var quedan = lineas is null && d.Conceptos is null && moneda.Valor.MismaDivisa(pedido.Moneda) ? null
+            : await _conceptos.PonerAsync(empresaId, proveedor, lineas?.Valor.Lineas ?? LineasDePedido.EnOtraMoneda(pedido, moneda.Valor), d.Conceptos, moneda.Valor, pedido, ct).ConfigureAwait(false);
+        if (quedan is { EsFallo: true })
+        {
+            return No(quedan.Error);
+        }
+
         var (enviado, importe) = (pedido.LoQueVeElProveedor(), pedido.TotalEnEuros);
-        if (Cambiar(pedido, fecha, moneda.Valor, quedan, cabecera.Valor) is { EsFallo: true } noVale)
+        if ((Cambiar(pedido, fecha, moneda.Valor, quedan?.Valor) is { EsFallo: true } no ? no : cabecera.Valor.Aplicar(pedido)) is { EsFallo: true } noVale)
         {
             return No(noVale.Error);
         }
@@ -334,6 +363,7 @@ public sealed class ModificarPedidoCompra
             pedido.AnotarCambio(_reloj);
         }
 
+        Avisar(_avisos, quedan?.Valor.Avisos ?? []);
         await AvisarSiRepetidoAsync(_pedidos, _avisos, pedido, ct).ConfigureAwait(false);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _decidir.AplicarAsync(aprobacion.Valor, pedido, ct).ConfigureAwait(false);
@@ -345,11 +375,21 @@ public sealed class ModificarPedidoCompra
         d.Divisa is null && d.Cambio is null && (pedido.Moneda.EsEuro || fecha == pedido.Fecha) ? Resultado.Ok(pedido.Moneda)
             : await _monedas.ResolverAsync(Documento, empresaId, new MonedaPedida(d.Divisa, d.Cambio), proveedor?.Divisa, fecha, (pedido.Moneda, pedido.Fecha), [], ct).ConfigureAwait(false);
 
-    private static Resultado Cambiar(PedidoCompra pedido, DateOnly fecha, MonedaDocumento moneda, IReadOnlyList<DatosLineaPedidoCompra>? lineas, CabeceraPedido cabecera) =>
+    /// <param name="quedan">Sus líneas y sus conceptos adicionales. Null = los que tiene.</param>
+    internal static Resultado Cambiar(PedidoCompra pedido, DateOnly fecha, MonedaDocumento moneda, PedidoConConceptos? quedan) =>
         pedido.CambiarFecha(fecha) is { EsFallo: true } otraFecha ? otraFecha
         : pedido.EstablecerMoneda(moneda) is { EsFallo: true } otraMoneda ? otraMoneda
-        : lineas is not null && pedido.CambiarLineas(lineas) is { EsFallo: true } otrasLineas ? otrasLineas
-        : cabecera.Aplicar(pedido);
+        : quedan is null ? Resultado.Ok()
+        : pedido.CambiarLineas(quedan.Lineas) is { EsFallo: true } otrasLineas ? otrasLineas
+        : pedido.EstablecerConceptos(quedan.Conceptos);
+
+    internal static void Avisar(IAvisosPeticion avisos, IEnumerable<string> textos)
+    {
+        foreach (var texto in textos)
+        {
+            avisos.Avisar(texto);
+        }
+    }
 
     /// <summary>Avisa si otro pedido al mismo proveedor lleva su mismo número: casi siempre es que se ha apuntado dos veces.</summary>
     internal static async Task AvisarSiRepetidoAsync(IRepositorioPedidos pedidos, IAvisosPeticion avisos, PedidoCompra pedido, CancellationToken ct)

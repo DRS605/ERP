@@ -7,11 +7,24 @@ namespace AlxorCore.Compras.Dominio;
 /// Una línea de un pedido de compra tal como ha de quedar: cantidad y precio van en <paramref name="Unidad"/>, que contiene <paramref name="Factor"/>
 /// unidades base. El segundo descuento se aplica a lo que queda tras el primero.
 /// </summary>
+/// <param name="Precio">Ya con los conceptos adicionales que entran en él.</param>
 public sealed record DatosLineaPedidoCompra(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, string? Unidad = null, decimal Factor = 1m,
     decimal Descuento = 0m, decimal Descuento2 = 0m, string? ReferenciaProveedor = null)
 {
     /// <summary>La que ya tenía el pedido. Null = se añade.</summary>
     public Guid? LineaId { get; init; }
+
+    /// <summary>El identificador que ha de tener si se añade, cuando ya se sabe: hay conceptos adicionales que son de ella.</summary>
+    public Guid? NuevoId { get; init; }
+
+    /// <summary>El identificador con el que queda en el pedido.</summary>
+    public Guid SuId => LineaId ?? NuevoId ?? Guid.Empty;
+
+    /// <summary>Lo que pesa y abulta cada <see cref="Unidad"/>. Null si no lleva mercancía.</summary>
+    public MedidasDeLinea? Medidas { get; init; }
+
+    /// <summary>Los conceptos adicionales que han entrado en su precio o en su coste.</summary>
+    public IReadOnlyList<CargoDeLinea> Conceptos { get; init; } = [];
 
     /// <summary>Código del tipo de IVA. Null solo en los pedidos anteriores a que se guardara.</summary>
     public string? CodigoIva { get; init; }
@@ -33,6 +46,9 @@ public sealed record DatosLineaPedidoCompra(Guid? ProductoId, string Descripcion
             ? Error.Validacion("pedido.referencia_larga", $"La referencia del proveedor en «{Descripcion}» no puede tener más de {PedidoCompra.LongitudMaximaReferencia} caracteres.")
         : Factor <= 0m || Unidad is { Length: > PedidoCompra.LongitudMaximaUnidad } ? Error.Validacion("pedido.unidad_invalida", $"La unidad de «{Descripcion}» no es válida.")
         : null;
+
+    /// <summary>La línea para repartir en ella los conceptos adicionales. Su precio ha de estar sin ellos.</summary>
+    public LineaParaCargos ParaConceptos() => new(Descripcion, Cantidad, Precio, LineaPedido.DescuentoConjunto(Descuento, Descuento2), Medidas) { Id = SuId };
 }
 
 /// <summary>Línea de un pedido de compra, con seguimiento de lo recibido y lo facturado.</summary>
@@ -42,7 +58,8 @@ public sealed class LineaPedido
 
     internal LineaPedido(int orden, DatosLineaPedidoCompra datos)
     {
-        Id = Guid.NewGuid();
+        ArgumentNullException.ThrowIfNull(datos);
+        Id = datos.NuevoId ?? Guid.NewGuid();
         Descripcion = null!;
         Cambiar(orden, datos);
     }
@@ -72,8 +89,17 @@ public sealed class LineaPedido
     /// </summary>
     public decimal FactorUnidad { get; private set; } = 1m;
 
-    /// <summary>Precio de una <see cref="Unidad"/>, antes de los descuentos y en la moneda del pedido.</summary>
+    /// <summary>Precio de una <see cref="Unidad"/>, antes de los descuentos y en la moneda del pedido. Con los conceptos adicionales que entran en él.</summary>
     public decimal PrecioUnitario { get; private set; }
+
+    /// <summary>Los conceptos adicionales del pedido que han entrado en su precio o en su coste, por <see cref="Unidad"/>.</summary>
+    public IReadOnlyList<CargoDeLinea> Conceptos { get; private set; } = [];
+
+    /// <summary>Lo que pesa y abulta cada <see cref="Unidad"/> según la ficha del artículo al pedirlo. Null si no lleva mercancía.</summary>
+    public MedidasDeLinea? Medidas { get; private set; }
+
+    /// <summary>El precio que da el proveedor, sin los conceptos adicionales.</summary>
+    public decimal PrecioSinConceptos => PrecioUnitario - CalculoCargos.EnElPrecio(Conceptos);
 
     /// <summary>Descuento en %.</summary>
     public decimal Descuento { get; private set; }
@@ -94,6 +120,19 @@ public sealed class LineaPedido
 
     /// <summary>Lo que cuesta una <see cref="Unidad"/> con los descuentos, sin redondear y en la moneda del pedido.</summary>
     public decimal PrecioNeto => PrecioUnitario * (1m - (Descuento / 100m)) * (1m - (Descuento2 / 100m));
+
+    /// <summary>Lo que cuesta de verdad una <see cref="Unidad"/>, en la moneda del pedido: con los portes y demás conceptos que son parte de su coste. Con él entra en el almacén.</summary>
+    public decimal CosteUnitario => PrecioNeto + CalculoCargos.EnElCoste(Conceptos);
+
+    /// <summary>Lo que suma a cada <see cref="Unidad"/> uno de los conceptos adicionales que entran en su precio, ya con los descuentos, o en su coste.</summary>
+    public decimal DeUnConcepto(ConceptoDePedido concepto)
+    {
+        ArgumentNullException.ThrowIfNull(concepto);
+        return CalculoCargos.DeUnCargo(Conceptos, concepto.Orden) * (concepto.Destino == DestinoCargo.EnElPrecio ? 1m - (DescuentoConjunto(Descuento, Descuento2) / 100m) : 1m);
+    }
+
+    /// <summary>Los dos descuentos, uno sobre lo que deja el otro, como uno solo.</summary>
+    internal static decimal DescuentoConjunto(decimal primero, decimal segundo) => 100m - ((100m - primero) * (100m - segundo) / 100m);
 
     public decimal CantidadRecibida { get; private set; }
 
@@ -121,6 +160,9 @@ public sealed class LineaPedido
     /// <summary>Lo que valen, con los descuentos y en la moneda del pedido, <paramref name="cantidad"/> unidades de la línea.</summary>
     public decimal ImporteDe(decimal cantidad) => Redondeo.Dos(cantidad * PrecioNeto);
 
+    /// <summary>Una cantidad de la línea, con su precio definitivo, para calcular sobre ella los conceptos adicionales que van aparte.</summary>
+    internal LineaParaCargos ParaConceptos(decimal cantidad) => new(Descripcion, cantidad, PrecioUnitario, DescuentoConjunto(Descuento, Descuento2), Medidas) { Id = Id };
+
     internal void Cambiar(int orden, DatosLineaPedidoCompra datos)
     {
         Orden = orden;
@@ -136,6 +178,7 @@ public sealed class LineaPedido
         CodigoIva = Vacio(datos.CodigoIva)?.ToUpperInvariant();
         (AlmacenId, AlmacenNombre) = datos.AlmacenId is { } a && a != Guid.Empty ? ((Guid?)a, Vacio(datos.AlmacenNombre)) : (null, null);
         FechaPrevista = datos.FechaPrevista;
+        (Medidas, Conceptos) = (datos.Medidas is { } m ? m with { } : null, [.. datos.Conceptos]);
     }
 
     internal Error? NoVaConLoRecibido(DatosLineaPedidoCompra l)

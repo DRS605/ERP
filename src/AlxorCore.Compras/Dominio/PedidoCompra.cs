@@ -70,8 +70,8 @@ public sealed record LineaAFacturarCompra(LineaPedido Linea, decimal Cantidad, d
 }
 
 /// <summary>
-/// Lo que una factura de compra (registrada como gasto) facturó de una línea del pedido. Si el gasto se
-/// anula, el pedido deshace exactamente esto.
+/// Lo que una factura de compra (registrada como gasto) facturó de una línea del pedido, o de uno de los conceptos adicionales que van aparte. Si el
+/// gasto se anula, el pedido deshace exactamente esto.
 /// </summary>
 public sealed class FacturacionPedidoCompra
 {
@@ -79,13 +79,17 @@ public sealed class FacturacionPedidoCompra
     {
     }
 
-    internal FacturacionPedidoCompra(Guid id, int orden, Guid gastoId, Guid lineaPedidoId, decimal cantidad)
+    internal FacturacionPedidoCompra(int orden, Guid gastoId, LineaAFacturarCompra linea)
+        : this(orden, gastoId) => (LineaPedidoId, Cantidad) = (linea.Linea.Id, linea.Cantidad);
+
+    internal FacturacionPedidoCompra(int orden, Guid gastoId, ConceptoAFacturarCompra concepto)
+        : this(orden, gastoId) => (ConceptoId, Cantidad, Importe) = (concepto.Concepto.Id, concepto.Calculado.Cantidad, concepto.Importe);
+
+    private FacturacionPedidoCompra(int orden, Guid gastoId)
     {
-        Id = id;
+        Id = Guid.NewGuid();
         Orden = orden;
         GastoId = gastoId;
-        LineaPedidoId = lineaPedidoId;
-        Cantidad = cantidad;
     }
 
     public Guid Id { get; private set; }
@@ -93,12 +97,20 @@ public sealed class FacturacionPedidoCompra
     /// <summary>Número de orden de la factura dentro del pedido (1 = la primera); igual en todas sus líneas.</summary>
     public int Orden { get; private set; }
 
-    /// <summary>Gasto (factura de compra) que facturó la línea.</summary>
+    /// <summary>Gasto (factura de compra) que lo facturó.</summary>
     public Guid GastoId { get; private set; }
 
-    public Guid LineaPedidoId { get; private set; }
+    /// <summary>Null si es de un concepto adicional.</summary>
+    public Guid? LineaPedidoId { get; private set; }
 
+    /// <summary>Null si es de una línea.</summary>
+    public Guid? ConceptoId { get; private set; }
+
+    /// <summary>De un concepto, los kilos, unidades, bultos o palés por los que se cobró; uno si es un importe o un tanto por ciento.</summary>
     public decimal Cantidad { get; private set; }
+
+    /// <summary>De un concepto, lo que se facturó por él en la moneda del pedido.</summary>
+    public decimal? Importe { get; private set; }
 }
 
 /// <summary>
@@ -126,6 +138,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     public const int LongitudMaximaDestinatarios = 300;
     private readonly List<LineaPedido> _lineas = new();
     private readonly List<FacturacionPedidoCompra> _facturaciones = new();
+    private readonly List<ConceptoDePedido> _conceptos = new();
 
     private PedidoCompra(Guid id) : base(id, Guid.Empty) { ProveedorTexto = null!; }
 
@@ -413,7 +426,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     }.Concat(Lineas.SelectMany(l => new object?[]
     {
         l.ProductoId, l.ReferenciaProveedor, l.Descripcion, l.CantidadEnPie, l.Unidad, l.PrecioUnitario, l.Descuento, l.Descuento2, l.CodigoIva, l.AlmacenNombre, l.FechaPrevista,
-    })).Select(v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)));
+    })).Concat(ConceptosAparte.SelectMany(c => new object?[] { c.Cargo.Concepto, c.Cantidad, c.Precio, c.Cargo.CodigoIva, c.Cargo.LineaId })).Select(v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)));
 
     public void AnotarCambio(IReloj reloj)
     {
@@ -442,11 +455,23 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     /// <summary>Lo que cada factura de compra (gasto) facturó de cada línea: un pedido puede facturarse en varias veces.</summary>
     public IReadOnlyList<FacturacionPedidoCompra> Facturaciones => _facturaciones;
 
+    /// <summary>¿Lo ha facturado ya el proveedor? Uno de importe fijo no se vuelve a facturar.</summary>
+    public bool ConceptoFacturado(Guid conceptoId) => _facturaciones.Exists(f => f.ConceptoId == conceptoId);
+
     /// <summary>Gastos (facturas de compra) generados desde el pedido, sin repetir y en orden.</summary>
     public IReadOnlyList<Guid> GastoIds => _facturaciones.OrderBy(f => f.Orden).Select(f => f.GastoId).Distinct().ToList();
 
-    /// <summary>Lo que suman las líneas, sin lo que se ha cerrado ni IVA y en su moneda.</summary>
-    public decimal Total => Redondeo.Dos(_lineas.Sum(l => l.Importe));
+    /// <summary>Todos sus conceptos adicionales, en el orden en que se aplican: los que van aparte y los que ya van en el precio o en el coste de sus líneas.</summary>
+    public IReadOnlyList<ConceptoDePedido> Conceptos => _conceptos.OrderBy(c => c.Orden).ToList();
+
+    /// <summary>Los que van aparte, calculados sobre todo el pedido sin lo que se ha cerrado.</summary>
+    public IReadOnlyList<CargoAparte> ConceptosAparte => CalculoCargos.Aparte(Conceptos.Select(c => c.Datos()).ToList(), Lineas.Select(l => l.ParaConceptos(l.CantidadEnPie)).ToList());
+
+    /// <summary>Lo que suman las líneas, sin lo que se ha cerrado, en su moneda.</summary>
+    public decimal NetoLineas => Redondeo.Dos(_lineas.Sum(l => l.Importe));
+
+    /// <summary>Lo que suma el pedido sin IVA y en su moneda: las líneas y los conceptos adicionales que van aparte.</summary>
+    public decimal Total => Redondeo.Dos(NetoLineas + ConceptosAparte.Sum(c => c.Importe));
 
     /// <summary>Lo mismo en euros: con lo que se mide si necesita aprobación.</summary>
     public decimal TotalEnEuros => Moneda.AEuros(Total);
@@ -508,6 +533,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
             porFacturar += l.ImporteDe(l.PendienteFacturar);
         }
 
+        porFacturar += CalcularConceptos(Lineas.Select(l => (l, l.PendienteFacturar))).Sum(c => c.Importe);
         return new PendienteCompraPedido(Moneda.AEuros(recibido), Moneda.AEuros(porRecibir), Moneda.AEuros(porFacturar));
     }
 
@@ -674,6 +700,89 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
         }
 
         return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Pone los conceptos adicionales del pedido en lugar de los que tenía. Los que entran en el precio o en el coste han de estar ya repartidos en sus líneas
+    /// (<see cref="ConceptosDePedido.Repartir"/>).
+    /// </summary>
+    public Resultado EstablecerConceptos(IReadOnlyList<DatosConceptoPedido> conceptos)
+    {
+        ArgumentNullException.ThrowIfNull(conceptos);
+        if (PuedeCambiarse() is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        if ((DatosCargo.NoCaben(conceptos.Select(c => c.Datos).ToList(), _lineas.Select(l => l.Id)) ?? NoAdmiteConceptos(conceptos)) is { } noVale)
+        {
+            return Resultado.Fallo(noVale);
+        }
+
+        var suyos = _conceptos.ToDictionary(c => c.Id);
+        _conceptos.RemoveAll(c => !conceptos.Any(x => x.Id == c.Id));
+        for (var i = 0; i < conceptos.Count; i++)
+        {
+            if (conceptos[i].Id is { } id)
+            {
+                suyos[id].Cambiar(i + 1, conceptos[i].Datos);
+            }
+            else
+            {
+                _conceptos.Add(new ConceptoDePedido(i + 1, conceptos[i].Datos));
+            }
+        }
+
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Por qué no puede quedarse con esos conceptos adicionales. Los que ya se han facturado, y los repartidos en mercancía que se ha recibido o facturado, no
+    /// cambian; ni se puede repartir otro en ella.
+    /// </summary>
+    internal Error? NoAdmiteConceptos(IReadOnlyList<DatosConceptoPedido> conceptos)
+    {
+        var quedan = conceptos.Where(c => c.Id is not null).Select(c => c.Id!.Value).ToList();
+        if (quedan.Distinct().Count() != quedan.Count || quedan.Exists(id => !_conceptos.Exists(c => c.Id == id)))
+        {
+            return Error.Validacion("pedido.concepto_desconocido", "Uno de los conceptos adicionales no es de este pedido.");
+        }
+
+        var facturados = _facturaciones.Where(f => f.ConceptoId is not null).Select(f => f.ConceptoId!.Value).ToHashSet();
+        foreach (var antes in _conceptos)
+        {
+            var ahora = conceptos.FirstOrDefault(c => c.Id == antes.Id)?.Datos;
+            if (ahora is not null && Igual(antes.Datos(), ahora))
+            {
+                continue;
+            }
+
+            if (facturados.Contains(antes.Id))
+            {
+                return Error.Conflicto("pedido.concepto_facturado", $"«{antes.Concepto}» ya está facturado: no se puede modificar ni eliminar.");
+            }
+
+            if (YaEnMercancia(antes.Datos()))
+            {
+                return Error.Conflicto("pedido.concepto_repartido", $"«{antes.Concepto}» ya está repercutido en mercancía recibida o facturada: no se puede modificar ni eliminar.");
+            }
+        }
+
+        // Uno que se añade, o que hasta ahora no iba en la mercancía.
+        return conceptos.FirstOrDefault(c => YaEnMercancia(c.Datos) && (c.Id is not { } id || !YaEnMercancia(_conceptos.Find(x => x.Id == id)!.Datos())))?.Datos is { } tarde
+            ? Error.Conflicto("pedido.concepto_tardio", $"El pedido ya tiene recepciones o facturas: «{tarde.Concepto}» no se puede repercutir en el precio ni en el coste de esa mercancía.") : null;
+    }
+
+    /// <summary>¿Va en el precio o en el coste de mercancía que ya se ha recibido, facturado o cerrado?</summary>
+    internal bool YaEnMercancia(DatosCargo concepto) =>
+        concepto.VaEnLaMercancia && (concepto.LineaId is { } id ? _lineas.Exists(l => l.Id == id && l.ConMovimiento) : ConMovimiento);
+
+    /// <summary>Lo mismo en lo que cuenta para el pedido: a qué cuenta va y quién lo factura se pueden cambiar siempre.</summary>
+    private static bool Igual(DatosCargo a, DatosCargo b)
+    {
+        return Esencial(a) == Esencial(b);
+
+        static DatosCargo Esencial(DatosCargo c) => c with { PorDefecto = false, CodigoIva = c.VaAparte ? c.CodigoIva : string.Empty, Detalle = new DetalleCargo { EnCoste = c.Detalle.EnCoste } };
     }
 
     /// <summary>
@@ -866,13 +975,52 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     }
 
     /// <summary>
-    /// Registra la factura de compra (gasto) con lo que facturó de cada línea. El pedido pasa a
-    /// <c>Facturado</c> cuando ya no queda nada por facturar.
+    /// Los conceptos adicionales que van aparte y le tocan a una factura con esas líneas: los que dependen de la mercancía, calculados sobre ella; los de importe
+    /// fijo, una sola vez.
     /// </summary>
-    public Resultado Facturar(Guid gastoId, IReadOnlyList<LineaAFacturarCompra> lineas)
+    /// <param name="sinFacturar">De los de importe fijo, los que esa factura no trae. Null = trae todos los que falten.</param>
+    public IReadOnlyList<ConceptoAFacturarCompra> ConceptosAFacturar(IReadOnlyList<LineaAFacturarCompra> lineas, IReadOnlyCollection<Guid>? sinFacturar = null)
     {
         ArgumentNullException.ThrowIfNull(lineas);
-        if (Estado is not (EstadoPedido.Confirmado or EstadoPedido.Recibido))
+        return CalcularConceptos(lineas.Select(l => (l.Linea, l.Cantidad)), sinFacturar).Where(c => c.Importe != 0m).ToList();
+    }
+
+    /// <summary>Por qué una factura no puede dejar fuera esos conceptos adicionales: solo se elige con los de importe fijo; los demás van con su mercancía.</summary>
+    internal Error? NoPuedenQuedarFuera(IEnumerable<Guid>? conceptos)
+    {
+        foreach (var id in conceptos ?? [])
+        {
+            if (_conceptos.Find(c => c.Id == id) is not { Destino: DestinoCargo.Aparte } suyo)
+            {
+                return Error.Validacion("pedido.concepto_desconocido", "Uno de los conceptos adicionales no es de este pedido.");
+            }
+
+            if (suyo.Calculo != CalculoCargo.Importe)
+            {
+                return Error.Validacion("pedido.concepto_con_su_mercancia", $"«{suyo.Concepto}» se factura con la mercancía sobre la que se calcula: no se puede dejar pendiente.");
+            }
+        }
+
+        return null;
+    }
+
+    private List<ConceptoAFacturarCompra> CalcularConceptos(IEnumerable<(LineaPedido Linea, decimal Cantidad)> lineas, IReadOnlyCollection<Guid>? sinFacturar = null)
+    {
+        var suyos = Conceptos;
+        var suyas = lineas.Where(l => l.Cantidad > 0m).Select(l => l.Linea.ParaConceptos(l.Cantidad)).ToList();
+        return suyas.Count == 0 ? [] : CalculoCargos.Aparte(suyos.Select(c => c.Datos()).ToList(), suyas, i => !_facturaciones.Exists(f => f.ConceptoId == suyos[i].Id) && sinFacturar?.Contains(suyos[i].Id) != true)
+            .Select(c => new ConceptoAFacturarCompra(suyos[c.Orden - 1], c)).ToList();
+    }
+
+    /// <summary>
+    /// Registra la factura de compra (gasto) con lo que facturó de cada línea y de los conceptos adicionales que van aparte. El pedido pasa a
+    /// <c>Facturado</c> cuando ya no queda nada por facturar de sus líneas.
+    /// </summary>
+    public Resultado Facturar(Guid gastoId, IReadOnlyList<LineaAFacturarCompra> lineas, IReadOnlyList<ConceptoAFacturarCompra>? conceptos = null)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        // De la misma factura, los conceptos con otro IVA van detrás de la última línea, que ya lo ha dejado facturado.
+        if (Estado is not (EstadoPedido.Confirmado or EstadoPedido.Recibido) && !(Estado == EstadoPedido.Facturado && lineas.Count == 0 && conceptos?.Count > 0))
         {
             return Resultado.Fallo(Error.Conflicto("pedido.no_confirmado", "El pedido no admite facturas en su estado actual."));
         }
@@ -890,9 +1038,10 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
         foreach (var l in lineas)
         {
             _lineas.Single(x => x.Id == l.Linea.Id).Facturar(l.Cantidad);
-            _facturaciones.Add(new FacturacionPedidoCompra(Guid.NewGuid(), orden, gastoId, l.Linea.Id, l.Cantidad));
+            _facturaciones.Add(new FacturacionPedidoCompra(orden, gastoId, l));
         }
 
+        _facturaciones.AddRange((conceptos ?? []).Select(c => new FacturacionPedidoCompra(orden, gastoId, c)));
         RecalcularEstado();
         return Resultado.Ok();
     }

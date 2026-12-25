@@ -5,7 +5,8 @@ import { api } from "../lib/cliente";
 import { PORTES_COMPRA } from "../lib/comercioExterior";
 import { leerDivisas, type DivisaConCambio } from "../lib/divisas";
 import type { FormaPago } from "../lib/formasPago";
-import { usePasoADivisa } from "../lib/moneda";
+import type { ControlConceptosCompra } from "../lib/conceptosCompra";
+import { cargosEnOtraMoneda, conValor, usePasoADivisa } from "../lib/moneda";
 import type { Almacen } from "../lib/movimientosStock";
 import { conPrecioPropio, lineasCompraEnOtraMoneda, type FormularioPedidoCompra, type LineaForm } from "../lib/pedidosCompra";
 import type { CondicionPortes, Opcion } from "../lib/tipos";
@@ -37,14 +38,19 @@ export function useMaestrosCompra(activo: boolean) {
 }
 
 /** Pasa un pedido de compra a otra moneda: los precios del proveedor se vuelven a pedir, y los puestos a mano se convierten. */
-export function useDivisaDeCompra({ lineas, setLineas, ...resto }: { lineas: LineaForm[]; setLineas: (cambio: (antes: LineaForm[]) => LineaForm[]) => void } & Omit<Parameters<typeof usePasoADivisa>[0], "hayImportes" | "convertir">) {
+export function useDivisaDeCompra({ lineas, setLineas, conceptos, ...resto }: {
+  lineas: LineaForm[]; setLineas: (cambio: (antes: LineaForm[]) => LineaForm[]) => void; conceptos: Pick<ControlConceptosCompra, "lista" | "cambiar">;
+} & Omit<Parameters<typeof usePasoADivisa>[0], "hayImportes" | "convertir">) {
   return usePasoADivisa({
     ...resto,
     hayImportes: () => {
-      const algunos = lineas.some(conPrecioPropio);
+      const algunos = lineas.some(conPrecioPropio) || conceptos.lista.some(conValor);
       return { algunos, avisar: algunos };
     },
-    convertir: (factor) => setLineas((antes) => lineasCompraEnOtraMoneda(antes, factor)),
+    convertir: (factor) => {
+      setLineas((antes) => lineasCompraEnOtraMoneda(antes, factor));
+      conceptos.cambiar((antes) => cargosEnOtraMoneda(antes, factor));
+    },
   });
 }
 

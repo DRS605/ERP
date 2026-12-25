@@ -33,7 +33,7 @@ internal sealed class ComprasPlastico : IComprasPlastico
         }
 
         var idsPedido = albaranes.Select(a => a.PedidoId).Distinct().ToList();
-        var pedidos = await _contexto.Pedidos.AsNoTracking().Where(p => idsPedido.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
+        var pedidos = await _contexto.Pedidos.AsNoTracking().Where(p => idsPedido.Contains(p.Id)).AsSplitQuery().ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
         var proveedores = new Dictionary<Guid, ProveedorDto>();
         foreach (var id in pedidos.Values.Where(p => p.ProveedorId is not null).Select(p => p.ProveedorId!.Value).Distinct())
         {
@@ -71,7 +71,7 @@ internal sealed class ComprasPlastico : IComprasPlastico
     {
         var facturaciones = pedidos.SelectMany(p => p.Facturaciones).OrderBy(f => f.Orden).ToList();
         var fechas = await _gastos.FechasAsync(empresaId, facturaciones.Select(f => f.GastoId).Distinct().ToList(), ct).ConfigureAwait(false);
-        return facturaciones.Where(f => fechas.ContainsKey(f.GastoId)).GroupBy(f => f.LineaPedidoId)
+        return facturaciones.Where(f => f.LineaPedidoId is not null && fechas.ContainsKey(f.GastoId)).GroupBy(f => f.LineaPedidoId!.Value)
             .ToDictionary(g => g.Key, g => g.Select(f => (fechas[f.GastoId], f.Cantidad)).ToList());
     }
 

@@ -62,6 +62,7 @@
 
 /* Tema oscuro (lo activa el botón de cada interfaz; el claro es el de trabajo por defecto). */
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --ink: #e7eaf0;
   --muted: #93a2b4;
   --line: #243041;

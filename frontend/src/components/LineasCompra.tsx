@@ -1,12 +1,14 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { Articulo } from "../lib/articulos";
+import type { CargoDeLinea, CargoVenta, DatosCargo } from "../lib/cargosVenta";
+import { conceptoCompraNuevo, type ConceptoCompra, type ControlConceptosCompra } from "../lib/conceptosCompra";
 import { cantidad, fecha } from "../lib/format";
 import { etiquetaCorta, impuestosDeCompra, nombreImpuesto } from "../lib/impuestos";
 import { useDinero, useMonedaEnUso } from "../lib/moneda";
 import type { Almacen } from "../lib/movimientosStock";
 import {
   cantidadQueSirve, comoSirve, conArticulo, conLeido, conPropuesta, conUnidad, DECIMALES_PRECIO, factorDeProducto, importeLinea, ivaDeLineaCompra, leerDescuento, lineaVacia, textoDescuento, totalesDeCompra,
-  unidadesDeProducto, usePropuestaCompra, type LineaForm, type LineaPedido, type ProductoCompra, type ReglaIvaCompra, type TotalesPedido,
+  unidadesDeProducto, usePropuestaCompra, type LineaForm, type LineaPedido, type Pedido, type ProductoCompra, type ReglaIvaCompra, type TotalesPedido,
 } from "../lib/pedidosCompra";
 import { usePorId } from "../lib/porId";
 import { redondear } from "../lib/redondeo";
@@ -14,6 +16,7 @@ import { cantidadCon, useUnidades, type UnidadMedida } from "../lib/unidades";
 import { ArticulosHabituales } from "./ArticulosHabituales";
 import { BuscadorArticulo } from "./BuscadorArticulo";
 import { EnEuros } from "./CampoDivisa";
+import { CargosDocumento, ConceptosDeLinea, FilasAparte, FilasConceptos, NotaCargos, puestosEnLinea, ResumenCargos } from "./CargosDocumento";
 import { Enlace } from "./Enlace";
 import { Campo } from "./Ficha";
 import { LectorCodigos } from "./LectorCodigos";
@@ -33,10 +36,12 @@ interface Props {
   conRecargo: boolean;
   /** Lo mínimo que admite el proveedor por pedido, en la moneda en la que se está haciendo. */
   minimo?: number | null;
+  conceptos: ControlConceptosCompra;
 }
+const SIN_GUARDADOS: DatosCargo[] = [];
 
 /** Las líneas de un pedido de compra que se está haciendo o cambiando. Cada una toma la unidad, el precio, los descuentos y la referencia del proveedor, y se pueden cambiar. */
-export function LineasCompra({ lineas, onCambio, proveedorId, fecha: dia, almacenes, iva, conRecargo, minimo }: Props) {
+export function LineasCompra({ lineas, onCambio, proveedorId, fecha: dia, almacenes, iva, conRecargo, minimo, conceptos }: Props) {
   const moneda = useMonedaEnUso();
   const { dinero } = useDinero();
   const unidades = useUnidades() ?? [];
@@ -47,7 +52,9 @@ export function LineasCompra({ lineas, onCambio, proveedorId, fecha: dia, almace
   const articuloDe = (l: LineaForm): ProductoCompra | undefined => l.articulo ?? leidos.get(l.productoId) ?? undefined;
   const deCompra = useMemo(() => impuestosDeCompra(iva.impuestos), [iva.impuestos]);
   const codigos = lineas.map((l) => ivaDeLineaCompra(l, articuloDe(l), iva));
-  const totales = totalesDeCompra(lineas.map((l, i) => ({ codigoIva: codigos[i], importe: importeLinea(l) })), iva.impuestos, conRecargo);
+  const totales = conceptos.previstos?.totales ?? totalesDeCompra(lineas.map((l, i) => ({ codigoIva: codigos[i], importe: importeLinea(l) })), iva.impuestos, conRecargo);
+  const nuevo = (deLinea?: string) => conceptoCompraNuevo(deLinea ? !lineas.find((l) => l.clave === deLinea)?.guardada?.conMovimiento : conceptos.enCoste, deLinea);
+  const paraEscribir = { control: conceptos, compra: { nuevo }, impuestos: iva.impuestos, guardados: SIN_GUARDADOS, lineas };
   const algoRecibido = lineas.some((l) => (l.guardada?.cantidadRecibida ?? 0) > 0);
 
   /** Un artículo con el precio de su ficha en la moneda del pedido, hasta que llegue el del proveedor. */
@@ -81,12 +88,15 @@ export function LineasCompra({ lineas, onCambio, proveedorId, fecha: dia, almace
               </thead>
               {lineas.map((l, i) => (
                 <Linea key={l.clave} linea={l} n={i + 1} articulo={articuloDe(l)} columnas={columnas} conRecibido={algoRecibido} nueva={l.clave === ultima} unidades={unidades} proveedorId={proveedorId} dia={dia}
-                  almacenes={almacenes} codigoIva={codigos[i]} impuestos={deCompra}
+                  almacenes={almacenes} codigoIva={codigos[i]} impuestos={deCompra} calculada={conceptos.linea(i)}
+                  conceptos={<ConceptosDeLinea {...paraEscribir} columnas={columnas} linea={{ clave: l.clave, nombre: l.descripcion.trim() || `la línea ${i + 1}`, codigoIva: codigos[i] }} />}
+                  onConcepto={() => conceptos.cambiar((antes) => [...antes, nuevo(l.clave)])}
                   onCambio={(como) => onCambio((antes) => antes.map((x) => (x.clave === l.clave ? como(x) : x)))} onQuitar={() => onCambio((antes) => antes.filter((x) => x.clave !== l.clave))} />
               ))}
             </table>
           </div>
-          <TotalesCompra totales={totales} />
+          <CargosDocumento {...paraEscribir} />
+          <TotalesCompra totales={totales} conceptos={conceptos.previstos?.cargos} neto={conceptos.previstos?.netoLineas} alDia={conceptos.alDia} />
           {!!minimo && totales.base > 0 && totales.base < minimo && <p className="aviso" role="note"><span>Pedido mínimo del proveedor: {dinero(minimo)}. Faltan {dinero(redondear(minimo - totales.base, 2))}.</span></p>}
         </>
       )}
@@ -101,9 +111,12 @@ export function LineasCompra({ lineas, onCambio, proveedorId, fecha: dia, almace
   );
 }
 
-function Linea({ linea: l, n, articulo, columnas, conRecibido, nueva, unidades, proveedorId, dia, almacenes, codigoIva, impuestos, onCambio, onQuitar }: {
+function Linea({ linea: l, n, articulo, columnas, conRecibido, nueva, unidades, proveedorId, dia, almacenes, codigoIva, impuestos, calculada, conceptos, onConcepto, onCambio, onQuitar }: {
   linea: LineaForm; n: number; articulo: ProductoCompra | undefined; columnas: number; conRecibido: boolean; nueva: boolean; unidades: UnidadMedida[]; proveedorId: string; dia: string;
   almacenes: Almacen[]; codigoIva: string; impuestos: ReturnType<typeof impuestosDeCompra<ReglaIvaCompra["impuestos"][number]>>;
+  /** Cómo queda con los conceptos adicionales, si el pedido lleva alguno. */
+  calculada: { precioUnitario: number | null; base: number; coste: number; cargos: CargoDeLinea[] } | undefined;
+  conceptos: ReactNode; onConcepto: () => void;
   onCambio: (cambio: (l: LineaForm) => LineaForm) => void; onQuitar: () => void;
 }) {
   const { divisa, aplicado } = useMonedaEnUso();
@@ -174,8 +187,9 @@ function Linea({ linea: l, n, articulo, columnas, conRecibido, nueva, unidades, 
             <td data-titulo="Impuesto"><SelectorIva corto valor={codigoIva} opciones={impuestos} nombre={`Impuesto de ${nombre}`} onCambio={(elegido) => poner({ codigoIva: elegido })} /></td>
           </>
         )}
-        <td data-titulo="Base" className="num">{dinero(importeLinea(l))}</td>
+        <td data-titulo="Base" className="num">{dinero(calculada?.base ?? importeLinea(l))}</td>
         <td className="acciones-fila">
+          <button type="button" className="btn small ghost" aria-label={`Añadir concepto a ${nombre}`} onClick={onConcepto}>+ Concepto</button>
           {!cerrada && <button type="button" className="btn small ghost" onClick={onQuitar} aria-label={`Quitar ${nombre}`}>Quitar</button>}
         </td>
       </tr>
@@ -198,14 +212,18 @@ function Linea({ linea: l, n, articulo, columnas, conRecibido, nueva, unidades, 
           </td>
         </tr>
       )}
-      <Notas linea={l} articulo={articulo} columnas={columnas} conProveedor={proveedorId !== ""} cerrada={cerrada} malDescuento={malDescuento} menosDeLoRecibido={pedida < minima ? minima : 0} onCambio={onCambio} />
+      <Notas linea={l} articulo={articulo} columnas={columnas} conProveedor={proveedorId !== ""} cerrada={cerrada} malDescuento={malDescuento} menosDeLoRecibido={pedida < minima ? minima : 0} onCambio={onCambio}>
+        {!!calculada?.cargos.length && <NotaCargos precio={calculada.precioUnitario} cargos={calculada.cargos} costeDeEntrada={calculada.coste} />}
+      </Notas>
+      {conceptos}
     </tbody>
   );
 }
 
 /** De dónde sale el precio de la línea, cómo la sirve el proveedor y lo que ya no se espera de ella. */
-function Notas({ linea: l, articulo, columnas, conProveedor, cerrada, malDescuento, menosDeLoRecibido, onCambio }: {
+function Notas({ linea: l, articulo, columnas, conProveedor, cerrada, malDescuento, menosDeLoRecibido, onCambio, children }: {
   linea: LineaForm; articulo: ProductoCompra | undefined; columnas: number; conProveedor: boolean; cerrada: boolean; malDescuento: boolean; menosDeLoRecibido: number; onCambio: (cambio: (l: LineaForm) => LineaForm) => void;
+  children?: ReactNode;
 }) {
   const { unitario } = useDinero();
   const x = cerrada ? null : l.propuesta;
@@ -218,8 +236,8 @@ function Notas({ linea: l, articulo, columnas, conProveedor, cerrada, malDescuen
     menosDeLoRecibido > 0 && <span key="minimo" className="mal">Recibido o facturado: {cantidadCon(menosDeLoRecibido, l.unidad)}. Es la cantidad mínima.</span>,
     !!l.guardada?.cantidadAnulada && <span key="anulada">Pendiente cerrado: {cantidadCon(l.guardada.cantidadAnulada, l.unidad)}{l.guardada.motivoAnulada && `: ${l.guardada.motivoAnulada}`}.</span>,
     malDescuento && <span key="dto" className="mal">El descuento es un porcentaje, o dos con «+»: 40+5.</span>,
-    x?.faltaCambio && <span key="cambio" className="mal">Precio en {x.divisa} sin tipo de cambio: se propone el de la ficha.</span>,
-    x && conProveedor && x.origen === "Ficha" && !x.faltaCambio && !l.aMano.precio && <span key="ficha">Sin precio del proveedor: se propone el de la ficha.</span>,
+    x?.faltaCambio && <span key="cambio" className="mal">Precio del proveedor en {x.divisa} sin tipo de cambio. Precio según ficha del artículo.</span>,
+    x && conProveedor && x.origen === "Ficha" && !x.faltaCambio && !l.aMano.precio && <span key="ficha">Precio según ficha del artículo.</span>,
     x && x.origen === "Proveedor" && !l.aMano.precio && (x.divisa || x.tramoDesde > 0) && (
       <span key="tramo">{[x.tramoDesde > 0 ? `Precio desde ${cantidadCon(x.tramoDesde, x.unidadPedido)}` : "Precio del proveedor", x.divisa && `convertido de ${x.divisa}`].filter(Boolean).join(", ")}.</span>
     ),
@@ -237,11 +255,22 @@ function Notas({ linea: l, articulo, columnas, conProveedor, cerrada, malDescuen
     ),
     articulo && factor !== 1 && Number(l.cantidad) > 0 && <span key="base">{cantidadCon(Number(l.cantidad), l.unidad)} = {cantidadCon(redondear(Number(l.cantidad) * factor, 3), articulo.unidad)}</span>,
   ].filter(Boolean);
-  return notas.length === 0 ? null : <tr className="notas-linea"><td colSpan={columnas}>{notas}</td></tr>;
+  return notas.length === 0 && !children ? null : <tr className="notas-linea"><td colSpan={columnas}>{notas}{children}</td></tr>;
 }
 
-/** Las líneas de un pedido que no se está cambiando, con lo recibido y lo facturado de cada una. */
-export function LineasCompraLeidas({ lineas, totales }: { lineas: LineaPedido[]; totales?: TotalesPedido | null }) {
+/** Las líneas y los totales de un pedido que no se está cambiando. */
+export function CompraLeida({ pedido: p }: { pedido: Pedido }) {
+  return (
+    <>
+      <LineasCompraLeidas lineas={p.lineas} conceptos={p.conceptos} totales={p.totales} />
+      <ResumenCargos cargos={p.conceptos} compra />
+      <TotalesCompra totales={p.totales} conceptos={p.conceptos} neto={p.netoLineas} />
+    </>
+  );
+}
+
+/** Las líneas de un pedido, con lo recibido y lo facturado de cada una. */
+export function LineasCompraLeidas({ lineas, conceptos, totales }: { lineas: LineaPedido[]; conceptos?: ConceptoCompra[] | null; totales?: TotalesPedido | null }) {
   const { dinero, unitario } = useDinero();
   const tipoDe = (codigo: string | null | undefined) => {
     if (!codigo) return "";
@@ -256,15 +285,16 @@ export function LineasCompraLeidas({ lineas, totales }: { lineas: LineaPedido[];
             <th>Artículo</th><th className="num">Cantidad</th><th className="num">Recibido</th><th className="num">Facturado</th><th className="num">Precio</th><th className="num">Dto. %</th><th>{nombreImpuesto(lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th>
           </tr>
         </thead>
-        <tbody>
-          {lineas.map((l) => (
-            <tr key={l.id}>
+        {lineas.map((l) => (
+          <tbody key={l.id}>
+            <tr>
               <td data-titulo="Artículo">
                 <div>
                   {l.productoId ? <Enlace a={`/productos/${l.productoId}`}>{l.descripcion}</Enlace> : l.descripcion}
                   {l.referenciaProveedor && <span className="dato-menor">Ref. proveedor <span className="mono">{l.referenciaProveedor}</span></span>}
                   {(l.almacenNombre || l.fechaPrevista) && <span className="dato-menor">{[l.almacenNombre, l.fechaPrevista && `entrega el ${fecha(l.fechaPrevista)}`].filter(Boolean).join(" · ")}</span>}
                   {!!l.cantidadAnulada && <span className="dato-menor">Pendiente cerrado: {cantidadCon(l.cantidadAnulada, l.unidad)}{l.motivoAnulada && `: ${l.motivoAnulada}`}</span>}
+                  {!!l.conceptos?.length && <NotaCargos cargos={l.conceptos} costeDeEntrada={l.costeUnitario} />}
                 </div>
               </td>
               <td data-titulo="Cantidad" className="num" title={l.unidad && (l.factorUnidad ?? 1) !== 1 ? `${l.unidad} de ${cantidad(l.factorUnidad ?? 1)}` : undefined}>{cantidadCon(l.cantidad, l.unidad)}</td>
@@ -275,19 +305,21 @@ export function LineasCompraLeidas({ lineas, totales }: { lineas: LineaPedido[];
               <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
               <td data-titulo="Base" className="num">{dinero(l.importe)}</td>
             </tr>
-          ))}
-        </tbody>
+            <FilasConceptos columnas={8} conceptos={puestosEnLinea(conceptos, l.id, tipoDe, true)} />
+          </tbody>
+        ))}
       </table>
     </div>
   );
 }
 
-/** Lo que suma un pedido de compra, con sus impuestos por tipos. */
-export function TotalesCompra({ totales: t, enEuros }: { totales: TotalesPedido | null | undefined; enEuros?: number }) {
+/** Lo que suma un pedido de compra, con los conceptos adicionales que van aparte y sus impuestos por tipos. @param neto Lo que suman las líneas, sin ellos. */
+export function TotalesCompra({ totales: t, enEuros, conceptos, neto = 0, alDia = true }: { totales: TotalesPedido | null | undefined; enEuros?: number; conceptos?: CargoVenta[] | null; neto?: number; alDia?: boolean }) {
   const { dinero } = useDinero();
   return !t ? null : (
     <>
-      <div className="totales-documento">
+      <div className={`totales-documento${alDia ? "" : " calculando"}`}>
+        <FilasAparte cargos={conceptos} neto={neto} />
         <TotalDocumento etiqueta="Base imponible" valor={dinero(t.base)} />
         {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => (
           <TotalDocumento key={d.codigoIva} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${dinero(d.base)}` : ""}`} valor={dinero(d.cuota)} />

@@ -146,6 +146,32 @@ la lista entera de antes.
   «Cancelar pedido» se ofrece mientras no haya llegado ni se haya facturado nada; después, «Cerrar pendiente».
 - Desde **Aprobaciones** se abre el pedido de la solicitud, y desde **Solicitudes de compra**, el pedido de una aprobada.
 
+## Conceptos adicionales del pedido (C2)
+
+Portes, envases, seguro, aranceles, descuento de campaña… de **todo el pedido** o de **una línea**, con el mismo motor que en ventas
+([`conceptos-adicionales.md`](conceptos-adicionales.md)): los mismos cálculos (importe, porcentaje, por kilo, unidad, bulto o palé), bases, repartos y orden.
+
+| Destino | Lo factura | Total del pedido | Coste de entrada en el almacén |
+|---|---|---|---|
+| **Línea aparte** (`Aparte`) | el proveedor, en su línea y con su IVA | sí | solo si se marca **Repercutir en el coste de entrada** (`enCoste`) |
+| **Incluido en el precio** (`EnElPrecio`) | el proveedor, dentro del precio | sí | sí |
+| **Coste de terceros** (`SoloCoste`) | otro acreedor: el transitario, el transportista… | no | sí |
+
+- **Coste de entrada.** Cada línea guarda el precio del proveedor sin conceptos (`precioSinConceptos`), el que queda (`precioUnitario`) y lo que cuesta al entrar
+  (`costeUnitario`), con lo que pone cada uno (`conceptos`). La mercancía entra en el almacén a ese coste (PGC, NRV 10.ª: los gastos hasta que está en el almacén son parte del
+  precio de adquisición). En pantalla, uno nuevo «en línea aparte» viene con el coste marcado mientras no haya nada recibido; en la API hay que indicarlo.
+- **IVA.** En línea aparte: el que se indique; si no, el de su línea o, si es de todo el pedido, el que corresponde a ese proveedor. Los demás llevan el de su mercancía.
+- **Precios del proveedor.** Los conceptos no cambian sus condiciones de compra, ni el último precio, ni las comparaciones: se usa el precio sin ellos.
+- **Factura.** Los de importe fijo se facturan una vez, con la primera factura; si esa no los trae, se dejan fuera (`sinConceptos`) y van en otra. Los demás, según la mercancía
+  que se factura. Cada uno va a su **cuenta** o, sin ella, a la de la mercancía. Uno excluido de la última factura del pedido se registra como gasto.
+- **Cambios.** Con algo recibido o facturado no se cambian los que están en el precio o en el coste de esa mercancía (`pedido.concepto_repartido`) ni se añaden otros
+  (`pedido.concepto_tardio`); los de línea aparte sin coste, sí, mientras no estén facturados. Al quitar una línea se quitan los suyos.
+- **Provisión por albaranes.** El asiento de la recepción es solo de la mercancía; los conceptos se contabilizan con la factura.
+- Suplidos: en la factura de compra, no en el pedido (`cargo.suplido_compra`).
+- **Impreso.** Salen los que factura el proveedor, bajo su línea o al pie; los de terceros, la cuenta y el coste, no.
+
+`POST /compras/conceptos/calcular` da lo que sumaría un pedido sin guardarlo: precio, coste de cada línea, importe de cada concepto y totales.
+
 ## Precio de la línea y precios nuevos al recibir (A5b)
 
 **Al pedir.** Una línea con artículo toma de las [condiciones del proveedor](catalogo.md#multiproveedor) lo que no se le indique:
@@ -208,7 +234,8 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `POST` | `/compras/pedidos/{id}/confirmar` | `compra.gestionar` | Confirma. |
 | `GET` | `/compras/pedidos/{id}/por-recibir` | `compra.leer` | Lo pendiente de recibir y cómo se llevan los lotes de cada artículo. |
 | `POST` | `/compras/pedidos/{id}/recibir` | `compra.gestionar` | Registra un albarán de recepción, con los lotes o números de serie de cada línea; `avisos` dice lo que no ha entrado en el almacén y por qué. **201** |
-| `GET` | `/compras/pedidos/{id}/propuesta-factura` | `compra.leer` | Lo que se registraría al facturar ahora, por tipo de IVA. |
+| `GET` | `/compras/pedidos/{id}/propuesta-factura` | `compra.leer` | Lo que se registraría al facturar ahora, por tipo de IVA (`sinConceptos`: los que no trae la factura). |
+| `POST` | `/compras/conceptos/calcular` | `compra.leer` | Lo que suman los conceptos adicionales de un pedido sin guardarlo. |
 | `POST` | `/compras/pedidos/{id}/facturar` | `compra.gestionar` | Factura lo recibido sin facturar, o el pedido entero si no hay recepciones (genera gasto / asiento). |
 | `POST` | `/compras/pedidos/{id}/cancelar` | `compra.gestionar` | Cancela. |
 
@@ -284,6 +311,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - `NumeracionYProductoCompras`: numeración por serie y `producto_id`.
   - `FacturacionPorRecepciones`: la tabla de facturaciones, sin relleno de datos antiguos.
   - `PedidoDeCompraCompleto` (C1): cabecera, divisa, envío, cierre del pendiente y almacén, fecha e IVA por línea.
+  - `ConceptosDePedidoDeCompra` (C2): `concepto_pedido_compra`; lo que pone cada concepto por unidad y las medidas, en la línea; y la facturación de un concepto, que no lleva línea.
 
 ## Tests
 
@@ -301,6 +329,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   almacén, que cae en la ubicación por defecto del proveedor (no en la general).
   `PedidoCompraCompletoEndpointsTests` (C1) recorre el pedido entero: propuesta del proveedor, IVA por línea, cambios, cierre, varios
   almacenes, dólares, envío, lista y aprobación.
+  `ConceptosPedidoCompraEndpointsTests` (C2): del pedido al coste de entrada y a las facturas, el asiento, el cálculo previo, los cambios, el IVA, otra moneda y el impreso.
   `ImpresoPedidoCompraTests` (C1) lee el PDF real y el correo: idioma, varios almacenes, varios a la vez, el servidor que falla y el diseño de un proveedor.
   `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
   gasto deja el pedido otra vez pendiente de facturar.

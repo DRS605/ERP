@@ -44,6 +44,7 @@ export function etiquetaCorta(i: { codigo: string; nombre?: string; porcentaje: 
   // Un tipo que la empresa ya no ofrece (conElActual): de él solo se sabe el código.
   if (i.nombre === i.codigo) return i.codigo;
   if (/^IVA\d+$/i.test(i.codigo)) return porciento(i.porcentaje);
+  if (i.codigo.toUpperCase() === "NOSUJETO") return "No suj.";
   return esIgic(i.codigo) ? `IGIC ${porciento(i.porcentaje)}` : i.codigo;
 }
 

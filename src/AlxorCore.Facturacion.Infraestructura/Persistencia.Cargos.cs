@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -58,7 +59,7 @@ internal static class MapeoCargos
     /// <summary>Lo que se le puso al cargo o abono del que es una línea de una factura.</summary>
     public static void DetalleDelCargo(this OwnedNavigationBuilder<Factura, LineaFactura> linea)
     {
-        linea.Property(l => l.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(Dominio.DetalleCargo.LongitudMaximaCuenta);
+        linea.Property(l => l.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(DetalleCargo.LongitudMaximaCuenta);
         linea.Property(l => l.AcreedorId).HasColumnName("acreedor_id");
         linea.Property(l => l.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
         linea.Property(l => l.SinComision).HasColumnName("sin_comision").HasDefaultValue(false).IsRequired();

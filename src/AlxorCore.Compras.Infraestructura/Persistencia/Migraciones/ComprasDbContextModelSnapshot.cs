@@ -476,6 +476,99 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
 
             modelBuilder.Entity("AlxorCore.Compras.Dominio.PedidoCompra", b =>
                 {
+                    b.OwnsMany("AlxorCore.Compras.Dominio.ConceptoDePedido", "Conceptos", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid?>("AcreedorId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("acreedor_id");
+
+                            b1.Property<string>("AcreedorNombre")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("acreedor_nombre");
+
+                            b1.Property<string>("Base")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("base");
+
+                            b1.Property<string>("Calculo")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("calculo");
+
+                            b1.Property<string>("CodigoIva")
+                                .IsRequired()
+                                .HasMaxLength(15)
+                                .HasColumnType("character varying(15)")
+                                .HasColumnName("codigo_iva");
+
+                            b1.Property<string>("Concepto")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("concepto");
+
+                            b1.Property<string>("CuentaContable")
+                                .HasMaxLength(12)
+                                .HasColumnType("character varying(12)")
+                                .HasColumnName("cuenta_contable");
+
+                            b1.Property<string>("Destino")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("destino");
+
+                            b1.Property<bool>("EnCoste")
+                                .HasColumnType("boolean")
+                                .HasColumnName("en_coste");
+
+                            b1.Property<bool>("EsAbono")
+                                .HasColumnType("boolean")
+                                .HasColumnName("es_abono");
+
+                            b1.Property<Guid?>("LineaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("linea_id");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
+                            b1.Property<bool>("PorDefecto")
+                                .HasColumnType("boolean")
+                                .HasColumnName("por_defecto");
+
+                            b1.Property<string>("Reparto")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("reparto");
+
+                            b1.Property<decimal>("Valor")
+                                .HasColumnType("numeric(14,4)")
+                                .HasColumnName("valor");
+
+                            b1.Property<Guid>("pedido_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("pedido_id");
+
+                            b1.ToTable("concepto_pedido_compra", "compras");
+
+                            b1.WithOwner()
+                                .HasForeignKey("pedido_id");
+                        });
+
                     b.OwnsMany("AlxorCore.Compras.Dominio.FacturacionPedidoCompra", "Facturaciones", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -486,11 +579,19 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("cantidad");
 
+                            b1.Property<Guid?>("ConceptoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("concepto_id");
+
                             b1.Property<Guid>("GastoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("gasto_id");
 
-                            b1.Property<Guid>("LineaPedidoId")
+                            b1.Property<decimal?>("Importe")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("importe");
+
+                            b1.Property<Guid?>("LineaPedidoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("linea_pedido_id");
 
@@ -551,6 +652,13 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)")
                                 .HasColumnName("codigo_iva");
+
+                            b1.Property<string>("Conceptos")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("jsonb")
+                                .HasColumnName("conceptos")
+                                .HasDefaultValueSql("'[]'::jsonb");
 
                             b1.Property<string>("Descripcion")
                                 .IsRequired()
@@ -614,7 +722,36 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
 
                             b1.WithOwner()
                                 .HasForeignKey("pedido_id");
+
+                            b1.OwnsOne("AlxorCore.Nucleo.Comun.MedidasDeLinea", "Medidas", b2 =>
+                                {
+                                    b2.Property<Guid>("LineaPedidoId")
+                                        .HasColumnType("uuid");
+
+                                    b2.Property<decimal?>("KilosPorUnidad")
+                                        .HasColumnType("numeric(18,6)")
+                                        .HasColumnName("kilos_por_unidad");
+
+                                    b2.Property<decimal>("UnidadesPorBulto")
+                                        .HasColumnType("numeric(18,6)")
+                                        .HasColumnName("unidades_por_bulto");
+
+                                    b2.Property<decimal?>("UnidadesPorPale")
+                                        .HasColumnType("numeric(18,6)")
+                                        .HasColumnName("unidades_por_pale");
+
+                                    b2.HasKey("LineaPedidoId");
+
+                                    b2.ToTable("linea_pedido", "compras");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("LineaPedidoId");
+                                });
+
+                            b1.Navigation("Medidas");
                         });
+
+                    b.Navigation("Conceptos");
 
                     b.Navigation("Facturaciones");
 

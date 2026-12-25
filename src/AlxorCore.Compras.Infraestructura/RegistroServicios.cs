@@ -47,6 +47,8 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.MonedasDeDocumento>();
         servicios.AddScoped<CabecerasDePedido>();
         servicios.AddScoped<LineasDePedido>();
+        servicios.AddScoped<ConceptosDeCompra>();
+        servicios.AddScoped<PreverPedidoCompra>();
         servicios.AddScoped<CrearPedido>();
         servicios.AddScoped<ModificarPedidoCompra>();
         servicios.AddScoped<EmpezarPedidoCompra>();

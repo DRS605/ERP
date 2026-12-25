@@ -50,7 +50,7 @@ public sealed class ObtenerPedido
         var proveedor = await _cabeceras.ProveedorAsync(pedido.ProveedorId, ct).ConfigureAwait(false);
         return pedido with
         {
-            Totales = await _iva.TotalesAsync(empresaId, proveedor, pedido.Lineas, ct).ConfigureAwait(false),
+            Totales = await _iva.TotalesAsync(empresaId, proveedor, pedido.Lineas, pedido.Conceptos, ct).ConfigureAwait(false),
             FormaPagoProveedor = proveedor is null ? null : (await _cabeceras.FormaPagoHabitualAsync(empresaId, proveedor, ct).ConfigureAwait(false)).Nombre,
             Idioma = proveedor?.Idioma,
         };

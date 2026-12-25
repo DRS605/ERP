@@ -1,7 +1,9 @@
-# Conceptos adicionales de venta (V1c)
+# Conceptos adicionales (V1c, C2)
 
-Portes, seguro, envases, ecotasa, comisión, descuento de campaña… Se ponen en el **presupuesto**, el **pedido**, el **albarán** o la **factura**, y pasan de
-uno a otro. Viven en **Facturación** (`Dominio/CargosVenta.cs`: `DatosCargo`, `LineaCargoVenta`, `CalculoCargos`).
+Portes, seguro, envases, ecotasa, comisión, descuento de campaña… En ventas se ponen en el **presupuesto**, el **pedido**, el **albarán** o la **factura**, y pasan de
+uno a otro; en compras, en el **pedido**. El cálculo es uno solo y está en el **núcleo** (`Comun/ConceptosAdicionales.cs`: `DatosCargo`, `CalculoCargos`); cada documento guarda
+los suyos (`LineaCargoVenta` en Facturación, `ConceptoDePedido` en Compras). Esta página es la de ventas; lo propio de las compras —coste de entrada y terceros— está en
+[`compras.md`](compras.md#conceptos-adicionales-del-pedido-c2).
 
 ## De una línea o de todo el documento
 
@@ -186,5 +188,5 @@ todo el documento.
 
 ## Para más adelante
 
-En **Compras**, anotar un pago hecho por cuenta de un cliente (con su cargo a la 555) y proponerlo al facturarle, la liquidación de lo que se debe a cada acreedor contra su factura, y los
-portes y gastos de una compra repartidos en el coste de la mercancía.
+En **Compras**, anotar un pago hecho por cuenta de un cliente (con su cargo a la 555) y proponerlo al facturarle, la liquidación de lo que se debe a cada acreedor contra su factura, y
+repartir en el coste de la mercancía los portes y gastos que llegan después que ella (los del pedido ya se reparten: C2).

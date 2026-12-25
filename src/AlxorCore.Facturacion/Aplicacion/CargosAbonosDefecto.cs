@@ -3,6 +3,7 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -116,7 +117,7 @@ public sealed class GestionCargosDefecto
         }
 
         // Un acreedor que se dio de baja después se queda donde estaba.
-        var comprobado = await _detalles.ComprobarAsync(empresaId, [datos.Valor], ct, soloDeAlta: comando.AcreedorId != acreedorActual).ConfigureAwait(false);
+        var comprobado = await _detalles.ComprobarAsync(empresaId, [datos.Valor], soloDeAlta: comando.AcreedorId != acreedorActual, ct).ConfigureAwait(false);
         return comprobado.EsFallo ? Resultado.Fallo<DatosCargo>(comprobado.Error) : Resultado.Ok(comprobado.Valor[0]);
     }
 

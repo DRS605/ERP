@@ -139,7 +139,7 @@ public sealed class PreciosAlRecibirPedido
 
     private static List<LineaComprada> Compradas(IEnumerable<(LineaPedido Linea, decimal Recibido)> lineas) =>
         lineas.Where(x => x.Linea.ProductoId is not null)
-            .Select(x => new LineaComprada(x.Linea.Id, x.Linea.ProductoId!.Value, x.Linea.Unidad, x.Linea.FactorUnidad, x.Linea.Cantidad, x.Recibido, x.Linea.PrecioUnitario, x.Linea.Descuento,
+            .Select(x => new LineaComprada(x.Linea.Id, x.Linea.ProductoId!.Value, x.Linea.Unidad, x.Linea.FactorUnidad, x.Linea.Cantidad, x.Recibido, x.Linea.PrecioSinConceptos, x.Linea.Descuento,
                 x.Linea.Descuento2, x.Linea.ReferenciaProveedor))
             .ToList();
 }

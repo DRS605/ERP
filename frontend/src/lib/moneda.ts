@@ -117,7 +117,7 @@ export function useMonedaDeVenta({ divisa, cambio }: MonedaEscrita, fecha: strin
 const convertido = (precio: number, factor: number) => redondear(precio * factor, 4);
 /** El precio lo ha puesto una persona: no vuelve de la tarifa. Lo que viene de otro documento ya está en su moneda. */
 const conPrecioPropio = (l: LineaEnAlbaran) => !l.origen && l.precioUnitario !== null && !!(l.aMano || l.fijado);
-const conValor = (c: CargoEscrito) => c.calculo !== "Porcentaje" && Number(c.valor) > 0;
+export const conValor = (c: CargoEscrito) => c.calculo !== "Porcentaje" && Number(c.valor) > 0;
 
 /** Las líneas en otra moneda. Las que siguen a la tarifa se quedan como están: traen su precio de nuevo. */
 export const lineasEnOtraMoneda = (lineas: LineaEnAlbaran[], factor: number): LineaEnAlbaran[] => lineas.map((l) => (!conPrecioPropio(l) ? l : {
