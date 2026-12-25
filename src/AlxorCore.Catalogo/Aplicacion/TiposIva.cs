@@ -9,15 +9,48 @@ public sealed record TipoIvaDto(
     Guid Id, string Codigo, string Nombre, decimal Porcentaje, decimal RecargoEquivalencia,
     ClaseIva Clase, string? MencionFactura, bool Activo, bool Repercute)
 {
+    /// <summary>Clave del régimen con la que se declara. Null = la de su clase.</summary>
+    public string? ClaveRegimen { get; init; }
+
+    /// <summary>Calificación con la que se declara. Null = la de su clase.</summary>
+    public string? Calificacion { get; init; }
+
+    /// <summary>Las claves con las que se declaran sus entregas de bienes.</summary>
+    public ClaveDeclaracion EnBienes => ClavesDeclaracion.De(Clase, ClaveRegimen, Calificacion);
+
+    /// <summary>Las claves con las que se declaran sus servicios.</summary>
+    public ClaveDeclaracion EnServicios => ClavesDeclaracion.De(Clase, ClaveRegimen, Calificacion, servicio: true);
+
     public static TipoIvaDto Desde(TipoIva t) =>
-        new(t.Id, t.Codigo, t.Nombre, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.MencionFactura, t.Activo, t.Clase.Repercute());
+        new(t.Id, t.Codigo, t.Nombre, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.MencionFactura, t.Activo, t.Clase.Repercute())
+        {
+            ClaveRegimen = t.ClaveRegimen,
+            Calificacion = t.Calificacion,
+        };
 }
 
 /// <summary>Datos para crear o actualizar un tipo de IVA.</summary>
-public sealed record DatosTipoIva(string? Codigo, string? Nombre, decimal Porcentaje, decimal RecargoEquivalencia, ClaseIva Clase, string? MencionFactura);
+public sealed record DatosTipoIva(string? Codigo, string? Nombre, decimal Porcentaje, decimal RecargoEquivalencia, ClaseIva Clase, string? MencionFactura)
+{
+    /// <summary>Null = la de la clase.</summary>
+    public string? ClaveRegimen { get; init; }
+
+    /// <summary>Null = la de la clase.</summary>
+    public string? Calificacion { get; init; }
+}
 
 /// <summary>Resultado de resolver un código de IVA en el catálogo de la empresa (para facturar).</summary>
-public sealed record IvaResuelto(string Codigo, decimal Porcentaje, decimal RecargoEquivalencia, ClaseIva Clase, decimal PorcentajeRepercutido, string? MencionFactura);
+public sealed record IvaResuelto(string Codigo, decimal Porcentaje, decimal RecargoEquivalencia, ClaseIva Clase, decimal PorcentajeRepercutido, string? MencionFactura)
+{
+    /// <summary>La clave del régimen que lleva puesta el tipo. Null = la de su clase.</summary>
+    public string? ClaveRegimen { get; init; }
+
+    /// <summary>La calificación que lleva puesta el tipo. Null = la de su clase.</summary>
+    public string? Calificacion { get; init; }
+
+    /// <summary>Cómo se declara lo que lleva este tipo.</summary>
+    public ClaveDeclaracion Clave(bool servicio, bool emisorEnRecargo) => ClavesDeclaracion.De(Clase, ClaveRegimen, Calificacion, servicio, emisorEnRecargo);
+}
 
 /// <summary>Repositorio de tipos de IVA por empresa.</summary>
 public interface IRepositorioTiposIva
@@ -156,7 +189,7 @@ public sealed class IvaPorClase : IIvaPorClase
         return elegido is null
             ? null
             : new IvaResuelto(elegido.Codigo, elegido.Porcentaje, elegido.RecargoEquivalencia, elegido.Clase,
-                elegido.Repercute ? elegido.Porcentaje : 0m, elegido.MencionFactura);
+                elegido.Repercute ? elegido.Porcentaje : 0m, elegido.MencionFactura) { ClaveRegimen = elegido.ClaveRegimen, Calificacion = elegido.Calificacion };
     }
 }
 
@@ -213,6 +246,11 @@ public sealed class CrearTipoIva
             return Resultado.Fallo<TipoIvaDto>(tipo.Error);
         }
 
+        if (tipo.Valor.FijarClaves(datos.ClaveRegimen, datos.Calificacion, _reloj) is { EsFallo: true } claves)
+        {
+            return Resultado.Fallo<TipoIvaDto>(claves.Error);
+        }
+
         if (await _tipos.ExisteCodigoAsync(empresaId, tipo.Valor.Codigo, ct).ConfigureAwait(false))
         {
             return Resultado.Fallo<TipoIvaDto>(Error.Conflicto("tipoiva.codigo_duplicado", $"Ya existe un tipo de IVA con el código «{tipo.Valor.Codigo}»."));
@@ -252,6 +290,11 @@ public sealed class ActualizarTipoIva
         if (r.EsFallo)
         {
             return Resultado.Fallo<TipoIvaDto>(r.Error);
+        }
+
+        if (tipo.FijarClaves(datos.ClaveRegimen, datos.Calificacion, _reloj) is { EsFallo: true } claves)
+        {
+            return Resultado.Fallo<TipoIvaDto>(claves.Error);
         }
 
         tipo.FijarActivo(activo, _reloj);

@@ -337,28 +337,22 @@ public static class EndpointsFacturacion
         (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> VerifactuXmlAsync(
-        Guid id, IContextoEmpresa contexto, IConsultaFacturas facturas,
-        AlxorCore.Organizacion.Aplicacion.Puertos.IConsultaEmpresas empresas, CancellationToken ct)
+        Guid id, IContextoEmpresa contexto, IRepositorioFacturas facturas, RegistradorFacturas registrador, CancellationToken ct, bool anulacion = false)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var factura = await facturas.ObtenerAsync(id, ct).ConfigureAwait(false);
-        if (factura is null)
+        if (await facturas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } factura)
         {
             return ResultadosHttp.AProblema(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
         }
 
-        var emisor = await empresas.ObtenerAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false);
-        if (emisor is null)
-        {
-            return ResultadosHttp.AProblema(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
-        }
-
-        var xml = AlxorCore.Api.Comun.GeneradorXmlVerifactu.Generar(factura, emisor);
-        return Results.Text(xml, "application/xml");
+        var clase = anulacion ? Facturacion.Dominio.ClaseRegistro.Anulacion : Facturacion.Dominio.ClaseRegistro.Alta;
+        return await registrador.XmlAsync(contexto.EmpresaId.Value, factura, clase, ct).ConfigureAwait(false) is { } xml
+            ? Results.Text($"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{xml}", "application/xml", System.Text.Encoding.UTF8)
+            : ResultadosHttp.AProblema(Error.NoEncontrado("factura.sin_registro", "La factura no tiene ese registro de facturación."));
     }
 
     private static async Task<IResult> FacturaeXmlAsync(

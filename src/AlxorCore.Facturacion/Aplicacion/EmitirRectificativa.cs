@@ -26,7 +26,7 @@ public sealed class EmitirRectificativa
     private readonly IConsultaProductos _productos;
     private readonly NumeracionFacturas _numeracion;
     private readonly IRepositorioFacturas _facturas;
-    private readonly IConsultaEmpresas _empresas;
+    private readonly RegistradorFacturas _registrador;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly IIvaPorClase _ivaPorClase;
@@ -54,7 +54,7 @@ public sealed class EmitirRectificativa
         IConsultaProductos productos,
         NumeracionFacturas numeracion,
         IRepositorioFacturas facturas,
-        IConsultaEmpresas empresas,
+        RegistradorFacturas registrador,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
         IResolverIvaEmpresa resolverIva,
         IIvaPorClase ivaPorClase,
@@ -86,7 +86,7 @@ public sealed class EmitirRectificativa
         _productos = productos;
         _numeracion = numeracion;
         _facturas = facturas;
-        _empresas = empresas;
+        _registrador = registrador;
         _unidadDeTrabajo = unidadDeTrabajo;
         _resolverIva = resolverIva;
         _ivaPorClase = ivaPorClase;
@@ -169,9 +169,15 @@ public sealed class EmitirRectificativa
         var vista = FacturaDto.Desde(r).EnSuMoneda();
         var antes = p.Corrige.Aggregate(ImportesFactura.Cero, (suma, f) => suma.Mas(f.ImportesDocumento));
         var suyos = r.ImportesDivisa ?? r.Importes;
+        var avisos = Avisos(p, r).ToList();
+        if (await _registrador.RevisarAsync(empresaId, r, ct).ConfigureAwait(false) is { } rechazo)
+        {
+            avisos.Add(rechazo.Mensaje);
+        }
+
         return Resultado.Ok(new RectificativaPrevista(p.Serie.Prefijo, r.CodigoTipo, r.FechaEmision, r.FechaOperacion, r.FechaDevengo,
             vista.Lineas.Select(l => new LineaRectificativaPrevista(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.PorcentajeDescuento, l.PorcentajeIva, l.Base, l.RectificaNumero)).ToList(),
-            suyos, antes, p.Sustituye ? suyos : antes.Mas(suyos), vista.Impuestos, await QuitaMercanciaAsync(p, r, ct).ConfigureAwait(false), r.Divisa, Avisos(p, r).ToList()) { Suplidos = vista.Suplidos });
+            suyos, antes, p.Sustituye ? suyos : antes.Mas(suyos), vista.Impuestos, await QuitaMercanciaAsync(p, r, ct).ConfigureAwait(false), r.Divisa, avisos) { Suplidos = vista.Suplidos });
     }
 
     /// <summary>Una rectificativa con todo resuelto y comprobado, a falta de su número.</summary>
@@ -436,7 +442,7 @@ public sealed class EmitirRectificativa
             Origen = copia.Origen,
             Cargo = copia.Cargo,
             CosteUnitario = copia.CosteUnitario - (impuestoAparte == false ? PlasticoDocumento.KgRepercutidos(suya.Plastico) * ImpuestoPlastico.EurosPorKg : 0m),
-            Servicio = l.Servicio || (suya.ProductoId is null && original.RecargoEquivalencia && suya.PorcentajeRecargo == 0m),
+            Servicio = l.Servicio || (suya.ProductoId is null && (suya.EsServicio || (original.RecargoEquivalencia && suya.PorcentajeRecargo == 0m))),
         };
     }
 
@@ -692,7 +698,11 @@ public sealed class EmitirRectificativa
             return Resultado.Fallo<FacturaDto>(noAbona.Error);
         }
 
-        await RegistroVerifactu.AplicarAsync(empresaId, r, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
+        if (await _registrador.AltaAsync(empresaId, r, ct).ConfigureAwait(false) is { EsFallo: true } sinRegistro)
+        {
+            return Resultado.Fallo<FacturaDto>(sinRegistro.Error);
+        }
+
         _facturas.Agregar(r);
 
         // Contabilidad, en la misma transacción (bandeja de salida): las corregidas ya están (o estarán) contabilizadas, así que va solo lo

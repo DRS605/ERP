@@ -218,6 +218,9 @@ public sealed record FacturaDto(
     /// <summary>El importe total que lleva su registro VeriFactu, y su código QR: con los impuestos, sin quitar la retención y sin los suplidos.</summary>
     public decimal? ImporteRegistrado { get; init; }
 
+    /// <summary>Cómo facturaba la empresa al expedirla. Null en las anteriores a que se guardara: la de ahora.</summary>
+    public AlxorCore.Organizacion.Dominio.ModalidadFacturacion? ModalidadRegistro { get; init; }
+
     /// <summary>La cuota total que lleva su registro VeriFactu: el IVA y el recargo.</summary>
     public decimal? CuotaRegistrada { get; init; }
 
@@ -374,6 +377,7 @@ public sealed record FacturaDto(
         DevolucionVentaId = f.DevolucionVentaId,
         DevolucionVentaNumero = f.DevolucionVentaNumero,
         ImporteRegistrado = f.ImporteRegistrado,
+        ModalidadRegistro = f.ModalidadRegistro,
         CuotaRegistrada = f.CuotaRegistrada,
         NotasInternas = f.NotasInternas,
         PeriodoDesde = f.PeriodoDesde,
@@ -597,13 +601,6 @@ public interface IRepositorioFacturas
     Task<Factura?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
     void Agregar(Factura factura);
-
-    /// <summary>
-    /// Huella del último registro VeriFactu de la empresa (para el encadenamiento), o null si es el primero.
-    /// Reserva la cadena de la empresa hasta el siguiente guardado, de modo que dos registros simultáneos no
-    /// se encadenen con el mismo anterior: llámalo justo antes de generar el registro y guarda después.
-    /// </summary>
-    Task<string?> UltimaHuellaAsync(Guid empresaId, CancellationToken ct = default);
 
     /// <summary>Las que existen, en cualquier orden.</summary>
     Task<IReadOnlyList<Factura>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default);

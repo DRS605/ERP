@@ -35,6 +35,17 @@ const SIN_PORCENTAJE = new Set<string>([
   "Viajeros", "BienesUsados", "AgenciasViajes", "OroInversion",
 ]);
 
+interface Clave { regimen: string; calificacion: string }
+interface Opcion { codigo: string; nombre: string }
+interface Claves {
+  regimenes: Opcion[];
+  regimenesIgic: Opcion[];
+  calificaciones: Opcion[];
+  /** Las de cada clase cuando el tipo no lleva otras. */
+  clases: { clase: string; bienes: Clave; servicios: Clave }[];
+}
+const SIN_CLAVES: Claves = { regimenes: [], regimenesIgic: [], calificaciones: [], clases: [] };
+
 interface TipoIva {
   id: string;
   codigo: string;
@@ -45,6 +56,10 @@ interface TipoIva {
   mencionFactura?: string | null;
   activo: boolean;
   repercute: boolean;
+  claveRegimen?: string | null;
+  calificacion?: string | null;
+  enBienes?: Clave;
+  enServicios?: Clave;
 }
 
 interface Form {
@@ -55,8 +70,21 @@ interface Form {
   clase: Clase;
   mencionFactura: string;
   activo: boolean;
+  /** Vacías = las de la clase. */
+  claveRegimen: string;
+  calificacion: string;
 }
-const vacio: Form = { codigo: "", nombre: "", porcentaje: 0, recargoEquivalencia: 0, clase: "Ordinario", mencionFactura: "", activo: true };
+const vacio: Form = { codigo: "", nombre: "", porcentaje: 0, recargoEquivalencia: 0, clase: "Ordinario", mencionFactura: "", activo: true, claveRegimen: "", calificacion: "" };
+
+/** «01 · E5», o «01 · E5 / N2» si los servicios se declaran de otra forma. */
+function comoSeDeclara(t: TipoIva) {
+  if (!t.enBienes) return "";
+  const { enBienes: bienes, enServicios: servicios = bienes } = t;
+  const regimen = bienes.regimen === servicios.regimen ? bienes.regimen : `${bienes.regimen} / ${servicios.regimen}`;
+  return `${regimen} · ${bienes.calificacion === servicios.calificacion ? bienes.calificacion : `${bienes.calificacion} / ${servicios.calificacion}`}`;
+}
+
+const juntas = (a?: string, b?: string) => (!a ? "" : ` (${a === b || !b ? a : `${a} / ${b}`})`);
 
 /**
  * ¿Lleva porcentaje? Igual que `ClaseIva.Repercute()` del servidor: Ordinario, Importación, Criterio de
@@ -79,6 +107,11 @@ export function TiposIva() {
   const [editando, setEditando] = useState<TipoIva | null>(null);
   const [creando, setCreando] = useState(false);
   const [form, setForm] = useState<Form>(vacio);
+  const [claves, setClaves] = useState<Claves>(SIN_CLAVES);
+
+  useEffect(() => {
+    api.get<Claves>("/tipos-iva/claves").then((c) => setClaves({ ...SIN_CLAVES, ...c })).catch(() => setClaves(SIN_CLAVES));
+  }, []);
 
   const cargar = useCallback(() => {
     api.get<TipoIva[]>("/tipos-iva").then(setTipos).catch((e: Error) => setError(e.message));
@@ -101,6 +134,8 @@ export function TiposIva() {
       clase: t.clase,
       mencionFactura: t.mencionFactura ?? "",
       activo: t.activo,
+      claveRegimen: t.claveRegimen ?? "",
+      calificacion: t.calificacion ?? "",
     });
     setEditando(t);
     setCreando(true);
@@ -119,6 +154,8 @@ export function TiposIva() {
       // Se conserva aunque el campo no se vea (B0-1: editar no borra datos).
       mencionFactura: form.mencionFactura.trim() || null,
       activo: form.activo,
+      claveRegimen: form.claveRegimen || null,
+      calificacion: form.calificacion || null,
     };
     try {
       if (editando) await api.put(`/tipos-iva/${editando.id}`, cuerpo);
@@ -146,8 +183,12 @@ export function TiposIva() {
     { clave: "nombre", titulo: "Nombre", render: (t) => t.nombre },
     { clave: "pct", titulo: "%", numerica: true, valor: (t) => t.porcentaje, render: (t) => (t.repercute ? `${cantidad(t.porcentaje)}%` : "—") },
     { clave: "clase", titulo: "Clase", filtro: "opciones", render: (t) => CLASES.find((c) => c.valor === t.clase)?.etiqueta ?? t.clase },
+    { clave: "declaracion", titulo: "Declaración", filtro: "opciones", render: (t) => <span className="mono">{comoSeDeclara(t)}</span>, valor: comoSeDeclara },
     { clave: "estado", titulo: "Estado", filtro: "opciones", render: (t) => (t.activo ? <span className="pill">Activo</span> : <span className="muted">Inactivo</span>) },
   ];
+
+  const porClase = claves.clases.find((c) => c.clase === form.clase);
+  const regimenes = form.clase === "Igic" ? claves.regimenesIgic : claves.regimenes;
 
   return (
     <div>
@@ -175,7 +216,7 @@ export function TiposIva() {
           <label htmlFor="t_nombre">Nombre</label>
           <input id="t_nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
           <label htmlFor="t_clase">Clase</label>
-          <select id="t_clase" value={form.clase} onChange={(e) => setForm({ ...form, clase: e.target.value as Clase })}>
+          <select id="t_clase" value={form.clase} onChange={(e) => setForm({ ...form, clase: e.target.value as Clase, claveRegimen: "", calificacion: "" })}>
             {CLASES.map((c) => (
               <option key={c.valor} value={c.valor}>{c.etiqueta}</option>
             ))}
@@ -201,6 +242,24 @@ export function TiposIva() {
               <input id="t_mencion" value={form.mencionFactura} onChange={(e) => setForm({ ...form, mencionFactura: e.target.value })} />
             </>
           )}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label htmlFor="t_regimen">Clave de régimen</label>
+              <select id="t_regimen" value={form.claveRegimen} onChange={(e) => setForm({ ...form, claveRegimen: e.target.value })}>
+                <option value="">Según clase{juntas(porClase?.bienes.regimen, porClase?.servicios.regimen)}</option>
+                {regimenes.map((r) => <option key={r.codigo} value={r.codigo}>{r.codigo} · {r.nombre}</option>)}
+                {form.claveRegimen && !regimenes.some((r) => r.codigo === form.claveRegimen) && <option value={form.claveRegimen}>{form.claveRegimen}</option>}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="t_calificacion">Calificación</label>
+              <select id="t_calificacion" value={form.calificacion} onChange={(e) => setForm({ ...form, calificacion: e.target.value })}>
+                <option value="">Según clase{juntas(porClase?.bienes.calificacion, porClase?.servicios.calificacion)}</option>
+                {claves.calificaciones.map((c) => <option key={c.codigo} value={c.codigo}>{c.codigo} · {c.nombre}</option>)}
+                {form.calificacion && !claves.calificaciones.some((c) => c.codigo === form.calificacion) && <option value={form.calificacion}>{form.calificacion}</option>}
+              </select>
+            </div>
+          </div>
           {editando && (
             <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
               <input type="checkbox" checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.target.checked })} />

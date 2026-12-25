@@ -22,4 +22,9 @@
     <InternalsVisibleTo Include="AlxorCore.Facturacion.Tests" />
   </ItemGroup>
 
+  <!-- Los esquemas de la AEAT con los que se comprueba cada registro de facturación. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Aplicacion\Registros\Esquemas\*.xsd" LogicalName="Verifactu.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

@@ -166,9 +166,11 @@ public sealed class ImpresosTests : IClassFixture<FabricaApiPruebas>
         suelto.GetProperty("destacado").ValueKind.Should().Be(JsonValueKind.Null, "la empresa no está en VERI*FACTU");
         suelto.GetProperty("imagen").GetBytesFromBase64()[1..4].Should().Equal("PNG"u8.ToArray());
         (await c.PutAsJsonAsync("/empresas/actual/modalidad-facturacion", new { ModalidadFacturacion = "Verifactu" })).EnsureSuccessStatusCode();
-        (await c.GetFromJsonAsync<JsonElement>($"/facturas/{ticket}/qr")).GetProperty("destacado").GetString().Should().Be("VERI*FACTU");
+        async Task<Guid> OtroAsync() => Id(await CrearAsync(c, "/tickets", new { ClienteId = (Guid?)null, Lineas = new[] { Linea("Café") } }));
+        (await c.GetFromJsonAsync<JsonElement>($"/facturas/{ticket}/qr")).GetProperty("destacado").ValueKind.Should().Be(JsonValueKind.Null, "se expidió sin remitirlo: no se puede comprobar en la AEAT");
+        (await c.GetFromJsonAsync<JsonElement>($"/facturas/{await OtroAsync()}/qr")).GetProperty("destacado").GetString().Should().Be("VERI*FACTU");
         (await c.PutAsJsonAsync("/empresas/actual/modalidad-facturacion", new { ModalidadFacturacion = "Sii" })).EnsureSuccessStatusCode();
-        (await c.GetAsync($"/facturas/{ticket}/qr")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await c.GetAsync($"/facturas/{await OtroAsync()}/qr")).StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     [Fact]

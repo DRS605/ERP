@@ -85,7 +85,7 @@ public sealed class IvaPorFechaDeEntregaTests : IClassFixture<FabricaApiPruebas>
         var (deMarzo, _) = await FacturarAsync(c, cliente, "2026-04-03", "2026-03-31");
         var (deAbril, _) = await FacturarAsync(c, cliente, "2026-04-10", null, 100m);
 
-        (await c.GetStringAsync($"/facturas/{deMarzo.Id}/verifactu.xml")).Should().Contain("<FechaOperacion>31-03-2026</FechaOperacion>");
+        (await c.GetStringAsync($"/facturas/{deMarzo.Id}/verifactu.xml")).Should().Contain("<sf:FechaOperacion>31-03-2026</sf:FechaOperacion>");
         (await c.GetStringAsync($"/facturas/{deAbril.Id}/verifactu.xml")).Should().NotContain("FechaOperacion");
         (await c.GetStringAsync($"/facturas/{deMarzo.Id}/facturae.xml")).Should().Contain("<OperationDate>2026-03-31</OperationDate>");
         (await c.GetStringAsync($"/facturas/{deAbril.Id}/facturae.xml")).Should().NotContain("OperationDate");

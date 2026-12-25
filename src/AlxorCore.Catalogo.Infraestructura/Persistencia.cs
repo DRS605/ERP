@@ -398,6 +398,8 @@ internal sealed class ConfiguracionTipoIva : IEntityTypeConfiguration<TipoIva>
         builder.Property(t => t.RecargoEquivalencia).HasColumnName("recargo_equivalencia").HasColumnType("numeric(5,2)").IsRequired();
         builder.Property(t => t.Clase).HasColumnName("clase").HasMaxLength(30).HasConversion<string>().IsRequired();
         builder.Property(t => t.MencionFactura).HasColumnName("mencion_factura").HasMaxLength(TipoIva.LongitudMaximaMencion);
+        builder.Property(t => t.ClaveRegimen).HasColumnName("clave_regimen").HasMaxLength(2);
+        builder.Property(t => t.Calificacion).HasColumnName("calificacion").HasMaxLength(2);
         builder.Property(t => t.Activo).HasColumnName("activo").IsRequired();
         builder.Property(t => t.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(t => t.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
@@ -447,7 +449,11 @@ internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEm
         if (_resueltos is not { } leidos || leidos.Empresa != empresaId)
         {
             leidos = (empresaId, (await _contexto.TiposIva.AsNoTracking().Where(t => t.EmpresaId == empresaId).ToListAsync(ct).ConfigureAwait(false))
-                .ToDictionary(t => t.Codigo, t => new IvaResuelto(t.Codigo, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.PorcentajeRepercutido, t.MencionFactura), StringComparer.Ordinal));
+                .ToDictionary(t => t.Codigo, t => new IvaResuelto(t.Codigo, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.PorcentajeRepercutido, t.MencionFactura)
+                {
+                    ClaveRegimen = t.ClaveRegimen,
+                    Calificacion = t.Calificacion,
+                }, StringComparer.Ordinal));
             _resueltos = leidos;
         }
 

@@ -25,6 +25,16 @@ public static class EndpointsTiposIva
             .WithSummary("Lista los tipos de IVA de la empresa (siembra el estándar la primera vez).")
             .RequireAuthorization();
 
+        g.MapGet("/claves", () => Results.Ok(new
+        {
+            ClavesDeclaracion.Regimenes,
+            ClavesDeclaracion.RegimenesIgic,
+            ClavesDeclaracion.Calificaciones,
+            Clases = Enum.GetValues<ClaseIva>().Select(c => new { Clase = c, Bienes = ClavesDeclaracion.DeClase(c), Servicios = ClavesDeclaracion.DeClase(c, servicio: true) }),
+        }))
+            .WithSummary("Claves de régimen y calificaciones con las que se declara un tipo de IVA en VERI*FACTU y en el SII.")
+            .RequireAuthorization();
+
         g.MapPost("", CrearAsync)
             .WithSummary("Crea un tipo de IVA (con su clase: ordinario, exento, no sujeto, ISP, importación, intracomunitario).")
             .RequierePermiso(Permisos.EmpresaAjustes);
@@ -63,7 +73,16 @@ public static class EndpointsTiposIva
     }
 
     /// <summary>Cuerpo para crear o actualizar un tipo de IVA.</summary>
-    public sealed record PeticionTipoIva(string? Codigo, string? Nombre, decimal Porcentaje, decimal RecargoEquivalencia, ClaseIva Clase, string? MencionFactura, bool Activo = true);
+    public sealed record PeticionTipoIva(string? Codigo, string? Nombre, decimal Porcentaje, decimal RecargoEquivalencia, ClaseIva Clase, string? MencionFactura, bool Activo = true)
+    {
+        /// <summary>Clave de régimen con la que se declara. Null = la de la clase.</summary>
+        public string? ClaveRegimen { get; init; }
+
+        /// <summary>Calificación con la que se declara (S1, S2, N1, N2, E1…E6). Null = la de la clase.</summary>
+        public string? Calificacion { get; init; }
+
+        internal DatosTipoIva Datos => new(Codigo, Nombre, Porcentaje, RecargoEquivalencia, Clase, MencionFactura) { ClaveRegimen = ClaveRegimen, Calificacion = Calificacion };
+    }
 
     private static async Task<IResult> ListarAsync(IContextoEmpresa contexto, ListarTiposIva caso, CancellationToken ct)
     {
@@ -83,8 +102,7 @@ public static class EndpointsTiposIva
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var datos = new DatosTipoIva(peticion.Codigo, peticion.Nombre, peticion.Porcentaje, peticion.RecargoEquivalencia, peticion.Clase, peticion.MencionFactura);
-        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.Datos, ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado($"/tipos-iva/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
@@ -103,8 +121,7 @@ public static class EndpointsTiposIva
         }
 
         var peticion = fusion.Valor;
-        var datos = new DatosTipoIva(peticion.Codigo, peticion.Nombre, peticion.Porcentaje, peticion.RecargoEquivalencia, peticion.Clase, peticion.MencionFactura);
-        return (await caso.EjecutarAsync(id, datos, peticion.Activo, ct).ConfigureAwait(false)).AOk();
+        return (await caso.EjecutarAsync(id, peticion.Datos, peticion.Activo, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> ListarImpositivosAsync(Guid id, ListarTiposImpositivos caso, CancellationToken ct) =>

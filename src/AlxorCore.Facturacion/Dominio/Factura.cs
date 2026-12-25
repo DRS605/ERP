@@ -2,6 +2,7 @@ using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Facturacion.Dominio;
 
@@ -669,9 +670,12 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public string? TipoOperacion { get; private set; }
     public string? EstadoEnvioAeat { get; private set; }
 
+    /// <summary>Cómo facturaba la empresa al expedirla: decide el código QR que lleva, también si se reimprime después de cambiar. Null en las anteriores a que se guardara.</summary>
+    public ModalidadFacturacion? ModalidadRegistro { get; private set; }
+
     /// <summary>
-    /// El importe total que lleva su registro VeriFactu: la base con el IVA y el recargo. La retención de IRPF no lo baja, porque es solo cómo se paga. Null en
-    /// los registros anteriores a que se guardara, que llevan el total de la factura.
+    /// El importe total que lleva su registro VeriFactu: la base con el IVA y el recargo que se declaran. La retención de IRPF no lo baja, porque es solo cómo se
+    /// paga. Null en los registros anteriores a que se guardara, que llevan el total de la factura.
     /// </summary>
     public decimal? ImporteRegistrado { get; private set; }
 
@@ -712,22 +716,15 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// <summary>La fecha y la hora del registro de anulación tal como se declaran, con su huso.</summary>
     public DateTimeOffset? GeneracionAnulacion => FechaHoraAnulacion?.ToOffset(TimeSpan.FromMinutes(HusoAnulacion));
 
-    /// <summary>
-    /// Genera el <b>registro de alta VeriFactu</b> de la factura: calcula su huella encadenándola con
-    /// la del registro anterior de la empresa y deja el registro almacenado localmente (pendiente de
-    /// envío a la AEAT). Se invoca una sola vez, al emitir.
-    /// </summary>
-    public void RegistrarVerifactu(string nifEmisor, string? huellaAnterior, DateTimeOffset generadoEn)
+    public const int LongitudMaximaMotivoAnulacion = 300;
+
+    /// <summary>Anota su registro de facturación de alta, que se genera una sola vez, al emitirla.</summary>
+    public void Registrar(RegistroFacturacion alta)
     {
-        HuellaAnterior = huellaAnterior;
-        FechaHoraGenRegistro = generadoEn.ToUniversalTime();
-        HusoGenRegistro = (int)generadoEn.Offset.TotalMinutes;
-        CuotaRegistrada = CuotaIva + RecargoTotal;
-        ImporteRegistrado = BaseImponible + CuotaRegistrada;
-        Huella = Verifactu.CalcularHuella(
-            nifEmisor, NumeroCompleto, FechaEmision, CodigoTipo, CuotaRegistrada.Value, ImporteRegistrado.Value, huellaAnterior, generadoEn);
-        IdRegistro = Id.ToString("N");
-        EstadoEnvioAeat = "Registrado";
+        ArgumentNullException.ThrowIfNull(alta);
+        (Huella, HuellaAnterior, IdRegistro, EstadoEnvioAeat) = (alta.Huella, alta.HuellaAnterior, alta.Id.ToString("N"), "Registrado");
+        (FechaHoraGenRegistro, HusoGenRegistro) = (alta.GeneradoEn, alta.Huso);
+        (CuotaRegistrada, ImporteRegistrado, ModalidadRegistro) = (alta.CuotaTotal, alta.ImporteTotal, alta.Modalidad);
     }
 
     public IReadOnlyList<LineaFactura> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
@@ -1448,8 +1445,10 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// <b>registro de anulación</b> VeriFactu con su propia huella encadenada. Solo una factura
     /// emitida puede anularse (una rectificada o ya anulada, no).
     /// </summary>
-    public Resultado Anular(string? motivo, string nifEmisor, string? huellaAnterior, DateTimeOffset generadoEn)
+    /// <param name="registro">Su registro de facturación de anulación.</param>
+    public Resultado Anular(string? motivo, RegistroFacturacion registro)
     {
+        ArgumentNullException.ThrowIfNull(registro);
         if (Estado != EstadoFactura.Emitida)
         {
             return Resultado.Fallo(Error.Conflicto("factura.no_anulable", "Solo una factura emitida puede anularse."));
@@ -1460,12 +1459,15 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             return Resultado.Fallo(Error.Validacion("factura.motivo_anulacion", "El motivo de la anulación es obligatorio."));
         }
 
+        if (motivo.Trim().Length > LongitudMaximaMotivoAnulacion)
+        {
+            return Resultado.Fallo(Error.Validacion("factura.motivo_anulacion_largo", $"El motivo de la anulación no puede superar los {LongitudMaximaMotivoAnulacion} caracteres."));
+        }
+
         Estado = EstadoFactura.Anulada;
         MotivoAnulacion = motivo.Trim();
-        FechaHoraAnulacion = generadoEn.ToUniversalTime();
-        HusoAnulacion = (int)generadoEn.Offset.TotalMinutes;
-        HuellaAnteriorAnulacion = huellaAnterior;
-        HuellaAnulacion = Verifactu.CalcularHuellaAnulacion(nifEmisor, NumeroCompleto, FechaEmision, huellaAnterior, generadoEn);
+        (FechaHoraAnulacion, HusoAnulacion) = (registro.GeneradoEn, registro.Huso);
+        (HuellaAnulacion, HuellaAnteriorAnulacion) = (registro.Huella, registro.HuellaAnterior);
         return Resultado.Ok();
     }
 

@@ -559,6 +559,33 @@ se lee y se escribe por el puerto `ILibroExistencias`, que implementa Inventario
   aislamiento por empresa; familias (subfamilias con ruta, árbol anidado, veto de ciclos, asignación a
   artículo con sincronización del texto, y protección de borrado con subfamilias/artículos).
 
+## Cómo se declara cada tipo de IVA
+
+La **clave de régimen** (listas L8A y L8B de la AEAT) y la **calificación** (S1, S2, N1, N2 o E1 a E6) con las que una operación va en los registros de
+VERI*FACTU las da la clase del tipo:
+
+| Clase | Entregas de bienes | Servicios |
+|---|---|---|
+| Ordinario, importación | 01 · S1 (18 · S1 si la empresa está en recargo de equivalencia) | igual |
+| Exento | 01 · E1 | igual |
+| No sujeto | 01 · N1 | igual |
+| Inversión del sujeto pasivo | 01 · S2 | igual |
+| Intracomunitario | 01 · E5 | 01 · N2 |
+| Exportación | 02 · E2 | 01 · N2 |
+| Viajeros | 02 · E2 | igual |
+| Bienes usados | 03 · S1 | igual |
+| Agencias de viajes | 05 · S1 | igual |
+| Oro de inversión | 04 · E6 | igual |
+| Criterio de caja | 07 · S1 | igual |
+| Agricultura (REAGP) | 19 · S1 | igual |
+| Ventanilla única (OSS) | 17 · N2 | igual |
+| IGIC | 01 · S1 | igual |
+
+En **Tipos de IVA** se pueden cambiar en cada tipo («Clave de régimen» y «Calificación»; vacías = «Según clase»): por ejemplo, la 11 para el alquiler de
+locales. Solo se admiten combinaciones que admite la AEAT (`tipoiva.clave_regimen`, `tipoiva.calificacion`, `tipoiva.claves_incompatibles`). No están la
+06 (grupo de entidades), la 14 (certificaciones de obra) ni la 20 (régimen simplificado), que requieren datos que la factura no lleva.
+`GET /tipos-iva/claves` da las listas y las de cada clase.
+
 ## Tipos impositivos (IVA versionado por centro y fecha)
 
 El **tipo de IVA** (`TipoIva`) es la cabecera: código, clase, exento/IGIC/ISP, mención. El

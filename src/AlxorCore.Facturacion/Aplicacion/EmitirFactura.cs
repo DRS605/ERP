@@ -248,7 +248,7 @@ public sealed class EmitirFactura
     private readonly IConsultaProductos _productos;
     private readonly NumeracionFacturas _numeracion;
     private readonly IRepositorioFacturas _facturas;
-    private readonly IConsultaEmpresas _empresas;
+    private readonly RegistradorFacturas _registrador;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IStockVentas _stock;
     private readonly EncolarSalida _encolarSalida;
@@ -287,7 +287,7 @@ public sealed class EmitirFactura
         IConsultaProductos productos,
         NumeracionFacturas numeracion,
         IRepositorioFacturas facturas,
-        IConsultaEmpresas empresas,
+        RegistradorFacturas registrador,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
         IStockVentas stock,
         EncolarSalida encolarSalida,
@@ -341,7 +341,7 @@ public sealed class EmitirFactura
         _productos = productos;
         _numeracion = numeracion;
         _facturas = facturas;
-        _empresas = empresas;
+        _registrador = registrador;
         _unidadDeTrabajo = unidadDeTrabajo;
         _stock = stock;
         _encolarSalida = encolarSalida;
@@ -481,7 +481,9 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaNuevaPrevista>(noVencen.Error);
         }
 
-        var avisos = new[] { riesgo.EsCorrecto ? riesgo.Valor.Aviso : null, AvisoIva(f), AvisoSinNif(f), await _numeracion.AvisoAsync(empresaId, p.Serie, f.FechaEmision, ct).ConfigureAwait(false) }
+        // Lo que la AEAT no admitiría se dice ya: al emitirla, la impide.
+        var rechazo = await _registrador.RevisarAsync(empresaId, f, ct).ConfigureAwait(false);
+        var avisos = new[] { riesgo.EsCorrecto ? riesgo.Valor.Aviso : null, AvisoIva(f), rechazo?.Mensaje ?? AvisoSinNif(f), await _numeracion.AvisoAsync(empresaId, p.Serie, f.FechaEmision, ct).ConfigureAwait(false) }
             .OfType<string>().ToList();
         var (escritas, vista) = (p.Escritas.Select((id, i) => (id, Puesto: i + 1)).ToDictionary(l => l.id, l => l.Puesto), FacturaDto.Desde(f).EnSuMoneda());
         return Resultado.Ok(new FacturaNuevaPrevista(p.Serie.Prefijo, f.FechaEmision, f.FechaOperacion, vista.Lineas.Where(l => escritas.ContainsKey(l.Id)).Sum(l => l.Base), vista.BaseImponible, vista.CuotaIva, vista.RecargoTotal, f.PorcentajeIrpf,
@@ -951,7 +953,11 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaDto>(noAnotada.Error);
         }
 
-        await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
+        if (await _registrador.AltaAsync(empresaId, factura.Valor, ct).ConfigureAwait(false) is { EsFallo: true } sinRegistro)
+        {
+            return Resultado.Fallo<FacturaDto>(sinRegistro.Error);
+        }
+
         _facturas.Agregar(factura.Valor);
 
         // Bandeja de salida (outbox): el documento a contabilizar se encola en la MISMA transacción que
@@ -992,26 +998,6 @@ public sealed class EmitirFactura
         }
 
         return Resultado.Ok(FacturaDto.Desde(f) with { AvisoRiesgo = avisoRiesgo });
-    }
-}
-
-/// <summary>
-/// Genera el registro VeriFactu de una factura recién emitida: obtiene la huella del registro
-/// anterior de la empresa (encadenamiento) y el NIF del emisor, y calcula la huella. Lo comparten la
-/// emisión de facturas y de tickets.
-/// </summary>
-/// <remarks>
-/// Leer la huella anterior reserva la cadena de la empresa hasta que el caso de uso guarda: una emisión
-/// simultánea espera y se encadena con esta, sin bifurcar la cadena.
-/// </remarks>
-internal static class RegistroVerifactu
-{
-    public static async Task AplicarAsync(
-        Guid empresaId, Factura factura, IConsultaEmpresas empresas, IRepositorioFacturas facturas, IReloj reloj, CancellationToken ct)
-    {
-        var emisor = await empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-        var huellaAnterior = await facturas.UltimaHuellaAsync(empresaId, ct).ConfigureAwait(false);
-        factura.RegistrarVerifactu(emisor?.Nif ?? string.Empty, huellaAnterior, reloj.Ahora);
     }
 }
 
@@ -1122,7 +1108,7 @@ internal static class ResolucionLineasFactura
             resueltas.Add(new NuevaLinea(
                 descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, descuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
                 linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada,
-                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Origen: linea.Origen, Rectifica: linea.Rectifica) { Cargo = linea.Cargo, Id = linea.Id });
+                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Origen: linea.Origen, Rectifica: linea.Rectifica) { Cargo = linea.Cargo, Id = linea.Id, Servicio = esServicio });
         }
 
         return Resultado.Ok(resueltas);

@@ -99,6 +99,9 @@ public sealed record NuevaLinea(
 
     /// <summary>Si es de un cargo o abono de una sola línea, cuál es la suya.</summary>
     public Guid? CargoDeLineaId { get; init; }
+
+    /// <summary>Es la prestación de un servicio y no la entrega de un bien.</summary>
+    public bool Servicio { get; init; }
 }
 
 /// <summary>De dónde sale lo que factura una línea.</summary>

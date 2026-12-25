@@ -19,6 +19,9 @@ public interface IConsultasOrganizacion
 public interface IConsultaEmpresas
 {
     Task<EmpresaDto?> ObtenerAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>¿Hay más de una empresa en la instalación? Se declara en cada registro de facturación.</summary>
+    Task<bool> HayVariasAsync(CancellationToken ct = default) => Task.FromResult(false);
 }
 
 /// <summary>

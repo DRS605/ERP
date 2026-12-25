@@ -56,6 +56,7 @@ public sealed class CanjearTickets
     private readonly IConsultaClientes _clientes;
     private readonly NumeracionFacturas _numeracion;
     private readonly IConsultaEmpresas _empresas;
+    private readonly RegistradorFacturas _registrador;
     private readonly IControlBloqueoDocumentos _control;
     private readonly IConsultaPagosDocumento _cobros;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
@@ -63,13 +64,14 @@ public sealed class CanjearTickets
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
 
-    public CanjearTickets(IRepositorioFacturas facturas, IConsultaClientes clientes, NumeracionFacturas numeracion, IConsultaEmpresas empresas, IControlBloqueoDocumentos control,
+    public CanjearTickets(IRepositorioFacturas facturas, IConsultaClientes clientes, NumeracionFacturas numeracion, IConsultaEmpresas empresas, RegistradorFacturas registrador, IControlBloqueoDocumentos control,
         IConsultaPagosDocumento cobros, IUnidadDeTrabajoFacturacion unidadDeTrabajo, TraduccionDocumentos traduccion, IAvisosPeticion avisos, IReloj reloj)
     {
         _facturas = facturas;
         _clientes = clientes;
         _numeracion = numeracion;
         _empresas = empresas;
+        _registrador = registrador;
         _control = control;
         _cobros = cobros;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -121,7 +123,11 @@ public sealed class CanjearTickets
         }
 
         await _traduccion.FijarAsync(f, p.Idioma, ct).ConfigureAwait(false);
-        await RegistroVerifactu.AplicarAsync(empresaId, f, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
+        if (await _registrador.AltaAsync(empresaId, f, ct).ConfigureAwait(false) is { EsFallo: true } sinRegistro)
+        {
+            return Resultado.Fallo<FacturaDto>(sinRegistro.Error);
+        }
+
         _facturas.Agregar(f);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         foreach (var aviso in p.Avisos)

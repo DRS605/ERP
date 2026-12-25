@@ -142,7 +142,7 @@ public sealed class DivisaVentasEndpointsTests : IClassFixture<FabricaApiPruebas
         (await c.GetFromJsonAsync<ListaDto>("/albaranes-venta"))!.Albaranes!.Single().Should().Match<EnListaDto>(a => a.BasePendiente == 0m && a.BasePendienteDivisa == 0m);
 
         // A Hacienda se le declara en euros, y la factura lleva la cuota también en euros.
-        (await c.GetStringAsync($"/facturas/{factura.Id}/verifactu.xml")).Should().Contain("<ImporteTotal>24.20</ImporteTotal>").And.NotContain("26.62");
+        (await c.GetStringAsync($"/facturas/{factura.Id}/verifactu.xml")).Should().Contain("<sf:ImporteTotal>24.20</sf:ImporteTotal>").And.NotContain("26.62");
         var facturae = XDocument.Parse(await c.GetStringAsync($"/facturas/{factura.Id}/facturae.xml"));
         facturae.Descendants("InvoiceCurrencyCode").Select(x => x.Value).Distinct().Should().Equal("USD");
         facturae.Descendants("TaxCurrencyCode").Single().Value.Should().Be("EUR");

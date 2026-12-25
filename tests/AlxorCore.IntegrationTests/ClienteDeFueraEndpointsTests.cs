@@ -11,6 +11,8 @@ namespace AlxorCore.IntegrationTests;
 /// <summary>V2d4: la factura a un cliente de fuera lleva su identificación fiscal (NIF-IVA o la de su país), y así va en el impreso, en los ficheros y en los registros de la AEAT.</summary>
 public class ClienteDeFueraEndpointsTests : IClassFixture<FabricaApiPruebas>
 {
+    private static readonly XNamespace Sf = AlxorCore.Facturacion.Aplicacion.XmlRegistro.Informacion;
+
     private readonly FabricaApiPruebas _fabrica;
 
     public ClienteDeFueraEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
@@ -63,9 +65,9 @@ public class ClienteDeFueraEndpointsTests : IClassFixture<FabricaApiPruebas>
         (await PapelAsync(c, factura.Id)).Should().Contain("NIF-IVADE123456789").And.Contain($"NIF-IVAES{empresa.Nif}");
 
         // El registro de VeriFactu y el SII no lo confunden con un NIF español.
-        var registro = XDocument.Parse(await c.GetStringAsync($"/facturas/{factura.Id}/verifactu.xml")).Descendants("IDDestinatario").Single();
-        registro.Element("NIF").Should().BeNull();
-        registro.Element("IDOtro")!.Elements().Select(e => e.Value).Should().Equal("DE", "02", "DE123456789");
+        var registro = XDocument.Parse(await c.GetStringAsync($"/facturas/{factura.Id}/verifactu.xml")).Descendants(Sf + "IDDestinatario").Single();
+        registro.Element(Sf + "NIF").Should().BeNull();
+        registro.Element(Sf + "IDOtro")!.Elements().Select(e => e.Value).Should().Equal("DE", "02", "DE123456789");
         var sii = XDocument.Parse(await c.GetStringAsync($"/informes/sii?tipo=Emitidas&ejercicio={Ayudas.Hoy.Year}&periodo={Ayudas.Hoy.Month}"));
         sii.Descendants().Single(e => e.Name.LocalName == "Contraparte").Descendants().Single(e => e.Name.LocalName == "IDOtro").Elements().Select(e => e.Value).Should().Equal("DE", "02", "DE123456789");
         var comprador = XDocument.Parse(await c.GetStringAsync($"/facturas/{factura.Id}/facturae.xml")).Descendants("BuyerParty").Single();
@@ -85,7 +87,7 @@ public class ClienteDeFueraEndpointsTests : IClassFixture<FabricaApiPruebas>
         var factura = await LeerAsync<FacturaDto>(await c.PostAsJsonAsync("/facturas", Factura(cliente)));
 
         factura.ClienteNif.Should().Be("US591234567");
-        XDocument.Parse(await c.GetStringAsync($"/facturas/{factura.Id}/verifactu.xml")).Descendants("IDOtro").Single().Elements().Select(e => e.Value).Should().Equal("US", "04", "US591234567");
+        XDocument.Parse(await c.GetStringAsync($"/facturas/{factura.Id}/verifactu.xml")).Descendants(Sf + "IDOtro").Single().Elements().Select(e => e.Value).Should().Equal("US", "04", "US591234567");
         (await PapelAsync(c, factura.Id)).Should().Contain("NIFUS591234567").And.Contain($"NIF{empresa.Nif}").And.NotContain("NIF-IVA");
         (await c.GetAsync($"/facturas/{factura.Id}/facturae.xml")).StatusCode.Should().Be(HttpStatusCode.OK);
     }

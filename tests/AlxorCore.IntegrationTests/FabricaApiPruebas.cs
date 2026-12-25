@@ -50,6 +50,8 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
                 ["FacturacionRecurrente:Activo"] = "false",
                 // La entrega de webhooks se dispara a mano en las pruebas (/integraciones/webhooks/procesar).
                 ["Webhooks:Activo"] = "false",
+                // Quién fabrica el programa: hay que declararlo en cada registro de facturación.
+                ["Verifactu:Fabricante:Nif"] = "B98765431",
                 // Límite de autenticación alto por defecto: la batería hace muchos logins desde el mismo cliente.
                 ["Seguridad:RateLimitPeticiones"] = "100000",
                 ["Seguridad:RateLimitDescargas"] = "100000",

@@ -134,9 +134,11 @@ Orden HAC/1177/2024):
   XML. El instante se guarda en UTC y el huso aparte (`huso_gen_registro` y `huso_anulacion`, en minutos), así que la huella se puede volver
   a calcular siempre. Los registros anteriores a esta columna se declararon en UTC (huso 0) y siguen siendo válidos.
 - **Encadenamiento**: cada registro incluye la **huella del registro anterior** de la empresa
-  (`huella_anterior`), formando una cadena inalterable con las altas **y** las anulaciones. El último
-  registro es el **extremo** de la cadena (el que ningún otro sigue), no el más reciente por reloj.
-- **Sin bifurcaciones**: leer la huella anterior (`UltimaHuellaAsync`) toma un bloqueo de transacción
+  (`huella_anterior`), formando una cadena inalterable con las altas **y** las anulaciones. Cada uno es una fila de
+  `registro_facturacion` con su puesto en la cadena (`orden`, único por empresa), la factura del anterior y el fichero tal como se remite (`xml`).
+  Una vez guardado no cambia. Los registros de las facturas anteriores a esta tabla se pasaron a ella en el orden en que se generaron, sin fichero:
+  se escribe al pedirlo con los importes que declararon.
+- **Sin bifurcaciones**: leer el último registro (`IRepositorioRegistros.UltimoAsync`) toma un bloqueo de transacción
   por empresa (`pg_advisory_xact_lock`) que dura hasta que el caso de uso guarda el nuevo registro.
   Dos emisiones o anulaciones simultáneas se encadenan una tras otra en lugar de colgar las dos del
   mismo registro.
@@ -160,18 +162,37 @@ Orden HAC/1177/2024):
   `huella_anterior_anulacion` y `fecha_hora_anulacion`. El DTO de la factura los expone y la ficha de
   la UI clásica muestra también el registro de anulación.
 
-### Registro de alta en XML
+### El registro en el formato de la AEAT
 
-`GET /facturas/{id}/verifactu.xml` genera el **registro de alta** en XML con los campos de la AEAT
-(`IDFactura`, `NombreRazonEmisor`, `TipoFactura`, desglose por tipo de IVA, `CuotaTotal`,
-`ImporteTotal`, `Encadenamiento` con la huella anterior, `SistemaInformatico`,
-`FechaHoraHusoGenRegistro`, `TipoHuella`, `Huella`). Es el documento que se remitiría al servicio web
-de la AEAT (`GeneradorXmlVerifactu`).
+`GET /facturas/{id}/verifactu.xml` descarga el registro de alta, y con `?anulacion=true` el de anulación, con el formato oficial
+(`SuministroInformacion.xsd`, incluido en el programa). Lo genera `RegistradorFacturas` al expedir o anular, en la misma transacción que la factura:
 
-> **Fuera de alcance por ahora**: el **envío en vivo del registro al servicio web SOAP de la AEAT**
-> (requiere certificado electrónico y el entorno de la Agencia). El registro se genera, se encadena y
-> se puede inspeccionar en XML; activar el envío es **aditivo** (conectar el certificado y el
-> endpoint) y no rehace el núcleo.
+- **Contenido** (`ContenidoRegistro`): cada línea va al desglose por impuesto (01 IVA, 02 IPSI, 03 IGIC), clave de régimen, calificación y tipo. La
+  clave y la calificación las da el tipo de IVA (ver «Cómo se declara» en `catalogo.md`) y, en las operaciones con otros países, que la línea sea un bien
+  o un servicio (`linea_factura.es_servicio`, que se congela al emitir). Un servicio que se localiza en Canarias, Ceuta o Melilla va con la clave 08 y N2.
+  Los conceptos adicionales y el impuesto de los envases se declaran con lo que se vende. En bienes usados y agencias de viajes la base y la cuota van a
+  cero y el total es el de la factura. Los suplidos, la retención y el recargo financiero no se declaran.
+- **Tipo de factura**: F1, F2, F3 y R1 a R5. Una factura completa a quien no da su NIF (RD 1619/2012, art. 6.1.d) se declara como F2 con la marca
+  `FacturaSinIdentifDestinatarioArt61d`, y su rectificativa como R5.
+- **Programa**: `Verifactu:Fabricante` (nombre y NIF de quien lo fabrica) en `appsettings.json`.
+- **Comprobaciones** (`ReglasRegistro`): lo que la AEAT rechazaría. En una empresa en `Verifactu` impiden expedir la factura, sin gastar número, y la
+  vista previa las avisa; en las demás no impiden nada. También se comprueba el fichero con el esquema.
+
+  | Código | Motivo |
+  |---|---|
+  | `verifactu.numero` | La serie tiene letras con acento u otros signos que la AEAT no admite, o el número pasa de 60. |
+  | `verifactu.fecha_posterior`, `verifactu.fecha_anterior`, `verifactu.fecha_operacion` | Fecha futura, anterior al 28/10/2024, u operación posterior a la expedición. |
+  | `verifactu.cliente_sin_nif`, `verifactu.sin_destinatario`, `verifactu.nif_destinatario`, `verifactu.nif_emisor` | Falta el NIF de quien no es particular, no es válido o es el de la empresa. |
+  | `verifactu.nif_iva` | Entrega intracomunitaria exenta a un cliente sin NIF-IVA. |
+  | `verifactu.tipo_iva`, `verifactu.recargo` | Tipo de IVA o recargo que no existe en esa fecha. |
+  | `verifactu.limite_simplificada`, `verifactu.inversion_sin_destinatario`, `verifactu.impago_extranjero`, `verifactu.cobro_terceros`, `verifactu.compensacion_agraria`, `verifactu.desgloses` | Otras combinaciones que no admite. |
+  | `verifactu.formato` | El fichero no cumple el esquema. |
+
+- **La cadena, antes de encadenar**: si el último registro no conserva su huella o está fechado más de un minuto después de la hora actual, se avisa.
+  Nunca impide facturar (Orden HAC/1177/2024, art. 7).
+- La factura guarda con qué modalidad se expidió (`modalidad_registro`): su QR y su leyenda no cambian si la empresa cambia después de modalidad.
+
+> **Pendiente**: el envío del registro al servicio web de la AEAT.
 
 ## API
 

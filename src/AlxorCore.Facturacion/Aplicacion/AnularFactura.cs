@@ -26,7 +26,7 @@ public sealed record AnularFacturaComando(string Motivo);
 public sealed class AnularFactura
 {
     private readonly IRepositorioFacturas _facturas;
-    private readonly IConsultaEmpresas _empresas;
+    private readonly RegistradorFacturas _registrador;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IReversionContable _reversion;
     private readonly IConsultaPagosDocumento _cobros;
@@ -43,11 +43,10 @@ public sealed class AnularFactura
     private readonly IProyectosFacturacion _proyectos;
     private readonly IConsultaCartasPorte _cartas;
     private readonly IControlBloqueoDocumentos _control;
-    private readonly IReloj _reloj;
 
     public AnularFactura(
         IRepositorioFacturas facturas,
-        IConsultaEmpresas empresas,
+        RegistradorFacturas registrador,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
         IReversionContable reversion,
         IConsultaPagosDocumento cobros,
@@ -63,11 +62,10 @@ public sealed class AnularFactura
         IReservasStock reservas,
         IProyectosFacturacion proyectos,
         IConsultaCartasPorte cartas,
-        IControlBloqueoDocumentos control,
-        IReloj reloj)
+        IControlBloqueoDocumentos control)
     {
         _facturas = facturas;
-        _empresas = empresas;
+        _registrador = registrador;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reversion = reversion;
         _cobros = cobros;
@@ -84,7 +82,6 @@ public sealed class AnularFactura
         _proyectos = proyectos;
         _cartas = cartas;
         _control = control;
-        _reloj = reloj;
     }
 
     /// <summary>Tipo de documento de origen con el que se encoló la contabilización de la factura.</summary>
@@ -164,10 +161,7 @@ public sealed class AnularFactura
             }
         }
 
-        var emisor = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-        var huellaAnterior = await _facturas.UltimaHuellaAsync(empresaId, ct).ConfigureAwait(false);
-
-        var r = factura.Anular(comando.Motivo, emisor?.Nif ?? string.Empty, huellaAnterior, _reloj.Ahora);
+        var r = await _registrador.AnulacionAsync(empresaId, factura, comando.Motivo, ct).ConfigureAwait(false);
         if (r.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(r.Error);
@@ -284,8 +278,7 @@ public sealed class AnularFactura
                 $"Las correcciones posteriores a esta factura están en la {despues.CanjeadaEnNumero}: anúlala antes."));
         }
 
-        var emisor = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-        var anulada = factura.Anular(motivo, emisor?.Nif ?? string.Empty, await _facturas.UltimaHuellaAsync(empresaId, ct).ConfigureAwait(false), _reloj.Ahora);
+        var anulada = await _registrador.AnulacionAsync(empresaId, factura, motivo, ct).ConfigureAwait(false);
         if (anulada.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(anulada.Error);

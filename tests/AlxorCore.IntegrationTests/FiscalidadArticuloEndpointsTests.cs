@@ -248,7 +248,7 @@ public sealed class FiscalidadArticuloEndpointsTests : IClassFixture<FabricaApiP
 
         // Registro de facturación y factura electrónica: 03 = IGIC, 01 = IVA.
         var verifactu = await c.GetStringAsync($"/facturas/{mixta.Id}/verifactu.xml");
-        verifactu.Should().Contain("<Impuesto>01</Impuesto>").And.Contain("<Impuesto>03</Impuesto>").And.Contain("<TipoImpositivo>3.00</TipoImpositivo>");
+        verifactu.Should().Contain("<sf:Impuesto>01</sf:Impuesto>").And.Contain("<sf:Impuesto>03</sf:Impuesto>").And.Contain("<sf:TipoImpositivo>3.00</sf:TipoImpositivo>");
         var facturae = await c.GetStringAsync($"/facturas/{canaria.Id}/facturae.xml");
         facturae.Should().Contain("<TaxTypeCode>03</TaxTypeCode>").And.NotContain("<TaxTypeCode>01</TaxTypeCode>");
         (await c.GetAsync(new Uri($"/facturas/{mixta.Id}/pdf", UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.OK);

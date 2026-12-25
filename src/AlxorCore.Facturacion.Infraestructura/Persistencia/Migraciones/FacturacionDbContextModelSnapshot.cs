@@ -1103,6 +1103,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("metodo_rectificacion");
 
+                    b.Property<string>("ModalidadRegistro")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("modalidad_registro");
+
                     b.Property<string>("Mostrador")
                         .HasColumnType("jsonb")
                         .HasColumnName("mostrador");
@@ -2267,6 +2272,114 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("reclamacion_venta", "facturacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.RegistroFacturacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Clase")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("clase");
+
+                    b.Property<decimal?>("CuotaTotal")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("cuota_total");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid>("FacturaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("factura_id");
+
+                    b.Property<DateOnly?>("FechaAnterior")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_anterior");
+
+                    b.Property<DateOnly>("FechaFactura")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_factura");
+
+                    b.Property<DateTimeOffset>("GeneradoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generado_en");
+
+                    b.Property<string>("Huella")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("huella");
+
+                    b.Property<string>("HuellaAnterior")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("huella_anterior");
+
+                    b.Property<int>("Huso")
+                        .HasColumnType("integer")
+                        .HasColumnName("huso");
+
+                    b.Property<decimal?>("ImporteTotal")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("importe_total");
+
+                    b.Property<string>("Modalidad")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("modalidad");
+
+                    b.Property<string>("NifAnterior")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nif_anterior");
+
+                    b.Property<string>("NifEmisor")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nif_emisor");
+
+                    b.Property<string>("NumeroAnterior")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("numero_anterior");
+
+                    b.Property<string>("NumeroFactura")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("numero_factura");
+
+                    b.Property<long>("Orden")
+                        .HasColumnType("bigint")
+                        .HasColumnName("orden");
+
+                    b.Property<string>("TipoFactura")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("tipo_factura");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text")
+                        .HasColumnName("xml");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "FacturaId")
+                        .HasDatabaseName("ix_registro_facturacion_empresa_factura");
+
+                    b.HasIndex("EmpresaId", "Orden")
+                        .IsUnique()
+                        .HasDatabaseName("ux_registro_facturacion_empresa_orden");
+
+                    b.ToTable("registro_facturacion", "facturacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.SolicitudFacturaPendiente", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3359,6 +3472,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("boolean")
                                 .HasDefaultValue(false)
                                 .HasColumnName("es_impuesto_plastico");
+
+                            b1.Property<bool>("EsServicio")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false)
+                                .HasColumnName("es_servicio");
 
                             b1.Property<decimal>("FactorPrecio")
                                 .HasColumnType("numeric(18,6)")

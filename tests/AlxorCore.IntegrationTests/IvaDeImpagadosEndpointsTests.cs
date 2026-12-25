@@ -141,7 +141,7 @@ public sealed class IvaDeImpagadosEndpointsTests : IClassFixture<FabricaApiPrueb
         texto.Should().Contain("80.Cuatro").And.Contain("Burofax sin contestar").And.Contain("El importe pendiente se reduce solo en el impuesto: 10,50").And.Contain(numero);
         var xml = XDocument.Parse(await c.GetStringAsync($"/facturas/{Id(rect)}/facturae.xml"));
         xml.Descendants("ReasonCode").Single().Value.Should().Be("80");
-        (await c.GetStringAsync($"/facturas/{Id(rect)}/verifactu.xml")).Should().Contain("<TipoFactura>R3</TipoFactura>").And.Contain("<TipoRectificativa>I</TipoRectificativa>");
+        (await c.GetStringAsync($"/facturas/{Id(rect)}/verifactu.xml")).Should().Contain("<sf:TipoFactura>R3</sf:TipoFactura>").And.Contain("<sf:TipoRectificativa>I</sf:TipoRectificativa>");
 
         // Queda comunicárselo a Hacienda antes de un mes.
         var recuperada = await RecuperacionAsync(c, Id(rect));

@@ -26,6 +26,12 @@ internal sealed class RepositorioEmpresas : IRepositorioEmpresas, IConsultaEmpre
         return await _contexto.Empresas.AnyAsync(e => e.Nif == vo, ct).ConfigureAwait(false);
     }
 
+    public async Task<bool> HayVariasAsync(CancellationToken ct = default)
+    {
+        using var lectura = LecturaGlobal.Abrir();
+        return await _contexto.Empresas.IgnoreQueryFilters().Take(2).CountAsync(ct).ConfigureAwait(false) > 1;
+    }
+
     public Task<Guid?> ObtenerGrupoIdAsync(Guid empresaId, CancellationToken ct = default) =>
         _contexto.Empresas.Where(e => e.Id == empresaId).Select(e => (Guid?)e.GrupoId).SingleOrDefaultAsync(ct);
 

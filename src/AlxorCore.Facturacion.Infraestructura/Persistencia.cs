@@ -57,6 +57,8 @@ public sealed class FacturacionDbContext : DbContextEmpresaBase, IUnidadDeTrabaj
 
     public DbSet<SolicitudFacturaPendiente> SolicitudesFactura => Set<SolicitudFacturaPendiente>();
 
+    public DbSet<RegistroFacturacion> RegistrosFacturacion => Set<RegistroFacturacion>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -206,6 +208,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.HuellaAnterior).HasColumnName("huella_anterior").HasMaxLength(128);
         builder.Property(f => f.ImporteRegistrado).HasColumnName("importe_registrado").HasColumnType("numeric(14,2)");
         builder.Property(f => f.CuotaRegistrada).HasColumnName("cuota_registrada").HasColumnType("numeric(14,2)");
+        builder.Property(f => f.ModalidadRegistro).HasColumnName("modalidad_registro").HasMaxLength(20).HasConversion<string>();
         builder.Property(f => f.IdRegistro).HasColumnName("id_registro").HasMaxLength(64);
         builder.Property(f => f.TipoOperacion).HasColumnName("tipo_operacion").HasMaxLength(20);
         builder.Property(f => f.EstadoEnvioAeat).HasColumnName("estado_envio_aeat").HasMaxLength(20);
@@ -280,6 +283,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.HasIndex(l => l.PedidoId).HasDatabaseName("ix_linea_factura_pedido").HasFilter("pedido_id IS NOT NULL");
             linea.HasIndex(l => l.PresupuestoId).HasDatabaseName("ix_linea_factura_presupuesto").HasFilter("presupuesto_id IS NOT NULL");
             linea.Property(l => l.EsImpuestoPlastico).HasColumnName("es_impuesto_plastico").HasDefaultValue(false).IsRequired();
+            linea.Property(l => l.EsServicio).HasColumnName("es_servicio").HasDefaultValue(false).IsRequired();
             linea.Property(l => l.Plastico).HasColumnName("plastico").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
                 .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<PlasticoDeLinea>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<PlasticoDeLinea>());
             linea.Ignore(l => l.MercanciaQueMueve);
@@ -377,37 +381,6 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
 
     public Task<DateOnly?> UltimaFechaAsync(Guid empresaId, string serie, int ejercicio, CancellationToken ct = default) =>
         _contexto.Facturas.Where(f => f.EmpresaId == empresaId && f.Prefijo == serie && f.Ejercicio == ejercicio).MaxAsync(f => (DateOnly?)f.FechaEmision, ct);
-
-    public async Task<string?> UltimaHuellaAsync(Guid empresaId, CancellationToken ct = default)
-    {
-        // Cadena sin bifurcaciones: dos emisiones o anulaciones simultáneas de la misma empresa leerían el
-        // mismo «último registro» y encadenarían las dos con él. Se toma un bloqueo de transacción por
-        // empresa que dura hasta que se guarda el nuevo registro (GuardarCambiosAsync confirma la
-        // transacción); la otra petición espera y lee ya el registro nuevo.
-        await _contexto.BloquearAsync(Turnos.De("verifactu", empresaId), ct).ConfigureAwait(false);
-
-        // El último registro es el extremo de la cadena: el alta o la anulación cuya huella no es la
-        // «anterior» de ningún otro registro. No depende de los relojes (varias instancias de la API pueden
-        // ir desfasadas). Solo si hubiera varios extremos (anulaciones previas a guardar su registro
-        // anterior, o una bifurcación antigua) decide el instante de generación.
-        var facturas = _contexto.Facturas.Where(f => f.EmpresaId == empresaId);
-        var altas = facturas
-            .Where(f => f.Huella != null
-                && !facturas.Any(g => g.HuellaAnterior == f.Huella)
-                && !facturas.Any(g => g.HuellaAnteriorAnulacion == f.Huella))
-            .Select(f => new { Fecha = f.FechaHoraGenRegistro, Huella = f.Huella });
-        var anulaciones = facturas
-            .Where(f => f.HuellaAnulacion != null
-                && !facturas.Any(g => g.HuellaAnterior == f.HuellaAnulacion)
-                && !facturas.Any(g => g.HuellaAnteriorAnulacion == f.HuellaAnulacion))
-            .Select(f => new { Fecha = f.FechaHoraAnulacion, Huella = f.HuellaAnulacion });
-
-        var extremos = await altas.Concat(anulaciones).ToListAsync(ct).ConfigureAwait(false);
-        return extremos
-            .OrderByDescending(x => x.Fecha)
-            .Select(x => x.Huella)
-            .FirstOrDefault();
-    }
 
     public async Task<FacturaDto?> ObtenerAsync(Guid facturaId, CancellationToken ct = default)
     {

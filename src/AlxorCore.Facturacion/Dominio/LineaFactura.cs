@@ -61,7 +61,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
         RectificaFacturaId = datos.Rectifica?.FacturaId;
         RectificaLineaId = datos.Rectifica?.LineaId;
         (CuentaContable, AcreedorId, AcreedorNombre, SinComision) = (datos.Cargo?.Cuenta, datos.Cargo?.Acreedor?.Id, datos.Cargo?.Acreedor?.Nombre, datos.Cargo?.SinComision ?? false);
-        (CalculoCargo, CargoDeLineaId) = (datos.Calculo, datos.CargoDeLineaId);
+        (CalculoCargo, CargoDeLineaId, EsServicio) = (datos.Calculo, datos.CargoDeLineaId, datos.Servicio);
 
         if (datos.PreciosConIvaIncluido)
         {
@@ -104,6 +104,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
         (Kit, ReferenciaCliente, Medidas, Cargos) = (l.Kit, l.ReferenciaCliente, l.Medidas is { } m ? m with { } : null, l.Cargos.Select(c => c with { }).ToList());
         (Plastico, EsImpuestoPlastico, SuReferencia) = (l.Plastico, l.EsImpuestoPlastico, l.SuReferencia);
         (CuentaContable, AcreedorId, AcreedorNombre, SinComision, CalculoCargo) = (l.CuentaContable, l.AcreedorId, l.AcreedorNombre, l.SinComision, l.CalculoCargo);
+        EsServicio = l.EsServicio;
         CantidadEntregada = EsVentaDeMercancia ? Cantidad : 0m;
     }
 
@@ -119,6 +120,9 @@ public sealed class LineaFactura : EntidadBase<Guid>
     public int Orden { get; private set; }
 
     public Guid? ProductoId { get; private set; }
+
+    /// <summary>Es la prestación de un servicio y no la entrega de un bien: no se declara igual si es para otro país.</summary>
+    public bool EsServicio { get; private set; }
 
     public string Descripcion { get; private set; }
 
@@ -248,6 +252,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
         Cargo = CuentaContable is null && AcreedorId is null && !SinComision ? null
             : new DetalleCargo(CuentaContable, AcreedorId is { } acreedor ? new AcreedorCargo(acreedor, AcreedorNombre ?? string.Empty) : null, SinComision),
         Calculo = CalculoCargo,
+        Servicio = EsServicio,
     };
 
     /// <summary>La cuenta que se le puso al cargo del que es la línea. Null = la que digan el artículo o las reglas de contabilización.</summary>

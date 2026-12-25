@@ -166,6 +166,12 @@ public sealed class TipoIva : RaizAgregadoEmpresa<Guid>
     /// <summary>Mención legal a imprimir en la factura (obligatoria en exenciones, ISP, etc.). Null = ninguna.</summary>
     public string? MencionFactura { get; private set; }
 
+    /// <summary>Clave del régimen con la que se declara. Null = la de su clase (<see cref="ClavesDeclaracion"/>).</summary>
+    public string? ClaveRegimen { get; private set; }
+
+    /// <summary>Calificación con la que se declara: S1, S2, N1, N2 o de E1 a E6. Null = la de su clase.</summary>
+    public string? Calificacion { get; private set; }
+
     public bool Activo { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
@@ -205,6 +211,20 @@ public sealed class TipoIva : RaizAgregadoEmpresa<Guid>
         Clase = clase;
         MencionFactura = Recortar(mencionFactura, LongitudMaximaMencion);
         ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Pone las claves con las que se declara. Vacías, las de su clase.</summary>
+    public Resultado FijarClaves(string? regimen, string? calificacion, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        (regimen, calificacion) = (Recortar(regimen, 10), Recortar(calificacion, 10)?.ToUpperInvariant());
+        if (ClavesDeclaracion.Comprobar(Clase, Porcentaje, regimen, calificacion) is { } noValen)
+        {
+            return Resultado.Fallo(noValen);
+        }
+
+        (ClaveRegimen, Calificacion, ActualizadoEn) = (regimen, calificacion, reloj.AhoraUtc);
         return Resultado.Ok();
     }
 

@@ -242,7 +242,7 @@ public sealed class RectificativasEndpointsTests : IClassFixture<FabricaApiPrueb
         var rect = await CrearAsync(c, ruta, new { Causa = "DevolucionMercancia", Lineas = Lineas(5m) });
         rect.GetProperty("codigoTipo").GetString().Should().Be("R5");
         var xml = await c.GetStringAsync($"/facturas/{rect.GetProperty("id").GetGuid()}/verifactu.xml");
-        xml.Should().Contain("<TipoFactura>R5</TipoFactura>").And.NotContain("Destinatario");
+        xml.Should().Contain("<sf:TipoFactura>R5</sf:TipoFactura>").And.NotContain("Destinatario");
     }
 
     [Fact]

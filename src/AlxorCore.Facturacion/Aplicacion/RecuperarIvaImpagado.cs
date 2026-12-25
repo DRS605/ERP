@@ -68,7 +68,7 @@ public sealed class RecuperarIvaImpagado
 {
     private readonly IRepositorioFacturas _facturas;
     private readonly IConsultaClientes _clientes;
-    private readonly IConsultaEmpresas _empresas;
+    private readonly RegistradorFacturas _registrador;
     private readonly NumeracionFacturas _numeracion;
     private readonly IControlBloqueoDocumentos _control;
     private readonly ICompensacionAbonos _compensacion;
@@ -78,13 +78,13 @@ public sealed class RecuperarIvaImpagado
     private readonly IReloj _reloj;
     private readonly TraduccionDocumentos? _traduccion;
 
-    public RecuperarIvaImpagado(IRepositorioFacturas facturas, IConsultaClientes clientes, IConsultaEmpresas empresas, NumeracionFacturas numeracion,
+    public RecuperarIvaImpagado(IRepositorioFacturas facturas, IConsultaClientes clientes, RegistradorFacturas registrador, NumeracionFacturas numeracion,
         IControlBloqueoDocumentos control, ICompensacionAbonos compensacion, EncolarSalida encolar, DespacharSalida despachar, IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj,
         TraduccionDocumentos? traduccion = null)
     {
         _facturas = facturas;
         _clientes = clientes;
-        _empresas = empresas;
+        _registrador = registrador;
         _numeracion = numeracion;
         _control = control;
         _compensacion = compensacion;
@@ -283,7 +283,11 @@ public sealed class RecuperarIvaImpagado
             await _traduccion.FijarAsync(r, p.Ficha is null ? p.Ultima.Idioma : p.Ficha.Idioma, ct).ConfigureAwait(false);
         }
 
-        await RegistroVerifactu.AplicarAsync(empresaId, r, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
+        if (await _registrador.AltaAsync(empresaId, r, ct).ConfigureAwait(false) is { EsFallo: true } sinRegistro)
+        {
+            return Resultado.Fallo<FacturaDto>(sinRegistro.Error);
+        }
+
         _facturas.Agregar(r);
 
         // Al asiento solo va el impuesto: se deja de deber a Hacienda y de reclamar al cliente. El ingreso de la venta no cambia.

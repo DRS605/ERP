@@ -94,7 +94,7 @@ public sealed class EmitirTicket
     private readonly IConsultaProductos _productos;
     private readonly NumeracionFacturas _numeracion;
     private readonly IRepositorioFacturas _facturas;
-    private readonly IConsultaEmpresas _empresas;
+    private readonly RegistradorFacturas _registrador;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IStockVentas _stock;
     private readonly IStockParaEntregar _existencias;
@@ -124,7 +124,7 @@ public sealed class EmitirTicket
         IConsultaProductos productos,
         NumeracionFacturas numeracion,
         IRepositorioFacturas facturas,
-        IConsultaEmpresas empresas,
+        RegistradorFacturas registrador,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
         IStockVentas stock,
         IStockParaEntregar existencias,
@@ -153,7 +153,7 @@ public sealed class EmitirTicket
         _productos = productos;
         _numeracion = numeracion;
         _facturas = facturas;
-        _empresas = empresas;
+        _registrador = registrador;
         _unidadDeTrabajo = unidadDeTrabajo;
         _stock = stock;
         _existencias = existencias;
@@ -331,7 +331,11 @@ public sealed class EmitirTicket
 
         await ComisionesFactura.FijarAsync(t, p.Comercial, _productos, _familias, ct).ConfigureAwait(false);
         await CentrosFactura.FijarAsync(empresaId, t, p.Centro, _centros, ct).ConfigureAwait(false);
-        await RegistroVerifactu.AplicarAsync(empresaId, t, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
+        if (await _registrador.AltaAsync(empresaId, t, ct).ConfigureAwait(false) is { EsFallo: true } sinRegistro)
+        {
+            return Resultado.Fallo<FacturaDto>(sinRegistro.Error);
+        }
+
         _facturas.Agregar(t);
 
         // Bandeja de salida (outbox): la contabilización del ticket se encola en la MISMA transacción

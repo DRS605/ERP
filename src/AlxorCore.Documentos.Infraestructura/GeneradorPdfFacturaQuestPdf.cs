@@ -50,18 +50,19 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
     /// <summary>
     /// Genera el PNG del QR de cotejo de la AEAT, o null si la factura aún no tiene registro (huella) o si la
-    /// empresa está en el SII (fuera del reglamento de sistemas de facturación). El servicio de cotejo
-    /// depende de la modalidad: VERI*FACTU o no VERI*FACTU.
+    /// empresa estaba en el SII (fuera del reglamento de sistemas de facturación). El servicio de cotejo
+    /// depende de la modalidad con la que se expidió: VERI*FACTU o no VERI*FACTU.
     /// </summary>
     private static byte[]? GenerarQr(FacturaDto factura, EmpresaDto emisor)
     {
-        if (string.IsNullOrEmpty(factura.Huella) || emisor.ModalidadFacturacion == ModalidadFacturacion.Sii)
+        var modalidad = factura.ModalidadRegistro ?? emisor.ModalidadFacturacion;
+        if (string.IsNullOrEmpty(factura.Huella) || modalidad == ModalidadFacturacion.Sii)
         {
             return null;
         }
 
         var url = Verifactu.UrlCotejo(emisor.Nif, factura.NumeroCompleto, factura.FechaEmision, factura.ImporteRegistrado ?? factura.Total,
-            verifactu: emisor.ModalidadFacturacion == ModalidadFacturacion.Verifactu);
+            verifactu: modalidad == ModalidadFacturacion.Verifactu);
         using var generador = new QRCodeGenerator();
         var datos = generador.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
         // Sin el margen blanco: el código mide lo que manda la Orden y el margen lo da el papel.
@@ -292,7 +293,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
             return null;
         }
 
-        var verifactu = emisor.ModalidadFacturacion == ModalidadFacturacion.Verifactu;
+        var verifactu = (factura.ModalidadRegistro ?? emisor.ModalidadFacturacion) == ModalidadFacturacion.Verifactu;
         return new QrImpreso(qr, RotuloQr, verifactu ? "VERI*FACTU" : null, verifactu ? LeyendaVerifactu : null);
     }
 

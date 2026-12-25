@@ -13,8 +13,27 @@ const TIPOS = [
   { ...base, id: "t2", codigo: "CAJA21", nombre: "Criterio de caja 21", porcentaje: 21, clase: "CriterioCaja", repercute: true, mencionFactura: "Régimen especial del criterio de caja" },
   { ...base, id: "t3", codigo: "REAGP12", nombre: "Compensación agrícola", porcentaje: 12, clase: "AgriculturaCompensacion", repercute: true, mencionFactura: "Régimen especial de la agricultura" },
   { ...base, id: "t4", codigo: "OSS20", nombre: "OSS Francia", porcentaje: 20, clase: "VentanillaUnicaOSS", repercute: true },
-  { ...base, id: "t5", codigo: "EXP", nombre: "Exportación", porcentaje: 0, clase: "Exportacion", repercute: false, mencionFactura: "Exenta art. 21 LIVA" },
+  {
+    ...base, id: "t5", codigo: "EXP", nombre: "Exportación", porcentaje: 0, clase: "Exportacion", repercute: false, mencionFactura: "Exenta art. 21 LIVA",
+    enBienes: { regimen: "02", calificacion: "E2" }, enServicios: { regimen: "01", calificacion: "N2" },
+  },
+  {
+    ...base, id: "t6", codigo: "ALQ21", nombre: "Alquiler de local", porcentaje: 21, clase: "Ordinario", repercute: true, claveRegimen: "11",
+    enBienes: { regimen: "11", calificacion: "S1" }, enServicios: { regimen: "11", calificacion: "S1" },
+  },
 ];
+const CLAVES = {
+  regimenes: [{ codigo: "01", nombre: "Régimen general" }, { codigo: "02", nombre: "Exportación" }, { codigo: "11", nombre: "Arrendamiento de local de negocio" }],
+  regimenesIgic: [{ codigo: "01", nombre: "Régimen general" }, { codigo: "17", nombre: "Comerciante minorista" }],
+  calificaciones: [{ codigo: "S1", nombre: "Sujeta y no exenta" }, { codigo: "E2", nombre: "Exenta por el artículo 21 (exportaciones)" }],
+  clases: [
+    { clase: "Ordinario", bienes: { regimen: "01", calificacion: "S1" }, servicios: { regimen: "01", calificacion: "S1" } },
+    { clase: "Exportacion", bienes: { regimen: "02", calificacion: "E2" }, servicios: { regimen: "01", calificacion: "N2" } },
+  ],
+};
+/** Lo que responde el servidor: las claves o la lista. */
+const responder = (lista: unknown) => (ruta: string) => Promise.resolve(ruta === "/tipos-iva/claves" ? CLAVES : lista);
+const opciones = (campo: string) => Array.from((screen.getByLabelText(campo) as HTMLSelectElement).options).map((o) => o.textContent);
 
 function montar() {
   return render(<ProveedorToast><TiposIva /></ProveedorToast>);
@@ -23,7 +42,7 @@ function montar() {
 describe("Tipos de IVA (React)", () => {
   beforeEach(() => {
     get.mockReset(); put.mockReset(); post.mockReset();
-    get.mockResolvedValue(TIPOS);
+    get.mockImplementation(responder(TIPOS));
     put.mockResolvedValue({});
     post.mockResolvedValue({});
   });
@@ -62,6 +81,27 @@ describe("Tipos de IVA (React)", () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith("/tipos-iva/t5", expect.objectContaining({ clase: "Exportacion", porcentaje: 0, mencionFactura: "Exportación exenta (art. 21 LIVA)" })));
   });
 
+  it("dice cómo se declara cada tipo y deja darle otra clave de régimen u otra calificación", async () => {
+    montar();
+    expect(await screen.findByText("02 / 01 · E2 / N2")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("ALQ21"));
+    await waitFor(() => expect(opciones("Clave de régimen")).toEqual(["Según clase (01)", "01 · Régimen general", "02 · Exportación", "11 · Arrendamiento de local de negocio"]));
+    expect((screen.getByLabelText("Clave de régimen") as HTMLSelectElement).value).toBe("11");
+    fireEvent.change(screen.getByLabelText("Calificación"), { target: { value: "S1" } });
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/tipos-iva/t6", expect.objectContaining({ claveRegimen: "11", calificacion: "S1" })));
+  });
+
+  it("al cambiar de clase vuelve a las claves de la nueva", async () => {
+    montar();
+    fireEvent.click(await screen.findByText("ALQ21"));
+    fireEvent.change(screen.getByLabelText("Clase"), { target: { value: "Exportacion" } });
+    await waitFor(() => expect(opciones("Clave de régimen")[0]).toBe("Según clase (02 / 01)"));
+    expect(opciones("Calificación")[0]).toBe("Según clase (E2 / N2)");
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/tipos-iva/t6", expect.objectContaining({ clase: "Exportacion", claveRegimen: null, calificacion: null })));
+  });
+
   it("el IVA ordinario no pide mención y guarda su porcentaje y recargo", async () => {
     montar();
     fireEvent.click(await screen.findByText("IVA21"));
@@ -75,7 +115,7 @@ describe("Tipos de IVA (React)", () => {
     post.mockResolvedValue([igic]);
     montar();
     await screen.findByText("IVA21");
-    get.mockResolvedValue([...TIPOS, igic]);
+    get.mockImplementation(responder([...TIPOS, igic]));
     fireEvent.click(screen.getByText("Añadir tipos del IGIC (Canarias)"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/tipos-iva/canarias"));
     fireEvent.click(await screen.findByText("IGIC7"));
