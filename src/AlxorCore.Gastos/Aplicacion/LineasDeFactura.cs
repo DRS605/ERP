@@ -57,6 +57,13 @@ public sealed record LineaFacturaCompraComando(string? Descripcion, decimal Cant
     /// <summary>El concepto adicional de un albarán o de un pedido de compra que factura.</summary>
     public Guid? ConceptoId { get; init; }
 
+    /// <summary>Los conceptos adicionales de ventas y compras que se le pagan con ella al acreedor. Null = los que ya tuviera la línea.</summary>
+    public IReadOnlyList<ConceptoALiquidar>? Liquida { get; init; }
+
+    /// <summary>Los mismos, ya comprobados.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<ConceptoLiquidado> Liquidados { get; init; } = [];
+
     /// <summary>De qué línea de un albarán o de un pedido viene. Lo pone el módulo de Compras.</summary>
     [JsonIgnore]
     public OrigenLineaGasto? Origen { get; init; }
@@ -76,11 +83,14 @@ public sealed record LineaGastoDto(Guid Id, int Orden, Guid? ProductoId, string 
     /// <summary>El albarán o el pedido del que viene.</summary>
     public OrigenLineaGasto? Origen { get; init; }
 
+    /// <summary>Los conceptos adicionales de ventas y compras que se le pagan con ella al acreedor.</summary>
+    public IReadOnlyList<ConceptoLiquidado> Liquida { get; init; } = [];
+
     public static LineaGastoDto Desde(LineaGasto l)
     {
         ArgumentNullException.ThrowIfNull(l);
         return new(l.Id, l.Orden, l.ProductoId, l.Descripcion, l.ReferenciaProveedor, l.Cantidad, l.Unidad, l.PrecioUnitario, l.Descuento, l.Descuento2,
-            l.Importe, l.Base, l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo, l.Operacion, l.PorcentajeDeducible, l.NoDeducible, l.Cuenta, l.CentroCosteId, l.Suplido) { Origen = l.Origen };
+            l.Importe, l.Base, l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo, l.Operacion, l.PorcentajeDeducible, l.NoDeducible, l.Cuenta, l.CentroCosteId, l.Suplido) { Origen = l.Origen, Liquida = l.Liquida };
     }
 }
 
@@ -155,7 +165,7 @@ public sealed class LineasDeFacturaCompra
             {
                 Id = l.Id, ProductoId = l.ProductoId, Unidad = string.IsNullOrWhiteSpace(l.Unidad) ? articulo?.Unidad : l.Unidad, ReferenciaProveedor = l.ReferenciaProveedor,
                 Descuento = l.Descuento, Descuento2 = l.Descuento2, Importe = l.Importe, PorcentajeDeducible = l.PorcentajeDeducible ?? (enRecargo ? 0m : 100m),
-                Cuenta = l.Cuenta, CentroCosteId = l.CentroCosteId, Suplido = l.Suplido, Origen = l.Origen, BaseReconocida = l.BaseReconocida,
+                Cuenta = l.Cuenta, CentroCosteId = l.CentroCosteId, Suplido = l.Suplido, Origen = l.Origen, BaseReconocida = l.BaseReconocida, Liquida = l.Liquidados,
             });
         }
 

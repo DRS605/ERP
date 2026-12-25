@@ -11,21 +11,24 @@ import { VencimientosEscritos } from "../components/PagoFacturaCompra";
 import { RecuperarParaFactura } from "../components/RecuperarParaFactura";
 import { useCampoSerie } from "../components/SelectorSerie";
 import { api } from "../lib/cliente";
+import { conceptosApartados, cuantosConceptos } from "../lib/conceptosAcreedor";
 import { documentoPara } from "../lib/documentosCompra";
 import {
-  conLasDeDocumentos, cuerpoAdjuntoFactura, cuerpoFacturaCompra, facturaCompraVacia, facturaPorCalcular, faltaEnFactura, lineaDeFactura, queSuma, TIPOS_ADJUNTO_FACTURA, type FacturaCompra, type FacturaCompraPrevista,
+  conLasDeDocumentos, cuantoPendiente, cuerpoAdjuntoFactura, cuerpoFacturaCompra, facturaCompraVacia, facturaPorCalcular, faltaEnFactura, lineaDeFactura, queSuma, TIPOS_ADJUNTO_FACTURA, type FacturaCompra, type FacturaCompraPrevista,
   type FormularioFacturaCompra, type LineaFacturaForm, type LineasParaFactura, type ParaFacturaCompra,
 } from "../lib/facturasCompra";
+import { eur } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { ContextoMoneda, useDinero, useMonedaDeVenta, useMonedaPropuesta } from "../lib/moneda";
 import { useArticulosDeLineas } from "../lib/pedidosCompra";
 import { usePrevisto } from "../lib/previsto";
+import { redondear } from "../lib/redondeo";
 import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Proveedor } from "../lib/tipos";
 import { useToast } from "../lib/toast";
 
 interface Props {
-  /** Con qué se abre: ?proveedor=, o ?albaranes= y ?pedidos= con uno o varios documentos separados por comas. */
+  /** Con qué se abre: ?proveedor=, ?albaranes= y ?pedidos= con uno o varios documentos separados por comas, o ?conceptos= con los que se han seleccionado de un acreedor. */
   consulta: URLSearchParams;
   onHecho: (factura: FacturaCompra) => void;
   onCerrar: () => void;
@@ -97,7 +100,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
       setSinFicha(null);
       setPara(suyo);
       if (traidas) recuperadas(traidas, suyo);
-      else if (suyo.albaranes.length + suyo.pedidos.length === 0) setLineas((antes) => (antes.length > 0 ? antes : [lineaDeFactura()]));
+      else if (cuantoPendiente(suyo) === 0) setLineas((antes) => (antes.length > 0 ? antes : [lineaDeFactura()]));
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se ha podido abrir la factura.");
     }
@@ -109,7 +112,9 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
   useEffect(() => {
     async function abrir() {
       const [albaranes, pedidos] = [lista(consulta, "albaranes"), lista(consulta, "pedidos")];
-      const traidas = albaranes.length + pedidos.length > 0 ? await api.post<LineasParaFactura>("/compras/facturas/lineas", { albaranes, pedidos }) : undefined;
+      const apartados = conceptosApartados(consulta.get("conceptos"));
+      const pedido = apartados ?? (albaranes.length + pedidos.length > 0 ? { albaranes, pedidos } : null);
+      const traidas = pedido ? await api.post<LineasParaFactura>("/compras/facturas/lineas", pedido) : undefined;
       const suProveedor = traidas ? traidas.proveedorId : consulta.get("proveedor");
       if (suProveedor) await empezar(await api.get<Proveedor>(`/proveedores/${suProveedor}`), traidas);
       else if (traidas) {
@@ -126,7 +131,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
     setSinFicha(null);
     setPara(null);
     setSuMoneda(null);
-    setForm((f) => ({ ...f, formaPagoId: "", porcentajeIrpf: "", claveRetencion: "", plazos: null, lineas: f.lineas.filter((l) => !l.origen) }));
+    setForm((f) => ({ ...f, formaPagoId: "", porcentajeIrpf: "", claveRetencion: "", plazos: null, lineas: f.lineas.filter((l) => !l.origen && !l.liquida) }));
   }
 
   async function guardar() {
@@ -141,7 +146,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
     onHecho(factura);
   }
 
-  const pendientes = para ? para.albaranes.length + para.pedidos.length : 0;
+  const conceptos = form.lineas.some((l) => l.liquida) ? [] : para?.conceptos ?? [];
   return (
     <ContextoMoneda.Provider value={moneda}>
       <Ficha titulo="Nueva factura de compra" sigueAbierta textoGuardar="Registrar factura" onCerrar={onCerrar} onGuardar={guardar} subtitulo={(proveedor || sinFicha) && <span>{proveedor?.nombre ?? sinFicha}</span>}
@@ -171,10 +176,11 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
                         <EnCurso uno="Pedido pendiente de facturar" varios="pedidos pendientes de facturar" ruta="/pedidos-compra" documentos={para.pedidos} detalle={(d) => `: ${dinero(d.importe)}`} />
                       </>
                     )}
+                    {conceptos.length > 0 && <p className="aviso" role="note"><span>{cuantosConceptos(conceptos.length)} de otras compras y ventas por facturar: {eur(redondear(conceptos.reduce((t, c) => t + c.pendiente, 0)))}</span></p>}
                     <CamposFacturaCompra form={form} poner={poner} maestros={maestros} formaPagoProveedor={para?.formaPago.nombre} documento={documento} sinFicha={!proveedor} divisa={{ moneda, cambiar: cambiarDivisa, fija: conDocumentos }} serie={numeracion.campo} />
                     <h3 className="seccion-ficha">Líneas</h3>
                     <LineasFacturaCompra lineas={form.lineas} onCambio={setLineas} articuloDe={articuloDe} proveedorId={proveedor?.id ?? ""} fecha={form.fechaFactura} iva={{ proveedor, tipos, impuestos }} centros={maestros.centros} plan={plan}
-                      prevista={previsto.alDia ? prevista : null} onRecuperar={pendientes > 0 ? () => setRecuperando(true) : undefined} />
+                      prevista={previsto.alDia ? prevista : null} onRecuperar={cuantoPendiente(para) > 0 ? () => setRecuperando(true) : undefined} />
                     <h3 className="seccion-ficha">Impuestos y retención</h3>
                     <ImpuestosFacturaCompra form={form} poner={poner} prevista={prevista} alDia={previsto.alDia} impuestos={impuestos} porcentajeProveedor={para?.porcentajeIrpf} />
                     {previsto.error && <p className="aviso error" role="alert">{previsto.error}</p>}
@@ -192,7 +198,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
           },
         ]} />
       {recuperando && para && (
-        <RecuperarParaFactura para={para} puestas={form.lineas} divisa={conDocumentos ? form.divisa : undefined} onCerrar={() => setRecuperando(false)} onRecuperar={(r) => { recuperadas(r, para); setRecuperando(false); }} />
+        <RecuperarParaFactura para={para} puestas={form.lineas} divisa={conDocumentos ? form.divisa : undefined} moneda={form} onCerrar={() => setRecuperando(false)} onRecuperar={(r) => { recuperadas(r, para); setRecuperando(false); }} />
       )}
     </ContextoMoneda.Provider>
   );

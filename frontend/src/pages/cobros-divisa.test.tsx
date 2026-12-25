@@ -27,9 +27,9 @@ const FACTURA = facturaDePrueba({
 const COBRO: CobroFactura = { total: 30.25, cobrado: 0, pendiente: 30.25, pendienteDivisa: 36.3, situacion: "PorCobrar", cobros: [], vencimientos: [plazo(1, "2099-11-30", 16.67, 20), plazo(2, "2099-12-31", 13.58, 16.3)] };
 const DIFERENCIAS = {
   ganado: 0.33, perdido: 0.58, neto: -0.25,
-  cobros: [
-    { id: "m1", fecha: "2026-12-01", facturaId: "f1", factura: "FA2026/000001", clienteId: "c1", cliente: "Kansas Produce", divisa: "USD", importeDivisa: 20, saldado: 16.67, enBanco: 17, diferencia: 0.33, cuenta: "768" },
-    { id: "m2", fecha: "2026-12-02", facturaId: "f1", factura: "FA2026/000001", clienteId: "c1", cliente: "Kansas Produce", divisa: "USD", importeDivisa: 16.3, saldado: 13.58, enBanco: 13, diferencia: -0.58, cuenta: "668" },
+  movimientos: [
+    { id: "m1", fecha: "2026-12-01", esPago: false, facturaId: "f1", factura: "FA2026/000001", terceroId: "c1", tercero: "Kansas Produce", divisa: "USD", importeDivisa: 20, saldado: 16.67, enBanco: 17, diferencia: 0.33, cuenta: "768" },
+    { id: "m2", fecha: "2026-12-02", esPago: false, facturaId: "f1", factura: "FA2026/000001", terceroId: "c1", tercero: "Kansas Produce", divisa: "USD", importeDivisa: 16.3, saldado: 13.58, enBanco: 13, diferencia: -0.58, cuenta: "668" },
   ],
 };
 
@@ -123,9 +123,15 @@ describe("Las diferencias de cambio", () => {
     expect(liso(document.body.textContent)).toContain("Ganado 0,33 € (768) y perdido 0,58 € (668): −0,25 €.");
     const filas = screen.getAllByRole("row").map((f) => liso(f.textContent));
     expect(filas.some((f) => f.includes("16,67 €20,00 USD17,00 €+0,33 €768"))).toBe(true);
-    datos["/tesoreria/diferencias-cambio"] = { cobros: [], ganado: 0, perdido: 0, neto: 0 };
+    datos["/tesoreria/diferencias-cambio"] = { movimientos: [], ganado: 0, perdido: 0, neto: 0 };
     escribir("Desde", "2026-06-01");
     expect(await screen.findByText("Sin diferencias de cambio en el periodo.")).toBeInTheDocument();
+    // Las de los pagos llevan a su factura de compra.
+    datos["/tesoreria/diferencias-cambio"] = { ganado: 0, perdido: 0.4, neto: -0.4, movimientos: [{ ...DIFERENCIAS.movimientos[1], esPago: true, facturaId: "g1", factura: "INV-7", tercero: "Chicago Boxes", diferencia: -0.4 }] };
+    escribir("Desde", "2026-05-01");
+    expect((await screen.findByText("INV-7")).closest("tr")).toHaveTextContent("PagoINV-7Chicago Boxes");
+    fireEvent.click(screen.getByText("INV-7"));
+    expect(await screen.findByText("otra pantalla")).toBeInTheDocument();
   });
 
   it("lo que salda un cobro va vencimiento a vencimiento", () => {

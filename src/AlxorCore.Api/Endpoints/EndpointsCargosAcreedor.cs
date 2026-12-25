@@ -50,7 +50,7 @@ public static class EndpointsCargosAcreedor
         return rutas;
     }
 
-    internal sealed record Filtro(DateOnly? Desde, DateOnly? Hasta, Guid? Acreedor, SituacionCargoAcreedor? Situacion);
+    internal sealed record Filtro(DateOnly? Desde, DateOnly? Hasta, Guid? Acreedor, SituacionCargoAcreedor? Situacion, LiquidacionConceptos? Liquidacion);
 
     internal sealed class Lector(IContextoEmpresa contexto, IReloj reloj, ConsultarCargosAcreedor caso)
     {
@@ -64,7 +64,7 @@ public static class EndpointsCargosAcreedor
             }
 
             var hasta = q.Hasta ?? reloj.Hoy;
-            return await caso.EjecutarAsync(empresaId, q.Desde ?? new DateOnly(hasta.Year, hasta.Month, 1), hasta, q.Acreedor, q.Situacion ?? SituacionCargoAcreedor.Todo, ct).ConfigureAwait(false);
+            return await caso.EjecutarAsync(empresaId, q.Desde ?? new DateOnly(hasta.Year, hasta.Month, 1), hasta, q.Acreedor, q.Situacion ?? SituacionCargoAcreedor.Todo, q.Liquidacion ?? LiquidacionConceptos.Todos, ct).ConfigureAwait(false);
         }
     }
 }

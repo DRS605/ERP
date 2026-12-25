@@ -1,13 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../lib/cliente";
-import { conSuSigno, eurosQueSalda, type PlazoPendiente } from "../lib/cobros";
-import { eur, fecha as dia } from "../lib/format";
+import type { PlazoPendiente } from "../lib/cobros";
 import { hoyIso } from "../lib/hoy";
-import { dineroEn, esEuro, leerCambio, textoCambio, type CambioDelDia } from "../lib/moneda";
+import { dineroEn, esEuro } from "../lib/moneda";
 import { redondear } from "../lib/redondeo";
 import { useToast } from "../lib/toast";
 import { CampoCaja, useCajaDeCobro } from "./CampoCaja";
 import { Campo } from "./Ficha";
+import { useImporteEnBanco } from "./ImporteEnBanco";
 import { Modal } from "./Modal";
 
 /** Cómo se ha cobrado. */
@@ -46,24 +46,10 @@ export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = 
   const [metodo, setMetodo] = useState(suyo);
   const [enCaja, setEnCaja] = useState<string | null>(null);
   const { abiertas, caja } = useCajaDeCobro(metodo, enCaja);
-  // Los euros que entran se proponen al cambio de ese día, hasta que se escriban.
-  const [enBanco, setEnBanco] = useState<string | null>(null);
-  const [cambio, setCambio] = useState<CambioDelDia | null | undefined>();
-  useEffect(() => {
-    if (euro) return;
-    let vigente = true;
-    setCambio(undefined);
-    void leerCambio(divisa, fecha).then((c) => vigente && setCambio(c));
-    return () => { vigente = false; };
-  }, [euro, divisa, fecha]);
-  const euros = enBanco ?? (cambio && Number(importe) > 0 ? String(redondear(Number(importe) / cambio.porEuro)) : "");
-  const salda = euro ? 0 : eurosQueSalda(porPagar, Number(importe) || 0);
-  // Al devolver, lo que sale de más es lo que se pierde.
-  const diferencia = redondear(devolver ? salda - Number(euros) : Number(euros) - salda);
+  const banco = useImporteEnBanco({ id: "co_banco", divisa: factura.divisa, importe, fecha, plazos: porPagar, sale: devolver });
 
   async function cobrar() {
-    if (!euro && !(Number(euros) > 0)) throw new Error(`Indica el importe en euros ${devolver ? "salido del" : "entrado en el"} banco.`);
-    const datos = { importe: Number(euro ? importe : euros) || 0, ...(!euro && { importeDivisa: Number(importe) || 0 }), fecha: fecha || null, metodo, ...(caja && { cajaId: caja }) };
+const datos = { ...banco.cuerpo(), fecha: fecha || null, metodo, ...(caja && { cajaId: caja }) };
     if (devolver) await api.post(`/facturas/${factura.id}/devolver`, datos);
     else await api.post("/cobros", { facturaId: factura.id, ...datos });
     toast(devolver ? "Devolución registrada." : "Cobro registrado.", "ok");
@@ -82,20 +68,7 @@ export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = 
           <select id="co_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>{METODOS_COBRO.filter((m) => !devolver || m.valor !== "Domiciliacion").map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
         </Campo>
         <CampoCaja id="co_caja" etiqueta={devolver ? "Salida de caja" : "Entrada en caja"} abiertas={abiertas} caja={caja} onCambio={setEnCaja} />
-        {!euro && (
-          <>
-            <Campo etiqueta={devolver ? "Salida de banco (€)" : "Entrada en banco (€)"} id="co_banco" ancho={2}>
-              <input id="co_banco" type="number" step="0.01" min="0" value={euros} onChange={(e) => setEnBanco(e.target.value)} />
-            </Campo>
-            <div className="campo ancho-4 nota-cobro">
-              {enBanco === null && cambio && <p>A {textoCambio(cambio.porEuro, divisa)}{cambio.fecha === fecha ? "" : `, del ${dia(cambio.fecha)}`}. Si el banco ha {devolver ? "cargado" : "abonado"} otra cantidad, cámbiala.</p>}
-              {enBanco === null && cambio === null && <p>Sin tipo de cambio de {divisa} para esa fecha: indica el importe en euros {devolver ? "pagado" : "ingresado"}.</p>}
-              {Number(euros) > 0 && salda > 0 && (
-                <p>Salda {eur(salda)} de la factura.{diferencia !== 0 && <> Diferencia de cambio: <strong className={diferencia < 0 ? "mal" : undefined}>{conSuSigno(diferencia)}</strong>.</>}</p>
-              )}
-            </div>
-          </>
-        )}
+        {banco.campo}
       </div>
     </Modal>
   );

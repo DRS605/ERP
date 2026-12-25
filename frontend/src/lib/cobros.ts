@@ -30,22 +30,24 @@ export interface Compensables {
   facturas: { id: string; numeroCompleto: string; tipo: string; fechaEmision: string; vencimiento: string | null; total: number; saldo: number }[];
 }
 
-/** Un cobro con diferencia de cambio (GET /tesoreria/diferencias-cambio). */
+/** Un cobro o un pago con diferencia de cambio (GET /tesoreria/diferencias-cambio). */
 export interface DiferenciaCambio {
   id: string;
   fecha: string;
+  /** Es el pago de una factura de compra. Si no, el cobro de una de venta. */
+  esPago: boolean;
   facturaId: string;
   factura: string;
-  clienteId: string | null;
-  cliente: string;
+  terceroId: string | null;
+  tercero: string;
   divisa: string;
   importeDivisa: number;
   /** Los euros de la factura que saldó. */
   saldado: number;
-  /** Los que entraron. */
+  /** Los que entraron o salieron. */
   enBanco: number;
   /** Positiva, ingreso; negativa, gasto. */
   diferencia: number;
   cuenta: string;
 }
-export interface DiferenciasCambio { cobros: DiferenciaCambio[]; ganado: number; perdido: number; neto: number }
+export interface DiferenciasCambio { movimientos: DiferenciaCambio[]; ganado: number; perdido: number; neto: number }

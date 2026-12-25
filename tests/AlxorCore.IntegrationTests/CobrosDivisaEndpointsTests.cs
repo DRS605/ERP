@@ -24,8 +24,8 @@ public class CobrosDivisaEndpointsTests : IClassFixture<FabricaApiPruebas>
     private sealed record ListaDto(List<EnListaDto> Facturas);
     private sealed record LineaCarteraDto(int Numero, decimal Pendiente, string Divisa, decimal? PendienteDivisa);
     private sealed record CarteraDto(decimal TotalPendiente, List<LineaCarteraDto> Vencimientos);
-    private sealed record DiferenciaDto(string Factura, string Cliente, string Divisa, decimal ImporteDivisa, decimal Saldado, decimal EnBanco, decimal Diferencia, string Cuenta);
-    private sealed record DiferenciasDto(List<DiferenciaDto> Cobros, decimal Ganado, decimal Perdido, decimal Neto);
+    private sealed record DiferenciaDto(bool EsPago, string Factura, string Tercero, string Divisa, decimal ImporteDivisa, decimal Saldado, decimal EnBanco, decimal Diferencia, string Cuenta);
+    private sealed record DiferenciasDto(List<DiferenciaDto> Movimientos, decimal Ganado, decimal Perdido, decimal Neto);
     private sealed record CierreDto(decimal TotalCobrado);
     private sealed record ProyeccionDto(decimal SaldoInicial);
     private sealed record AccesoDto(string Token);
@@ -114,13 +114,13 @@ public class CobrosDivisaEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         // El informe dice a qué cuenta va cada diferencia, y al deshacer un cobro la suya desaparece.
         var informe = (await c.GetFromJsonAsync<DiferenciasDto>("/tesoreria/diferencias-cambio"))!;
-        informe.Cobros.Should().BeEquivalentTo(new[]
+        informe.Movimientos.Should().BeEquivalentTo(new[]
         {
-            new DiferenciaDto(factura.NumeroCompleto, "Kansas Produce", "USD", 20m, 16.67m, 17m, 0.33m, "768"),
-            new DiferenciaDto(factura.NumeroCompleto, "Kansas Produce", "USD", 16.3m, 13.58m, 13m, -0.58m, "668"),
+            new DiferenciaDto(false, factura.NumeroCompleto, "Kansas Produce", "USD", 20m, 16.67m, 17m, 0.33m, "768"),
+            new DiferenciaDto(false, factura.NumeroCompleto, "Kansas Produce", "USD", 16.3m, 13.58m, 13m, -0.58m, "668"),
         });
         Igual((informe.Ganado, informe.Perdido, informe.Neto), (0.33m, 0.58m, -0.25m));
-        (await c.GetFromJsonAsync<DiferenciasDto>($"/tesoreria/diferencias-cambio?hasta={Ayudas.Hoy.AddDays(-1):yyyy-MM-dd}"))!.Cobros.Should().BeEmpty();
+        (await c.GetFromJsonAsync<DiferenciasDto>($"/tesoreria/diferencias-cambio?hasta={Ayudas.Hoy.AddDays(-1):yyyy-MM-dd}"))!.Movimientos.Should().BeEmpty();
         (await c.DeleteAsync($"/tesoreria/movimientos/{cobro.Cobros.Single(x => x.ImporteDivisa == 16.3m).Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await c.GetFromJsonAsync<DiferenciasDto>("/tesoreria/diferencias-cambio"))!.Neto.Should().Be(0.33m);
         (await CobroAsync(c, factura.Id)).PendienteDivisa.Should().Be(16.3m);

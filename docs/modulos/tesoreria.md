@@ -86,7 +86,12 @@ Cada `Movimiento` guarda:
   de cada una. Hoy un cobro no genera asiento, tampoco en euros, así que la diferencia tampoco se contabiliza sola: el
   informe da el dato para hacerlo.
 - Las comisiones que descuenta el banco en una transferencia de fuera no se separan: cuentan como diferencia de cambio.
-- Los pagos a proveedores van todavía en euros.
+
+### Pagos en otra moneda (C4d)
+
+Una factura de compra en divisa se paga igual: `POST /pagos` admite `importeDivisa`, reparte por vencimientos, propone los euros del día y guarda la diferencia. Al pagar se **gana**
+cuando salen menos euros de los que valía la factura (`Movimiento.ResultadoCambio`). El informe de diferencias de cambio reúne cobros y pagos. Lo pendiente en su moneda se ve en la
+ficha de la factura, en la lista de pagos y en la cartera. Las transferencias SEPA y el confirming solo van en euros: una factura en otra moneda se paga a mano.
 
 ## Lo que el cliente tiene a favor (V3b)
 

@@ -162,6 +162,11 @@ internal static class Pagos
 
             var bloqueado = motivo is not null;
 
+            if (motivo is null && !DivisasConocidas.EsEuro(gasto.Divisa))
+            {
+                motivo = $"está en {gasto.Divisa}, y las remesas de pagos van en euros.";
+            }
+
             // Medio de pago: el de la forma de pago del gasto o, si no lo dice, el habitual del proveedor. Un recibo
             // domiciliado, efectivo, cheque… no sale en un fichero bancario; confirming y transferencia, cada uno en el suyo.
             var forma = gasto.FormaPagoId is { } fpId ? formas.GetValueOrDefault(fpId) : null;

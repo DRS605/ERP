@@ -1,4 +1,5 @@
 // La venta en el mostrador: el ticket que se está haciendo, cómo se manda al servidor y cómo se cobra.
+import { identificador } from "./identificador";
 import { redondear } from "./redondeo";
 
 /** Un artículo de los que se ofrecen, con su precio con IVA para quien compra. */
@@ -53,26 +54,17 @@ export interface VentaReciente {
   corregida?: boolean;
 }
 
-/** Un identificador nuevo. En una tienda se entra a menudo por http, y ahí el navegador no da `randomUUID`. */
-export function nuevoId(): string {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
-
-export const ticketVacio = (): Ticket => ({ id: nuevoId(), cliente: null, conFactura: false, lineas: [] });
+export const ticketVacio = (): Ticket => ({ id: identificador(), cliente: null, conFactura: false, lineas: [] });
 
 /** Añade unidades de un artículo. Si ya está, sin nada puesto a mano, las suma a su línea. */
 export function anadirArticulo(t: Ticket, articulo: { id: string; nombre: string }, unidades = 1): Ticket {
   const ya = t.lineas.find((l) => l.productoId === articulo.id && l.precioConIva === null && l.descuento === null);
   if (ya) return cambiarLinea(t, ya.clave, { cantidad: redondear(ya.cantidad + unidades, 3) });
-  return { ...t, lineas: [...t.lineas, { clave: nuevoId(), productoId: articulo.id, descripcion: articulo.nombre, cantidad: unidades, precioConIva: null, descuento: null, codigoIva: null }] };
+  return { ...t, lineas: [...t.lineas, { clave: identificador(), productoId: articulo.id, descripcion: articulo.nombre, cantidad: unidades, precioConIva: null, descuento: null, codigoIva: null }] };
 }
 
 export const anadirConcepto = (t: Ticket, concepto: { descripcion: string; cantidad: number; precioConIva: number; descuento: number | null; codigoIva: string | null }): Ticket =>
-  ({ ...t, lineas: [...t.lineas, { clave: nuevoId(), productoId: null, ...concepto }] });
+  ({ ...t, lineas: [...t.lineas, { clave: identificador(), productoId: null, ...concepto }] });
 
 /** Cambia una línea. Sin cantidad, se quita. */
 export function cambiarLinea(t: Ticket, clave: string, cambio: Partial<LineaTicket>): Ticket {
@@ -95,7 +87,7 @@ export const cuerpoTicket = (t: Ticket, cajaId?: string) => ({
 });
 
 export const deAparcado = (a: TicketAparcado): Ticket => ({
-  id: nuevoId(), conFactura: a.conFactura, cliente: a.clienteId ? { id: a.clienteId, nombre: a.clienteNombre ?? "", nif: null } : null, lineas: a.lineas.map((l) => ({ ...l, clave: nuevoId() })),
+  id: identificador(), conFactura: a.conFactura, cliente: a.clienteId ? { id: a.clienteId, nombre: a.clienteNombre ?? "", nif: null } : null, lineas: a.lineas.map((l) => ({ ...l, clave: identificador() })),
 });
 
 /** Con qué se paga una parte. El importe y lo entregado, como se escriben. */
@@ -103,7 +95,7 @@ export interface Pago { clave: string; metodo: string; importe: string; entregad
 
 export const EFECTIVO = "Efectivo";
 
-export const pagoDe = (metodo: string, importe: number): Pago => ({ clave: nuevoId(), metodo, importe: importe > 0 ? String(importe) : "", entregado: "" });
+export const pagoDe = (metodo: string, importe: number): Pago => ({ clave: identificador(), metodo, importe: importe > 0 ? String(importe) : "", entregado: "" });
 
 const cifra = (escrito: string) => (escrito.trim() && Number.isFinite(Number(escrito)) ? redondear(Number(escrito)) : 0);
 

@@ -51,6 +51,8 @@ ProveedorNif, ClaveRetencion, FormaPagoId, FechaVencimiento, Vencimientos[], Not
   (`gasto.cantidad_superada`). Lo recibido se factura desde su albarán antes que lo pendiente de recibir del pedido
   (`pedido.recibido_sin_facturar`). Un albarán sin precio se valora antes de facturarlo (`albaran.sin_valorar`).
 - **Conceptos adicionales.** Los de importe fijo, con la primera factura; los demás, con la mercancía sobre la que se calculan.
+- **Conceptos de otros documentos (C4d).** La factura de un transportista, una aseguradora o un agente liquida los conceptos adicionales que se le deben de ventas y compras
+  ([detalle](conceptos-adicionales.md#liquidación-con-la-factura-del-acreedor-c4d)). `Liquida` en la línea: sin indicarlo al corregir, conserva los suyos; vacío, los quita.
 - **Cabecera.** Forma de pago y centro de coste de los documentos cuando coinciden; si no, los del proveedor.
 - **Asiento.** Lo contabilizado al recibir (4009) se salda entero con lo que se factura, también si la factura viene más barata, y
   sin que quede un céntimo al facturar por partes.
@@ -197,6 +199,9 @@ proveedor y no se elige otra forma, se toma la de ese proveedor.
 primero los plazos que vencen antes (`GastoDto.PendientePorVencimiento`). Lo usan la cartera de pago, la
 previsión de tesorería y las pantallas de pagos.
 
+**En otra moneda (C4d).** Una factura en divisa se paga en ella, con los euros que han salido del banco y su diferencia de cambio; ver
+[Pagos en otra moneda](tesoreria.md#pagos-en-otra-moneda-c4d). Una anulada o pendiente de aprobación no admite pagos (409 `gasto.no_pagable`).
+
 **Compatibilidad.** La migración `VencimientosGasto` pone a los gastos ya registrados un plazo único por
 el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fecha`.
 
@@ -225,8 +230,8 @@ el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fec
 | `POST` | `/gastos/{id}/anular` | permiso `gasto.gestionar` | Anula el gasto y **revierte su contabilización**. **409** si tiene pagos. |
 | `DELETE` | `/gastos/{id}` | permiso `gasto.gestionar` | Elimina un gasto anulado o pendiente de aprobación (sin pagos). **204** |
 | `GET` | `/compras/facturas` | permiso `gasto.leer` | Lista: `desde`, `hasta`, `proveedorId`, `situacion` (`PendienteAprobacion`, `PorPagar`, `Vencida`, `Pagada`, `AFavor`, `Anulada`), `documento`, `sinFirmar`, `sinAdjunto` y `texto` (nº, nº del proveedor, proveedor, NIF, concepto, líneas y albaranes). Hasta 1.000, con `hayMas`. |
-| `GET` | `/compras/facturas/nueva` | permiso `gasto.leer` | Con lo que empieza una factura del proveedor `proveedorId` en `fecha`: condiciones, albaranes y pedidos por facturar. |
-| `POST` | `/compras/facturas/lineas` | permiso `gasto.leer` | Las líneas que salen de los `Albaranes`, `Pedidos` o `Lineas` indicados, con sus conceptos adicionales, forma de pago y centro de coste. |
+| `GET` | `/compras/facturas/nueva` | permiso `gasto.leer` | Con lo que empieza una factura del proveedor `proveedorId` en `fecha`: condiciones, albaranes y pedidos por facturar, y conceptos adicionales pendientes de otros documentos. |
+| `POST` | `/compras/facturas/lineas` | permiso `gasto.leer` | Las líneas que salen de los `Albaranes`, `Pedidos` o `Lineas` indicados, con sus conceptos adicionales, forma de pago y centro de coste, y las que liquidan los `Conceptos` de otros documentos del acreedor `ProveedorId` (`Agrupar`: una por concepto). |
 | `POST` | `/compras/facturas/calcular` | permiso `gasto.leer` | La `Factura` calculada sin registrarla, con sus avisos (total que no cuadra, duplicada, periodo cerrado). `FacturaId` si es la corrección de una. |
 | `POST` | `/compras/facturas` | permiso `gasto.gestionar` | La registra; es la misma operación que `POST /gastos`. **201** |
 | `GET` | `/compras/facturas/{id}` | permiso `gasto.leer` | La factura, su forma de pago, sus albaranes, sus pedidos y sus adjuntos. |
@@ -276,7 +281,8 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
   recargo de equivalencia).
 - **Varios albaranes, corrección y adjuntos (C4b)**: `FacturaDeAlbaranesEndpointsTests` (factura conjunta y su anulación, por partes,
   lo que se rechaza, corrección con su asiento, mercancía recibida después, aprobación, conceptos adicionales, adjuntos, lista por
-  situación y aislamiento por empresa); unitarios `FicheroRecibidoTests`, `SituacionFacturaCompraTests`, los de `AlbaranCompraTests` y los de
+  situación y aislamiento por empresa); `LiquidacionConceptosEndpointsTests` (la factura del acreedor de principio a fin, agrupada, en otra moneda y lo que se rechaza)
+  y `PagosDivisaEndpointsTests`; unitarios `FicheroRecibidoTests`, `SituacionFacturaCompraTests`, los de `AlbaranCompraTests` y los de
   `ReversionDocumento` en su fecha.
 - **Unitarios**: cálculo de IVA soportado y retención, validaciones, anulación; modificación de datos
   no contables (y guarda de que no se modifica un anulado); contrasiento con debe/haber invertidos
@@ -311,9 +317,9 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
 - **Lista.** Fecha, registro, nº de factura, proveedor, concepto, situación, vencimiento, adjuntos, total y pendiente. Se filtra en el
   servidor por texto, situación, documento (facturas, recibos, autofacturas, sin firmar o sin adjunto) y fechas.
 - **Nueva factura** (`/facturas-compra/nuevo`). Se elige el proveedor (de ficha, o un nombre y un NIF) o se llega con él y sus líneas desde
-  «Facturar» de un pedido (`?pedidos=`) o de uno o varios albaranes (`?albaranes=`). Pestañas:
-  - **Factura**: cabecera, líneas, impuestos y totales. «Recuperar de albaranes y pedidos» enseña lo que el proveedor tiene por facturar, con
-    sus conceptos adicionales; lo recibido sin precio y lo que va en otra moneda no se puede marcar. Cada línea tiene su contabilización:
+  «Facturar» de un pedido (`?pedidos=`) o de uno o varios albaranes (`?albaranes=`), o desde «Conceptos por acreedor» (`?conceptos=`). Pestañas:
+  - **Factura**: cabecera, líneas, impuestos y totales. «Recuperar pendiente» enseña lo que el proveedor tiene por facturar: albaranes y pedidos con
+    sus conceptos adicionales, y los de otras compras y ventas que cobra él; lo recibido sin precio y lo que va en otra moneda no se puede marcar. Cada línea tiene su contabilización:
     cuenta, centro de coste, cuota deducible y suplido. Las cuotas se ajustan a las del papel del proveedor, y vuelven a las calculadas al cambiar las
     líneas; «Total de la factura» se contrasta al registrar.
   - **Vencimientos**: los de la forma de pago, o los que se escriban, que han de sumar el total.

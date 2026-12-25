@@ -9,7 +9,8 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => p !== p
 
 import { ApiError } from "../lib/api";
 import { paginaDeRollo } from "../lib/imprimirRollo";
-import { billetesPara, cambioDe, errorDePago, faltaPorPagar, nuevoId, type ArticuloMostrador, type LineaPrevista, type Pago, type TicketPrevisto } from "../lib/mostrador";
+import { identificador } from "../lib/identificador";
+import { billetesPara, cambioDe, errorDePago, faltaPorPagar, type ArticuloMostrador, type LineaPrevista, type Pago, type TicketPrevisto } from "../lib/mostrador";
 import { redondear } from "../lib/redondeo";
 import { ProveedorToast } from "../lib/toast";
 import { Mostrador } from "./Mostrador";
@@ -124,8 +125,8 @@ describe("Las cuentas del cobro", () => {
   });
 
   it("hace identificadores que el servidor entiende aunque se entre por http", () => {
-    expect(nuevoId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(nuevoId()).not.toBe(nuevoId());
+    expect(identificador()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(identificador()).not.toBe(identificador());
   });
 });
 

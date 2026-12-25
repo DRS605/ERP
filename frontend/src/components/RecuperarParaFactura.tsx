@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { api } from "../lib/cliente";
-import { yaPuesto, type DocumentoPorFacturar, type LineaFacturaForm, type LineasParaFactura, type ParaFacturaCompra } from "../lib/facturasCompra";
-import { cantidad, fecha } from "../lib/format";
-import { dineroEn, enPalabras, otraMoneda } from "../lib/moneda";
+import { claveConcepto, ORIGENES, paraLiquidar, repercusion, type ConceptoDeAcreedor } from "../lib/conceptosAcreedor";
+import { conceptosPuestos, yaPuesto, type DocumentoPorFacturar, type LineaFacturaForm, type LineasParaFactura, type ParaFacturaCompra } from "../lib/facturasCompra";
+import { cantidad, eur, fecha } from "../lib/format";
+import { cuerpoMoneda, dineroEn, enPalabras, otraMoneda, type MonedaEscrita } from "../lib/moneda";
 import { DECIMALES_PRECIO, textoDescuento } from "../lib/pedidosCompra";
 import { redondear } from "../lib/redondeo";
 import { cantidadCon } from "../lib/unidades";
@@ -10,19 +11,24 @@ import { MarcaFilas, marcarFilas } from "./MarcaFilas";
 import { Modal } from "./Modal";
 
 interface Props {
-  para: Pick<ParaFacturaCompra, "albaranes" | "pedidos">;
+  para: Pick<ParaFacturaCompra, "proveedorId" | "albaranes" | "pedidos" | "conceptos">;
   /** Las que ya están en la factura. */
   puestas: LineaFacturaForm[];
   /** La moneda de la factura, si ya tiene algo de un documento. */
   divisa?: string;
+  /** En la que está ahora: a ella se pasan los conceptos, que están en euros. */
+  moneda: MonedaEscrita;
   onRecuperar: (lineas: LineasParaFactura) => void;
   onCerrar: () => void;
 }
 
-/** Los albaranes y pedidos del proveedor con algo por facturar: qué líneas trae la factura y cuánto de cada una. */
-export function RecuperarParaFactura({ para, puestas, divisa, onRecuperar, onCerrar }: Props) {
+/** Los albaranes y pedidos del proveedor con algo por facturar, y los conceptos adicionales de otras compras y ventas que cobra él: qué trae la factura y cuánto de cada línea. */
+export function RecuperarParaFactura({ para, puestas, divisa, moneda, onRecuperar, onCerrar }: Props) {
   const [elegidas, setElegidas] = useState<Set<string>>(new Set());
   const [escritas, setEscritas] = useState<Record<string, string>>({});
+  const [agrupar, setAgrupar] = useState(false);
+  const puestos = conceptosPuestos(puestas);
+  const conceptos = (para.conceptos ?? []).filter((c) => !puestos.has(claveConcepto(c)));
   const marcar = (claves: string[], marcado: boolean) => setElegidas((antes) => marcarFilas(antes, claves, marcado));
   const documentos = [...para.albaranes.map((d) => ({ d, nombre: "Albarán", de: "lineaAlbaranId" as const })), ...para.pedidos.map((d) => ({ d, nombre: "Pedido", de: "lineaPedidoId" as const }))]
     .map((x) => ({ ...x, lineas: x.d.lineas.map((l) => ({ l, queda: redondear(l.pendiente - yaPuesto(l.id, puestas), 4) })).filter((y) => y.queda > 0) })).filter((x) => x.lineas.length > 0);
@@ -36,15 +42,47 @@ export function RecuperarParaFactura({ para, puestas, divisa, onRecuperar, onCer
       if (!(cuanto > 0)) throw new Error(`Indica la cantidad de «${l.descripcion}».`);
       return { [de]: l.id, cantidad: cuanto };
     }));
-    if (lineas.length === 0) throw new Error("Selecciona las líneas facturadas.");
-    onRecuperar(await api.post<LineasParaFactura>("/compras/facturas/lineas", { lineas }));
+    const suyos2 = conceptos.filter((c) => elegidas.has(claveConcepto(c))).map(paraLiquidar);
+    if (lineas.length + suyos2.length === 0) throw new Error("Selecciona las líneas facturadas.");
+    onRecuperar(await api.post<LineasParaFactura>("/compras/facturas/lineas", { lineas, ...(suyos2.length > 0 && { proveedorId: para.proveedorId, conceptos: suyos2, agrupar, ...cuerpoMoneda(moneda) }) }));
   }
 
   return (
-    <Modal titulo="Recuperar de albaranes y pedidos" ancho={940} textoGuardar="Añadir a la factura" onCerrar={onCerrar} onGuardar={documentos.length > 0 ? recuperar : undefined}>
-      {documentos.length === 0 && <p className="vacio-ficha">Sin cantidades pendientes de facturar.</p>}
+    <Modal titulo="Pendiente de facturar" ancho={940} textoGuardar="Añadir a la factura" onCerrar={onCerrar} onGuardar={documentos.length + conceptos.length > 0 ? recuperar : undefined}>
+      {documentos.length + conceptos.length === 0 && <p className="vacio-ficha">Sin cantidades pendientes de facturar.</p>}
       {documentos.map(({ d, nombre, lineas }) => <Documento key={d.id} documento={d} nombre={nombre} lineas={lineas} impedimento={otraMoneda(d, divisa)} elegidas={elegidas} escritas={escritas} marcar={marcar} escribir={(id, texto) => setEscritas((x) => ({ ...x, [id]: texto }))} />)}
+      {conceptos.length > 0 && <Conceptos conceptos={conceptos} elegidas={elegidas} marcar={marcar} agrupar={agrupar} setAgrupar={setAgrupar} />}
     </Modal>
+  );
+}
+
+function Conceptos({ conceptos, elegidas, marcar, agrupar, setAgrupar }: {
+  conceptos: ConceptoDeAcreedor[]; elegidas: Set<string>; marcar: (claves: string[], marcado: boolean) => void; agrupar: boolean; setAgrupar: (agrupar: boolean) => void;
+}) {
+  return (
+    <section className="documento-recuperable">
+      <h3>
+        <MarcaFilas claves={conceptos.map(claveConcepto)} elegidos={elegidas} onMarcar={marcar} etiqueta="Seleccionar todos los conceptos adicionales" />
+        <span>Conceptos adicionales de otros documentos</span>
+        <span className="dato">{eur(redondear(conceptos.reduce((t, c) => t + c.pendiente, 0)))}</span>
+        <label className="casilla dato"><input type="checkbox" checked={agrupar} onChange={(e) => setAgrupar(e.target.checked)} /> Agrupar por concepto</label>
+      </h3>
+      <table className="tabla-ficha tabla-lineas" aria-label="Conceptos adicionales por facturar">
+        <thead><tr><th aria-label="Seleccionar" /><th>Concepto</th><th>Documento</th><th>Fecha</th><th>Cliente o proveedor</th><th className="num">Pendiente</th></tr></thead>
+        <tbody>
+          {conceptos.map((c) => (
+            <tr key={claveConcepto(c)}>
+              <td><MarcaFilas claves={[claveConcepto(c)]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${c.concepto} de ${c.documento}`} /></td>
+              <td data-titulo="Concepto"><div>{c.concepto}<span className="dato-menor">{repercusion(c)}</span></div></td>
+              <td data-titulo="Documento">{ORIGENES[c.origen].nombre}<span className="mono">{c.documento}</span></td>
+              <td data-titulo="Fecha">{fecha(c.fecha)}</td>
+              <td data-titulo="Cliente o proveedor">{c.tercero}</td>
+              <td data-titulo="Pendiente" className="num"><div>{eur(c.pendiente)}{c.pendiente !== c.importe && <span className="dato-menor">de {eur(c.importe)}</span>}</div></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

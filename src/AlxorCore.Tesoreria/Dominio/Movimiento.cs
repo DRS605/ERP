@@ -92,10 +92,13 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
     public decimal? ImporteDivisa { get; private set; }
 
     /// <summary>
-    /// Los euros que han entrado en el banco de más (positiva) o de menos (negativa) que los que salda, por haber cambiado el valor de la moneda
+    /// Los euros que han pasado por el banco de más (positiva) o de menos (negativa) que los que salda, por haber cambiado el valor de la moneda
     /// desde la factura. Cero si se paga en euros.
     /// </summary>
     public decimal DiferenciaCambio { get; private set; }
+
+    /// <summary>Lo que se ha ganado (positivo) o perdido (negativo) con el cambio: al cobrar se gana si entra de más, y al pagar, si sale de menos.</summary>
+    public decimal ResultadoCambio => Sentido == SentidoMovimiento.Pago ? -DiferenciaCambio : DiferenciaCambio;
 
     /// <summary>Los euros que han entrado o salido de verdad.</summary>
     public decimal ImporteBanco => Importe + DiferenciaCambio;

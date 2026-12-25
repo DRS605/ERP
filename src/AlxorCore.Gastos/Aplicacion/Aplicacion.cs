@@ -80,6 +80,10 @@ public sealed record GastoDto(
     /// <summary>Lo que cobra el proveedor, en la moneda de la factura.</summary>
     public decimal? TotalDivisa { get; init; }
 
+    /// <summary>El total en la moneda de la factura, solo si no es el euro: la que se paga en su moneda.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public decimal? TotalEnOtraMoneda => DivisasConocidas.EsEuro(Divisa) ? null : TotalDivisa;
+
     public string? NotasInternas { get; init; }
 
     public string? RegistradoPor { get; init; }
@@ -125,13 +129,19 @@ public sealed record GastoDto(
         RegistradoPor = g.RegistradoPor, CreadoEn = g.CreadoEn, MotivoAnulacion = g.MotivoAnulacion, AnuladoPor = g.AnuladoPor, AnuladoEn = g.AnuladoEn,
     };
 
+    /// <summary>Sus vencimientos. Sin plazos guardados, uno con todo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<VencimientoGastoDto> Plazos =>
+        Vencimientos is { Count: > 0 } vs ? vs : [new VencimientoGastoDto(1, FechaVencimiento ?? Fecha, Total) { ImporteDivisa = TotalDivisa }];
+
     /// <summary>
     /// Plazos del gasto con lo que queda por pagar de cada uno: lo ya <paramref name="pagado"/> salda primero
     /// los que vencen antes. Un gasto sin plazos guardados vence entero en su fecha de vencimiento (o en la del gasto).
     /// </summary>
-    public IReadOnlyList<VencimientoGastoPendiente> PendientePorVencimiento(decimal pagado)
+    /// <param name="enDivisa">Lo pagado y lo que queda van en la moneda de la factura.</param>
+    public IReadOnlyList<VencimientoGastoPendiente> PendientePorVencimiento(decimal pagado, bool enDivisa = false)
     {
-        IReadOnlyList<VencimientoGastoDto> plazos = Vencimientos is { Count: > 0 } vs ? vs : [new VencimientoGastoDto(1, FechaVencimiento ?? Fecha, Total)];
+        var plazos = enDivisa ? Plazos.Select(v => v with { Importe = v.ImporteDivisa ?? v.Importe }).ToList() : Plazos;
         var restante = pagado;
         var resultado = new List<VencimientoGastoPendiente>(plazos.Count);
         foreach (var v in plazos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero))
@@ -401,6 +411,10 @@ public sealed class RegistrarGasto
         _reloj = reloj;
     }
 
+    /// <summary>Un mismo concepto no se puede liquidar en dos facturas a la vez.</summary>
+    internal static Task BloquearConceptosAsync(IUnidadDeTrabajoGastos unidad, Guid empresaId, RegistrarGastoComando comando, CancellationToken ct) =>
+        comando.Lineas?.Any(l => l.Liquida is { Count: > 0 }) == true ? unidad.BloquearAsync(Turnos.De("conceptos_acreedor", empresaId), ct) : Task.CompletedTask;
+
     public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, RegistrarGastoComando comando, CancellationToken ct = default)
         => await EjecutarAsync(empresaId, comando, Guid.Empty, [], ct).ConfigureAwait(false);
 
@@ -432,6 +446,7 @@ public sealed class RegistrarGasto
             }
         }
 
+        await BloquearConceptosAsync(_unidadDeTrabajo, empresaId, comando, ct).ConfigureAwait(false);
         var resuelta = await _preparacion.PrepararAsync(empresaId, comando, vienen: vienen, ct: ct).ConfigureAwait(false);
         if (resuelta.EsFallo)
         {

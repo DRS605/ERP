@@ -3,15 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
+import { hoyIso } from "../lib/hoy";
 
 const { get, post, put, del, archivo, permisos } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), archivo: vi.fn(), permisos: { sin: [] as string[] } }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del, archivo } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => !permisos.sin.includes(p), token: "t", usuario: null, empresa: null } }));
 
 import {
-  documentoPorFacturar, facturaCompra, facturaCompraAbierta, facturaCompraEnLista, lineaFacturaCompra, lineaParaFactura, lineaPorFacturarse, lineasParaFactura, pagosDeFacturaCompra, paraFacturaCompra, rutasDeFacturasCompra,
+  conceptoDeAcreedor, documentoPorFacturar, facturaCompra, facturaCompraAbierta, facturaCompraEnLista, lineaFacturaCompra, lineaParaFactura, lineaPorFacturarse, lineasParaFactura, pagosDeFacturaCompra, paraFacturaCompra, rutasDeFacturasCompra,
 } from "../lib/facturasCompra.fixture";
 import type { FacturaCompra } from "../lib/facturasCompra";
+import { apartarConceptos } from "../lib/conceptosAcreedor";
 import { albaranCompra, resumenAlbaranCompra, rutasDeAlbaranesCompra } from "../lib/albaranesCompra.fixture";
 import { lineaCompra, pedidoCompra, rutasDePedidos } from "../lib/pedidosCompra.fixture";
 import { AlbaranesCompra } from "./AlbaranesCompra";
@@ -156,7 +158,7 @@ describe("Factura de compra nueva", () => {
     ], { centroCosteId: "c1", formaPago: { id: "fp2", nombre: "Contado" } });
     montar("/facturas-compra/nuevo?proveedor=pr4", { "/compras/facturas/nueva": paraFacturaCompra({ albaranes: [ALBARAN], pedidos: [PEDIDO, EN_DOLARES] }) });
     expect(await screen.findByText(/Albarán pendiente de facturar/)).toHaveTextContent("AC2026/00001");
-    pulsar("Recuperar de albaranes y pedidos");
+    pulsar("Recuperar pendiente");
     let dialogo = await screen.findByRole("dialog");
     expect(within(dialogo).getByRole("row", { name: /Precinto/ })).toHaveTextContent("Sin precio");
     expect(within(dialogo).queryByLabelText("Seleccionar Precinto")).toBeNull();
@@ -171,7 +173,7 @@ describe("Factura de compra nueva", () => {
     expect(screen.getByLabelText("Centro de coste", { selector: "#dv_centro" })).toHaveValue("c1");
     expect(valor("Forma de pago")).toBe("fp2");
     // Ya está en la factura: queda lo que no se ha traído, y no se junta con un pedido en otra moneda.
-    pulsar("Recuperar de albaranes y pedidos");
+    pulsar("Recuperar pendiente");
     dialogo = await screen.findByRole("dialog");
     expect((within(dialogo).getByLabelText("Cantidad facturada de Cajas") as HTMLInputElement).value).toBe("4");
     expect(within(dialogo).queryByText("Palés")).toBeNull();
@@ -184,6 +186,43 @@ describe("Factura de compra nueva", () => {
     expect(screen.getAllByRole("row", { name: /Portes|AC2026/ }).filter((x) => x.textContent?.includes("40,00"))).toHaveLength(1);
     pulsar(/^Registrar factura/);
     await waitFor(() => expect(mandado(post, "/compras/facturas").lineas.map((l) => [l.lineaAlbaranId, l.lineaPedidoId, l.conceptoId, l.cantidad])).toEqual([["la1", null, null, 6], [null, "lp1", null, 3], [null, null, "k1", 1], ["la1", null, null, 4]]));
+  });
+
+  it("un acreedor factura los conceptos adicionales de otras compras y ventas", async () => {
+    const [portes, flete] = [conceptoDeAcreedor("Portes", "FA2026/000001", 30), conceptoDeAcreedor("Flete", "AC2026/00004", 50, { origen: "Recepcion", destino: "SoloCoste", tercero: "Papelería Turia", importe: 80 })];
+    recuperadas = lineasParaFactura([lineaParaFactura("Portes · FA2026/000001", "FA2026/000001", { cantidad: 1, precioUnitario: 30, importe: 30, codigoIva: null, liquida: [portes] })]);
+    montar("/facturas-compra/nuevo?proveedor=pr4", { "/compras/facturas/nueva": paraFacturaCompra({ conceptos: [portes, flete] }) });
+    expect((await screen.findByText(/2 conceptos de otras compras y ventas por facturar/)).textContent!.replace(/\u00a0/g, " ")).toContain("80,00 €");
+    pulsar("Recuperar pendiente");
+    let dialogo = await screen.findByRole("dialog");
+    expect(within(dialogo).getByRole("row", { name: /Flete/ }).textContent!.replace(/\u00a0/g, " ")).toMatch(/Coste de la compra.*Albarán de compra AC2026\/00004.*Papelería Turia.*50,00 €de 80,00 €/);
+    fireEvent.click(within(dialogo).getByLabelText("Seleccionar Portes de FA2026/000001"));
+    fireEvent.click(within(dialogo).getByLabelText("Agrupar por concepto"));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir a la factura" }));
+    const clave = { origen: "Factura", documentoId: "doc-FA2026/000001", fecha: "2026-12-03", concepto: "Portes", destino: "Aparte" };
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/facturas/lineas", { lineas: [], proveedorId: "pr4", conceptos: [clave], agrupar: true, divisa: "EUR", cambio: null }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "FA2026/000001" })).toBeInTheDocument();
+    expect(screen.queryByText(/de otras compras y ventas por facturar/)).toBeNull();
+    // El que ya está en la factura no se ofrece otra vez.
+    pulsar("Recuperar pendiente");
+    dialogo = await screen.findByRole("dialog");
+    expect(within(dialogo).queryByText("Portes")).toBeNull();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
+    pulsar(/^Registrar factura/);
+    await waitFor(() => expect((mandado(post, "/compras/facturas").lineas as unknown as { liquida: unknown }[]).map((l) => l.liquida)).toEqual([[clave]]));
+  });
+
+  it("se abre con los conceptos seleccionados en el informe, y otro proveedor los quita", async () => {
+    const portes = conceptoDeAcreedor("Portes", "FA2026/000001", 30);
+    recuperadas = lineasParaFactura([lineaParaFactura("Portes · 2 documentos", "", { cantidad: 1, precioUnitario: 45, importe: 45, codigoIva: null, liquida: [portes, conceptoDeAcreedor("Portes", "ALB2026/000002", 15, { origen: "Albaran" })] })]);
+    const pedido = { proveedorId: "pr4", conceptos: [{ origen: "Factura" as const, documentoId: portes.documentoId, fecha: portes.fecha, concepto: "Portes", destino: "Aparte" as const }], agrupar: true };
+    montar(`/facturas-compra/nuevo?conceptos=${apartarConceptos(pedido)}`);
+    expect(await screen.findByDisplayValue("Portes · 2 documentos")).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith("/compras/facturas/lineas", pedido);
+    expect(screen.getByRole("button", { name: "Albarán ALB2026/000002" })).toBeInTheDocument();
+    pulsar("Cambiar");
+    expect(screen.queryByDisplayValue("Portes · 2 documentos")).toBeNull();
   });
 
   it("el total que trae escrito se coteja, y sus cuotas se ajustan mientras no cambien las líneas", async () => {
@@ -328,6 +367,31 @@ describe("Ficha de la factura de compra", () => {
     pulsar("Deshacer el pago del 15/12/2026");
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Deshacer" }));
     await waitFor(() => expect(del).toHaveBeenCalledWith("/tesoreria/movimientos/m1"));
+  });
+
+  it("en dólares se paga en dólares, con los euros que han salido y lo que se pierde con el cambio", async () => {
+    const plazo = { fecha: "2027-01-09", vencido: false, remesaId: null, remesaNumero: null, remesaPagada: false };
+    abierta({ divisa: "USD", cambio: 1.25, total: 80, totalDivisa: 100 }, {
+      "/divisas/USD/cambio": { divisa: "USD", fecha: hoyIso(), tasaEur: 0.9, porEuro: 1.1111 },
+      "/compras/facturas/f1/pagos": pagosDeFacturaCompra({
+        total: 80, pagado: 32, pendiente: 48, divisa: "USD", pendienteDivisa: 60, diferenciaCambio: 1.5,
+        pagos: [{ id: "m1", fecha: "2026-12-15", importe: 32, importeDivisa: 40, enBanco: 30.5, diferenciaCambio: 1.5, metodo: "Transferencia", remesaNumero: null }],
+        vencimientos: [{ ...plazo, numero: 1, importe: 80, pendiente: 48, importeDivisa: 100, pendienteDivisa: 60 }],
+      }),
+    });
+    await screen.findByLabelText("Cantidad de Cajas");
+    pestana("Vencimientos y pagos");
+    const pagos = await screen.findByRole("table", { name: "Pagos de la factura" });
+    for (const x of ["40,00 USD", "30,50 €", "+1,50 €"]) expect(pagos).toHaveTextContent(x);
+    expect(screen.getByRole("table", { name: "Vencimientos de la factura" })).toHaveTextContent("60,00 USD");
+    pulsar("Registrar pago");
+    const dialogo = await screen.findByRole("dialog");
+    expect(valor("Importe pagado (USD)")).toBe("60");
+    await waitFor(() => expect(valor("Salida de banco (€)")).toBe("54"));
+    expect(dialogo).toHaveTextContent("Salda 48,00 € de la factura. Diferencia de cambio: −6,00 €.");
+    escribir("Salida de banco (€)", "55");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar pago" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/pagos", expect.objectContaining({ gastoId: "f1", importe: 55, importeDivisa: 60 })));
   });
 
   it("sin pagos se cambian sus vencimientos", async () => {

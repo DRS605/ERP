@@ -420,6 +420,13 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("linea_pedido_id");
 
+                    b.Property<string>("Liquida")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("liquida")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<decimal>("NoDeducible")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("no_deducible");

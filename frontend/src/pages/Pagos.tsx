@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { eur, fecha } from "../lib/format";
+import { EnSuMoneda } from "../components/CampoDivisa";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Enlace } from "../components/Enlace";
 import { RegistrarPago } from "../components/RegistrarPago";
@@ -17,6 +18,8 @@ interface Plazo {
   fecha: string;
   importe: number;
   pendiente: number;
+  divisa?: string;
+  pendienteDivisa?: number | null;
   diasVencido: number;
   tramo: string;
 }
@@ -57,7 +60,7 @@ export function Pagos() {
     },
     { clave: "plazo", titulo: "Plazo", render: (p) => (p.totalPlazos > 1 ? `${p.numero}/${p.totalPlazos}` : "—") },
     { clave: "sit", titulo: "Situación", filtro: "opciones", valor: (p) => (p.diasVencido > 0 ? "Vencido" : "Al día"), render: (p) => situacion(p) },
-    { clave: "pend", titulo: "Pendiente", suma: (t) => eur(t), numerica: true, render: (p) => <strong>{eur(p.pendiente)}</strong> },
+    { clave: "pend", titulo: "Pendiente", suma: (t) => eur(t), numerica: true, render: (p) => <><strong>{eur(p.pendiente)}</strong><EnSuMoneda divisa={p.divisa ?? "EUR"} importe={p.pendienteDivisa} /></> },
   ];
 
   return (
@@ -80,7 +83,7 @@ export function Pagos() {
       )}
 
       {sel && (
-        <RegistrarPago factura={{ id: sel.gastoId, titulo: sel.concepto, proveedor: sel.proveedorNombre || "Proveedor" }} importe={sel.pendiente} onCerrar={() => setSel(null)} onHecho={() => { setSel(null); cargar(); }}
+        <RegistrarPago factura={{ id: sel.gastoId, titulo: sel.concepto, proveedor: sel.proveedorNombre || "Proveedor", divisa: sel.divisa }} plazo={sel} onCerrar={() => setSel(null)} onHecho={() => { setSel(null); cargar(); }}
           detalle={`${sel.totalPlazos > 1 ? `Plazo ${sel.numero} de ${sel.totalPlazos}, vence` : "Vence"} el ${fecha(sel.fecha)}`} />
       )}
     </div>

@@ -1,3 +1,4 @@
+import type { ConceptoDeAcreedor } from "./conceptosAcreedor";
 import type {
   DocumentoPorFacturar, FacturaCompra, FacturaCompraAbierta, FacturaCompraEnLista, LineaFacturaCompra, LineaParaFactura, LineaPorFacturar, LineasParaFactura, PagosFacturaCompra, ParaFacturaCompra,
 } from "./facturasCompra";
@@ -38,6 +39,9 @@ export const lineaParaFactura = (descripcion: string, documento: string, mas: Pa
   productoId: null, descripcion, referenciaProveedor: null, cantidad: 10, unidad: null, precioUnitario: 12.1, descuento: 0, descuento2: 0, importe: 121, codigoIva: "IVA21", cuenta: null, documento, lineaAlbaranId: null, lineaPedidoId: null,
   conceptoId: null, ...mas,
 });
+/** Un concepto adicional de una venta que cobra el proveedor. */
+export const conceptoDeAcreedor = (concepto: string, documento: string, pendiente: number, mas: Partial<ConceptoDeAcreedor> = {}): ConceptoDeAcreedor =>
+  ({ origen: "Factura", documentoId: `doc-${documento}`, documento, fecha: "2026-12-03", concepto, destino: "Aparte", tercero: "Frutas Pérez", importe: pendiente, pendiente, facturas: [], ...mas });
 export const lineasParaFactura = (lineas: LineaParaFactura[], mas: Partial<LineasParaFactura> = {}): LineasParaFactura =>
   ({ proveedorId: "pr4", proveedorTexto: "Cartonajes Norte SL", divisa: "EUR", cambio: null, centroCosteId: null, formaPago: { id: null, nombre: null }, lineas, ...mas });
 /** Lo que contesta la API a la lista y a la ficha de estas facturas. */

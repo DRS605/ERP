@@ -97,8 +97,19 @@ Sale de los documentos:
 - Las **recepciones** de compra de esos días: su parte de los **costes de terceros** del pedido, al céntimo entre todas las recepciones y al cambio del pedido
   (`ConceptosDeTerceros`, en Compras). Los que factura el mismo proveedor no son de otro acreedor y no salen.
 
-Se puede ver todo, las ventas facturadas, las que están sin facturar o las compras recibidas. En euros y sin IVA. Se imprime y se exporta. Cruzarlo con la factura del
-acreedor y darlo por pagado va con la factura de compra (C4).
+Se puede ver todo, las ventas facturadas, las que están sin facturar o las compras recibidas, y de ello lo pendiente o lo ya liquidado. En euros y sin IVA. Se imprime y se exporta.
+
+#### Liquidación con la factura del acreedor (C4d)
+
+Una línea de la **factura de compra** del acreedor puede liquidar uno o varios de estos conceptos (`linea_gasto.liquida`): los que se le deben por facturas y albaranes de venta y
+por recepciones de compra. El informe enseña la factura que liquida cada uno y su importe pendiente.
+
+- **Desde el informe**: con lo pendiente de un acreedor seleccionado, «Registrar factura» abre la factura con esas líneas. **Desde la factura nueva**: al indicar el proveedor se
+  avisa de lo que tiene pendiente de los últimos doce meses, y «Recuperar pendiente» lo trae. Una línea por documento, o una por concepto con «Agrupar por concepto».
+- El importe se propone con el previsto, en la moneda de la factura, y se puede cambiar: liquida el concepto **entero** aunque el acreedor cobre más o menos.
+- Un concepto solo se liquida una vez (409 `gasto.concepto_liquidado`), y solo a su acreedor (400 `gasto.concepto_desconocido`). Al anular la factura, quitar la línea o cambiar de
+  proveedor vuelve a estar pendiente. Uno que en la venta es suplido llega como suplido de la factura.
+- Sigue liquidado cuando el albarán de venta se factura y cuando la factura de venta se anula y se hace otra, o se sustituye por su rectificativa.
 
 ## Los que se guardan para elegirlos (V4c2)
 

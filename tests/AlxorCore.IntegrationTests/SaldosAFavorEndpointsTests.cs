@@ -33,7 +33,7 @@ public class SaldosAFavorEndpointsTests : IClassFixture<FabricaApiPruebas>
     private sealed record FacturaPortalDto(string Estado, decimal Pendiente);
     private sealed record PortalDto(decimal TotalPendiente, List<FacturaPortalDto> Facturas);
     private sealed record DiferenciaDto(string Factura, decimal ImporteDivisa, decimal Saldado, decimal EnBanco, decimal Diferencia, string Cuenta);
-    private sealed record DiferenciasDto(List<DiferenciaDto> Cobros, decimal Neto);
+    private sealed record DiferenciasDto(List<DiferenciaDto> Movimientos, decimal Neto);
     private sealed record SugerenciaDto(string Tipo, Guid DocumentoId, decimal Pendiente);
     private sealed record ApunteDto(decimal Importe, SugerenciaDto? Sugerencia);
     private sealed record ConciliacionDto(List<ApunteDto> Apuntes);
@@ -216,7 +216,7 @@ public class SaldosAFavorEndpointsTests : IClassFixture<FabricaApiPruebas>
         await BienAsync(await CompensarAsync(c, otra.Id, (aFavor.Id, 50m)));
         Igual(((await CobroAsync(c, aFavor.Id)).Pendiente, (await CobroAsync(c, otra.Id)).PendienteDivisa), (0m, 10.5m));
         var diferencias = (await c.GetFromJsonAsync<DiferenciasDto>("/tesoreria/diferencias-cambio"))!;
-        diferencias.Cobros.Should().BeEquivalentTo(new[]
+        diferencias.Movimientos.Should().BeEquivalentTo(new[]
         {
             new DiferenciaDto(aFavor.NumeroCompleto, -10.5m, -8.4m, -9m, -0.6m, "668"),
             new DiferenciaDto(aFavor.NumeroCompleto, -50m, -40m, -45.45m, -5.45m, "668"),

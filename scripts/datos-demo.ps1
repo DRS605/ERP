@@ -844,6 +844,11 @@ $delTaller = Call POST "/compras/facturas" @{ proveedorTexto = "Talleres Huerta 
         @{ descripcion = "Revision y cambio de aceite"; cantidad = 1; precioUnitario = 186.4; codigoIva = "IVA21"; porcentajeDeducible = 50; cuenta = "622" },
         @{ descripcion = "Tasa de la ITV"; cantidad = 1; precioUnitario = 41.3; suplido = $true }) }
 Paso "facturas de compra $($dePapel.numeroCompleto), de dos albaranes y a dos vencimientos, con su original, y $($delTaller.numeroCompleto), con IVA deducible al 50 % y un suplido"
+# La puesta en marcha que facturan los americanos en dolares: se paga en ellos y sale algo menos de lo que valia al registrarla.
+$puestaEnMarcha = Call POST "/compras/facturas" @{ proveedorId = $boston; numeroFacturaProveedor = "BP-10442"; fechaFactura = $hoyCompras.AddDays(-15).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-14).ToString("yyyy-MM-dd")
+    concepto = "Puesta en marcha a distancia"; lineas = @(@{ descripcion = "Asistencia para la puesta en marcha de la precintadora"; cantidad = 4; precioUnitario = 95; codigoIva = "ISP"; cuenta = "623" }) }
+$pagadaDivisa = (Call POST "/pagos" @{ gastoId = $puestaEnMarcha.id; importe = [math]::Round($puestaEnMarcha.total - 3.12, 2); importeDivisa = 380; metodo = "Transferencia" }).movimientos[0]
+Paso "factura $($puestaEnMarcha.numeroCompleto) de Boston Packaging, de 380 USD, pagada con $(-$pagadaDivisa.diferenciaCambio) EUR de diferencia de cambio a favor"
 
 # Impuesto de los envases de plastico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
 # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aqui y vendidas fuera (A22).
@@ -1145,6 +1150,13 @@ $conAcreedor = Call POST "/facturas" @{ clienteId = $clientes[2]; omitirCargosDe
 $porFacturar = Call POST "/albaranes-venta" @{ clienteId = $clientes[2]; omitirCargosDefecto = $true; lineas = @(@{ productoId = $esmalte; cantidad = 6 }); cargos = @(
         @{ concepto = "Transporte"; valor = 24; calculo = "Importe"; destino = "EnElPrecio"; acreedorId = $acreedorTba }) }
 Paso "los portes urgentes, guardados para elegirlos, y lo que se debe por ellos al transportista en $($conAcreedor.numeroCompleto) y en $($porFacturar.numeroCompleto), sin facturar"
+# El transportista factura los portes urgentes, algo mas caros de lo previsto. Lo del albaran queda pendiente de su factura.
+$dePortes = @((Call POST "/compras/facturas/lineas" @{ proveedorId = $acreedorTba; conceptos = @(
+            @{ origen = "Factura"; documentoId = $conAcreedor.id; fecha = "$($conAcreedor.fechaEmision)".Substring(0, 10); concepto = "Portes urgentes"; destino = "Aparte" }) }).lineas)[0]
+$delTransportista = Call POST "/compras/facturas" @{ proveedorId = $acreedorTba; numeroFacturaProveedor = "TBA-2207"; fechaFactura = $hoyCompras.ToString("yyyy-MM-dd"); lineas = @(
+        @{ descripcion = $dePortes.descripcion; cantidad = 1; precioUnitario = 41.5; codigoIva = "IVA21"; cuenta = "624"
+            liquida = @($dePortes.liquida | ForEach-Object { @{ origen = $_.origen; documentoId = $_.documentoId; fecha = $_.fecha; concepto = $_.concepto; destino = $_.destino } }) }) }
+Paso "factura $($delTransportista.numeroCompleto) del transportista, que liquida los portes urgentes de $($conAcreedor.numeroCompleto)"
 # Por linea: la impresion del logotipo es solo del papel y el descuento, solo del esmalte; los portes, de todo el pedido.
 $porLinea = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; confirmar = $true; omitirCargosDefecto = $true; referencia = "Oficina nave 2"
     lineas = @(@{ productoId = $papel; cantidad = 50 }, @{ productoId = $esmalte; cantidad = 10 }); cargos = @(

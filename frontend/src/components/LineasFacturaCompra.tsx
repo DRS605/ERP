@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from
 import type { Articulo } from "../lib/articulos";
 import { textoCentro, type CentroCoste } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
+import { ORIGENES, type ConceptoLiquidado } from "../lib/conceptosAcreedor";
 import { describirCuenta, type CuentaElegible } from "../lib/cuentasContables";
 import { importeDeFactura, lineaDeFactura, seAutoliquida, type FacturaCompra, type LineaFacturaCompra, type LineaFacturaForm } from "../lib/facturasCompra";
 import { cantidad } from "../lib/format";
@@ -68,7 +69,7 @@ export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId,
       <div className="rejilla anadir-lineas">
         <Campo etiqueta="Añadir un artículo" id="lf_articulo" ancho={2}><BuscadorArticulo key={busquedas} id="lf_articulo" uso="Compra" onElegir={(a: Articulo) => anadir(lineaDeFactura(enSuMoneda(a)))} /></Campo>
         <div className="campo ancho-4 casilla-campo botones-lineas">
-          {onRecuperar && <button type="button" className="btn small secondary" onClick={onRecuperar}>Recuperar de albaranes y pedidos</button>}
+          {onRecuperar && <button type="button" className="btn small secondary" onClick={onRecuperar}>Recuperar pendiente</button>}
           {proveedorId && <button type="button" className="btn small secondary" onClick={() => setHabituales(true)}>Artículos habituales</button>}
           <button type="button" className="btn small terciario" onClick={() => anadir(lineaDeFactura())}>Línea sin artículo</button>
         </div>
@@ -139,6 +140,7 @@ function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codig
               {articulo && <Enlace a={`/productos/${articulo.id}`} className="mono">{articulo.referencia}</Enlace>}
               {!concepto && <input aria-label={`Referencia del proveedor de ${nombre}`} placeholder="Ref. proveedor" maxLength={60} value={l.referencia} onChange={(e) => poner({ referencia: e.target.value }, { referencia: true })} />}
               {origen?.documento && (ruta ? <Enlace a={ruta} className="mono entero">{origen.documento}</Enlace> : <span className="mono entero">{origen.documento}</span>)}
+              <DocumentosPagados conceptos={l.liquida ?? l.guardada?.liquida} />
               <button type="button" className="enlace" aria-expanded={abierta} aria-label={`Contabilización de ${nombre}`} onClick={() => setAbierta((x) => !x)}>Contabilización</button>
             </span>
           </div>
@@ -195,6 +197,20 @@ function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codig
   );
 }
 
+/** Los documentos de los conceptos adicionales que paga una línea. */
+function DocumentosPagados({ conceptos }: { conceptos: ConceptoLiquidado[] | undefined }) {
+  const [todos, setTodos] = useState(false);
+  const documentos = [...new Map((conceptos ?? []).map((c) => [c.documentoId, c])).values()];
+  const vistos = todos ? documentos : documentos.slice(0, A_LA_VISTA);
+  return (
+    <>
+      {vistos.map((c) => <Enlace key={c.documentoId} a={`${ORIGENES[c.origen].ruta}/${c.documentoId}`} className="mono entero">{ORIGENES[c.origen].nombre}{c.documento}</Enlace>)}
+      {vistos.length < documentos.length && <button type="button" className="enlace" onClick={() => setTodos(true)}>y {documentos.length - vistos.length} más</button>}
+    </>
+  );
+}
+const A_LA_VISTA = 4;
+
 /** Las líneas de una factura que no se está corrigiendo. */
 export function LineasFacturaLeidas({ factura: f, centros, plan }: { factura: FacturaCompra; centros: CentroCoste[]; plan: CuentaElegible[] }) {
   const { dinero, unitario } = useDinero();
@@ -218,6 +234,7 @@ export function LineasFacturaLeidas({ factura: f, centros, plan }: { factura: Fa
                     {l.productoId ? <Enlace a={`/productos/${l.productoId}`}>{l.descripcion}</Enlace> : l.descripcion}
                     {l.referenciaProveedor && <span className="dato-menor">Ref. proveedor <span className="mono">{l.referenciaProveedor}</span></span>}
                     {x?.documento && <span className="dato-menor">{ruta ? <Enlace a={ruta} className="mono">{x.documento}</Enlace> : <span className="mono">{x.documento}</span>}</span>}
+                    {!!l.liquida?.length && <span className="dato-menor"><DocumentosPagados conceptos={l.liquida} /></span>}
                     {contable && <span className="dato-menor">{contable}</span>}
                   </div>
                 </td>

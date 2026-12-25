@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { plazosDeFactura, type AsientoFacturaCompra, type FacturaCompra, type PagosFacturaCompra } from "../lib/facturasCompra";
 import type { PlazoEscrito } from "../lib/facturas";
+import { conSuSigno } from "../lib/cobros";
 import { eur, fecha } from "../lib/format";
-import { importeEn, useMonedaEnUso } from "../lib/moneda";
+import { dineroEn, esEuro, importeEn, useMonedaEnUso } from "../lib/moneda";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
@@ -54,6 +55,8 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
   const [pagando, setPagando] = useState(false);
   const [deshacer, setDeshacer] = useState<PagosFacturaCompra["pagos"][number] | null>(null);
   const puede = sesion.tienePermiso("pago.registrar");
+  const euro = esEuro(f.divisa);
+  const { dinero } = dineroEn(f.divisa);
   if (!pagos) return <p className="muted">Cargando…</p>;
   const siguiente = pagos.vencimientos.find((v) => v.pendiente > 0 && v.remesaId === null);
   const nombre = f.numeroFacturaProveedor || f.numeroCompleto || f.concepto;
@@ -62,11 +65,11 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
       <h3 className="seccion-ficha">Vencimientos</h3>
       <div className="tabla-desplazable">
         <table className="tabla-ficha" aria-label="Vencimientos de la factura">
-          <thead><tr><th>Fecha</th><th className="num">Importe</th><th className="num">Pendiente</th><th>Situación</th></tr></thead>
+          <thead><tr><th>Fecha</th><th className="num">{importeEn(f.divisa)}</th><th className="num">Pendiente</th><th>Situación</th></tr></thead>
           <tbody>
             {pagos.vencimientos.map((v) => (
               <tr key={v.numero}>
-                <td data-titulo="Fecha">{fecha(v.fecha)}</td><td data-titulo="Importe" className="num">{eur(v.importe)}</td><td data-titulo="Pendiente" className="num">{v.pendiente !== 0 ? eur(v.pendiente) : ""}</td>
+                <td data-titulo="Fecha">{fecha(v.fecha)}</td><td data-titulo="Importe" className="num">{dinero(v.importeDivisa ?? v.importe)}</td><td data-titulo="Pendiente" className="num">{v.pendiente !== 0 ? dinero(v.pendienteDivisa ?? v.pendiente) : ""}</td>
                 <td data-titulo="Situación">
                   {v.remesaId && !v.remesaPagada ? <Enlace a={`/remesas?remesa=${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace> : f.estado !== "Registrado" ? "" : v.pendiente < 0 ? <span className="pill info">A favor</span> : v.pendiente === 0 ? <span className="pill ok">Pagado</span>
                     : v.vencido ? <span className="pill err">Vencido</span> : v.pendiente < v.importe ? <span className="pill info">Pagado en parte</span> : <span className="pill warn">Pendiente de pago</span>}
@@ -79,19 +82,20 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
       {onEditar && <div className="pie-vencimientos"><button type="button" className="btn small secondary" onClick={onEditar}>Modificar vencimientos</button></div>}
       <div className="cabecera-cobros">
         <h3 className="seccion-ficha">Pagos</h3>
-        {f.estado === "Registrado" && pagos.pendiente !== 0 && <span>{pagos.pendiente > 0 ? "Pendiente" : "A favor"}: <strong>{eur(Math.abs(pagos.pendiente))}</strong></span>}
+        {f.estado === "Registrado" && pagos.pendiente !== 0 && <span>{pagos.pendiente > 0 ? "Pendiente" : "A favor"}: <strong>{dinero(Math.abs(pagos.pendienteDivisa ?? pagos.pendiente))}</strong></span>}
       </div>
       {puede && f.estado === "Registrado" && siguiente && <div className="acciones-saldo"><button type="button" className="btn small secondary" onClick={() => setPagando(true)}>Registrar pago</button></div>}
       {pagos.pagos.length === 0 ? <p className="vacio-ficha">Sin pagos registrados.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Pagos de la factura">
-            <thead><tr><th>Fecha</th><th>Método</th><th className="num">Importe</th>{puede && <th />}</tr></thead>
+            <thead><tr><th>Fecha</th><th>Método</th><th className="num">{importeEn(f.divisa)}</th>{!euro && <><th className="num">Salida de banco</th><th className="num">Diferencia de cambio</th></>}{puede && <th />}</tr></thead>
             <tbody>
               {pagos.pagos.map((p) => (
                 <tr key={p.id}>
                   <td data-titulo="Fecha">{fecha(p.fecha)}</td>
                   <td data-titulo="Método">{p.remesaNumero !== null ? `Remesa ${p.remesaNumero}` : METODOS_COBRO.find((m) => m.valor === p.metodo)?.nombre ?? p.metodo}</td>
-                  <td data-titulo="Importe" className="num">{eur(p.importe)}</td>
+                  <td data-titulo="Importe" className="num">{dinero(p.importeDivisa ?? p.importe)}</td>
+                  {!euro && <><td data-titulo="Salida de banco" className="num">{eur(p.enBanco ?? p.importe)}</td><td data-titulo="Diferencia de cambio" className="num">{p.diferenciaCambio ? conSuSigno(p.diferenciaCambio) : ""}</td></>}
                   {puede && <td className="acciones-fila">{p.remesaNumero === null && <button type="button" className="btn small terciario peligro" aria-label={`Deshacer el pago del ${fecha(p.fecha)}`} onClick={() => setDeshacer(p)}>Deshacer</button>}</td>}
                 </tr>
               ))}
@@ -100,12 +104,12 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
         </div>
       )}
       {pagando && siguiente && (
-        <RegistrarPago factura={{ id: f.id, titulo: nombre, proveedor: f.proveedorTexto || "Proveedor" }} importe={siguiente.pendiente} metodo={metodoDeMedio(medio)} onCerrar={() => setPagando(false)} onHecho={() => { setPagando(false); onCambio(); }}
+        <RegistrarPago factura={{ id: f.id, titulo: nombre, proveedor: f.proveedorTexto || "Proveedor", divisa: f.divisa }} plazo={siguiente} metodo={metodoDeMedio(medio)} onCerrar={() => setPagando(false)} onHecho={() => { setPagando(false); onCambio(); }}
           detalle={`${pagos.vencimientos.length > 1 ? `Plazo ${siguiente.numero} de ${pagos.vencimientos.length}, vence` : "Vence"} el ${fecha(siguiente.fecha)}`} />
       )}
       {deshacer && (
         <Confirmacion titulo="Deshacer el pago" textoAceptar="Deshacer" peligro onCancelar={() => setDeshacer(null)} onAceptar={async () => { await api.del(`/tesoreria/movimientos/${deshacer.id}`); setDeshacer(null); toast("Pago deshecho.", "ok"); onCambio(); }}>
-          Los {eur(deshacer.importe)} del {fecha(deshacer.fecha)} vuelven a quedar pendientes de pago.
+          Los {dinero(deshacer.importeDivisa ?? deshacer.importe)} del {fecha(deshacer.fecha)} vuelven a quedar pendientes de pago.
         </Confirmacion>
       )}
     </>

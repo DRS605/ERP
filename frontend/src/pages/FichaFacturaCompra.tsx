@@ -214,7 +214,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
         </DialogoMotivo>
       )}
       {para && (
-        <RecuperarParaFactura para={para} puestas={form.lineas} divisa={form.divisa} onCerrar={() => setPara(null)} onRecuperar={(r) => { setLineas((antes) => conLasDeDocumentos(antes, r.lineas, para)); setPara(null); }} />
+        <RecuperarParaFactura para={para} puestas={form.lineas} divisa={form.divisa} moneda={form} onCerrar={() => setPara(null)} onRecuperar={(r) => { setLineas((antes) => conLasDeDocumentos(antes, r.lineas, para)); setPara(null); }} />
       )}
     </ContextoMoneda.Provider>
   );

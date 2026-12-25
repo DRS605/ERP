@@ -318,7 +318,14 @@ public sealed class GenerarCarteraVencimientos
 /// <summary>Una línea de la cartera de pago: un vencimiento pendiente de un gasto (factura recibida).</summary>
 public sealed record LineaCarteraPagoDto(
     Guid GastoId, string Concepto, string? NumeroFacturaProveedor, Guid? ProveedorId, string ProveedorNombre, DateOnly FechaGasto,
-    int Numero, int TotalPlazos, DateOnly Fecha, decimal Importe, decimal Pendiente, int DiasVencido, string Tramo);
+    int Numero, int TotalPlazos, DateOnly Fecha, decimal Importe, decimal Pendiente, int DiasVencido, string Tramo)
+{
+    /// <summary>La moneda de la factura.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Lo que falta del plazo en ella. Null si es el euro.</summary>
+    public decimal? PendienteDivisa { get; init; }
+}
 
 /// <summary>Cartera de pago detallada por vencimientos pendientes, con lo que ya ha vencido.</summary>
 public sealed record CarteraPagosDto(DateOnly ALaFecha, decimal TotalPendiente, decimal TotalVencido, IReadOnlyList<LineaCarteraPagoDto> Vencimientos);
@@ -348,17 +355,19 @@ public sealed class GenerarCarteraPagos
             .Where(g => EstadosGasto.Computa(g.Estado) && (proveedorId is null || g.ProveedorId == proveedorId))
             .ToList();
         var pagado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
+        var pagadoDivisa = await _tesoreria.LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Where(g => g.TotalEnOtraMoneda is not null).Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
 
         var lineas = new List<LineaCarteraPagoDto>();
         foreach (var g in gastos)
         {
             var pendientes = g.PendientePorVencimiento(pagado.TryGetValue(g.Id, out var l) ? l : 0m);
+            var enDivisa = g.TotalEnOtraMoneda is null ? null : g.PendientePorVencimiento(pagadoDivisa.GetValueOrDefault(g.Id), enDivisa: true).ToDictionary(p => p.Numero, p => p.Pendiente);
             foreach (var p in pendientes.Where(p => p.Pendiente > 0m))
             {
                 var dias = hoy.DayNumber - p.Fecha.DayNumber;
                 lineas.Add(new LineaCarteraPagoDto(
                     g.Id, g.Concepto, g.NumeroFacturaProveedor, g.ProveedorId, g.ProveedorTexto ?? "", g.Fecha,
-                    p.Numero, pendientes.Count, p.Fecha, p.Importe, p.Pendiente, Math.Max(0, dias), Clasificar(dias)));
+                    p.Numero, pendientes.Count, p.Fecha, p.Importe, p.Pendiente, Math.Max(0, dias), Clasificar(dias)) { Divisa = g.Divisa, PendienteDivisa = enDivisa?[p.Numero] });
             }
         }
 

@@ -167,6 +167,8 @@ internal sealed class ConfiguracionLineaGasto : IEntityTypeConfiguration<LineaGa
         linea.Property(l => l.ConceptoId).HasColumnName("concepto_id");
         linea.Property(l => l.OrigenDocumento).HasColumnName("origen_documento").HasMaxLength(LineaGasto.LongitudMaximaDocumento);
         linea.Property(l => l.BaseReconocida).HasColumnName("base_reconocida").HasColumnType("numeric(14,2)").IsRequired();
+        linea.Property(l => l.Liquida).HasColumnName("liquida").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(ConversionJson.Lista<ConceptoLiquidado>(), ConversionJson.ComparadorLista<ConceptoLiquidado>());
         linea.Ignore(l => l.Origen);
         linea.HasIndex("gasto_id").HasDatabaseName("ix_linea_gasto_gasto");
         linea.HasIndex(l => l.ProductoId).HasDatabaseName("ix_linea_gasto_producto");

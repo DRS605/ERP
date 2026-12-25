@@ -30,15 +30,16 @@ public sealed class PreparacionFacturaCompra
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly ICondicionesTerceros _condiciones;
     private readonly IConsultaFormasPago _formasPago;
+    private readonly ConceptosEnFacturaCompra _conceptos;
     private readonly LineasDeFacturaCompra _lineas;
     private readonly MonedasDeDocumento _monedas;
     private readonly ICatalogoIvaEmpresa _catalogo;
     private readonly IReloj _reloj;
 
-    public PreparacionFacturaCompra(IConsultaProveedores proveedores, ControlBloqueosTercero bloqueos, ICondicionesTerceros condiciones, IConsultaFormasPago formasPago, LineasDeFacturaCompra lineas,
-        MonedasDeDocumento monedas, ICatalogoIvaEmpresa catalogo, IReloj reloj)
+    public PreparacionFacturaCompra(IConsultaProveedores proveedores, ControlBloqueosTercero bloqueos, ICondicionesTerceros condiciones, IConsultaFormasPago formasPago, ConceptosEnFacturaCompra conceptos,
+        LineasDeFacturaCompra lineas, MonedasDeDocumento monedas, ICatalogoIvaEmpresa catalogo, IReloj reloj)
     {
-        (_proveedores, _bloqueos, _condiciones, _formasPago, _lineas, _monedas, _catalogo, _reloj) = (proveedores, bloqueos, condiciones, formasPago, lineas, monedas, catalogo, reloj);
+        (_proveedores, _bloqueos, _condiciones, _formasPago, _conceptos, _lineas, _monedas, _catalogo, _reloj) = (proveedores, bloqueos, condiciones, formasPago, conceptos, lineas, monedas, catalogo, reloj);
     }
 
     /// <param name="actual">La factura que se corrige. Null = una nueva.</param>
@@ -88,7 +89,13 @@ public sealed class PreparacionFacturaCompra
         }
 
         var pedidas = comando.Lineas ?? [new LineaFacturaCompraComando(comando.Concepto, 1m, comando.BaseImponible, comando.CodigoIva)];
-        var lineas = await _lineas.CompletarAsync(empresaId, ficha, comando.CodigoIva, pedidas, ct).ConfigureAwait(false);
+        var conSusConceptos = await _conceptos.ResolverAsync(empresaId, ficha?.Id, pedidas, actual, ct).ConfigureAwait(false);
+        if (conSusConceptos.EsFallo)
+        {
+            return Fallo(conSusConceptos.Error);
+        }
+
+        var lineas = await _lineas.CompletarAsync(empresaId, ficha, comando.CodigoIva, conSusConceptos.Valor, ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return Fallo(lineas.Error);

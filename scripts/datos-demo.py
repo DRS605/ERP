@@ -942,6 +942,11 @@ def main():
             {"descripcion": "Revisión y cambio de aceite", "cantidad": 1, "precioUnitario": 186.4, "codigoIva": "IVA21", "porcentajeDeducible": 50, "cuenta": "622"},
             {"descripcion": "Tasa de la ITV", "cantidad": 1, "precioUnitario": 41.3, "suplido": True}]})
     paso(f"facturas de compra {de_papel['numeroCompleto']}, de dos albaranes y a dos vencimientos, con su original, y {del_taller['numeroCompleto']}, con IVA deducible al 50 % y un suplido")
+    # La puesta en marcha que facturan los americanos en dólares: se paga en ellos y sale algo menos de lo que valía al registrarla.
+    puesta_en_marcha = llamar("POST", "/compras/facturas", {"proveedorId": boston, "numeroFacturaProveedor": "BP-10442", "fechaFactura": (HOY - timedelta(days=15)).isoformat(), "fecha": (HOY - timedelta(days=14)).isoformat(),
+        "concepto": "Puesta en marcha a distancia", "lineas": [{"descripcion": "Asistencia para la puesta en marcha de la precintadora", "cantidad": 4, "precioUnitario": 95, "codigoIva": "ISP", "cuenta": "623"}]})
+    pagada = llamar("POST", "/pagos", {"gastoId": puesta_en_marcha["id"], "importe": round(puesta_en_marcha["total"] - 3.12, 2), "importeDivisa": 380, "metodo": "Transferencia"})["movimientos"][0]
+    paso(f"factura {puesta_en_marcha['numeroCompleto']} de Boston Packaging, de 380 USD, pagada con {-pagada['diferenciaCambio']:.2f} € de diferencia de cambio a favor")
     # Impuesto de los envases de plástico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
     # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aquí y vendidas fuera (A22).
     print("Impuesto de los envases de plástico")
@@ -1216,6 +1221,13 @@ def main():
     por_facturar = llamar("POST", "/albaranes-venta", {"clienteId": clientes[2], "omitirCargosDefecto": True, "lineas": [{"productoId": esmalte, "cantidad": 6}], "cargos": [
         {"concepto": "Transporte", "valor": 24, "calculo": "Importe", "destino": "EnElPrecio", "acreedorId": acreedor_tba}]})
     paso(f"los portes urgentes, guardados para elegirlos, y lo que se debe por ellos al transportista en {con_acreedor['numeroCompleto']} y en {por_facturar['numeroCompleto']}, sin facturar")
+    # El transportista factura los portes urgentes, algo más caros de lo previsto. Lo del albarán queda pendiente de su factura.
+    de_portes = llamar("POST", "/compras/facturas/lineas", {"proveedorId": acreedor_tba, "conceptos": [
+        {"origen": "Factura", "documentoId": con_acreedor["id"], "fecha": con_acreedor["fechaEmision"][:10], "concepto": "Portes urgentes", "destino": "Aparte"}]})["lineas"][0]
+    del_transportista = llamar("POST", "/compras/facturas", {"proveedorId": acreedor_tba, "numeroFacturaProveedor": "TBA-2207", "fechaFactura": HOY.isoformat(), "lineas": [
+        {"descripcion": de_portes["descripcion"], "cantidad": 1, "precioUnitario": 41.5, "codigoIva": "IVA21", "cuenta": "624",
+         "liquida": [{c: l[c] for c in ("origen", "documentoId", "fecha", "concepto", "destino")} for l in de_portes["liquida"]]}]})
+    paso(f"factura {del_transportista['numeroCompleto']} del transportista, que liquida los portes urgentes de {con_acreedor['numeroCompleto']}")
     # Por línea: la impresión del logotipo es solo del papel y el descuento, solo del esmalte; los portes, de todo el pedido.
     por_linea = llamar("POST", "/pedidos-venta", {"clienteId": clientes[2], "confirmar": True, "omitirCargosDefecto": True, "referencia": "Oficina nave 2", "lineas": [{"productoId": papel, "cantidad": 50}, {"productoId": esmalte, "cantidad": 10}], "cargos": [
         {"concepto": "Impresión del logotipo", "valor": 0.35, "calculo": "PorUnidad", "destino": "Aparte", "linea": 1},

@@ -11,18 +11,43 @@ namespace AlxorCore.Tesoreria.Aplicacion;
 /// <param name="Vencido">Ha pasado su día y le falta algo.</param>
 /// <param name="RemesaNumero">La remesa de transferencias en la que va, si va en una.</param>
 /// <param name="RemesaPagada">El banco ya ha hecho su transferencia.</param>
-public sealed record PagoVencimientoDto(int Numero, DateOnly Fecha, decimal Importe, decimal Pendiente, bool Vencido, Guid? RemesaId, int? RemesaNumero, bool RemesaPagada);
+public sealed record PagoVencimientoDto(int Numero, DateOnly Fecha, decimal Importe, decimal Pendiente, bool Vencido, Guid? RemesaId, int? RemesaNumero, bool RemesaPagada)
+{
+    /// <summary>En la moneda de la factura. Null si es el euro.</summary>
+    public decimal? ImporteDivisa { get; init; }
+
+    public decimal? PendienteDivisa { get; init; }
+}
 
 /// <summary>Un pago que se ha hecho de la factura. En negativo, dinero que ha devuelto el proveedor.</summary>
 public sealed record PagoHechoDto(Guid Id, DateOnly Fecha, decimal Importe, string? Metodo, int? RemesaNumero)
 {
     /// <summary>El turno de la caja de la que salió. Null si no fue de una caja.</summary>
     public Guid? TurnoCajaId { get; init; }
+
+    /// <summary>Lo que se pagó en la moneda de la factura. Null si es el euro.</summary>
+    public decimal? ImporteDivisa { get; init; }
+
+    /// <summary>Los euros que salieron del banco.</summary>
+    public decimal EnBanco { get; init; }
+
+    /// <summary>Lo que se ganó (positivo) o perdió (negativo) con el cambio.</summary>
+    public decimal DiferenciaCambio { get; init; }
 }
 
 /// <summary>Cómo va el pago de una factura de compra, en euros.</summary>
 /// <param name="Pendiente">Lo que falta por pagar. En negativo, lo que la empresa tiene a favor.</param>
-public sealed record PagoFacturaCompraDto(decimal Total, decimal Pagado, decimal Pendiente, SituacionFacturaCompra Situacion, IReadOnlyList<PagoVencimientoDto> Vencimientos, IReadOnlyList<PagoHechoDto> Pagos);
+public sealed record PagoFacturaCompraDto(decimal Total, decimal Pagado, decimal Pendiente, SituacionFacturaCompra Situacion, IReadOnlyList<PagoVencimientoDto> Vencimientos, IReadOnlyList<PagoHechoDto> Pagos)
+{
+    /// <summary>La moneda de la factura.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Lo que falta en ella. Null si es el euro.</summary>
+    public decimal? PendienteDivisa { get; init; }
+
+    /// <summary>Lo que se ha ganado o perdido con el cambio en sus pagos.</summary>
+    public decimal DiferenciaCambio { get; init; }
+}
 
 /// <summary>Los vencimientos de una factura de compra con lo que falta de cada uno, y los pagos hechos.</summary>
 public sealed class PagosDeFacturaCompra
@@ -47,14 +72,33 @@ public sealed class PagosDeFacturaCompra
 
         // Lo que no vale, o no se ha aprobado, no se espera pagar.
         var vale = factura.Estado == nameof(EstadoGasto.Registrado);
+        var pagadoDivisa = Redondeo.Dos(pagos.Sum(m => m.ImporteDivisa ?? 0m));
+        var enDivisa = factura.TotalEnOtraMoneda is null ? null : factura.PendientePorVencimiento(pagadoDivisa, enDivisa: true).ToDictionary(p => p.Numero);
         var vencimientos = factura.PendientePorVencimiento(pagado).Select(p =>
         {
             var remesa = remesados.Where(l => l.NumeroVencimiento == p.Numero).OrderByDescending(l => l.RemesaNumero).FirstOrDefault();
             var pendiente = vale ? p.Pendiente : 0m;
-            return new PagoVencimientoDto(p.Numero, p.Fecha, p.Importe, pendiente, pendiente > 0m && p.Fecha < _reloj.Hoy, remesa?.RemesaId, remesa?.RemesaNumero, remesa?.MovimientoId is not null);
+            return new PagoVencimientoDto(p.Numero, p.Fecha, p.Importe, pendiente, pendiente > 0m && p.Fecha < _reloj.Hoy, remesa?.RemesaId, remesa?.RemesaNumero, remesa?.MovimientoId is not null)
+            {
+                ImporteDivisa = enDivisa?[p.Numero].Importe,
+                PendienteDivisa = enDivisa is null ? null : vale ? enDivisa[p.Numero].Pendiente : 0m,
+            };
         }).ToList();
-        var falta = factura.Estado == nameof(EstadoGasto.Anulado) ? 0m : Redondeo.Dos(factura.Total - pagado);
+        var anulada = factura.Estado == nameof(EstadoGasto.Anulado);
+        var faltaDivisa = factura.TotalEnOtraMoneda is not { } deEsta ? (decimal?)null : anulada ? 0m : Redondeo.Dos(deEsta - pagadoDivisa);
+        var falta = anulada || faltaDivisa == 0m ? 0m : Redondeo.Dos(factura.Total - pagado);
         return Resultado.Ok(new PagoFacturaCompraDto(factura.Total, pagado, falta, PagoDeFactura.Situacion(factura.Estado, falta, vencimientos.Exists(v => v.Vencido)), vencimientos,
-            pagos.OrderBy(m => m.Fecha).Select(m => new PagoHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, remesados.Find(l => l.MovimientoId == m.Id)?.RemesaNumero) { TurnoCajaId = m.TurnoCajaId }).ToList()));
+            pagos.OrderBy(m => m.Fecha).Select(m => new PagoHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, remesados.Find(l => l.MovimientoId == m.Id)?.RemesaNumero) 
+            {
+                TurnoCajaId = m.TurnoCajaId,
+                ImporteDivisa = m.ImporteDivisa,
+                EnBanco = m.ImporteBanco,
+                DiferenciaCambio = m.ResultadoCambio,
+            }).ToList())
+        {
+            Divisa = factura.Divisa,
+            PendienteDivisa = faltaDivisa,
+            DiferenciaCambio = Redondeo.Dos(pagos.Sum(m => m.ResultadoCambio)),
+        });
     }
 }

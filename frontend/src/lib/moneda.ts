@@ -17,7 +17,7 @@ export interface ConMoneda {
   /** Es el que se ha acordado con el cliente. Si no, el del día. */
   cambioPactado?: boolean;
 }
-type MonedaEscrita = Pick<CabeceraVenta, "divisa" | "cambio">;
+export type MonedaEscrita = Pick<CabeceraVenta, "divisa" | "cambio">;
 
 /** GET /divisas/{codigo}/cambio */
 export interface CambioDelDia { divisa: string; fecha: string; tasaEur: number; porEuro: number }

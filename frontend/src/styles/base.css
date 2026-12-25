@@ -936,7 +936,9 @@ html.embebida body {
   margin: 0;
 }
 /* Una marca con su texto en una fila de tabla. */
-.tabla-ficha td .casilla {
+.tabla-ficha td .casilla,
+.barra-elegidos .casilla,
+.documento-recuperable h3 .casilla {
   margin: 0;
 }
 /* Varias marcas juntas en una celda. */
@@ -2708,6 +2710,11 @@ button.enlace {
   color: var(--ink);
   padding-top: 8px;
   padding-bottom: 8px;
+  white-space: normal;
+}
+.tabla-riesgo .fila-grupo input {
+  margin: 0 12px 0 4px;
+  vertical-align: middle;
 }
 .tabla-riesgo .fila-grupo .cuenta-grupo {
   margin-left: 8px;

@@ -12,8 +12,23 @@ namespace AlxorCore.Compras.Aplicacion;
 /// <param name="Cantidad">Null = todo lo que queda por facturar.</param>
 public sealed record LineaPorFacturarComando(Guid? LineaAlbaranId = null, Guid? LineaPedidoId = null, decimal? Cantidad = null);
 
-/// <summary>Los documentos que se quieren facturar: enteros, o solo algunas de sus líneas.</summary>
-public sealed record PedirLineasDeFactura(IReadOnlyList<Guid>? Albaranes = null, IReadOnlyList<Guid>? Pedidos = null, IReadOnlyList<LineaPorFacturarComando>? Lineas = null);
+/// <summary>Lo que se quiere facturar: albaranes y pedidos, enteros o solo algunas de sus líneas, y los conceptos adicionales de otras compras y ventas que cobra el proveedor.</summary>
+public sealed record PedirLineasDeFactura(IReadOnlyList<Guid>? Albaranes = null, IReadOnlyList<Guid>? Pedidos = null, IReadOnlyList<LineaPorFacturarComando>? Lineas = null)
+{
+    /// <summary>El acreedor de los conceptos.</summary>
+    public Guid? ProveedorId { get; init; }
+
+    public IReadOnlyList<ConceptoALiquidar>? Conceptos { get; init; }
+
+    /// <summary>Los conceptos iguales, en una sola línea.</summary>
+    public bool Agrupar { get; init; }
+
+    /// <summary>La moneda de la factura, para los conceptos. Null = la del proveedor.</summary>
+    public string? Divisa { get; init; }
+
+    /// <summary>Las unidades de la moneda por un euro. Null = el cambio del día.</summary>
+    public decimal? Cambio { get; init; }
+}
 
 /// <summary>Una línea lista para ponerla en la factura.</summary>
 /// <param name="CodigoIva">Null = el que le toque por el proveedor y el artículo.</param>
@@ -26,6 +41,12 @@ public sealed record LineaParaFacturaDto(Guid? ProductoId, string Descripcion, s
     public Guid? LineaPedidoId { get; init; }
 
     public Guid? ConceptoId { get; init; }
+
+    /// <summary>Lo pagó el proveedor por cuenta de la empresa: no lleva impuestos.</summary>
+    public bool Suplido { get; init; }
+
+    /// <summary>Los conceptos adicionales de otras compras y ventas que paga.</summary>
+    public IReadOnlyList<ConceptoDeAcreedor> Liquida { get; init; } = [];
 
     /// <summary>Es un concepto de importe fijo: se factura una sola vez, aunque de su documento se facturen más líneas después.</summary>
     public bool Fijo { get; init; }
@@ -48,14 +69,20 @@ public sealed class PrepararLineasDeFactura
     private readonly IRepositorioAlbaranes _albaranes;
     private readonly IRepositorioPedidos _pedidos;
     private readonly OrigenesDeFacturaCompra _origenes;
+    private readonly ConceptosParaFactura _conceptos;
     private readonly CabecerasDePedido _cabeceras;
 
-    public PrepararLineasDeFactura(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, OrigenesDeFacturaCompra origenes, CabecerasDePedido cabeceras) =>
-        (_albaranes, _pedidos, _origenes, _cabeceras) = (albaranes, pedidos, origenes, cabeceras);
+    public PrepararLineasDeFactura(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, OrigenesDeFacturaCompra origenes, ConceptosParaFactura conceptos, CabecerasDePedido cabeceras) =>
+        (_albaranes, _pedidos, _origenes, _conceptos, _cabeceras) = (albaranes, pedidos, origenes, conceptos, cabeceras);
 
     public async Task<Resultado<LineasParaFactura>> EjecutarAsync(Guid empresaId, PedirLineasDeFactura d, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(d);
+        if ((d.Albaranes?.Count ?? 0) + (d.Pedidos?.Count ?? 0) + (d.Lineas?.Count ?? 0) == 0 && d.Conceptos is { Count: > 0 })
+        {
+            return await _conceptos.EjecutarAsync(empresaId, d, null, ct).ConfigureAwait(false);
+        }
+
         var pedidas = await QueSeFacturaAsync(empresaId, d, ct).ConfigureAwait(false);
         if (pedidas.EsFallo)
         {
@@ -93,9 +120,10 @@ public sealed class PrepararLineasDeFactura
             documentos = conConceptos.Valor;
         }
 
-        return Resultado.Ok(new LineasParaFactura(documentos.ProveedorId, documentos.ProveedorTexto, monedas.Count == 0 ? DivisasConocidas.Euro : monedas[0].Divisa,
+        var suyas = new LineasParaFactura(documentos.ProveedorId, documentos.ProveedorTexto, monedas.Count == 0 ? DivisasConocidas.Euro : monedas[0].Divisa,
             monedas.Count > 0 && !monedas[0].EsEuro && monedas.TrueForAll(m => m.Pactado && m.Tasa == monedas[0].Tasa) ? monedas[0].PorEuro : null, documentos.CentroCosteId,
-            await _cabeceras.NombreFormaPagoAsync(documentos.FormaPagoId, ct).ConfigureAwait(false), documentos.Lineas.Select(l => LineaParaFacturaDto.De(l) with { Fijo = l.ConceptoId is { } c && fijos.Contains(c) }).ToList()));
+            await _cabeceras.NombreFormaPagoAsync(documentos.FormaPagoId, ct).ConfigureAwait(false), documentos.Lineas.Select(l => LineaParaFacturaDto.De(l) with { Fijo = l.ConceptoId is { } c && fijos.Contains(c) }).ToList());
+        return d.Conceptos is { Count: > 0 } ? await _conceptos.EjecutarAsync(empresaId, d, suyas, ct).ConfigureAwait(false) : Resultado.Ok(suyas);
     }
 
     private async Task<Resultado<IReadOnlyList<LineaFacturaCompraComando>>> QueSeFacturaAsync(Guid empresaId, PedirLineasDeFactura d, CancellationToken ct)
@@ -168,6 +196,63 @@ public sealed class PrepararLineasDeFactura
     private static Resultado<LineasParaFactura> Fallo(Error error) => Resultado.Fallo<LineasParaFactura>(error);
 }
 
+/// <summary>Prepara las líneas con las que la factura de un acreedor liquida los conceptos adicionales de otras compras y ventas.</summary>
+public sealed class ConceptosParaFactura
+{
+    private static readonly DocumentoEnMoneda Documento = new("gasto", "la factura");
+
+    private readonly IConceptosDeAcreedor _conceptos;
+    private readonly CabecerasDePedido _cabeceras;
+    private readonly MonedasDeDocumento _monedas;
+    private readonly IReloj _reloj;
+
+    public ConceptosParaFactura(IConceptosDeAcreedor conceptos, CabecerasDePedido cabeceras, MonedasDeDocumento monedas, IReloj reloj) => (_conceptos, _cabeceras, _monedas, _reloj) = (conceptos, cabeceras, monedas, reloj);
+
+    /// <summary>Los que le quedan por facturar de los últimos doce meses.</summary>
+    internal async Task<IReadOnlyList<ConceptoDeAcreedor>> PendientesAsync(Guid empresaId, Guid acreedorId, CancellationToken ct) =>
+        (await _conceptos.ListarAsync(empresaId, acreedorId, _reloj.Hoy.AddYears(-1), _reloj.Hoy, ct: ct).ConfigureAwait(false)).Where(c => c.Pendiente != 0m).ToList();
+
+    /// <param name="con">Las líneas de sus propios albaranes y pedidos, que van en la misma factura y dicen su moneda.</param>
+    internal async Task<Resultado<LineasParaFactura>> EjecutarAsync(Guid empresaId, PedirLineasDeFactura d, LineasParaFactura? con, CancellationToken ct)
+    {
+        if ((con is null ? d.ProveedorId : con.ProveedorId) is not { } id || await _cabeceras.ProveedorAsync(id, ct).ConfigureAwait(false) is not { } acreedor)
+        {
+            return Resultado.Fallo<LineasParaFactura>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
+        }
+
+        var moneda = await _monedas.ResolverAsync(Documento, empresaId, con is null ? new MonedaPedida(d.Divisa, d.Cambio) : new MonedaPedida(con.Divisa, con.Cambio), acreedor.Divisa, _reloj.Hoy, null, [], ct).ConfigureAwait(false);
+        if (moneda.EsFallo)
+        {
+            return Resultado.Fallo<LineasParaFactura>(moneda.Error);
+        }
+
+        var pedidos = d.Conceptos!.Distinct().ToList();
+        var suyos = await _conceptos.ListarAsync(empresaId, id, pedidos.Min(c => c.Fecha), pedidos.Max(c => c.Fecha), ct: ct).ConfigureAwait(false);
+        var elegidos = suyos.Where(c => c.Pendiente != 0m && pedidos.Contains(Clave(c))).ToList();
+        if (elegidos.Count < pedidos.Count)
+        {
+            return Resultado.Fallo<LineasParaFactura>(Error.Conflicto("gasto.concepto_liquidado", "Alguno de los conceptos seleccionados ya no está pendiente: actualiza la lista e inténtalo de nuevo."));
+        }
+
+        var lineas = elegidos.GroupBy(c => d.Agrupar ? (object)(c.Concepto, c.Destino) : Clave(c)).Select(g => Linea([.. g], moneda.Valor));
+        return Resultado.Ok(con is null
+            ? new LineasParaFactura(id, acreedor.Nombre, moneda.Valor.Divisa, moneda.Valor.Pactado ? moneda.Valor.PorEuro : null, null, await _cabeceras.FormaPagoHabitualAsync(empresaId, acreedor, ct).ConfigureAwait(false), lineas.ToList())
+            : con with { Lineas = [.. con.Lineas, .. lineas] });
+    }
+
+    private static LineaParaFacturaDto Linea(List<ConceptoDeAcreedor> conceptos, MonedaDocumento moneda)
+    {
+        var (primero, importe) = (conceptos[0], Redondeo.Dos(moneda.DeEuros(conceptos.Sum(c => c.Pendiente))));
+        var documentos = conceptos.Select(c => c.DocumentoId).Distinct().Count();
+        return new LineaParaFacturaDto(null, $"{primero.Concepto} · {(documentos == 1 ? primero.Documento : $"{documentos} documentos")}", null, 1m, null, importe, 0m, 0m, importe, null, null, documentos == 1 ? primero.Documento : string.Empty)
+        {
+            Suplido = primero.Destino == DestinoCargo.Suplido, Liquida = conceptos,
+        };
+    }
+
+    private static ConceptoALiquidar Clave(ConceptoDeAcreedor c) => new(c.Origen, c.DocumentoId, c.Fecha, c.Concepto, c.Destino);
+}
+
 /// <summary>Una línea de un documento con algo por facturar. Los importes, en su moneda.</summary>
 /// <param name="Importe">El de lo que queda por facturar.</param>
 /// <param name="Pedido">El número de su pedido, en la de un albarán.</param>
@@ -183,8 +268,9 @@ public sealed record DocumentoPorFacturarDto(Guid Id, string NumeroCompleto, Dat
 /// <param name="DocumentoExpedido">El que expide la empresa en lugar del proveedor: <c>ReciboCompensacion</c> o <c>Autofactura</c>. Null = la factura es suya.</param>
 /// <param name="Aviso">Por qué no se le puede registrar una factura, si no se puede.</param>
 /// <param name="Pedidos">De los pedidos, lo que no se ha recibido.</param>
+/// <param name="Conceptos">Lo que se le debe por conceptos adicionales de otras compras y ventas (portes, seguros…) de los últimos doce meses.</param>
 public sealed record InicioFacturaCompra(Guid ProveedorId, string Nombre, string? Nif, string Divisa, DeMaestro FormaPago, decimal PorcentajeIrpf, string? ClaveRetencion, string? CodigoIva, string? DocumentoExpedido,
-    string? Aviso, IReadOnlyList<DocumentoPorFacturarDto> Albaranes, IReadOnlyList<DocumentoPorFacturarDto> Pedidos);
+    string? Aviso, IReadOnlyList<DocumentoPorFacturarDto> Albaranes, IReadOnlyList<DocumentoPorFacturarDto> Pedidos, IReadOnlyList<ConceptoDeAcreedor> Conceptos);
 
 public sealed class EmpezarFacturaCompra
 {
@@ -193,10 +279,12 @@ public sealed class EmpezarFacturaCompra
     private readonly CabecerasDePedido _cabeceras;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IvaDePedido _iva;
+    private readonly ConceptosParaFactura _conceptos;
     private readonly IReloj _reloj;
 
-    public EmpezarFacturaCompra(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, ControlBloqueosTercero bloqueos, IvaDePedido iva, IReloj reloj) =>
-        (_albaranes, _pedidos, _cabeceras, _bloqueos, _iva, _reloj) = (albaranes, pedidos, cabeceras, bloqueos, iva, reloj);
+    public EmpezarFacturaCompra(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, ControlBloqueosTercero bloqueos, IvaDePedido iva, ConceptosParaFactura conceptos,
+        IReloj reloj) =>
+        (_albaranes, _pedidos, _cabeceras, _bloqueos, _iva, _conceptos, _reloj) = (albaranes, pedidos, cabeceras, bloqueos, iva, conceptos, reloj);
 
     public async Task<Resultado<InicioFacturaCompra>> EjecutarAsync(Guid empresaId, Guid proveedorId, DateOnly? fecha, CancellationToken ct = default)
     {
@@ -221,7 +309,8 @@ public sealed class EmpezarFacturaCompra
                 a.Lineas.Where(l => l.PendienteFacturar > 0m).Select(l => De(l, l.PendienteFacturar, l.SinValorar, l.PedidoId is { } p ? numeros.GetValueOrDefault(p) : null)).ToList())).Select(ConSuma).ToList(),
             pedidos.OrderBy(p => p.Fecha).ThenBy(p => p.Numero).Select(p => new DocumentoPorFacturarDto(p.Id, p.NumeroCompleto, p.Fecha, p.Referencia, p.Moneda.Divisa,
                 p.ConceptosAFacturar(p.Lineas.Where(l => l.PendienteFacturar > l.RecibidoSinFacturar).Select(l => new LineaAFacturarCompra(l, l.PendienteFacturar - l.RecibidoSinFacturar, 0m)).ToList()).Sum(c => c.Importe),
-                p.Lineas.Where(l => l.PendienteFacturar > l.RecibidoSinFacturar).Select(l => De(l, l.PendienteFacturar - l.RecibidoSinFacturar, false, null)).ToList())).Where(p => p.Lineas.Count > 0).Select(ConSuma).ToList()));
+                p.Lineas.Where(l => l.PendienteFacturar > l.RecibidoSinFacturar).Select(l => De(l, l.PendienteFacturar - l.RecibidoSinFacturar, false, null)).ToList())).Where(p => p.Lineas.Count > 0).Select(ConSuma).ToList(),
+            await _conceptos.PendientesAsync(empresaId, proveedor.Id, ct).ConfigureAwait(false)));
     }
 
     /// <summary>A sus conceptos adicionales se les suma la mercancía.</summary>

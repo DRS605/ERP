@@ -42,6 +42,8 @@ public static class RegistroServicios
         servicios.AddScoped<EncolarSalidaGastos>();
         servicios.AddScoped<DespacharSalidaGastos>();
 
+        servicios.AddScoped<IConsultaConceptosLiquidados, ConsultaConceptosLiquidados>();
+        servicios.AddScoped<ConceptosEnFacturaCompra>();
         servicios.AddScoped<LineasDeFacturaCompra>();
         servicios.AddScoped<PreparacionFacturaCompra>();
         servicios.AddScoped<RegistrarGasto>();

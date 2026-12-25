@@ -24,6 +24,17 @@ public class MovimientoTests
     }
 
     [Theory]
+    [InlineData(SentidoMovimiento.Cobro, 0.75, 0.75)]
+    [InlineData(SentidoMovimiento.Pago, 0.75, -0.75)]
+    [InlineData(SentidoMovimiento.Pago, -3.12, 3.12)]
+    public void Al_pagar_se_gana_cuando_sale_de_menos_y_al_cobrar_cuando_entra_de_mas(SentidoMovimiento sentido, decimal diferencia, decimal resultado)
+    {
+        var mov = Movimiento.Crear(Guid.NewGuid(), TipoDocumentoTesoreria.Gasto, Guid.NewGuid(), sentido, 30.25m, new DateOnly(2026, 1, 5), null, Reloj, new CobroEnDivisa("USD", 36.3m, diferencia)).Valor;
+
+        (mov.ResultadoCambio, mov.ImporteBanco).Should().Be((resultado, 30.25m + diferencia));
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(-5)]
     public void Crear_rechaza_importe_no_positivo(decimal importe)

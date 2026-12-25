@@ -71,6 +71,7 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         builder.HasIndex(m => m.TurnoCajaId).HasDatabaseName("ix_movimiento_turno_caja").HasFilter("turno_caja_id IS NOT NULL");
         builder.Ignore(m => m.EventosDominio);
         builder.Ignore(m => m.ImporteBanco);
+        builder.Ignore(m => m.ResultadoCambio);
     }
 }
 

@@ -91,6 +91,7 @@ public sealed class CorregirGasto
     {
         ArgumentNullException.ThrowIfNull(comando);
         await _unidad.BloquearAsync(Turnos.De("gasto", gastoId), ct).ConfigureAwait(false);
+        await RegistrarGasto.BloquearConceptosAsync(_unidad, empresaId, comando, ct).ConfigureAwait(false);
         if (await _gastos.ObtenerPorIdAsync(gastoId, ct).ConfigureAwait(false) is not { } gasto || gasto.EmpresaId != empresaId)
         {
             return Fallo(NoExiste);
@@ -181,7 +182,7 @@ public sealed class CorregirGasto
                 {
                     CodigoIva = codigo, PorcentajeDeducible = l.PorcentajeDeducible ?? suya.PorcentajeDeducible, ConRecargo = l.ConRecargo ?? (mismo ? suya.PorcentajeRecargo > 0m : null),
                     PorcentajeAutoliquidado = l.PorcentajeAutoliquidado ?? (mismo && ImpuestoDeLinea.EsAutoliquidada(suya.Operacion) ? suya.PorcentajeIva : null),
-                    Origen = l.Origen ?? suya.Origen, BaseReconocida = l.Origen is null ? suya.BaseReconocida : l.BaseReconocida,
+                    Liquida = l.Liquida ?? suya.Liquida.Select(ConceptoALiquidar.De).ToList(), Origen = l.Origen ?? suya.Origen, BaseReconocida = l.Origen is null ? suya.BaseReconocida : l.BaseReconocida,
                 };
             }).ToList(),
         };

@@ -1,4 +1,5 @@
 // Facturas de compra: las de proveedores y acreedores y los documentos que la empresa expide en su lugar. Sus datos, en qué están, los filtros de la lista, y la cabecera y las líneas que se escriben.
+import { claveConcepto, paraLiquidar, type ConceptoDeAcreedor, type ConceptoLiquidado } from "./conceptosAcreedor";
 import type { DocumentoExpedido } from "./documentosCompra";
 import { plazoEscrito, type PlazoEscrito } from "./facturas";
 import { hoyIso } from "./hoy";
@@ -34,6 +35,8 @@ export interface LineaFacturaCompra {
   codigoIva: string; porcentajeIva: number; porcentajeRecargo: number; operacion: OperacionCompra; porcentajeDeducible: number; noDeducible: number;
   cuenta: string | null; centroCosteId: string | null; suplido: boolean;
   origen?: OrigenLineaCompra | null;
+  /** Los conceptos adicionales de otras compras y ventas que se le pagan con ella al acreedor. */
+  liquida?: ConceptoLiquidado[];
 }
 /** Lo que suma con un mismo impuesto, en euros y, si la factura va en otra moneda, también en ella. */
 export interface DesgloseCompra {
@@ -74,11 +77,11 @@ export interface FacturaCompraEnLista {
 }
 export interface ListaFacturasCompra { facturas: FacturaCompraEnLista[]; hayMas: boolean }
 
-/** GET /compras/facturas/{id}/pagos. En euros. */
+/** GET /compras/facturas/{id}/pagos. En euros y, si la factura va en otra moneda, en la suya. */
 export interface PagosFacturaCompra {
-  total: number; pagado: number; pendiente: number; situacion: SituacionFacturaCompra;
-  vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaPagada: boolean }[];
-  pagos: { id: string; fecha: string; importe: number; metodo: string | null; remesaNumero: number | null; turnoCajaId?: string | null }[];
+  total: number; pagado: number; pendiente: number; situacion: SituacionFacturaCompra; divisa?: string; pendienteDivisa?: number | null; diferenciaCambio?: number;
+  vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; importeDivisa?: number | null; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaPagada: boolean }[];
+  pagos: { id: string; fecha: string; importe: number; importeDivisa?: number | null; /** Los euros que salieron. */ enBanco?: number; /** Positiva, ganancia. */ diferenciaCambio?: number; metodo: string | null; remesaNumero: number | null; turnoCajaId?: string | null }[];
 }
 /** GET /compras/facturas/{id}/asiento. */
 export interface AsientoFacturaCompra {
@@ -101,11 +104,14 @@ export interface ParaFacturaCompra {
   /** Por qué no se le puede registrar una factura. */
   aviso: string | null;
   albaranes: DocumentoPorFacturar[]; pedidos: DocumentoPorFacturar[];
+  /** Los conceptos adicionales de otras compras y ventas que cobra él. */
+  conceptos?: ConceptoDeAcreedor[];
 }
 /** Una línea lista para la factura (POST /compras/facturas/lineas). */
 export interface LineaParaFactura {
   productoId: string | null; descripcion: string; referenciaProveedor: string | null; cantidad: number; unidad: string | null; precioUnitario: number; descuento: number; descuento2: number; importe: number;
   codigoIva: string | null; cuenta: string | null; documento: string; lineaAlbaranId: string | null; lineaPedidoId: string | null; conceptoId: string | null; fijo?: boolean;
+  suplido?: boolean; liquida?: ConceptoDeAcreedor[];
 }
 export interface LineasParaFactura {
   proveedorId: string | null; proveedorTexto: string | null; divisa: string; cambio: number | null; centroCosteId: string | null; formaPago: { id: string | null; nombre: string | null }; lineas: LineaParaFactura[];
@@ -118,6 +124,8 @@ export interface LineaFacturaForm extends LineaEscrita {
   guardada?: LineaFacturaCompra;
   /** La del albarán o del pedido que factura, o el concepto adicional: su artículo y su unidad son los suyos. */
   origen?: { lineaAlbaranId: string | null; lineaPedidoId: string | null; conceptoId: string | null; documento: string; ruta?: string };
+  /** Los conceptos adicionales de otras compras y ventas que paga. Los de una línea ya guardada están en ella. */
+  liquida?: ConceptoLiquidado[];
   /** Lo que suma, si no es la cantidad por el precio con sus descuentos. */
   importe: number | null;
   /** El tipo al que se autoliquida una intracomunitaria o una inversión del sujeto pasivo. Vacío: el del artículo o el general. */
@@ -140,8 +148,8 @@ const sinRedondeo = (importe: number, l: Pick<LineaEscrita, "cantidad" | "precio
 export function lineaPorFacturar(l: LineaParaFactura, ruta?: string): LineaFacturaForm {
   const escrita = {
     ...lineaDeFactura(), productoId: l.productoId ?? "", descripcion: l.descripcion, referencia: txt(l.referenciaProveedor), cantidad: String(l.cantidad), unidad: txt(l.unidad), precioUnitario: precioTexto(l.precioUnitario),
-    descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva ?? "", cuenta: txt(l.cuenta), aMano: { precio: true, unidad: true, referencia: true }, enSuMoneda: true,
-    origen: { lineaAlbaranId: l.lineaAlbaranId, lineaPedidoId: l.lineaPedidoId, conceptoId: l.conceptoId, documento: l.documento, ruta },
+    descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva ?? "", cuenta: txt(l.cuenta), suplido: !!l.suplido, aMano: { precio: true, unidad: true, referencia: true }, enSuMoneda: true,
+    ...(l.liquida?.length ? { liquida: l.liquida } : { origen: { lineaAlbaranId: l.lineaAlbaranId, lineaPedidoId: l.lineaPedidoId, conceptoId: l.conceptoId, documento: l.documento, ruta } }),
   };
   return { ...escrita, importe: sinRedondeo(l.importe, escrita) };
 }
@@ -150,9 +158,15 @@ export function lineaPorFacturar(l: LineaParaFactura, ruta?: string): LineaFactu
 export function conLasDeDocumentos(lineas: LineaFacturaForm[], nuevas: LineaParaFactura[], para?: Pick<ParaFacturaCompra, "albaranes" | "pedidos"> | null): LineaFacturaForm[] {
   const rutas = new Map([...(para?.albaranes ?? []).map((a) => [a.numeroCompleto, `/albaranes-compra/${a.id}`] as const), ...(para?.pedidos ?? []).map((p) => [p.numeroCompleto, `/pedidos-compra/${p.id}`] as const)]);
   const puestos = new Set(lineas.map((l) => l.origen?.conceptoId ?? l.guardada?.origen?.conceptoId).filter(Boolean));
+  const pagados = conceptosPuestos(lineas);
   const sinUsar = (l: LineaFacturaForm) => !l.origen && !l.guardada && !l.productoId && !l.descripcion.trim() && l.precioUnitario === "";
-  return [...lineas.filter((l) => !sinUsar(l)), ...nuevas.filter((l) => !(l.fijo && puestos.has(l.conceptoId))).map((l) => lineaPorFacturar(l, rutas.get(l.documento)))];
+  return [...lineas.filter((l) => !sinUsar(l)), ...nuevas.filter((l) => !(l.fijo && puestos.has(l.conceptoId)) && !l.liquida?.some((c) => pagados.has(claveConcepto(c)))).map((l) => lineaPorFacturar(l, rutas.get(l.documento)))];
 }
+
+/** Los conceptos de otras compras y ventas que ya paga alguna línea. */
+export const conceptosPuestos = (lineas: LineaFacturaForm[]) => new Set(lineas.flatMap((l) => l.liquida ?? l.guardada?.liquida ?? []).map(claveConcepto));
+/** Cuántas cosas del proveedor hay por facturar. */
+export const cuantoPendiente = (para: ParaFacturaCompra | null) => (para ? para.albaranes.length + para.pedidos.length + (para.conceptos?.length ?? 0) : 0);
 
 /** Cuánto de una línea de un albarán o de un pedido está ya en la factura que se escribe, sin contar lo que tenía guardado: eso ya no está pendiente. */
 export const yaPuesto = (id: string, lineas: LineaFacturaForm[]) =>
@@ -179,6 +193,7 @@ export function cuerpoLineaFactura(l: LineaFacturaForm, n = 0) {
     id: l.guardada?.id ?? null, productoId: l.productoId || null, descripcion: l.descripcion.trim() || `Línea ${n + 1}`, referenciaProveedor: l.referencia.trim() || null, cantidad: Number(l.cantidad) || 0, unidad: l.unidad || null,
     precioUnitario: Number(l.precioUnitario) || 0, descuento, descuento2, importe: l.importe, codigoIva: l.codigoIva || null, porcentajeAutoliquidado: numero(l.autoliquidado), porcentajeDeducible: l.deducible.trim() === "" ? (l.guardada ? 100 : null) : numero(l.deducible),
     cuenta: l.cuenta.trim() || null, centroCosteId: l.centroCosteId || null, suplido: l.suplido, lineaAlbaranId: l.origen?.lineaAlbaranId ?? null, lineaPedidoId: l.origen?.lineaPedidoId ?? null, conceptoId: l.origen?.conceptoId ?? null,
+    liquida: l.liquida?.map(paraLiquidar) ?? null,
   };
 }
 

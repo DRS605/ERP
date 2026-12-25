@@ -2,6 +2,7 @@
 // volver al anterior.
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./cliente";
+import { identificador } from "./identificador";
 
 export const IMPRESOS = [
   { tipo: "Presupuesto", nombre: "Presupuestos", singular: "Presupuesto", series: ["Presupuesto"] },
@@ -208,7 +209,7 @@ export function elementoDe(diseno: Diseno, id: string | null): Elemento | null {
   return id === null ? null : elementosDe(diseno).find((e) => e.id === id) ?? null;
 }
 
-export const nuevoId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+export const nuevoId = () => identificador().replaceAll("-", "").slice(0, 8);
 
 const DEL_CATALOGO: Partial<Record<TipoElemento, Partial<Elemento>>> = {
   Texto: { texto: "Texto" },
