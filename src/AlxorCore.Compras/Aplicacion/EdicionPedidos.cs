@@ -270,13 +270,15 @@ public sealed class ModificarPedidoCompra
     private readonly MonedasDeDocumento _monedas;
     private readonly DecidirPedido _decidir;
     private readonly ImputacionCentros _centros;
+    private readonly CosteDeAlbaranes _coste;
     private readonly IAvisosPeticion _avisos;
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
     public ModificarPedidoCompra(IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, LineasDePedido lineas, ConceptosDeCompra conceptos, MonedasDeDocumento monedas, DecidirPedido decidir, ImputacionCentros centros,
-        IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
+        CosteDeAlbaranes coste, IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
+        _coste = coste;
         _conceptos = conceptos;
         _pedidos = pedidos;
         _cabeceras = cabeceras;
@@ -365,6 +367,7 @@ public sealed class ModificarPedidoCompra
 
         Avisar(_avisos, quedan?.Valor.Avisos ?? []);
         await AvisarSiRepetidoAsync(_pedidos, _avisos, pedido, ct).ConfigureAwait(false);
+        await _coste.DePedidoAsync(pedido, ct).ConfigureAwait(false);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _decidir.AplicarAsync(aprobacion.Valor, pedido, ct).ConfigureAwait(false);
         return Resultado.Ok(PedidoDto.Desde(pedido));

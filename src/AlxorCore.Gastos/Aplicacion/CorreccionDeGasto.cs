@@ -183,6 +183,7 @@ public sealed class CorregirGasto
                     CodigoIva = codigo, PorcentajeDeducible = l.PorcentajeDeducible ?? suya.PorcentajeDeducible, ConRecargo = l.ConRecargo ?? (mismo ? suya.PorcentajeRecargo > 0m : null),
                     PorcentajeAutoliquidado = l.PorcentajeAutoliquidado ?? (mismo && ImpuestoDeLinea.EsAutoliquidada(suya.Operacion) ? suya.PorcentajeIva : null),
                     Liquida = l.Liquida ?? suya.Liquida.Select(ConceptoALiquidar.De).ToList(), Origen = l.Origen ?? suya.Origen, BaseReconocida = l.Origen is null ? suya.BaseReconocida : l.BaseReconocida,
+                    Imputado = l.Imputa is not null || l.Suplido || l.Origen is not null || l.Liquida is { Count: > 0 } ? l.Imputado : suya.Imputa,
                 };
             }).ToList(),
         };

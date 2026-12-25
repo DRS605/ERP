@@ -844,6 +844,11 @@ $delTaller = Call POST "/compras/facturas" @{ proveedorTexto = "Talleres Huerta 
         @{ descripcion = "Revision y cambio de aceite"; cantidad = 1; precioUnitario = 186.4; codigoIva = "IVA21"; porcentajeDeducible = 50; cuenta = "622" },
         @{ descripcion = "Tasa de la ITV"; cantidad = 1; precioUnitario = 41.3; suplido = $true }) }
 Paso "facturas de compra $($dePapel.numeroCompleto), de dos albaranes y a dos vencimientos, con su original, y $($delTaller.numeroCompleto), con IVA deducible al 50 % y un suplido"
+# La descarga con plataforma que no estaba prevista se reparte entre los tres albaranes y sube el coste de su mercancia.
+$descargaCompra = Call POST "/compras/facturas" @{ proveedorId = $acreedorTba; numeroFacturaProveedor = "TBA-2198"; fechaFactura = $hoyCompras.AddDays(-3).ToString("yyyy-MM-dd"); concepto = "Descarga con plataforma"
+    lineas = @(, @{ descripcion = "Descarga con plataforma elevadora"; cantidad = 1; precioUnitario = 48; codigoIva = "IVA21"; cuenta = "624"
+        imputa = @{ reparto = "PorImporte"; albaranes = @(@($juntos.id) + @($entregasCompra | ForEach-Object { $_.id })) } }) }
+Paso "factura $($descargaCompra.numeroCompleto) de la descarga, imputada al coste de $(@($descargaCompra.lineas[0].imputa.albaranes).Count) albaranes"
 # La puesta en marcha que facturan los americanos en dolares: se paga en ellos y sale algo menos de lo que valia al registrarla.
 $puestaEnMarcha = Call POST "/compras/facturas" @{ proveedorId = $boston; numeroFacturaProveedor = "BP-10442"; fechaFactura = $hoyCompras.AddDays(-15).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-14).ToString("yyyy-MM-dd")
     concepto = "Puesta en marcha a distancia"; lineas = @(@{ descripcion = "Asistencia para la puesta en marcha de la precintadora"; cantidad = 4; precioUnitario = 95; codigoIva = "ISP"; cuenta = "623" }) }

@@ -86,6 +86,9 @@ public static class RegistroServicios
         servicios.AddScoped<ProponerFacturaPedido>();
         servicios.AddScoped<FacturarPedido>();
         servicios.AddScoped<OrigenesDeFacturaCompra>();
+        servicios.AddScoped<ImputacionesDeFactura>();
+        servicios.AddScoped<ValoracionDesdeFactura>();
+        servicios.AddScoped<CosteDeAlbaranes>();
         servicios.AddScoped<RegistrarFacturaCompra>();
         servicios.AddScoped<CorregirFacturaCompra>();
         servicios.AddScoped<PreverFacturaCompra>();

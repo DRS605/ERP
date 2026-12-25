@@ -49,10 +49,17 @@ ProveedorNif, ClaveRetencion, FormaPagoId, FechaVencimiento, Vencimientos[], Not
   proponen juntos, de la misma moneda. El precio y el IVA son los de la factura, aunque no coincidan con los del albarán.
 - **Cantidades.** Se puede facturar una parte; entre todas las facturas, no más de lo recibido o pedido
   (`gasto.cantidad_superada`). Lo recibido se factura desde su albarán antes que lo pendiente de recibir del pedido
-  (`pedido.recibido_sin_facturar`). Un albarán sin precio se valora antes de facturarlo (`albaran.sin_valorar`).
+  (`pedido.recibido_sin_facturar`). Lo recibido **sin precio** toma el de su factura (C4d): el
+  albarán queda valorado con él, y lo conserva aunque la factura se anule. La línea propuesta lo indica (`sinPrecio`). «Facturar» en el pedido sí exige
+  que el albarán esté valorado (`albaran.sin_valorar`).
 - **Conceptos adicionales.** Los de importe fijo, con la primera factura; los demás, con la mercancía sobre la que se calculan.
 - **Conceptos de otros documentos (C4d).** La factura de un transportista, una aseguradora o un agente liquida los conceptos adicionales que se le deben de ventas y compras
   ([detalle](conceptos-adicionales.md#liquidación-con-la-factura-del-acreedor-c4d)). `Liquida` en la línea: sin indicarlo al corregir, conserva los suyos; vacío, los quita.
+- **Coste de la mercancía (C4d).** La factura corrige el coste de entrada de sus albaranes, y una línea suelta (arancel, descarga, transporte) se puede imputar al de los albaranes que
+  se indiquen: `Imputa` con sus `Albaranes` (hasta 200) y su `Reparto` por importe, kilos, unidades o bultos
+  ([detalle](compras.md#coste-de-entrada-y-facturas-c4d)). No se imputan las líneas que ya vienen de un documento, los suplidos ni las que liquidan conceptos
+  (`gasto.imputacion_no_valida`); albarán ajeno o anulado, `gasto.imputacion_desconocida`; sin artículos, `gasto.imputacion_sin_articulos`; sin kilos o bultos en las fichas,
+  `gasto.reparto_sin_datos`. Sin indicar `Imputa` al corregir, la línea conserva los suyos; sin albaranes, los quita.
 - **Cabecera.** Forma de pago y centro de coste de los documentos cuando coinciden; si no, los del proveedor.
 - **Asiento.** Lo contabilizado al recibir (4009) se salda entero con lo que se factura, también si la factura viene más barata, y
   sin que quede un céntimo al facturar por partes.
@@ -281,8 +288,8 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
   recargo de equivalencia).
 - **Varios albaranes, corrección y adjuntos (C4b)**: `FacturaDeAlbaranesEndpointsTests` (factura conjunta y su anulación, por partes,
   lo que se rechaza, corrección con su asiento, mercancía recibida después, aprobación, conceptos adicionales, adjuntos, lista por
-  situación y aislamiento por empresa); `LiquidacionConceptosEndpointsTests` (la factura del acreedor de principio a fin, agrupada, en otra moneda y lo que se rechaza)
-  y `PagosDivisaEndpointsTests`; unitarios `FicheroRecibidoTests`, `SituacionFacturaCompraTests`, los de `AlbaranCompraTests` y los de
+  situación y aislamiento por empresa); `LiquidacionConceptosEndpointsTests` (la factura del acreedor de principio a fin, agrupada, en otra moneda y lo que se rechaza),
+  `PagosDivisaEndpointsTests` y `CosteDeEntradaEndpointsTests` ([coste de entrada](compras.md#coste-de-entrada-y-facturas-c4d)); unitarios `FicheroRecibidoTests`, `SituacionFacturaCompraTests`, los de `AlbaranCompraTests` y los de
   `ReversionDocumento` en su fecha.
 - **Unitarios**: cálculo de IVA soportado y retención, validaciones, anulación; modificación de datos
   no contables (y guarda de que no se modifica un anulado); contrasiento con debe/haber invertidos
@@ -305,7 +312,7 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
   contado, forma inexistente, «ya pagada», modificar fecha/forma/concepto, cambio de proveedor, cartera
   de pago y previsión).
 
-- **Pantallas (C4c)**: React `facturas-compra.test.tsx` (18): lista y filtros, alta desde albaranes y pedidos, recuperación de líneas,
+- **Pantallas (C4c)**: React `facturas-compra.test.tsx` (24): lista y filtros, alta desde albaranes y pedidos, recuperación de líneas,
   contabilización por línea, cuotas y total, vencimientos, adjuntos, corrección, anulación, pagos, recibos y autofacturas, y solo lectura.
 
 ## Interfaz
@@ -319,8 +326,8 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
 - **Nueva factura** (`/facturas-compra/nuevo`). Se elige el proveedor (de ficha, o un nombre y un NIF) o se llega con él y sus líneas desde
   «Facturar» de un pedido (`?pedidos=`) o de uno o varios albaranes (`?albaranes=`), o desde «Conceptos por acreedor» (`?conceptos=`). Pestañas:
   - **Factura**: cabecera, líneas, impuestos y totales. «Recuperar pendiente» enseña lo que el proveedor tiene por facturar: albaranes y pedidos con
-    sus conceptos adicionales, y los de otras compras y ventas que cobra él; lo recibido sin precio y lo que va en otra moneda no se puede marcar. Cada línea tiene su contabilización:
-    cuenta, centro de coste, cuota deducible y suplido. Las cuotas se ajustan a las del papel del proveedor, y vuelven a las calculadas al cambiar las
+    sus conceptos adicionales, y los de otras compras y ventas que cobra él; lo que va en otra moneda no se puede marcar, y lo recibido sin precio queda a falta de escribirlo.
+    Cada línea tiene su contabilización: cuenta, centro de coste, cuota deducible, suplido e imputación al coste de albaranes. Las cuotas se ajustan a las del papel del proveedor, y vuelven a las calculadas al cambiar las
     líneas; «Total de la factura» se contrasta al registrar.
   - **Vencimientos**: los de la forma de pago, o los que se escriban, que han de sumar el total.
   - **Documentos**: los ficheros se eligen aquí y se suben al registrar. **Notas**: las internas.

@@ -169,7 +169,9 @@ internal sealed class ConfiguracionLineaGasto : IEntityTypeConfiguration<LineaGa
         linea.Property(l => l.BaseReconocida).HasColumnName("base_reconocida").HasColumnType("numeric(14,2)").IsRequired();
         linea.Property(l => l.Liquida).HasColumnName("liquida").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(ConversionJson.Lista<ConceptoLiquidado>(), ConversionJson.ComparadorLista<ConceptoLiquidado>());
+        linea.Property(l => l.Imputa).HasColumnName("imputa_coste").HasColumnType("jsonb").HasConversion(ConversionJson.Objeto<ImputacionCoste>());
         linea.Ignore(l => l.Origen);
+        linea.Ignore(l => l.Coste);
         linea.HasIndex("gasto_id").HasDatabaseName("ix_linea_gasto_gasto");
         linea.HasIndex(l => l.ProductoId).HasDatabaseName("ix_linea_gasto_producto");
         linea.HasIndex(l => l.AlbaranId).HasDatabaseName("ix_linea_gasto_albaran");

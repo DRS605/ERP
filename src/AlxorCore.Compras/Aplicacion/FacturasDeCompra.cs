@@ -14,41 +14,61 @@ public sealed class RegistrarFacturaCompra
 {
     private readonly RegistrarGasto _registrar;
     private readonly OrigenesDeFacturaCompra _origenes;
+    private readonly ImputacionesDeFactura _imputaciones;
+    private readonly ValoracionDesdeFactura _valoracion;
+    private readonly CosteDeAlbaranes _coste;
     private readonly IUnidadDeTrabajoCompras _unidad;
 
-    public RegistrarFacturaCompra(RegistrarGasto registrar, OrigenesDeFacturaCompra origenes, IUnidadDeTrabajoCompras unidad) => (_registrar, _origenes, _unidad) = (registrar, origenes, unidad);
+    public RegistrarFacturaCompra(RegistrarGasto registrar, OrigenesDeFacturaCompra origenes, ImputacionesDeFactura imputaciones, ValoracionDesdeFactura valoracion, CosteDeAlbaranes coste, IUnidadDeTrabajoCompras unidad) =>
+        (_registrar, _origenes, _imputaciones, _valoracion, _coste, _unidad) = (registrar, origenes, imputaciones, valoracion, coste, unidad);
 
     /// <param name="solicitante">Quien la registra: si supera lo que se puede registrar sin aprobación, la pide en su nombre.</param>
     public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, RegistrarGastoComando comando, Guid solicitante, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        if (comando.Lineas?.Any(OrigenesDeFacturaCompra.ConOrigen) != true)
+        var conOrigen = comando.Lineas?.Any(OrigenesDeFacturaCompra.ConOrigen) == true;
+        if (!conOrigen && comando.Lineas?.Any(ImputacionesDeFactura.Imputa) != true)
         {
             return await _registrar.EjecutarAsync(empresaId, comando, solicitante, ct).ConfigureAwait(false);
         }
 
         // Antes de leer los documentos: lo mismo no se puede facturar dos veces a la vez.
         await _unidad.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
-        var resueltos = await _origenes.ResolverAsync(empresaId, comando.ProveedorId, comando.Lineas, ct).ConfigureAwait(false);
-        if (resueltos.EsFallo)
+        var imputada = await _imputaciones.ResolverAsync(empresaId, comando, null, ct).ConfigureAwait(false);
+        if (imputada.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(imputada.Error);
+        }
+
+        var pedida = imputada.Valor;
+        var valorados = await _valoracion.ValorarAsync(empresaId, pedida.Lineas!, ct).ConfigureAwait(false);
+        if (valorados.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(valorados.Error);
+        }
+
+        var resueltos = conOrigen ? await _origenes.ResolverAsync(empresaId, pedida.ProveedorId, pedida.Lineas!, ct).ConfigureAwait(false) : null;
+        if (resueltos is { EsFallo: true })
         {
             return Resultado.Fallo<GastoDto>(resueltos.Error);
         }
 
-        var documentos = resueltos.Valor;
-        var factura = await _registrar.EjecutarAsync(empresaId, ConSusDocumentos(comando, documentos) with { CentroCosteId = comando.CentroCosteId ?? documentos.CentroCosteId }, solicitante, documentos.DeCada, ct).ConfigureAwait(false);
+        var documentos = resueltos?.Valor;
+        var factura = documentos is null ? await _registrar.EjecutarAsync(empresaId, pedida, solicitante, ct).ConfigureAwait(false)
+            : await _registrar.EjecutarAsync(empresaId, ConSusDocumentos(pedida, documentos) with { CentroCosteId = pedida.CentroCosteId ?? documentos.CentroCosteId }, solicitante, documentos.DeCada, ct).ConfigureAwait(false);
         if (factura.EsFallo)
         {
             return factura;
         }
 
-        if (documentos.Facturar(factura.Valor.Id) is { EsFallo: true } no)
+        if (documentos?.Facturar(factura.Valor.Id) is { EsFallo: true } no)
         {
             return Resultado.Fallo<GastoDto>(no.Error);
         }
 
         // La factura ya está registrada: sus documentos tienen que saberlo aunque quien lo pidió haya dejado de esperar.
-        await _unidad.GuardarCambiosAsync(CancellationToken.None).ConfigureAwait(false);
+        await _coste.AjustarAsync(empresaId, factura.Valor, documentos?.Albaranes ?? [], CancellationToken.None).ConfigureAwait(false);
+        await _valoracion.GuardarAsync(empresaId, valorados.Valor, CancellationToken.None).ConfigureAwait(false);
         return factura;
     }
 
@@ -70,10 +90,14 @@ public sealed class CorregirFacturaCompra
     private readonly OrigenesDeFacturaCompra _origenes;
     private readonly IRepositorioAlbaranes _albaranes;
     private readonly IRepositorioPedidos _pedidos;
+    private readonly ImputacionesDeFactura _imputaciones;
+    private readonly ValoracionDesdeFactura _valoracion;
+    private readonly CosteDeAlbaranes _coste;
     private readonly IUnidadDeTrabajoCompras _unidad;
 
-    public CorregirFacturaCompra(CorregirGasto corregir, IConsultaGastos gastos, OrigenesDeFacturaCompra origenes, IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, IUnidadDeTrabajoCompras unidad) =>
-        (_corregir, _gastos, _origenes, _albaranes, _pedidos, _unidad) = (corregir, gastos, origenes, albaranes, pedidos, unidad);
+    public CorregirFacturaCompra(CorregirGasto corregir, IConsultaGastos gastos, OrigenesDeFacturaCompra origenes, IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, ImputacionesDeFactura imputaciones,
+        ValoracionDesdeFactura valoracion, CosteDeAlbaranes coste, IUnidadDeTrabajoCompras unidad) =>
+        (_corregir, _gastos, _origenes, _albaranes, _pedidos, _imputaciones, _valoracion, _coste, _unidad) = (corregir, gastos, origenes, albaranes, pedidos, imputaciones, valoracion, coste, unidad);
 
     /// <param name="comando">La factura entera, como ha de quedar. Una línea con su <c>Id</c> sigue viniendo del mismo documento.</param>
     public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, Guid facturaId, RegistrarGastoComando comando, Guid solicitante, CancellationToken ct = default)
@@ -85,16 +109,28 @@ public sealed class CorregirFacturaCompra
             return Fallo(ObtenerFacturaCompra.NoExiste);
         }
 
-        var pedida = ConSuOrigen(comando, actual);
+        var imputada = await _imputaciones.ResolverAsync(empresaId, ConSuOrigen(comando, actual), actual, ct).ConfigureAwait(false);
+        if (imputada.EsFallo)
+        {
+            return Fallo(imputada.Error);
+        }
+
+        var pedida = imputada.Valor;
+        var albaranes = await _albaranes.ListarPorGastoAsync(empresaId, facturaId, ct).ConfigureAwait(false);
         if (QueFactura(pedida.Lineas ?? []).SetEquals(QueFactura(actual)))
         {
             // Sin el origen, cada línea conserva el que tiene.
             var iguales = pedida.Lineas?.Select(l => l with { LineaAlbaranId = null, LineaPedidoId = null, ConceptoId = null }).ToList();
-            return await _corregir.EjecutarAsync(empresaId, facturaId, pedida with { Lineas = iguales }, solicitante, ct: ct).ConfigureAwait(false);
+            var igual = await _corregir.EjecutarAsync(empresaId, facturaId, pedida with { Lineas = iguales }, solicitante, ct: ct).ConfigureAwait(false);
+            if (!igual.EsFallo)
+            {
+                await AjustarYGuardarAsync(empresaId, igual.Valor, albaranes, []).ConfigureAwait(false);
+            }
+
+            return igual;
         }
 
         var pedidos = (await _pedidos.ListarPorGastoAsync(facturaId, ct).ConfigureAwait(false)).Where(p => p.EmpresaId == empresaId).ToList();
-        var albaranes = await _albaranes.ListarPorGastoAsync(empresaId, facturaId, ct).ConfigureAwait(false);
         if (NoSePuedeVolverAAnotar(actual, pedidos, albaranes) is { } impide)
         {
             return Fallo(impide);
@@ -104,6 +140,12 @@ public sealed class CorregirFacturaCompra
         foreach (var albaran in albaranes)
         {
             albaran.LiberarGasto(facturaId);
+        }
+
+        var valorados = await _valoracion.ValorarAsync(empresaId, pedida.Lineas ?? [], ct).ConfigureAwait(false);
+        if (valorados.EsFallo)
+        {
+            return Fallo(valorados.Error);
         }
 
         var resueltos = await _origenes.ResolverAsync(empresaId, pedida.ProveedorId, pedida.Lineas ?? [], ct).ConfigureAwait(false);
@@ -124,8 +166,15 @@ public sealed class CorregirFacturaCompra
             return Fallo(no.Error);
         }
 
-        await _unidad.GuardarCambiosAsync(CancellationToken.None).ConfigureAwait(false);
+        await AjustarYGuardarAsync(empresaId, corregida.Valor, albaranes.Concat(documentos.Albaranes), valorados.Valor).ConfigureAwait(false);
         return corregida;
+    }
+
+    // La factura ya está corregida: sus documentos tienen que saberlo aunque quien lo pidió haya dejado de esperar.
+    private async Task AjustarYGuardarAsync(Guid empresaId, GastoDto factura, IEnumerable<AlbaranCompra> albaranes, IReadOnlyList<AlbaranValorado> valorados)
+    {
+        await _coste.AjustarAsync(empresaId, factura, albaranes, CancellationToken.None).ConfigureAwait(false);
+        await _valoracion.GuardarAsync(empresaId, valorados, CancellationToken.None).ConfigureAwait(false);
     }
 
     private static RegistrarGastoComando ConSuOrigen(RegistrarGastoComando comando, GastoDto actual)
@@ -172,13 +221,25 @@ public sealed class PreverFacturaCompra
 {
     private readonly CalcularGasto _calcular;
     private readonly OrigenesDeFacturaCompra _origenes;
+    private readonly ImputacionesDeFactura _imputaciones;
+    private readonly ValoracionDesdeFactura _valoracion;
+    private readonly IConsultaGastos _gastos;
 
-    public PreverFacturaCompra(CalcularGasto calcular, OrigenesDeFacturaCompra origenes) => (_calcular, _origenes) = (calcular, origenes);
+    public PreverFacturaCompra(CalcularGasto calcular, OrigenesDeFacturaCompra origenes, ImputacionesDeFactura imputaciones, ValoracionDesdeFactura valoracion, IConsultaGastos gastos) =>
+        (_calcular, _origenes, _imputaciones, _valoracion, _gastos) = (calcular, origenes, imputaciones, valoracion, gastos);
 
     /// <param name="facturaId">La que se corrige. Null = una nueva.</param>
     public async Task<Resultado<GastoCalculado>> EjecutarAsync(Guid empresaId, Guid? facturaId, RegistrarGastoComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+        var actual = facturaId is { } suya && comando.Lineas?.Any(l => l.Imputa is not null) == true ? await _gastos.ObtenerAsync(suya, ct).ConfigureAwait(false) : null;
+        var imputada = await _imputaciones.ResolverAsync(empresaId, comando, actual, ct).ConfigureAwait(false);
+        if (imputada.EsFallo)
+        {
+            return Resultado.Fallo<GastoCalculado>(imputada.Error);
+        }
+
+        comando = imputada.Valor;
 
         // En una que se corrige, lo que ya factura de cada documento se comprueba al guardar: aquí, solo las líneas que se le añaden.
         var lineas = comando.Lineas ?? [];
@@ -186,6 +247,11 @@ public sealed class PreverFacturaCompra
         if (nuevas.Count == 0)
         {
             return await _calcular.EjecutarAsync(empresaId, facturaId, comando, ct: ct).ConfigureAwait(false);
+        }
+
+        if (await _valoracion.ValorarAsync(empresaId, nuevas, ct).ConfigureAwait(false) is { EsFallo: true } noSeValora)
+        {
+            return Resultado.Fallo<GastoCalculado>(noSeValora.Error);
         }
 
         var documentos = await _origenes.ResolverAsync(empresaId, comando.ProveedorId, nuevas, ct).ConfigureAwait(false);

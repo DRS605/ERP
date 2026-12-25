@@ -192,21 +192,23 @@ public sealed record MarcarPedidoEnviadoComando(ViaEnvioPedido Via, string? Dest
 public sealed class SeguimientoPedidos
 {
     private readonly IRepositorioPedidos _pedidos;
+    private readonly CosteDeAlbaranes _coste;
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public SeguimientoPedidos(IRepositorioPedidos pedidos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
+    public SeguimientoPedidos(IRepositorioPedidos pedidos, CosteDeAlbaranes coste, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
+        _coste = coste;
         _pedidos = pedidos;
         _unidad = unidad;
         _reloj = reloj;
     }
 
     public Task<Resultado<PedidoDto>> CerrarPendienteAsync(Guid empresaId, Guid id, PendienteDePedidoComando? comando, CancellationToken ct = default) =>
-        CambiarAsync(empresaId, id, p => Anotando(p, p.CerrarPendiente(comando?.LineaIds, comando?.Motivo)), ct);
+        CambiarAsync(empresaId, id, p => Anotando(p, p.CerrarPendiente(comando?.LineaIds, comando?.Motivo)), ct, otraMercancia: true);
 
     public Task<Resultado<PedidoDto>> ReabrirPendienteAsync(Guid empresaId, Guid id, PendienteDePedidoComando? comando, CancellationToken ct = default) =>
-        CambiarAsync(empresaId, id, p => Anotando(p, p.ReabrirPendiente(comando?.LineaIds)), ct);
+        CambiarAsync(empresaId, id, p => Anotando(p, p.ReabrirPendiente(comando?.LineaIds)), ct, otraMercancia: true);
 
     public Task<Resultado<PedidoDto>> MarcarEnviadoAsync(Guid empresaId, Guid id, MarcarPedidoEnviadoComando comando, CancellationToken ct = default)
     {
@@ -237,7 +239,7 @@ public sealed class SeguimientoPedidos
         return hecho;
     }
 
-    private async Task<Resultado<PedidoDto>> CambiarAsync(Guid empresaId, Guid id, Func<PedidoCompra, Resultado> accion, CancellationToken ct)
+    private async Task<Resultado<PedidoDto>> CambiarAsync(Guid empresaId, Guid id, Func<PedidoCompra, Resultado> accion, CancellationToken ct, bool otraMercancia = false)
     {
         await _unidad.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
         if (await _pedidos.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } pedido || pedido.EmpresaId != empresaId)
@@ -248,6 +250,11 @@ public sealed class SeguimientoPedidos
         if (accion(pedido) is { EsFallo: true } no)
         {
             return Resultado.Fallo<PedidoDto>(no.Error);
+        }
+
+        if (otraMercancia)
+        {
+            await _coste.DePedidoAsync(pedido, ct).ConfigureAwait(false);
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);

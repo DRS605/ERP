@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from
 import type { Articulo } from "../lib/articulos";
 import { textoCentro, type CentroCoste } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
+import { REPARTOS_CARGO } from "../lib/cargosVenta";
 import { ORIGENES, type ConceptoLiquidado } from "../lib/conceptosAcreedor";
 import { describirCuenta, type CuentaElegible } from "../lib/cuentasContables";
-import { importeDeFactura, lineaDeFactura, seAutoliquida, type FacturaCompra, type LineaFacturaCompra, type LineaFacturaForm } from "../lib/facturasCompra";
+import { importeDeFactura, imputacionDe, lineaDeFactura, seAutoliquida, seImputa, type FacturaCompra, type ImputacionCoste, type LineaFacturaCompra, type LineaFacturaForm } from "../lib/facturasCompra";
 import { cantidad } from "../lib/format";
 import { etiquetaCorta, impuestosDeCompra, nombreImpuesto } from "../lib/impuestos";
 import { useDinero, useMonedaEnUso } from "../lib/moneda";
@@ -16,6 +17,7 @@ import { BuscadorArticulo } from "./BuscadorArticulo";
 import { SelectorCentroCoste } from "./CentroCoste";
 import { Enlace } from "./Enlace";
 import { Campo } from "./Ficha";
+import { ImputarAlbaranes } from "./ImputarAlbaranes";
 import { MalDescuento, PrecioDeLinea, UnidadDeLinea, useNotasDePrecio } from "./LineasCompra";
 
 const COLUMNAS = 7;
@@ -55,7 +57,10 @@ export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId,
   const [busquedas, setBusquedas] = useState(0);
   const [ultima, setUltima] = useState("");
   const [habituales, setHabituales] = useState(false);
+  const [imputando, setImputando] = useState<LineaFacturaForm | null>(null);
   const deCompra = useMemo(() => impuestosDeCompra(iva.impuestos), [iva.impuestos]);
+  // Los albaranes de esta factura: un gasto suelto de ella suele ser de su mercancía.
+  const suyos = useMemo(() => [...new Set(lineas.flatMap((l) => l.guardada?.origen?.albaranId ?? (l.origen?.ruta?.startsWith("/albaranes-compra/") ? l.origen.ruta.slice("/albaranes-compra/".length) : [])))], [lineas]);
   const calculadas = prevista?.lineas.length === lineas.length ? prevista.lineas : null;
   const codigos = lineas.map((l, i) => l.codigoIva || calculadas?.[i].codigoIva || ivaDeLineaCompra(l, articuloDe(l), iva));
   const enSuMoneda = (a: ProductoCompra): ProductoCompra => (moneda.aplicado === 1 ? a : { ...a, precioCompra: moneda.aplicado ? (a.precioCompra ?? 0) * moneda.aplicado : undefined });
@@ -81,13 +86,17 @@ export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId,
               <tr><th>Artículo o concepto</th><th className="num">Cantidad</th><th className="num">Precio</th><th className="num">Dto. %</th><th>{nombreImpuesto(codigos)}</th><th className="num">Base</th><th aria-label="Acciones" /></tr>
             </thead>
             {lineas.map((l, i) => (
-              <Linea key={l.clave} linea={l} n={i + 1} articulo={articuloDe(l)} nueva={l.clave === ultima} unidades={unidades} proveedorId={proveedorId} dia={dia} codigoIva={codigos[i]} impuestos={deCompra} calculada={calculadas?.[i]} centros={centros} plan={plan}
+              <Linea key={l.clave} linea={l} n={i + 1} articulo={articuloDe(l)} nueva={l.clave === ultima} unidades={unidades} proveedorId={proveedorId} dia={dia} codigoIva={codigos[i]} impuestos={deCompra} calculada={calculadas?.[i]} centros={centros} plan={plan} onImputar={() => setImputando(l)}
                 onCambio={(como) => onCambio((antes) => antes.map((x) => (x.clave === l.clave ? como(x) : x)))} onQuitar={() => onCambio((antes) => antes.filter((x) => x.clave !== l.clave))} />
             ))}
           </table>
         </div>
       )}
       <datalist id="lf_plan">{["6", "2", "3", "5"].flatMap((g) => plan.filter((c) => c.codigo.startsWith(g))).map((c) => <option key={c.codigo} value={c.codigo}>{c.nombre}</option>)}</datalist>
+      {imputando && (
+        <ImputarAlbaranes linea={imputando.descripcion.trim() || `Línea ${lineas.findIndex((x) => x.clave === imputando.clave) + 1}`} valor={imputacionDe(imputando) ?? undefined} suyos={suyos} onCerrar={() => setImputando(null)}
+          onAceptar={(imputa) => { onCambio((antes) => antes.map((x) => (x.clave === imputando.clave ? { ...x, imputa } : x))); setImputando(null); }} />
+      )}
       {habituales && (
         <ArticulosHabituales documento="factura" proveedorId={proveedorId} puestos={lineas.map((l) => l.productoId)} onCerrar={() => setHabituales(false)}
           onAnadir={(suyos) => {
@@ -100,15 +109,16 @@ export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId,
 }
 
 /** Tiene algo puesto que no es lo de siempre: se ve sin tener que abrirlo. */
-const conSuContabilidad = (l: LineaFacturaForm) => !!(l.cuenta || l.centroCosteId || l.deducible.trim() || l.suplido);
+const conSuContabilidad = (l: LineaFacturaForm) => !!(l.cuenta || l.centroCosteId || l.deducible.trim() || l.suplido || imputacionDe(l));
 
-function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codigoIva, impuestos, calculada, centros, plan, onCambio, onQuitar }: {
+function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codigoIva, impuestos, calculada, centros, plan, onImputar, onCambio, onQuitar }: {
   linea: LineaFacturaForm; n: number; articulo: ProductoCompra | undefined; nueva: boolean; unidades: UnidadMedida[]; proveedorId: string; dia: string; codigoIva: string; impuestos: ReglaIvaCompra["impuestos"];
-  calculada: LineaFacturaCompra | undefined; centros: CentroCoste[]; plan: CuentaElegible[]; onCambio: (cambio: (l: LineaFacturaForm) => LineaFacturaForm) => void; onQuitar: () => void;
+  calculada: LineaFacturaCompra | undefined; centros: CentroCoste[]; plan: CuentaElegible[]; onImputar: () => void; onCambio: (cambio: (l: LineaFacturaForm) => LineaFacturaForm) => void; onQuitar: () => void;
 }) {
   const { divisa, aplicado } = useMonedaEnUso();
   const { dinero } = useDinero();
   const [abierta, setAbierta] = useState(() => conSuContabilidad(l));
+  const imputada = imputacionDe(l);
   const origen = l.origen ?? l.guardada?.origen;
   const deDocumento = !!origen;
   const concepto = !!origen?.conceptoId;
@@ -125,6 +135,7 @@ function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codig
   const dePrecio = useNotasDePrecio(l, proveedorId !== "", onCambio);
   const notas = [
     leerDescuento(l.descuento) === null && <MalDescuento key="dto" />,
+    l.origen?.lineaAlbaranId && l.precioUnitario === "" && <span key="sinprecio" className="mal">Albarán sin precio.</span>,
     ...(deDocumento ? [] : dePrecio),
     autoliquida && <span key="isp">Impuesto autoliquidado al {cantidad(calculada!.porcentajeIva)} %.</span>,
   ].filter(Boolean);
@@ -185,15 +196,36 @@ function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codig
                 </label>
               )}
               {!l.productoId && !deDocumento && (
-                <label className="casilla"><input type="checkbox" checked={l.suplido} onChange={(e) => poner({ suplido: e.target.checked, ...(e.target.checked && { codigoIva: "", deducible: "" }) })} /> Suplido</label>
+                <label className="casilla"><input type="checkbox" checked={l.suplido} onChange={(e) => poner({ suplido: e.target.checked, ...(e.target.checked && { codigoIva: "", deducible: "", imputa: undefined }) })} /> Suplido</label>
+              )}
+              {seImputa(l) && (
+                <label>Imputación al coste
+                  <button type="button" className="btn small secondary" aria-label={`Imputación al coste de ${nombre}`} onClick={onImputar}>{imputada ? resumenImputacion(imputada) : "Seleccionar albaranes"}</button>
+                </label>
               )}
             </div>
+            {imputada && seImputa(l) && <Imputada imputacion={imputada} />}
             {nombreCuenta && <span className={/no existe/.test(nombreCuenta) ? "mal" : undefined}>{l.cuenta.trim()} · {nombreCuenta}.</span>}
           </td>
         </tr>
       )}
       {notas.length > 0 && <tr className="notas-linea"><td colSpan={COLUMNAS}>{notas}</td></tr>}
     </tbody>
+  );
+}
+
+const comoSeReparte = (i: ImputacionCoste) => (REPARTOS_CARGO.find((r) => r.valor === i.reparto)?.nombre ?? "").replace("Repartido por", "por");
+const resumenImputacion = (i: ImputacionCoste) => `${i.albaranes.length} ${i.albaranes.length === 1 ? "albarán" : "albaranes"} · ${comoSeReparte(i)}`;
+
+/** Los albaranes a cuyo coste de entrada se carga una línea. */
+function Imputada({ imputacion: i }: { imputacion: ImputacionCoste }) {
+  const [todos, setTodos] = useState(false);
+  const vistos = todos ? i.albaranes : i.albaranes.slice(0, A_LA_VISTA);
+  return (
+    <span className="dato-menor">Imputado al coste {comoSeReparte(i)}:{" "}
+      {vistos.map((a, n) => <span key={a.id}>{n > 0 && ", "}<Enlace a={`/albaranes-compra/${a.id}`} className="mono entero">{a.numero}</Enlace></span>)}
+      {vistos.length < i.albaranes.length && <> <button type="button" className="enlace" onClick={() => setTodos(true)}>y {i.albaranes.length - vistos.length} más</button></>}
+    </span>
   );
 }
 
@@ -235,6 +267,7 @@ export function LineasFacturaLeidas({ factura: f, centros, plan }: { factura: Fa
                     {l.referenciaProveedor && <span className="dato-menor">Ref. proveedor <span className="mono">{l.referenciaProveedor}</span></span>}
                     {x?.documento && <span className="dato-menor">{ruta ? <Enlace a={ruta} className="mono">{x.documento}</Enlace> : <span className="mono">{x.documento}</span>}</span>}
                     {!!l.liquida?.length && <span className="dato-menor"><DocumentosPagados conceptos={l.liquida} /></span>}
+                    {!!l.imputa?.albaranes.length && <Imputada imputacion={l.imputa} />}
                     {contable && <span className="dato-menor">{contable}</span>}
                   </div>
                 </td>

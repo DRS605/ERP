@@ -79,6 +79,9 @@ public sealed record DatosLineaGasto(string? Descripcion, decimal Cantidad, deci
 
     /// <summary>Los conceptos adicionales de ventas y compras que se le pagan con ella a su acreedor.</summary>
     public IReadOnlyList<ConceptoLiquidado> Liquida { get; init; } = [];
+
+    /// <summary>Los albaranes de compra a cuyo coste se carga. Null = a ninguno.</summary>
+    public ImputacionCoste? Imputa { get; init; }
 }
 
 /// <summary>Una línea de una factura de compra.</summary>
@@ -161,6 +164,12 @@ public sealed class LineaGasto : EntidadBase<Guid>
     /// <summary>Los conceptos adicionales de ventas y compras que se le pagan con ella a su acreedor.</summary>
     public IReadOnlyList<ConceptoLiquidado> Liquida { get; private set; } = [];
 
+    /// <summary>Los albaranes de compra a cuyo coste se carga. Null = a ninguno.</summary>
+    public ImputacionCoste? Imputa { get; private set; }
+
+    /// <summary>Lo que cuesta de verdad, en euros: su base y los impuestos que no se deducen.</summary>
+    public decimal Coste => Base + NoDeducible;
+
     public OrigenLineaGasto? Origen => AlbaranId is null && PedidoId is null ? null : new(AlbaranId, LineaAlbaranId, PedidoId, LineaPedidoId, ConceptoId, OrigenDocumento);
 
     internal static Error? NoValida(DatosLineaGasto d) =>
@@ -194,7 +203,7 @@ public sealed class LineaGasto : EntidadBase<Guid>
         (AlbaranId, LineaAlbaranId, PedidoId, LineaPedidoId, ConceptoId) = (d.Origen?.AlbaranId, d.Origen?.LineaAlbaranId, d.Origen?.PedidoId, d.Origen?.LineaPedidoId, d.Origen?.ConceptoId);
         OrigenDocumento = Limpio(d.Origen?.Documento) is { } documento ? documento[..Math.Min(documento.Length, LongitudMaximaDocumento)] : null;
         BaseReconocida = d.BaseReconocida;
-        Liquida = [.. d.Liquida];
+        (Liquida, Imputa) = ([.. d.Liquida], d.Imputa);
     }
 
     /// <summary>Lo que suma una cantidad a ese precio con sus descuentos, igual que en el pedido y en el albarán.</summary>

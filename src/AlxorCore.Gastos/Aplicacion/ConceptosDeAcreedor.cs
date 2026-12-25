@@ -44,6 +44,13 @@ public interface IConsultaConceptosLiquidados
     Task<IReadOnlyList<LiquidacionDeConcepto>> ListarAsync(Guid empresaId, Guid? acreedorId, IReadOnlyCollection<Guid> documentos, CancellationToken ct = default);
 }
 
+/// <summary>Las facturas de compra que cuentan en el coste de una mercancía sin facturarla.</summary>
+public interface IConsultaFacturasEnElCoste
+{
+    /// <summary>Las que liquidan un concepto adicional de ese albarán de compra o le imputan una de sus líneas. Sin las anuladas.</summary>
+    Task<IReadOnlyList<Guid>> DelAlbaranAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default);
+}
+
 /// <summary>Comprueba los conceptos que liquida una factura de compra: son de su acreedor y están pendientes.</summary>
 public sealed class ConceptosEnFacturaCompra
 {

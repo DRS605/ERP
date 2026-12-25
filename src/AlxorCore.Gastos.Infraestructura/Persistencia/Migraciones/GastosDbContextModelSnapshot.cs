@@ -412,6 +412,10 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("importe");
 
+                    b.Property<string>("Imputa")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("imputa_coste");
+
                     b.Property<Guid?>("LineaAlbaranId")
                         .HasColumnType("uuid")
                         .HasColumnName("linea_albaran_id");

@@ -43,6 +43,7 @@ public static class RegistroServicios
         servicios.AddScoped<DespacharSalidaGastos>();
 
         servicios.AddScoped<IConsultaConceptosLiquidados, ConsultaConceptosLiquidados>();
+        servicios.AddScoped<IConsultaFacturasEnElCoste, ConsultaFacturasEnElCoste>();
         servicios.AddScoped<ConceptosEnFacturaCompra>();
         servicios.AddScoped<LineasDeFacturaCompra>();
         servicios.AddScoped<PreparacionFacturaCompra>();

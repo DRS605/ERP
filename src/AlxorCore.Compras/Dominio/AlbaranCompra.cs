@@ -197,6 +197,9 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
     /// <summary>Lo que cada factura de compra facturó de él.</summary>
     public IReadOnlyList<FacturacionAlbaranCompra> Facturaciones => _facturaciones;
 
+    /// <summary>Lo que cada factura de compra suma o resta al coste previsto de sus líneas.</summary>
+    public IReadOnlyList<AjusteDeCoste> AjustesDeCoste { get; private set; } = [];
+
     /// <summary>Los pedidos de los que trae mercancía, en el orden de sus líneas.</summary>
     public IReadOnlyList<Guid> PedidoIds => Lineas.Select(l => l.PedidoId).OfType<Guid>().Distinct().ToList();
 
@@ -211,6 +214,27 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
 
     /// <summary>Lo que suma sin IVA y en su moneda: las líneas y los conceptos adicionales que van aparte.</summary>
     public decimal Total => Redondeo.Dos(NetoLineas + ConceptosAparte.Sum(c => c.Importe));
+
+    /// <summary>Lo que cuesta cada unidad de una línea, en euros: lo previsto al recibirla y lo que han traído después las facturas. Null = aún no se sabe el precio.</summary>
+    public decimal? CosteDeEntrada(LineaAlbaran linea)
+    {
+        ArgumentNullException.ThrowIfNull(linea);
+        return linea.SinValorar ? null : Math.Max(0m, (linea.CosteUnitario * Cambio) + (AjustesDeCoste.Where(a => a.LineaId == linea.Id).Sum(a => a.Importe) / linea.Cantidad));
+    }
+
+    /// <summary>Pone los ajustes de coste que tiene ahora en lugar de los de antes.</summary>
+    /// <returns>Si han cambiado.</returns>
+    public bool AjustarCoste(IReadOnlyList<AjusteDeCoste> ajustes)
+    {
+        ArgumentNullException.ThrowIfNull(ajustes);
+        if (ajustes.SequenceEqual(AjustesDeCoste))
+        {
+            return false;
+        }
+
+        AjustesDeCoste = [.. ajustes];
+        return true;
+    }
 
     /// <summary>¿Lo ha facturado ya el proveedor? Uno de importe fijo no se vuelve a facturar.</summary>
     public bool ConceptoFacturado(Guid conceptoId) => _facturaciones.Exists(f => f.ConceptoId == conceptoId);
@@ -546,6 +570,7 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
         }
 
         _facturaciones.Clear();
+        AjustesDeCoste = [];
         (Estado, MotivoCierre, CerradoEn) = (EstadoAlbaranCompra.Anulado, Limpio(motivo), ahora);
         return Resultado.Ok();
     }

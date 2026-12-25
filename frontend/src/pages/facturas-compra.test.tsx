@@ -151,7 +151,7 @@ describe("Factura de compra nueva", () => {
     expect(screen.getByText("Factura FC2026/00001 registrada.")).toBeInTheDocument();
   });
 
-  it("recupera líneas de varios albaranes y pedidos; lo recibido sin precio y lo que va en otra moneda, no", async () => {
+  it("recupera líneas de varios albaranes y pedidos; lo que va en otra moneda, no", async () => {
     recuperadas = lineasParaFactura([
       lineaParaFactura("Cajas", "AC2026/00001", { cantidad: 6, importe: 72.6, lineaAlbaranId: "la1" }), lineaParaFactura("Palés", "PC2026/00001", { cantidad: 3, precioUnitario: 9, importe: 27, lineaPedidoId: "lp1" }),
       lineaParaFactura("Portes", "AC2026/00001", { cantidad: 1, precioUnitario: 40, importe: 40, conceptoId: "k1", fijo: true, cuenta: "624" }),
@@ -161,7 +161,6 @@ describe("Factura de compra nueva", () => {
     pulsar("Recuperar pendiente");
     let dialogo = await screen.findByRole("dialog");
     expect(within(dialogo).getByRole("row", { name: /Precinto/ })).toHaveTextContent("Sin precio");
-    expect(within(dialogo).queryByLabelText("Seleccionar Precinto")).toBeNull();
     fireEvent.change(within(dialogo).getByLabelText("Cantidad facturada de Cajas"), { target: { value: "6" } });
     fireEvent.click(within(dialogo).getByLabelText("Seleccionar Palés"));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir a la factura" }));
@@ -186,6 +185,53 @@ describe("Factura de compra nueva", () => {
     expect(screen.getAllByRole("row", { name: /Portes|AC2026/ }).filter((x) => x.textContent?.includes("40,00"))).toHaveLength(1);
     pulsar(/^Registrar factura/);
     await waitFor(() => expect(mandado(post, "/compras/facturas").lineas.map((l) => [l.lineaAlbaranId, l.lineaPedidoId, l.conceptoId, l.cantidad])).toEqual([["la1", null, null, 6], [null, "lp1", null, 3], [null, null, "k1", 1], ["la1", null, null, 4]]));
+  });
+
+  it("lo recibido sin precio se valora con el de la factura", async () => {
+    recuperadas = lineasParaFactura([lineaParaFactura("Precinto", "AC2026/00001", { cantidad: 4, precioUnitario: 0, importe: 0, lineaAlbaranId: "la2", sinPrecio: true })]);
+    montar("/facturas-compra/nuevo?proveedor=pr4&albaranes=ac1", { "/compras/facturas/nueva": paraFacturaCompra({ albaranes: [ALBARAN] }) });
+    expect(await screen.findByLabelText("Precio de Precinto")).toHaveValue(null);
+    expect(screen.getByText("Albarán sin precio.")).toBeInTheDocument();
+    escribir("Nº de factura del proveedor", "F-5");
+    pulsar(/^Registrar factura/);
+    expect(await screen.findByText("Línea 1: indica el precio de «Precinto».")).toBeInTheDocument();
+    escribir("Precio de Precinto", "1.8");
+    expect(screen.queryByText("Albarán sin precio.")).toBeNull();
+    pulsar(/^Registrar factura/);
+    await waitFor(() => expect(mandado(post, "/compras/facturas").lineas).toMatchObject([{ lineaAlbaranId: "la2", cantidad: 4, precioUnitario: 1.8, imputa: null }]));
+  });
+
+  it("un gasto suelto se imputa al coste de los albaranes que se seleccionen", async () => {
+    const albaranes = [["ac1", "AC2026/00001"], ["ac2", "AC2026/00002"], ["ac3", "AC2026/00003"]].map(([id, numeroCompleto], i) => resumenAlbaranCompra(albaranCompra({ id, numeroCompleto, estado: i === 2 ? "Anulado" : "PendienteFacturar" })));
+    recuperadas = lineasParaFactura([lineaParaFactura("Cajas", "AC2026/00002", { cantidad: 6, importe: 72.6, lineaAlbaranId: "la9" })]);
+    montar("/facturas-compra/nuevo?proveedor=pr4&albaranes=ac2", {
+      "/compras/facturas/nueva": paraFacturaCompra({ albaranes: [documentoPorFacturar("ac2", "AC2026/00002", [lineaPorFacturarse("la9", "Cajas")])] }), "/compras/albaranes": { albaranes, hayMas: false },
+    });
+    await screen.findByLabelText("Cantidad de Cajas");
+    // La mercancía de un albarán ya es su coste.
+    pulsar("Contabilización de Cajas");
+    expect(screen.queryByRole("button", { name: "Imputación al coste de Cajas" })).toBeNull();
+    pulsar("Línea sin artículo");
+    escribir("Descripción de la línea 2", "Descarga");
+    escribir("Cantidad de Descarga", "1");
+    escribir("Precio de Descarga", "45");
+    pulsar("Contabilización de Descarga");
+    // Un suplido no es coste de la empresa.
+    fireEvent.click(screen.getByLabelText("Suplido"));
+    expect(screen.queryByRole("button", { name: "Imputación al coste de Descarga" })).toBeNull();
+    fireEvent.click(screen.getByLabelText("Suplido"));
+    pulsar("Imputación al coste de Descarga");
+    const dialogo = await screen.findByRole("dialog", { name: "Imputación al coste de entrada" });
+    await within(dialogo).findByText("AC2026/00001");
+    // Los de la propia factura, primero; los anulados, no.
+    expect(within(dialogo).getAllByRole("row").slice(1).map((f) => f.textContent?.slice(0, 12))).toEqual(["AC2026/00002", "AC2026/00001"]);
+    for (const x of ["AC2026/00002", "AC2026/00001"]) fireEvent.click(within(dialogo).getByLabelText(`Seleccionar ${x}`));
+    fireEvent.change(within(dialogo).getByLabelText("Reparto"), { target: { value: "PorKilos" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Aceptar" }));
+    await waitFor(() => expect(boton("Imputación al coste de Descarga")).toHaveTextContent("2 albaranes · por kilos"));
+    escribir("Nº de factura del proveedor", "F-6");
+    pulsar(/^Registrar factura/);
+    await waitFor(() => expect(mandado(post, "/compras/facturas").lineas[1]).toMatchObject({ descripcion: "Descarga", imputa: { reparto: "PorKilos", albaranes: ["ac2", "ac1"] } }));
   });
 
   it("un acreedor factura los conceptos adicionales de otras compras y ventas", async () => {
@@ -319,6 +365,23 @@ describe("Ficha de la factura de compra", () => {
     pulsar(/^Guardar/);
     await waitFor(() => expect(mandado(put, "/compras/facturas/f1")).toMatchObject({ proveedorId: "pr4", numeroFacturaProveedor: "F-901", notasInternas: "Falta un palé", vencimientos: null, lineas: [{ id: "lf1", cantidad: 8, cuenta: "624" }] }));
     expect(await screen.findByText("Factura guardada.")).toBeInTheDocument();
+  });
+
+  it("una línea conserva los albaranes a los que está imputada hasta que se cambian", async () => {
+    const imputa = { reparto: "PorImporte" as const, albaranes: [{ id: "ac7", numero: "AC2026/00007", fecha: "2026-12-03", peso: 100 }] };
+    abierta({ lineas: [lineaFacturaCompra("lf1", "Arancel", { imputa })] }, { "/compras/albaranes": { albaranes: [], hayMas: false } });
+    expect(await screen.findByRole("button", { name: "Imputación al coste de Arancel" })).toHaveTextContent("1 albarán · por importe");
+    expect(boton("AC2026/00007")).toBeInTheDocument();
+    escribir("Nº de factura del proveedor", "F-901");
+    pulsar(/^Guardar/);
+    await waitFor(() => expect(mandado(put, "/compras/facturas/f1").lineas).toMatchObject([{ id: "lf1", imputa: null }]));
+    pulsar("Imputación al coste de Arancel");
+    const dialogo = await screen.findByRole("dialog", { name: "Imputación al coste de entrada" });
+    fireEvent.click(await within(dialogo).findByLabelText("Seleccionar AC2026/00007"));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Aceptar" }));
+    await waitFor(() => expect(boton("Imputación al coste de Arancel")).toHaveTextContent("Seleccionar albaranes"));
+    pulsar(/^Guardar/);
+    await waitFor(() => expect(mandado(put, "/compras/facturas/f1").lineas).toMatchObject([{ id: "lf1", imputa: { reparto: "PorImporte", albaranes: [] } }]));
   });
 
   it("enseña sus albaranes, pedidos y documentos, y su asiento", async () => {

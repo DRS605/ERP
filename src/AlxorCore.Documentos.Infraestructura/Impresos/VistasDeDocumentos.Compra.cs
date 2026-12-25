@@ -111,7 +111,7 @@ internal static partial class VistasDeDocumentos
                 Otros =
                 [
                     ("Linea.Descuento2", valorado && l.Descuento2 != 0m ? l.Descuento2 : null), ("Linea.PrecioNeto", conPrecio ? l.PrecioUnitario * (1m - (l.Descuento / 100m)) * (1m - (l.Descuento2 / 100m)) : null),
-                    ("Linea.PrecioPendiente", valorado && l.SinPrecio ? t["Por fijar"] : null), ("Linea.CosteEntrada", conPrecio ? l.CosteUnitario : null), ("Linea.Referencia", l.ReferenciaProveedor), ("Linea.Unidad", l.Unidad),
+                    ("Linea.PrecioPendiente", valorado && l.SinPrecio ? t["Por fijar"] : null), ("Linea.CosteEntrada", conPrecio ? (l.CosteEntrada * a.Cambio) ?? l.CosteUnitario : null), ("Linea.Referencia", l.ReferenciaProveedor), ("Linea.Unidad", l.Unidad),
                     ("Linea.Contenido", l.FactorUnidad != 1m ? l.FactorUnidad : null), ("Linea.Almacen", l.AlmacenNombre ?? a.AlmacenNombre), ("Linea.Pedido", pedido),
                     ("Linea.Lotes", string.Join(", ", l.Lotes.Select(x => x.Codigo).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct())), ("Linea.Caducidad", l.Lotes.Min(x => x.Caducidad)),
                 ],

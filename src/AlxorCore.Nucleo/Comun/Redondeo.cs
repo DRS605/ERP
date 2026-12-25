@@ -29,6 +29,17 @@ public static class Redondeo
     /// <summary>Redondea un importe a 2 decimales (mitad hacia arriba).</summary>
     public static decimal Dos(decimal valor) => Math.Round(valor, 2, MidpointRounding.AwayFromZero);
 
+    /// <summary>La parte de un importe que le toca a uno según lo que pesa cada uno, a dos decimales. Entre todas suman justo el importe redondeado. Si no pesa ninguno, a partes iguales.</summary>
+    /// <param name="puesto">El de quien se quiere saber, desde cero.</param>
+    public static decimal Parte(decimal importe, IReadOnlyList<decimal> pesos, int puesto)
+    {
+        ArgumentNullException.ThrowIfNull(pesos);
+        var total = pesos.Sum();
+        return Hasta(puesto + 1) - Hasta(puesto);
+
+        decimal Hasta(int cuantos) => Dos(total == 0m ? importe * cuantos / pesos.Count : importe * pesos.Take(cuantos).Sum() / total);
+    }
+
     /// <summary>
     /// Redondea el precio de un artículo o de una tarifa a <see cref="DecimalesPrecio"/> decimales (mitad hacia arriba). Sus
     /// columnas son <c>numeric(14,4)</c>: redondear aquí deja en memoria lo mismo que se guarda,

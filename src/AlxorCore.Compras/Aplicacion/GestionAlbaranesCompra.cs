@@ -132,6 +132,9 @@ public sealed class AlmacenDeAlbaranesCompra
     internal Task<Resultado<IReadOnlyCollection<Guid>>> RehacerAsync(AlbaranCompra albaran, CancellationToken ct) =>
         _inventario.RehacerAsync(albaran.EmpresaId, albaran.Id, Entradas(albaran).Select(e => e.Entrada).ToList(), ct);
 
+    /// <summary>Corrige el coste de lo que entró con el albarán, sin mover la mercancía.</summary>
+    internal Task CorregirCostesAsync(AlbaranCompra albaran, CancellationToken ct) => _inventario.CorregirCostesAsync(albaran.EmpresaId, albaran.Id, Entradas(albaran).Select(e => e.Entrada).ToList(), ct);
+
     internal Task<Resultado<IReadOnlyCollection<Guid>>> AnularAsync(AlbaranCompra albaran, CancellationToken ct) => _inventario.AnularAsync(albaran.EmpresaId, albaran.Id, ct);
 
     /// <summary>Lo que acaba de entrar se reserva para los pedidos de venta que lo esperaban.</summary>
@@ -147,7 +150,7 @@ public sealed class AlmacenDeAlbaranesCompra
     {
         var origen = string.Join(" · ", new[] { a.ProveedorTexto, $"albarán {a.NumeroCompleto}", a.Referencia is null ? null : $"su albarán {a.Referencia}" }.Where(t => !string.IsNullOrWhiteSpace(t)));
         return a.Lineas.Where(l => l.ProductoId is not null).Select(l => (l, new EntradaDeAlbaran(l.ProductoId!.Value, l.Cantidad, l.FactorUnidad, l.AlmacenId ?? a.AlmacenId, a.ProveedorId,
-            IConsultaRecepciones.Referencia(a.NumeroCompleto), a.Fecha, l.Lotes, l.SinValorar ? null : l.CosteUnitario * a.Moneda.Tasa, origen)));
+            IConsultaRecepciones.Referencia(a.NumeroCompleto), a.Fecha, l.Lotes, a.CosteDeEntrada(l), origen)));
     }
 }
 
@@ -161,6 +164,7 @@ public sealed class CrearAlbaranCompra
     private readonly CabecerasDePedido _cabeceras;
     private readonly PreparacionAlbaranCompra _preparacion;
     private readonly ContabilidadAlbaranesCompra _contabilidad;
+    private readonly CosteDeAlbaranes _coste;
     private readonly AlmacenDeAlbaranesCompra _almacen;
     private readonly PreciosAlRecibirPedido _precios;
     private readonly ReglasDeAlbaranCompra _reglas;
@@ -172,7 +176,7 @@ public sealed class CrearAlbaranCompra
     private readonly IReloj _reloj;
 
     public CrearAlbaranCompra(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, CabecerasDePedido cabeceras, PreparacionAlbaranCompra preparacion, ContabilidadAlbaranesCompra contabilidad,
-        AlmacenDeAlbaranesCompra almacen, PreciosAlRecibirPedido precios, ReglasDeAlbaranCompra reglas, MonedasDeDocumento monedas, IResolverSerie series, ObtenerAlbaranCompra obtener, IAvisosPeticion avisos,
+        CosteDeAlbaranes coste, AlmacenDeAlbaranesCompra almacen, PreciosAlRecibirPedido precios, ReglasDeAlbaranCompra reglas, MonedasDeDocumento monedas, IResolverSerie series, ObtenerAlbaranCompra obtener, IAvisosPeticion avisos,
         IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
         _pedidos = pedidos;
@@ -180,6 +184,7 @@ public sealed class CrearAlbaranCompra
         _cabeceras = cabeceras;
         _preparacion = preparacion;
         _contabilidad = contabilidad;
+        _coste = coste;
         _almacen = almacen;
         _precios = precios;
         _reglas = reglas;
@@ -283,6 +288,8 @@ public sealed class CrearAlbaranCompra
             _avisos.Avisar("Los pedidos tienen centros de coste distintos: el albarán queda sin centro de coste.");
         }
 
+        // Lo que ya facturó el proveedor antes de que llegara.
+        await _coste.CalcularAsync(albaran, null, null, ct).ConfigureAwait(false);
         await _reglas.AvisarSiRepetidoAsync(albaran, ct).ConfigureAwait(false);
         _albaranes.Agregar(albaran);
         await _contabilidad.PrepararAsync(albaran, ct).ConfigureAwait(false);
@@ -465,10 +472,12 @@ public sealed class LiberarGastoDeCompras
     private readonly IRepositorioPedidos _pedidos;
     private readonly IRepositorioAlbaranes _albaranes;
     private readonly ContabilidadAlbaranesCompra _contabilidad;
+    private readonly CosteDeAlbaranes _coste;
     private readonly IUnidadDeTrabajoCompras _unidad;
 
-    public LiberarGastoDeCompras(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, ContabilidadAlbaranesCompra contabilidad, IUnidadDeTrabajoCompras unidad)
+    public LiberarGastoDeCompras(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, ContabilidadAlbaranesCompra contabilidad, CosteDeAlbaranes coste, IUnidadDeTrabajoCompras unidad)
     {
+        _coste = coste;
         _pedidos = pedidos;
         _albaranes = albaranes;
         _contabilidad = contabilidad;
@@ -480,11 +489,6 @@ public sealed class LiberarGastoDeCompras
         await _unidad.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
         var pedidos = (await _pedidos.ListarPorGastoAsync(gastoId, ct).ConfigureAwait(false)).Where(p => p.EmpresaId == empresaId).ToList();
         var albaranes = await _albaranes.ListarPorGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
-        if (pedidos.Count == 0 && albaranes.Count == 0)
-        {
-            return;
-        }
-
         foreach (var pedido in pedidos)
         {
             pedido.LiberarGasto(gastoId);
@@ -507,6 +511,7 @@ public sealed class LiberarGastoDeCompras
             }
         }
 
+        await _coste.SinFacturaAsync(empresaId, gastoId, albaranes, pedidos, ct).ConfigureAwait(false);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         if (anteriores.Count > 0)
         {
@@ -523,6 +528,7 @@ public sealed class GestionAlbaranesCompra
     private readonly CabecerasDePedido _cabeceras;
     private readonly PreparacionAlbaranCompra _preparacion;
     private readonly ContabilidadAlbaranesCompra _contabilidad;
+    private readonly CosteDeAlbaranes _coste;
     private readonly AlmacenDeAlbaranesCompra _almacen;
     private readonly PreciosAlRecibirPedido _precios;
     private readonly ReglasDeAlbaranCompra _reglas;
@@ -533,7 +539,7 @@ public sealed class GestionAlbaranesCompra
     private readonly IReloj _reloj;
 
     public GestionAlbaranesCompra(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, CabecerasDePedido cabeceras, PreparacionAlbaranCompra preparacion, ContabilidadAlbaranesCompra contabilidad,
-        AlmacenDeAlbaranesCompra almacen, PreciosAlRecibirPedido precios, ReglasDeAlbaranCompra reglas, MonedasDeDocumento monedas, ObtenerAlbaranCompra obtener, IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad,
+        CosteDeAlbaranes coste, AlmacenDeAlbaranesCompra almacen, PreciosAlRecibirPedido precios, ReglasDeAlbaranCompra reglas, MonedasDeDocumento monedas, ObtenerAlbaranCompra obtener, IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad,
         IReloj reloj)
     {
         _pedidos = pedidos;
@@ -541,6 +547,7 @@ public sealed class GestionAlbaranesCompra
         _cabeceras = cabeceras;
         _preparacion = preparacion;
         _contabilidad = contabilidad;
+        _coste = coste;
         _almacen = almacen;
         _precios = precios;
         _reglas = reglas;
@@ -631,6 +638,8 @@ public sealed class GestionAlbaranesCompra
 
         ModificarPedidoCompra.Avisar(_avisos, preparado.Valor.Avisos);
         await _reglas.AvisarSiRepetidoAsync(albaran, ct).ConfigureAwait(false);
+
+        await _coste.CalcularAsync(albaran, null, null, ct).ConfigureAwait(false);
 
         // Primero el almacén, que es lo único que puede fallar: si parte de la mercancía ya ha salido, no cambia nada.
         var tocados = await _almacen.RehacerAsync(albaran, ct).ConfigureAwait(false);

@@ -176,7 +176,8 @@ sale con las condiciones del proveedor, como la de un pedido.
 - **Estados.** `PendienteValorar` (hay líneas sin precio) → `PendienteFacturar` → `FacturadoParcial` → `Facturado`; o bien `SinFactura` (cerrado con un motivo; se puede
   reabrir) y `Anulado`.
 - **Almacén.** Cada artículo entra en el almacén de su línea o en el del albarán, con su lote, al coste de la compra: precio con sus descuentos, conceptos en el precio y
-  parte de los que van al coste, en euros. Sin precio, entra a un coste estimado, que se corrige al valorarlo.
+  parte de los que van al coste, en euros. Sin precio, entra a un coste estimado, que se corrige al valorarlo o al facturarlo. Las facturas
+  [lo corrigen](#coste-de-entrada-y-facturas-c4d).
 - **De más.** No se recibe más de lo pedido, salvo hasta el porcentaje de `compras.exceso_recepcion` (0 de fábrica), y se avisa. Se factura todo lo recibido.
 - **Cambios** mientras no esté facturado ni cerrado: datos, precios, cantidades, lotes y líneas. Al cambiar la mercancía se rehacen su entrada y lo recibido en los pedidos;
   al cambiar el precio, el coste de la entrada. Si parte ya ha salido del almacén, la cantidad no se puede bajar.
@@ -196,7 +197,7 @@ sale con las condiciones del proveedor, como la de un pedido.
 - **Alta** (`/albaranes-compra/nuevo`): admite `proveedor`, `pedidos` (uno o varios, separados por comas) y `articulo`. «Recuperar de pedidos» añade lo que el proveedor tiene por
   servir, eligiendo líneas y cantidades; el lector de códigos suma en la línea que lo espera, con su lote y su caducidad. También se abre desde la ficha del pedido y, con varios
   seleccionados del mismo proveedor, desde su lista. «Recibir», en el pedido, sigue siendo el camino corto para uno solo.
-- **Ficha** (`/albaranes-compra/{id}`): pestañas Albarán, Transporte, Facturas y Notas, con anular, cerrar sin factura, reabrir, etiquetas e imprimir. Con algo facturado solo se
+- **Ficha** (`/albaranes-compra/{id}`): pestañas Albarán, Transporte, Coste de entrada (previsto, ajustes de cada factura y resultado), Facturas y Notas, con anular, cerrar sin factura, reabrir, etiquetas e imprimir. Con algo facturado solo se
   cambian los precios de lo que falta.
 - Los precios recibidos pasan a la ficha del proveedor según el ajuste de la empresa (`compras.precio_proveedor_al_recibir`); cada albarán puede decir otra cosa.
 
@@ -213,6 +214,26 @@ sale con las condiciones del proveedor, como la de un pedido.
 | `POST` | `/compras/albaranes/{id}/anular` | `compra.gestionar` | Lo anula (`motivo`). |
 | `GET` | `/compras/albaranes/{id}/pdf` | `compra.leer` | El impreso: `valorado` (sí, si no se dice), `idioma` y `diseno`. |
 | `POST` | `/compras/albaranes/impresion` | `compra.leer` | Hasta 300 en un solo PDF (`ids`, `valorado`, `diseno`). |
+
+## Coste de entrada y facturas (C4d)
+
+La mercancía entra al coste **previsto** (precio, conceptos y su cambio). Cada factura de compra registrada que la afecta lo corrige, y con él la valoración del almacén y el
+coste de lo que ya haya salido. Los ajustes (`albaran_compra.ajustes_coste`) van por línea y en euros:
+
+| Origen | Qué cambia el coste |
+|---|---|
+| `Precio` | El precio facturado no es el del albarán, o el cambio de la moneda es otro. Una diferencia de un céntimo es redondeo. |
+| `Impuesto` | El IVA que no se puede deducir: parte no deducible de la línea, o empresa en recargo de equivalencia. |
+| `Concepto` | Un concepto adicional del proveedor que va al coste se factura por otro importe. |
+| `Acreedor` | El transportista, el transitario… factura por otro importe un concepto de compra ([liquidación](conceptos-adicionales.md#liquidación-con-la-factura-del-acreedor-c4d)). |
+| `Imputacion` | Un gasto que no estaba previsto se imputa a los albaranes: por importe, kilos, unidades o bultos, y dentro de cada uno entre sus artículos. El reparto cuadra al céntimo. |
+
+- Se recalculan enteros cada vez: al registrar, corregir, aprobar, anular o rechazar una factura, y al cambiar el albarán. Una factura **pendiente de aprobación** no cuenta hasta que se aprueba.
+- El peso de cada albarán en una imputación se guarda al registrar la factura. El coste de una línea nunca baja de cero.
+- Se corrige también en un periodo cerrado: cambia el valor del almacén, no el albarán. El asiento de la recepción (4009) no cambia: la diferencia la recoge el de la factura.
+- **Sin precio.** Al facturar una línea recibida sin precio, el albarán se valora con el de la factura (la media, si viene en varias líneas): coste, asiento de la recepción y precios del
+  proveedor. Anular la factura no se lo quita.
+- El margen de las ventas usa el coste del almacén; los conceptos previstos de un pedido que la factura no trae siguen en él.
 
 ## Precio de la línea y precios nuevos al recibir (A5b)
 
@@ -358,6 +379,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - `PedidoDeCompraCompleto` (C1): cabecera, divisa, envío, cierre del pendiente y almacén, fecha e IVA por línea.
   - `AlbaranDeCompraCompleto` (C3): el albarán deja de colgar de un pedido (cada línea lleva el suyo) y tiene proveedor, moneda, precios, IVA, estado, conceptos y lo facturado. A los
     que había se les da lo de su pedido; los de pedidos cancelados quedan «Sin factura». Volver atrás elimina los anulados y lo que no tiene pedido; uno de varios queda en el primero.
+  - `AjustesDeCoste` (C4d): lo que cambian las facturas el coste de cada línea del albarán.
   - `ConceptosDePedidoDeCompra` (C2): `concepto_pedido_compra`; lo que pone cada concepto por unidad y las medidas, en la línea; y la facturación de un concepto, que no lleva línea.
 
 ## Tests
@@ -378,6 +400,8 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   almacenes, dólares, envío, lista y aprobación.
   `ConceptosPedidoCompraEndpointsTests` (C2): del pedido al coste de entrada y a las facturas, el asiento, el cálculo previo, los cambios, el IVA, otra moneda y el impreso.
   `AlbaranCompraEndpointsTests` (C3): varios pedidos, sin pedido, sin precio, corregir, facturar y liberar, factura anterior, anular, cerrar, recibir de más, periodo cerrado, otra moneda y acreedor.
+  `CosteDeEntradaEndpointsTests` (C4d): precio, cambio, IVA no deducible, conceptos, acreedores e imputaciones, con el almacén, al corregir y al anular; aprobación; y lo recibido sin precio.
+  Unitarios, `AjustesDeCosteTests`.
   `ImpresoPedidoCompraTests` (C1) lee el PDF real y el correo: idioma, varios almacenes, varios a la vez, el servidor que falla y el diseño de un proveedor.
   `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
   gasto deja el pedido otra vez pendiente de facturar.

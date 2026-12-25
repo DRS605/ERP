@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
 import { ProveedorDocumento, useDivisaDeCompra, useMaestrosCompra } from "../components/CabeceraCompra";
+import { CosteDeEntrada } from "../components/CosteDeEntrada";
 import { CamposNotas, nombreIncoterm } from "../components/CabeceraVenta";
 import { CamposAlbaranCompra, CamposTransporteCompra } from "../components/DatosAlbaranCompra";
 import { DialogoMotivo } from "../components/DialogoMotivo";
@@ -150,7 +151,7 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
             <button type="button" className="btn small terciario" onClick={avisando(() => imprimir("?valorado=false"))}>Imprimir sin precios</button>
             <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
             <OtrosDisenos tipo="AlbaranCompra" onElegir={(diseno) => avisando(() => imprimir(`?diseno=${diseno}`))()} />
-            {ir && sesion.tienePermiso("gasto.gestionar") && ["PendienteFacturar", "FacturadoParcial"].includes(a.estado) && <button type="button" className="btn small" onClick={avisando(facturar)}>Facturar</button>}
+            {ir && sesion.tienePermiso("gasto.gestionar") && ["PendienteValorar", "PendienteFacturar", "FacturadoParcial"].includes(a.estado) && <button type="button" className="btn small secondary" onClick={avisando(facturar)}>Facturar</button>}
           </>
         }
         pestanas={[
@@ -160,7 +161,7 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
               <>
                 {a.estado === "Anulado" && <p className="aviso error" role="note">Anulado el {fechaHora(a.cerradoEn)}: {a.motivoCierre}. La mercancía ha salido del almacén.</p>}
                 {a.estado === "SinFactura" && <p className="aviso" role="note">Cerrado sin factura el {fechaHora(a.cerradoEn)}: {a.motivoCierre}.</p>}
-                {sinPrecio > 0 && a.estado !== "Anulado" && <p className="aviso" role="note">{sinPrecio === 1 ? "1 línea sin precio" : `${sinPrecio} líneas sin precio`}: el albarán no se puede facturar.</p>}
+                {sinPrecio > 0 && a.estado !== "Anulado" && <p className="aviso" role="note">{sinPrecio === 1 ? "1 línea pendiente de valorar" : `${sinPrecio} líneas pendientes de valorar`}. El precio se toma de la factura del proveedor.</p>}
                 {edita && facturado && <p className="aviso" role="note">Facturado en parte: solo se modifican los precios de las líneas pendientes de facturar.</p>}
                 {edita && <ProveedorDocumento proveedor={{ id: a.proveedorId, nombre, codigo: proveedor?.codigo }} />}
                 <DatosDocumento datos={datos} />
@@ -186,6 +187,7 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
               ["Incoterm", nombreIncoterm(a.incoterm)], ["Bultos", a.bultos], ["Peso", a.pesoKg && `${cantidad(a.pesoKg)} kg`],
             ]} />,
           },
+          ...(a.estado !== "Anulado" && a.lineas.some((l) => l.productoId) ? [{ id: "coste", titulo: "Coste de entrada", contenido: <CosteDeEntrada albaran={a} /> }] : []),
           { id: "facturas", titulo: "Facturas", contenido: a.gastoIds.length > 0 ? <GastosDeCompra ids={a.gastoIds} /> : <p className="vacio-ficha">Sin facturas.</p> },
           {
             id: "notas", titulo: "Notas",

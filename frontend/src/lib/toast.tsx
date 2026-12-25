@@ -24,11 +24,20 @@ export function ProveedorToast({ children }: { children: ReactNode }) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [avisos, setAvisos] = useState<Mensaje[]>([]);
   const contador = useRef(0);
+  const relojes = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   const toast = useCallback((texto: string, tipo: Tipo = "") => {
     const id = ++contador.current;
     setMensajes((a) => [...a, { id, texto, tipo }]);
-    setTimeout(() => setMensajes((a) => a.filter((x) => x.id !== id)), 2800);
+    const reloj = setTimeout(() => {
+      relojes.current.delete(reloj);
+      setMensajes((a) => a.filter((x) => x.id !== id));
+    }, 2800);
+    relojes.current.add(reloj);
+  }, []);
+  useEffect(() => {
+    const suyos = relojes.current;
+    return () => suyos.forEach(clearTimeout);
   }, []);
 
   useEffect(

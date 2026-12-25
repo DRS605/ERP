@@ -275,6 +275,22 @@ describe("Ficha del albarán de compra", () => {
     await waitFor(() => expect(mandado(put, "/compras/albaranes/ac1")).toMatchObject({ conceptos: null, lineas: [{ id: "l1", precioUnitario: 12.1 }, { id: "l2", precioUnitario: 2 }] }));
   });
 
+  it("enseña el coste de entrada, con lo que ha cambiado cada factura", async () => {
+    abierto({
+      lineas: [lineaAlbaranCompra("l1", "Papel A4", { productoId: "p1", costeEntrada: 13.1 }), lineaAlbaranCompra("l2", "Zumo", { productoId: "p2", costeEntrada: null, sinPrecio: true }), lineaAlbaranCompra("l3", "Montaje", { costeEntrada: 5 })],
+      ajustesDeCoste: [{ lineaId: "l1", origen: "Precio", concepto: "Precio de factura", importe: 6, facturaId: "f1", factura: "FC2026/00001" }, { lineaId: "l1", origen: "Imputacion", concepto: "Descarga", importe: 4, facturaId: "f2", factura: "FC2026/00002" }],
+    });
+    await screen.findByLabelText("Fecha de recepción");
+    pestana("Coste de entrada");
+    const tabla = await screen.findByRole("table", { name: "Coste de entrada" });
+    expect(within(tabla).getByRole("row", { name: /^Papel A4/ })).toHaveTextContent(/121,00.*10,00.*131,00.*13,10/);
+    expect(within(tabla).getByRole("row", { name: /^Zumo/ })).toHaveTextContent("Sin precio");
+    expect(within(tabla).queryByText("Montaje")).toBeNull();
+    const ajustes = screen.getByRole("table", { name: "Ajustes por facturas" });
+    expect(within(ajustes).getAllByRole("button").map((b) => b.textContent)).toEqual(["FC2026/00001", "FC2026/00002"]);
+    expect(ajustes).toHaveTextContent("Descarga");
+  });
+
   it("se imprime con precios o sin ellos, guardando antes lo que haya cambiado", async () => {
     abierto();
     await screen.findByRole("heading", { name: /AC2026/ });

@@ -29,6 +29,13 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AjustesDeCoste")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("ajustes_coste")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<Guid?>("AlmacenId")
                         .HasColumnType("uuid")
                         .HasColumnName("almacen_id");

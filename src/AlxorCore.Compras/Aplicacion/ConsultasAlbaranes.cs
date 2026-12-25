@@ -230,7 +230,8 @@ public sealed class PreverAlbaranCompra
 internal static class FacturacionDeAlbaranes
 {
     /// <param name="albaranes">Los del pedido, el más antiguo primero.</param>
-    public static Resultado<IReadOnlyList<LineaAFacturarCompra>> Repartir(IReadOnlyList<LineaAFacturarCompra> lineas, IReadOnlyList<AlbaranCompra> albaranes)
+    /// <param name="sinPrecio">Admite lo que se recibió sin precio: se le pondrá en la factura.</param>
+    public static Resultado<IReadOnlyList<LineaAFacturarCompra>> Repartir(IReadOnlyList<LineaAFacturarCompra> lineas, IReadOnlyList<AlbaranCompra> albaranes, bool sinPrecio = false)
     {
         var quedan = albaranes.Where(a => !a.PuedeCambiarse().EsFallo).SelectMany(a => a.Lineas.Where(l => l.PendienteFacturar > 0m).Select(l => (Albaran: a, Linea: l))).ToLookup(x => x.Linea.LineaPedidoId);
         var repartidas = new List<LineaAFacturarCompra>(lineas.Count);
@@ -245,7 +246,7 @@ internal static class FacturacionDeAlbaranes
                     break;
                 }
 
-                if (linea.SinValorar)
+                if (linea.SinValorar && !sinPrecio)
                 {
                     return Resultado.Fallo<IReadOnlyList<LineaAFacturarCompra>>(Error.Conflicto("albaran.sin_valorar", $"«{linea.Descripcion}» no tiene precio en el albarán {albaran.NumeroCompleto}: indícalo antes de facturarlo."));
                 }

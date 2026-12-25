@@ -106,7 +106,8 @@ por recepciones de compra. El informe enseña la factura que liquida cada uno y 
 
 - **Desde el informe**: con lo pendiente de un acreedor seleccionado, «Registrar factura» abre la factura con esas líneas. **Desde la factura nueva**: al indicar el proveedor se
   avisa de lo que tiene pendiente de los últimos doce meses, y «Recuperar pendiente» lo trae. Una línea por documento, o una por concepto con «Agrupar por concepto».
-- El importe se propone con el previsto, en la moneda de la factura, y se puede cambiar: liquida el concepto **entero** aunque el acreedor cobre más o menos.
+- El importe se propone con el previsto, en la moneda de la factura, y se puede cambiar: liquida el concepto **entero** aunque el acreedor cobre más o menos. En uno de compra que va al
+  coste, la diferencia corrige el [coste de entrada](compras.md#coste-de-entrada-y-facturas-c4d) de su albarán.
 - Un concepto solo se liquida una vez (409 `gasto.concepto_liquidado`), y solo a su acreedor (400 `gasto.concepto_desconocido`). Al anular la factura, quitar la línea o cambiar de
   proveedor vuelve a estar pendiente. Uno que en la venta es suplido llega como suplido de la factura.
 - Sigue liquidado cuando el albarán de venta se factura y cuando la factura de venta se anula y se hace otra, o se sustituye por su rectificativa.

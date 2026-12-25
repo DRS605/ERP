@@ -64,7 +64,8 @@ public sealed class OrigenesDeFacturaCompra
     internal static decimal ImporteDe(LineaFacturaCompraComando l) => l.Importe ?? Redondeo.Dos(l.Cantidad * l.PrecioUnitario * (1m - (l.Descuento / 100m)) * (1m - (l.Descuento2 / 100m)));
 
     /// <param name="proveedorId">El de la factura. Null = el de los documentos.</param>
-    internal async Task<Resultado<DocumentosDeFactura>> ResolverAsync(Guid empresaId, Guid? proveedorId, IReadOnlyList<LineaFacturaCompraComando> lineas, CancellationToken ct)
+    /// <param name="sinPrecio">Admite lo que se recibió sin precio: se le pondrá en la factura.</param>
+    internal async Task<Resultado<DocumentosDeFactura>> ResolverAsync(Guid empresaId, Guid? proveedorId, IReadOnlyList<LineaFacturaCompraComando> lineas, CancellationToken ct, bool sinPrecio = false)
     {
         var deAlbaran = lineas.Select(l => l.LineaAlbaranId).OfType<Guid>().Distinct().ToList();
         var conceptos = lineas.Where(l => l.LineaAlbaranId is null).Select(l => l.ConceptoId).OfType<Guid>().Distinct().ToList();
@@ -75,7 +76,7 @@ public sealed class OrigenesDeFacturaCompra
         var pedidos = dePedido.Count + conceptos.Count == 0 ? [] : await _pedidos.DeLineasYConceptosAsync(empresaId, dePedido, conceptos, ct).ConfigureAwait(false);
         var directos = lineas.Where(l => l.LineaAlbaranId is null && l.ConceptoId is null).Select(l => l.LineaPedidoId).OfType<Guid>().ToHashSet();
         var entregas = directos.Count == 0 ? [] : await _albaranes.DePedidosAsync(empresaId, pedidos.Where(p => p.Lineas.Any(l => directos.Contains(l.Id))).Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
-        var hecho = new Preparacion(albaranes, pedidos, suyas, entregas);
+        var hecho = new Preparacion(albaranes, pedidos, suyas, entregas, sinPrecio);
         foreach (var l in lineas)
         {
             if (hecho.Anadir(l) is { } noVale)
@@ -88,7 +89,7 @@ public sealed class OrigenesDeFacturaCompra
     }
 
     /// <param name="entregas">Todos los albaranes de los pedidos de los que se factura algo directamente.</param>
-    private sealed class Preparacion(IReadOnlyList<AlbaranCompra> albaranes, IReadOnlyList<PedidoCompra> pedidos, IReadOnlyDictionary<Guid, (AlbaranCompra Albaran, LineaAlbaran Linea)> suyas, IReadOnlyList<AlbaranCompra> entregas)
+    private sealed class Preparacion(IReadOnlyList<AlbaranCompra> albaranes, IReadOnlyList<PedidoCompra> pedidos, IReadOnlyDictionary<Guid, (AlbaranCompra Albaran, LineaAlbaran Linea)> suyas, IReadOnlyList<AlbaranCompra> entregas, bool sinPrecio)
     {
         private readonly Dictionary<Guid, (PedidoCompra Pedido, LineaPedido Linea)> _pedidas = pedidos.SelectMany(p => p.Lineas.Select(l => (Pedido: p, Linea: l))).ToDictionary(x => x.Linea.Id);
         private readonly Dictionary<Guid, decimal> _deAlbaran = [];
@@ -121,7 +122,7 @@ public sealed class OrigenesDeFacturaCompra
                 return noAdmite;
             }
 
-            if (linea.SinValorar)
+            if (linea.SinValorar && !sinPrecio)
             {
                 return Error.Conflicto("albaran.sin_valorar", $"«{linea.Descripcion}» no tiene precio en el albarán {albaran.NumeroCompleto}: indícalo antes de facturarlo.");
             }

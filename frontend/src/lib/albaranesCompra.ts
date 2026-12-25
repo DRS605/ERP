@@ -44,6 +44,8 @@ export interface LineaAlbaranCompra {
   descuento: number; descuento2: number; importe: number;
   /** Con lo que entra en el almacén: con descuento y con los conceptos que son parte de su coste. */
   costeUnitario: number;
+  /** Con el que está en el almacén, en euros: el previsto y lo que han cambiado las facturas. Null si no tiene precio. */
+  costeEntrada?: number | null;
   codigoIva?: string | null;
   sinPrecio?: boolean;
   cantidadFacturada: number; pendienteFacturar: number;
@@ -52,6 +54,8 @@ export interface LineaAlbaranCompra {
   conceptos?: CargoDeLinea[];
 }
 export interface DocumentoCompra { id: string; numeroCompleto: string }
+/** Lo que una factura suma o resta al coste previsto de una línea, en euros. */
+export interface AjusteDeCoste { lineaId: string; origen: "Precio" | "Impuesto" | "Concepto" | "Acreedor" | "Imputacion"; concepto: string; importe: number; facturaId: string; factura: string }
 export interface AlbaranCompra extends ConMoneda {
   id: string; numeroCompleto: string; serie?: string | null; fecha: string; estado: EstadoAlbaranCompra;
   /** El número del albarán del proveedor. */
@@ -74,6 +78,7 @@ export interface AlbaranCompra extends ConMoneda {
   /** Si la empresa guarda los precios recibidos como los del proveedor cuando no se dice otra cosa. */
   actualizarPrecios?: boolean;
   avisos?: string[] | null;
+  ajustesDeCoste?: AjusteDeCoste[];
 }
 
 /** Una fila de la lista (GET /compras/albaranes). Los importes, en euros y sin impuestos. */

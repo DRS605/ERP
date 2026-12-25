@@ -50,6 +50,39 @@ public sealed class CorreccionEntradas
         return CambiarAsync(empresaId, documento, ahora, m => m.Corregir(_reloj), ct);
     }
 
+    /// <summary>
+    /// Corrige lo que cuesta lo que entró con el documento, sin mover nada: ha llegado una factura con otro importe. Cada entrada se busca por su artículo, su lote y su cantidad.
+    /// </summary>
+    /// <param name="ahora">Todas sus entradas, con el coste que han de tener.</param>
+    /// <returns>Los artículos cuyo coste ha cambiado.</returns>
+    public async Task<IReadOnlyCollection<Guid>> CorregirCostesAsync(Guid empresaId, DocumentoOrigen documento, IReadOnlyList<OrdenEntrada> ahora, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ahora);
+        var quedan = (await _movimientos.VigentesDelDocumentoAsync(empresaId, documento, ct).ConfigureAwait(false)).Where(m => m.Cantidad > 0m).ToList();
+        var tocados = new HashSet<Guid>();
+        foreach (var orden in ahora.SelectMany(PorLotes))
+        {
+            var suyos = quedan.Where(m => m.ProductoId == orden.ProductoId && m.Cantidad == ReglaReparto.Redondear(orden.Cantidad) && string.Equals(m.Lote, orden.Lotes?[0].Codigo, StringComparison.Ordinal)).ToList();
+            if ((suyos.Find(m => m.AlmacenId == orden.AlmacenId) ?? suyos.FirstOrDefault()) is not { } suyo)
+            {
+                continue;
+            }
+
+            quedan.Remove(suyo);
+            if (await CorregirCosteAsync(empresaId, suyo, orden, ct).ConfigureAwait(false))
+            {
+                tocados.Add(orden.ProductoId);
+            }
+        }
+
+        if (tocados.Count > 0)
+        {
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        }
+
+        return tocados;
+    }
+
     private async Task<Resultado<IReadOnlyCollection<Guid>>> CambiarAsync(Guid empresaId, DocumentoOrigen documento, IReadOnlyList<OrdenEntrada> ahora, Func<MovimientoInventario, MovimientoInventario> deshacer, CancellationToken ct)
     {
         var sobran = (await _movimientos.VigentesDelDocumentoAsync(empresaId, documento, ct).ConfigureAwait(false)).Where(m => m.Cantidad > 0m).ToList();

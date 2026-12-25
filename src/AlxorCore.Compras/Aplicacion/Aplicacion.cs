@@ -132,6 +132,9 @@ public interface IEntradaInventarioCompras
     /// <returns>Los artículos cuya existencia o cuyo coste han cambiado.</returns>
     Task<Resultado<IReadOnlyCollection<Guid>>> RehacerAsync(Guid empresaId, Guid albaranId, IReadOnlyList<EntradaDeAlbaran> ahora, CancellationToken ct = default);
 
+    /// <summary>Corrige lo que cuesta lo que entró con un albarán, sin mover la mercancía: ya se sabe lo que ha facturado cada uno.</summary>
+    Task CorregirCostesAsync(Guid empresaId, Guid albaranId, IReadOnlyList<EntradaDeAlbaran> ahora, CancellationToken ct = default);
+
     /// <summary>Saca del almacén lo que entró con un albarán que se anula. Falla, sin tocar nada, si ya no está donde entró.</summary>
     Task<Resultado<IReadOnlyCollection<Guid>>> AnularAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default);
 
@@ -370,11 +373,13 @@ public sealed class FacturarPedido
     private readonly IRepositorioAlbaranes _albaranes;
     private readonly RegistrarGasto _facturas;
     private readonly IvaDePedido _iva;
+    private readonly CosteDeAlbaranes _coste;
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public FacturarPedido(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, RegistrarGasto facturas, IvaDePedido iva, IUnidadDeTrabajoCompras unidad, IReloj reloj)
+    public FacturarPedido(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, RegistrarGasto facturas, IvaDePedido iva, CosteDeAlbaranes coste, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
+        _coste = coste;
         _albaranes = albaranes;
         _pedidos = pedidos; _facturas = facturas; _iva = iva; _unidad = unidad; _reloj = reloj;
     }
@@ -444,6 +449,7 @@ public sealed class FacturarPedido
         }
 
         // La factura ya está registrada: el pedido tiene que saberlo aunque quien lo pidió haya dejado de esperar.
+        await _coste.AjustarAsync(empresaId, factura.Valor, albaranes, CancellationToken.None).ConfigureAwait(false);
         await _unidad.GuardarCambiosAsync(CancellationToken.None).ConfigureAwait(false);
         return Resultado.Ok(PedidoDto.Desde(pedido));
     }

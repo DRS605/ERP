@@ -91,8 +91,7 @@ function Documento({ documento: d, nombre, lineas, impedimento, elegidas, escrit
   marcar: (claves: string[], marcado: boolean) => void; escribir: (id: string, texto: string) => void;
 }) {
   const { unitario, dinero } = dineroEn(d.divisa);
-  // Lo recibido sin precio no se factura hasta que se valora su albarán.
-  const claves = lineas.filter((x) => !x.l.sinPrecio).map((x) => x.l.id);
+  const claves = lineas.map((x) => x.l.id);
   return (
     <section className="documento-recuperable">
       <h3>
@@ -108,12 +107,12 @@ function Documento({ documento: d, nombre, lineas, impedimento, elegidas, escrit
         <tbody>
           {lineas.map(({ l, queda }) => (
             <tr key={l.id}>
-              <td>{!impedimento && !l.sinPrecio && <MarcaFilas claves={[l.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${l.descripcion}`} />}</td>
+              <td>{!impedimento && <MarcaFilas claves={[l.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${l.descripcion}`} />}</td>
               <td data-titulo="Artículo"><div>{l.descripcion}{l.pedido && <span className="dato-menor">Pedido <span className="mono">{l.pedido}</span></span>}</div></td>
               <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
               <td data-titulo="Pendiente" className="num">{cantidadCon(queda, l.unidad)}</td>
               <td data-titulo="A facturar" className="num">
-                <input type="number" step="any" min={0} disabled={!!impedimento || l.sinPrecio} className="num" aria-label={`Cantidad facturada de ${l.descripcion}`} value={escritas[l.id] ?? String(queda)}
+                <input type="number" step="any" min={0} disabled={!!impedimento} className="num" aria-label={`Cantidad facturada de ${l.descripcion}`} value={escritas[l.id] ?? String(queda)}
                   onChange={(e) => { escribir(l.id, e.target.value); marcar([l.id], Number(e.target.value) > 0); }} />
               </td>
               <td data-titulo="Precio" className="num">

@@ -778,6 +778,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
+        await AnularGasto.ConfirmarAsync(_origenes, empresaId, gasto.Id, ct).ConfigureAwait(false);
     }
 }
 
@@ -876,6 +877,15 @@ public sealed class AnularGasto
         foreach (var origen in origenes)
         {
             await origen.LiberarGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Los documentos que facturaba saben que ya es definitiva: se ha aprobado.</summary>
+    internal static async Task ConfirmarAsync(IEnumerable<IOrigenGasto> origenes, Guid empresaId, Guid gastoId, CancellationToken ct)
+    {
+        foreach (var origen in origenes)
+        {
+            await origen.ConfirmarGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
         }
     }
 

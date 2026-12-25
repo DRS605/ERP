@@ -942,6 +942,10 @@ def main():
             {"descripcion": "Revisión y cambio de aceite", "cantidad": 1, "precioUnitario": 186.4, "codigoIva": "IVA21", "porcentajeDeducible": 50, "cuenta": "622"},
             {"descripcion": "Tasa de la ITV", "cantidad": 1, "precioUnitario": 41.3, "suplido": True}]})
     paso(f"facturas de compra {de_papel['numeroCompleto']}, de dos albaranes y a dos vencimientos, con su original, y {del_taller['numeroCompleto']}, con IVA deducible al 50 % y un suplido")
+    # La descarga con plataforma que no estaba prevista se reparte entre los tres albaranes y sube el coste de su mercancía.
+    descarga = llamar("POST", "/compras/facturas", {"proveedorId": acreedor_tba, "numeroFacturaProveedor": "TBA-2198", "fechaFactura": (HOY - timedelta(days=3)).isoformat(), "concepto": "Descarga con plataforma", "lineas": [
+        {"descripcion": "Descarga con plataforma elevadora", "cantidad": 1, "precioUnitario": 48, "codigoIva": "IVA21", "cuenta": "624", "imputa": {"reparto": "PorImporte", "albaranes": [juntos["id"], *(a["id"] for a in entregas)]}}]})
+    paso(f"factura {descarga['numeroCompleto']} de la descarga, imputada al coste de {len(descarga['lineas'][0]['imputa']['albaranes'])} albaranes")
     # La puesta en marcha que facturan los americanos en dólares: se paga en ellos y sale algo menos de lo que valía al registrarla.
     puesta_en_marcha = llamar("POST", "/compras/facturas", {"proveedorId": boston, "numeroFacturaProveedor": "BP-10442", "fechaFactura": (HOY - timedelta(days=15)).isoformat(), "fecha": (HOY - timedelta(days=14)).isoformat(),
         "concepto": "Puesta en marcha a distancia", "lineas": [{"descripcion": "Asistencia para la puesta en marcha de la precintadora", "cantidad": 4, "precioUnitario": 95, "codigoIva": "ISP", "cuenta": "623"}]})

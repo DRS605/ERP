@@ -4780,6 +4780,12 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
 .seccion-ficha + .filtros-lista {
   margin-top: 8px;
 }
+.rejilla + .filtros-lista {
+  margin-top: 16px;
+}
+.aviso + .elegido-documento {
+  margin-top: 14px;
+}
 .abono-previsto + .abono-previsto {
   margin-top: 22px;
 }

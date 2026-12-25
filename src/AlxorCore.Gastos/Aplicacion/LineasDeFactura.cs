@@ -64,6 +64,13 @@ public sealed record LineaFacturaCompraComando(string? Descripcion, decimal Cant
     [JsonIgnore]
     public IReadOnlyList<ConceptoLiquidado> Liquidados { get; init; } = [];
 
+    /// <summary>Los albaranes de compra a cuyo coste se carga. Null = los que ya tuviera la línea; sin albaranes, a ninguno.</summary>
+    public ImputacionCosteComando? Imputa { get; init; }
+
+    /// <summary>La misma, ya comprobada. La pone el módulo de Compras.</summary>
+    [JsonIgnore]
+    public ImputacionCoste? Imputado { get; init; }
+
     /// <summary>De qué línea de un albarán o de un pedido viene. Lo pone el módulo de Compras.</summary>
     [JsonIgnore]
     public OrigenLineaGasto? Origen { get; init; }
@@ -72,6 +79,10 @@ public sealed record LineaFacturaCompraComando(string? Descripcion, decimal Cant
     [JsonIgnore]
     public decimal BaseReconocida { get; init; }
 }
+
+/// <summary>Los albaranes de compra a cuyo coste se carga una línea.</summary>
+/// <param name="Reparto">Con qué se reparte entre sus artículos.</param>
+public sealed record ImputacionCosteComando(IReadOnlyList<Guid>? Albaranes, RepartoCargo Reparto = RepartoCargo.PorImporte);
 
 /// <summary>Un plazo de pago, en la moneda de la factura.</summary>
 public sealed record VencimientoFacturaCompraComando(DateOnly Fecha, decimal Importe);
@@ -86,11 +97,14 @@ public sealed record LineaGastoDto(Guid Id, int Orden, Guid? ProductoId, string 
     /// <summary>Los conceptos adicionales de ventas y compras que se le pagan con ella al acreedor.</summary>
     public IReadOnlyList<ConceptoLiquidado> Liquida { get; init; } = [];
 
+    /// <summary>Los albaranes de compra a cuyo coste se carga.</summary>
+    public ImputacionCoste? Imputa { get; init; }
+
     public static LineaGastoDto Desde(LineaGasto l)
     {
         ArgumentNullException.ThrowIfNull(l);
         return new(l.Id, l.Orden, l.ProductoId, l.Descripcion, l.ReferenciaProveedor, l.Cantidad, l.Unidad, l.PrecioUnitario, l.Descuento, l.Descuento2,
-            l.Importe, l.Base, l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo, l.Operacion, l.PorcentajeDeducible, l.NoDeducible, l.Cuenta, l.CentroCosteId, l.Suplido) { Origen = l.Origen, Liquida = l.Liquida };
+            l.Importe, l.Base, l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo, l.Operacion, l.PorcentajeDeducible, l.NoDeducible, l.Cuenta, l.CentroCosteId, l.Suplido) { Origen = l.Origen, Liquida = l.Liquida, Imputa = l.Imputa };
     }
 }
 
@@ -166,6 +180,7 @@ public sealed class LineasDeFacturaCompra
                 Id = l.Id, ProductoId = l.ProductoId, Unidad = string.IsNullOrWhiteSpace(l.Unidad) ? articulo?.Unidad : l.Unidad, ReferenciaProveedor = l.ReferenciaProveedor,
                 Descuento = l.Descuento, Descuento2 = l.Descuento2, Importe = l.Importe, PorcentajeDeducible = l.PorcentajeDeducible ?? (enRecargo ? 0m : 100m),
                 Cuenta = l.Cuenta, CentroCosteId = l.CentroCosteId, Suplido = l.Suplido, Origen = l.Origen, BaseReconocida = l.BaseReconocida, Liquida = l.Liquidados,
+                Imputa = l.Imputado,
             });
         }
 

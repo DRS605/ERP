@@ -48,6 +48,9 @@ public sealed record LineaParaFacturaDto(Guid? ProductoId, string Descripcion, s
     /// <summary>Los conceptos adicionales de otras compras y ventas que paga.</summary>
     public IReadOnlyList<ConceptoDeAcreedor> Liquida { get; init; } = [];
 
+    /// <summary>Se recibió sin precio: el que se indique en la factura será el de su albarán.</summary>
+    public bool SinPrecio { get; init; }
+
     /// <summary>Es un concepto de importe fijo: se factura una sola vez, aunque de su documento se facturen más líneas después.</summary>
     public bool Fijo { get; init; }
 
@@ -89,7 +92,7 @@ public sealed class PrepararLineasDeFactura
             return Fallo(pedidas.Error);
         }
 
-        var resueltos = await _origenes.ResolverAsync(empresaId, null, pedidas.Valor, ct).ConfigureAwait(false);
+        var resueltos = await _origenes.ResolverAsync(empresaId, null, pedidas.Valor, ct, sinPrecio: true).ConfigureAwait(false);
         if (resueltos.EsFallo)
         {
             return Fallo(resueltos.Error);
@@ -111,7 +114,7 @@ public sealed class PrepararLineasDeFactura
         var conceptos = deCada.ConvertAll(c => new LineaFacturaCompraComando(c.Concepto.Concepto, 1m, c.Importe, c.Concepto.CodigoIva) { ConceptoId = c.Concepto.Id });
         if (conceptos.Count > 0)
         {
-            var conConceptos = await _origenes.ResolverAsync(empresaId, null, [.. pedidas.Valor, .. conceptos], ct).ConfigureAwait(false);
+            var conConceptos = await _origenes.ResolverAsync(empresaId, null, [.. pedidas.Valor, .. conceptos], ct, sinPrecio: true).ConfigureAwait(false);
             if (conConceptos.EsFallo)
             {
                 return Fallo(conConceptos.Error);
@@ -120,9 +123,10 @@ public sealed class PrepararLineasDeFactura
             documentos = conConceptos.Valor;
         }
 
+        var sinPrecio = documentos.Albaranes.SelectMany(a => a.Lineas).Where(l => l.SinValorar).Select(l => l.Id).ToHashSet();
         var suyas = new LineasParaFactura(documentos.ProveedorId, documentos.ProveedorTexto, monedas.Count == 0 ? DivisasConocidas.Euro : monedas[0].Divisa,
             monedas.Count > 0 && !monedas[0].EsEuro && monedas.TrueForAll(m => m.Pactado && m.Tasa == monedas[0].Tasa) ? monedas[0].PorEuro : null, documentos.CentroCosteId,
-            await _cabeceras.NombreFormaPagoAsync(documentos.FormaPagoId, ct).ConfigureAwait(false), documentos.Lineas.Select(l => LineaParaFacturaDto.De(l) with { Fijo = l.ConceptoId is { } c && fijos.Contains(c) }).ToList());
+            await _cabeceras.NombreFormaPagoAsync(documentos.FormaPagoId, ct).ConfigureAwait(false), documentos.Lineas.Select(l => LineaParaFacturaDto.De(l) with { Fijo = l.ConceptoId is { } c && fijos.Contains(c), SinPrecio = l.LineaAlbaranId is { } a && sinPrecio.Contains(a) }).ToList());
         return d.Conceptos is { Count: > 0 } ? await _conceptos.EjecutarAsync(empresaId, d, suyas, ct).ConfigureAwait(false) : Resultado.Ok(suyas);
     }
 
@@ -153,7 +157,7 @@ public sealed class PrepararLineasDeFactura
             }
 
             var preparada = pedido.PrepararFactura();
-            var repartida = preparada.EsFallo ? preparada : FacturacionDeAlbaranes.Repartir(preparada.Valor, await _albaranes.DePedidosAsync(empresaId, [id], ct).ConfigureAwait(false));
+            var repartida = preparada.EsFallo ? preparada : FacturacionDeAlbaranes.Repartir(preparada.Valor, await _albaranes.DePedidosAsync(empresaId, [id], ct).ConfigureAwait(false), sinPrecio: true);
             if (repartida.EsFallo)
             {
                 return No(repartida.Error);

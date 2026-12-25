@@ -202,15 +202,14 @@ public sealed class FacturaDeAlbaranesEndpointsTests : IClassFixture<FabricaApiP
         await LeerAsync<GastoDto>(await c.PostAsJsonAsync("/compras/facturas", quinta));
         (await VerPedidoAsync(c, pedido.Id)).Situacion.Should().Be("Facturado");
 
-        // De otro proveedor, sin precio, anulado o de un documento que no existe.
-        var ajeno = await AlbaranAsync(c, otro, new { ProductoId = tornillo, Cantidad = 5m, PrecioUnitario = 1m }, new { ProductoId = tornillo, Cantidad = 5m, SinPrecio = true });
-        object Ajena(int linea) => new { LineaAlbaranId = ajeno.Lineas[linea].Id, Cantidad = 5m, PrecioUnitario = 1m };
-        await ProblemaAsync(await c.PostAsJsonAsync("/compras/facturas", Factura("6", proveedor, Ajena(0))), HttpStatusCode.Conflict, "gasto.varios_proveedores");
-        await ProblemaAsync(await c.PostAsJsonAsync("/compras/facturas", Factura("6", otro, Ajena(1))), HttpStatusCode.Conflict, "albaran.sin_valorar");
+        // De otro proveedor, anulado o de un documento que no existe.
+        var ajeno = await AlbaranAsync(c, otro, new { ProductoId = tornillo, Cantidad = 5m, PrecioUnitario = 1m });
+        object Ajena() => new { LineaAlbaranId = ajeno.Lineas[0].Id, Cantidad = 5m, PrecioUnitario = 1m };
+        await ProblemaAsync(await c.PostAsJsonAsync("/compras/facturas", Factura("6", proveedor, Ajena())), HttpStatusCode.Conflict, "gasto.varios_proveedores");
         await ProblemaAsync(await c.PostAsJsonAsync("/compras/facturas", Factura("6", otro, new { LineaAlbaranId = Guid.NewGuid(), Cantidad = 5m, PrecioUnitario = 1m })), HttpStatusCode.BadRequest, "albaran.linea_desconocida");
         await ProblemaAsync(await c.PostAsJsonAsync("/compras/facturas", Factura("6", otro, new { LineaPedidoId = Guid.NewGuid(), Cantidad = 5m, PrecioUnitario = 1m })), HttpStatusCode.BadRequest, "pedido.linea_desconocida");
         await LeerAsync<AlbaranDto>(await c.PostAsJsonAsync($"/compras/albaranes/{ajeno.Id}/anular", new { Motivo = "Mercancía equivocada" }));
-        await ProblemaAsync(await c.PostAsJsonAsync("/compras/facturas", Factura("6", otro, Ajena(0))), HttpStatusCode.Conflict, "albaran.anulado");
+        await ProblemaAsync(await c.PostAsJsonAsync("/compras/facturas", Factura("6", otro, Ajena())), HttpStatusCode.Conflict, "albaran.anulado");
         (await c.GetFromJsonAsync<ListaDto>($"/compras/facturas?proveedorId={otro}"))!.Facturas.Should().BeEmpty();
     }
 

@@ -62,11 +62,17 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
         return hecha.EsCorrecto ? Resultado.Ok(true) : Resultado.Fallo<bool>(hecha.Error);
     }
 
-    public async Task<Resultado<IReadOnlyCollection<Guid>>> RehacerAsync(Guid empresaId, Guid albaranId, IReadOnlyList<EntradaDeAlbaran> ahora, CancellationToken ct = default)
+    public async Task<Resultado<IReadOnlyCollection<Guid>>> RehacerAsync(Guid empresaId, Guid albaranId, IReadOnlyList<EntradaDeAlbaran> ahora, CancellationToken ct = default) =>
+        await _correccion.RehacerAsync(empresaId, Documento(albaranId), await OrdenesAsync(empresaId, ahora, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+
+    public async Task CorregirCostesAsync(Guid empresaId, Guid albaranId, IReadOnlyList<EntradaDeAlbaran> ahora, CancellationToken ct = default) =>
+        await _correccion.CorregirCostesAsync(empresaId, Documento(albaranId), await OrdenesAsync(empresaId, ahora, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+
+    private async Task<List<OrdenEntrada>> OrdenesAsync(Guid empresaId, IReadOnlyList<EntradaDeAlbaran> entradas, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(ahora);
-        var ordenes = new List<OrdenEntrada>(ahora.Count);
-        foreach (var entrada in ahora)
+        ArgumentNullException.ThrowIfNull(entradas);
+        var ordenes = new List<OrdenEntrada>(entradas.Count);
+        foreach (var entrada in entradas)
         {
             if (await OrdenAsync(empresaId, entrada, ct).ConfigureAwait(false) is { } orden)
             {
@@ -74,7 +80,7 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
             }
         }
 
-        return await _correccion.RehacerAsync(empresaId, Documento(albaranId), ordenes, ct).ConfigureAwait(false);
+        return ordenes;
     }
 
     public Task<Resultado<IReadOnlyCollection<Guid>>> AnularAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default) => _correccion.AnularAsync(empresaId, Documento(albaranId), ct);

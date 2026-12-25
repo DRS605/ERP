@@ -1,4 +1,5 @@
 // Facturas de compra: las de proveedores y acreedores y los documentos que la empresa expide en su lugar. Sus datos, en qué están, los filtros de la lista, y la cabecera y las líneas que se escriben.
+import type { RepartoCargo } from "./cargosVenta";
 import { claveConcepto, paraLiquidar, type ConceptoDeAcreedor, type ConceptoLiquidado } from "./conceptosAcreedor";
 import type { DocumentoExpedido } from "./documentosCompra";
 import { plazoEscrito, type PlazoEscrito } from "./facturas";
@@ -37,6 +38,8 @@ export interface LineaFacturaCompra {
   origen?: OrigenLineaCompra | null;
   /** Los conceptos adicionales de otras compras y ventas que se le pagan con ella al acreedor. */
   liquida?: ConceptoLiquidado[];
+  /** Los albaranes de compra a cuyo coste se carga. */
+  imputa?: ImputacionCoste | null;
 }
 /** Lo que suma con un mismo impuesto, en euros y, si la factura va en otra moneda, también en ella. */
 export interface DesgloseCompra {
@@ -107,11 +110,18 @@ export interface ParaFacturaCompra {
   /** Los conceptos adicionales de otras compras y ventas que cobra él. */
   conceptos?: ConceptoDeAcreedor[];
 }
+/** Los albaranes de compra a cuyo coste se carga una línea, y con qué se reparte. */
+export interface ImputacionCoste { reparto: RepartoCargo; albaranes: { id: string; numero: string; fecha: string; peso?: number }[] }
+/** Como se escribe: sin albaranes, la línea no se imputa a ninguno. */
+export type ImputacionEscrita = ImputacionCoste;
+
 /** Una línea lista para la factura (POST /compras/facturas/lineas). */
 export interface LineaParaFactura {
   productoId: string | null; descripcion: string; referenciaProveedor: string | null; cantidad: number; unidad: string | null; precioUnitario: number; descuento: number; descuento2: number; importe: number;
   codigoIva: string | null; cuenta: string | null; documento: string; lineaAlbaranId: string | null; lineaPedidoId: string | null; conceptoId: string | null; fijo?: boolean;
   suplido?: boolean; liquida?: ConceptoDeAcreedor[];
+  /** Se recibió sin precio: el de la factura será el de su albarán. */
+  sinPrecio?: boolean;
 }
 export interface LineasParaFactura {
   proveedorId: string | null; proveedorTexto: string | null; divisa: string; cambio: number | null; centroCosteId: string | null; formaPago: { id: string | null; nombre: string | null }; lineas: LineaParaFactura[];
@@ -126,6 +136,8 @@ export interface LineaFacturaForm extends LineaEscrita {
   origen?: { lineaAlbaranId: string | null; lineaPedidoId: string | null; conceptoId: string | null; documento: string; ruta?: string };
   /** Los conceptos adicionales de otras compras y ventas que paga. Los de una línea ya guardada están en ella. */
   liquida?: ConceptoLiquidado[];
+  /** Los albaranes a cuyo coste se carga. Los de una línea ya guardada están en ella hasta que se cambian. */
+  imputa?: ImputacionEscrita;
   /** Lo que suma, si no es la cantidad por el precio con sus descuentos. */
   importe: number | null;
   /** El tipo al que se autoliquida una intracomunitaria o una inversión del sujeto pasivo. Vacío: el del artículo o el general. */
@@ -147,7 +159,7 @@ const sinRedondeo = (importe: number, l: Pick<LineaEscrita, "cantidad" | "precio
 /** Lo de un albarán o un pedido, con lo que se acordó en él: su precio ya está en la moneda de la factura. */
 export function lineaPorFacturar(l: LineaParaFactura, ruta?: string): LineaFacturaForm {
   const escrita = {
-    ...lineaDeFactura(), productoId: l.productoId ?? "", descripcion: l.descripcion, referencia: txt(l.referenciaProveedor), cantidad: String(l.cantidad), unidad: txt(l.unidad), precioUnitario: precioTexto(l.precioUnitario),
+    ...lineaDeFactura(), productoId: l.productoId ?? "", descripcion: l.descripcion, referencia: txt(l.referenciaProveedor), cantidad: String(l.cantidad), unidad: txt(l.unidad), precioUnitario: l.sinPrecio ? "" : precioTexto(l.precioUnitario),
     descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva ?? "", cuenta: txt(l.cuenta), suplido: !!l.suplido, aMano: { precio: true, unidad: true, referencia: true }, enSuMoneda: true,
     ...(l.liquida?.length ? { liquida: l.liquida } : { origen: { lineaAlbaranId: l.lineaAlbaranId, lineaPedidoId: l.lineaPedidoId, conceptoId: l.conceptoId, documento: l.documento, ruta } }),
   };
@@ -181,6 +193,14 @@ export function lineaDeGuardada(l: LineaFacturaCompra): LineaFacturaForm {
   return { ...escrita, importe: sinRedondeo(l.importe, escrita) };
 }
 
+/** A qué albaranes se imputa una línea, si a alguno. */
+export function imputacionDe(l: LineaFacturaForm): ImputacionCoste | null {
+  const suya = l.imputa ?? l.guardada?.imputa;
+  return suya && suya.albaranes.length > 0 ? suya : null;
+}
+/** Solo un gasto suelto: lo de un albarán ya es coste de su mercancía, y un suplido no es de la empresa. */
+export const seImputa = (l: LineaFacturaForm) => !l.origen && !l.guardada?.origen && !l.suplido && !(l.liquida ?? l.guardada?.liquida ?? []).length;
+
 /** Lo que suma una línea, en la moneda de la factura. */
 export const importeDeFactura = (l: LineaFacturaForm) => l.importe ?? importeEscrito(l);
 
@@ -193,7 +213,7 @@ export function cuerpoLineaFactura(l: LineaFacturaForm, n = 0) {
     id: l.guardada?.id ?? null, productoId: l.productoId || null, descripcion: l.descripcion.trim() || `Línea ${n + 1}`, referenciaProveedor: l.referencia.trim() || null, cantidad: Number(l.cantidad) || 0, unidad: l.unidad || null,
     precioUnitario: Number(l.precioUnitario) || 0, descuento, descuento2, importe: l.importe, codigoIva: l.codigoIva || null, porcentajeAutoliquidado: numero(l.autoliquidado), porcentajeDeducible: l.deducible.trim() === "" ? (l.guardada ? 100 : null) : numero(l.deducible),
     cuenta: l.cuenta.trim() || null, centroCosteId: l.centroCosteId || null, suplido: l.suplido, lineaAlbaranId: l.origen?.lineaAlbaranId ?? null, lineaPedidoId: l.origen?.lineaPedidoId ?? null, conceptoId: l.origen?.conceptoId ?? null,
-    liquida: l.liquida?.map(paraLiquidar) ?? null,
+    liquida: l.liquida?.map(paraLiquidar) ?? null, imputa: l.imputa ? { reparto: l.imputa.reparto, albaranes: l.imputa.albaranes.map((a) => a.id) } : null,
   };
 }
 

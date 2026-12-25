@@ -93,7 +93,7 @@ export function AlbaranesCompra() {
   const tabla = useTabla(columnas, albaranes);
   const marcados = albaranes.filter((a) => elegidos.has(a.id));
   // Una factura es de un solo proveedor.
-  const facturables = sesion.tienePermiso("gasto.gestionar") && marcados.length > 0 && marcados.every((a) => a.porFacturar !== 0 && a.sinPrecio === 0 && a.estado !== "Anulado" && a.proveedorId === marcados[0].proveedorId && (a.proveedorId || a.proveedorNombre === marcados[0].proveedorNombre));
+  const facturables = sesion.tienePermiso("gasto.gestionar") && marcados.length > 0 && marcados.every((a) => (a.porFacturar !== 0 || a.sinPrecio > 0) && a.estado !== "Anulado" && a.estado !== "SinFactura" && a.proveedorId === marcados[0].proveedorId && (a.proveedorId || a.proveedorNombre === marcados[0].proveedorNombre));
 
   return (
     <>

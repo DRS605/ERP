@@ -40,8 +40,11 @@ public sealed record LineaAlbaranDto(Guid? LineaPedidoId, Guid? ProductoId, stri
 
     public decimal Importe { get; init; }
 
-    /// <summary>Lo que cuesta cada unidad, con los descuentos y con los conceptos adicionales que son parte de su coste: con él entra en el almacén.</summary>
+    /// <summary>Lo previsto al recibirla: lo que cuesta cada unidad, en la moneda del albarán, con los descuentos y con los conceptos adicionales que son parte de su coste.</summary>
     public decimal CosteUnitario { get; init; }
+
+    /// <summary>Lo que cuesta cada unidad en euros, con lo que han traído las facturas: con él está en el almacén. Null = sin precio.</summary>
+    public decimal? CosteEntrada { get; init; }
 
     /// <summary>Null solo en los anteriores a que se guardara.</summary>
     public string? CodigoIva { get; init; }
@@ -151,6 +154,9 @@ public sealed record AlbaranDto(Guid Id, Guid? PedidoId, int Numero, string Nume
 
     public decimal TotalEnEuros { get; init; }
 
+    /// <summary>Lo que cada factura de compra suma o resta al coste previsto de sus líneas.</summary>
+    public IReadOnlyList<AjusteDeCoste> AjustesDeCoste { get; init; } = [];
+
     /// <summary>Las facturas de compra que lo llevan.</summary>
     public IReadOnlyList<Guid> GastoIds { get; init; } = [];
 
@@ -177,7 +183,8 @@ public sealed record AlbaranDto(Guid Id, Guid? PedidoId, int Numero, string Nume
         ArgumentNullException.ThrowIfNull(a);
         var pedidos = a.PedidoIds;
         return new AlbaranDto(a.Id, pedidos.Count == 1 ? pedidos[0] : null, a.Numero, a.NumeroCompleto, a.Fecha, a.Referencia, a.AlmacenId, a.AlmacenNombre, a.Incoterm, a.TransportistaId, a.TransportistaNombre, a.Portes,
-            a.Matricula, a.Conductor, a.FechaSalida, a.FechaLlegada, a.CentroCosteId, a.Observaciones, a.Lineas.Select(LineaAlbaranDto.De).ToList())
+            a.Matricula, a.Conductor, a.FechaSalida, a.FechaLlegada, a.CentroCosteId, a.Observaciones,
+            a.Lineas.Select(l => LineaAlbaranDto.De(l) with { CosteEntrada = a.CosteDeEntrada(l) is { } coste ? Redondeo.PrecioLinea(coste) : null }).ToList())
         {
             Estado = a.Estado,
             Serie = a.Serie,
@@ -198,6 +205,7 @@ public sealed record AlbaranDto(Guid Id, Guid? PedidoId, int Numero, string Nume
             NetoLineas = a.NetoLineas,
             Total = a.Total,
             TotalEnEuros = a.Moneda.AEuros(a.Total),
+            AjustesDeCoste = a.AjustesDeCoste,
             GastoIds = a.GastoIds,
             PuedeCambiarse = !a.PuedeCambiarse().EsFallo,
             PuedeAnularse = !a.PuedeAnularse().EsFallo,
@@ -262,6 +270,9 @@ public interface IRepositorioAlbaranes
 
     /// <summary>Con seguimiento: los que facturó ese gasto.</summary>
     Task<IReadOnlyList<AlbaranCompra>> ListarPorGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default);
+
+    /// <summary>Con seguimiento: esos albaranes, los de esos pedidos y los que tienen algún ajuste de coste de esa factura. Sin los anulados.</summary>
+    Task<IReadOnlyList<AlbaranCompra>> ParaCosteAsync(Guid empresaId, Guid gastoId, IReadOnlyCollection<Guid> albaranIds, IReadOnlyCollection<Guid> pedidoIds, CancellationToken ct = default);
 
     /// <summary>Lo recibido de un pedido: cada albarán, solo con sus líneas de ese pedido. Con los anulados.</summary>
     Task<IReadOnlyList<AlbaranDto>> ListarPorPedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default);

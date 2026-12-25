@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AlxorCore.Compras.Aplicacion;
 using AlxorCore.Compras.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
@@ -151,6 +152,8 @@ internal sealed class ConfiguracionAlbaran : IEntityTypeConfiguration<AlbaranCom
             f.Property(x => x.Anticipada).HasColumnName("anticipada").IsRequired();
             f.HasIndex(x => x.GastoId).HasDatabaseName("ix_facturacion_albaran_compra_gasto");
         });
+        builder.Property(a => a.AjustesDeCoste).HasColumnName("ajustes_coste").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(ConversionJson.Lista<AjusteDeCoste>(), ConversionJson.ComparadorLista<AjusteDeCoste>());
         builder.Ignore(a => a.PedidoIds);
         builder.Ignore(a => a.GastoIds);
         builder.Ignore(a => a.ConceptosAparte);
@@ -188,6 +191,15 @@ internal sealed class RepositorioAlbaranes : IRepositorioAlbaranes
 
     public async Task<IReadOnlyList<AlbaranCompra>> ListarPorGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) =>
         await _contexto.Albaranes.Where(a => a.EmpresaId == empresaId && a.Facturaciones.Any(f => f.GastoId == gastoId)).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<AlbaranCompra>> ParaCosteAsync(Guid empresaId, Guid gastoId, IReadOnlyCollection<Guid> albaranIds, IReadOnlyCollection<Guid> pedidoIds, CancellationToken ct = default)
+    {
+        var ajuste = JsonSerializer.Serialize(new[] { new { facturaId = gastoId } });
+        var ajustados = _contexto.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM compras.albaran_compra WHERE empresa_id = {empresaId} AND ajustes_coste @> {ajuste}::jsonb");
+        return await _contexto.Albaranes.Where(a => a.EmpresaId == empresaId && a.Estado != EstadoAlbaranCompra.Anulado
+                && (albaranIds.Contains(a.Id) || ajustados.Contains(a.Id) || a.Lineas.Any(l => l.PedidoId != null && pedidoIds.Contains(l.PedidoId.Value))))
+            .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+    }
 
     public async Task<IReadOnlyList<AlbaranDto>> ListarPorPedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default) =>
         (await _contexto.Albaranes.AsNoTracking().Where(a => a.EmpresaId == empresaId && a.Lineas.Any(l => l.PedidoId == pedidoId))
