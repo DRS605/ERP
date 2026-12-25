@@ -26,7 +26,7 @@ public sealed record GrupoIvaPedido(string CodigoIva, string Nombre, decimal Por
     {
         get
         {
-            var suyas = Lineas.Select(l => new LineaContabilizable(l.Linea.ProductoId, Moneda.AEuros(l.Importe), Moneda.AEuros(l.Linea.ImporteDe(l.CantidadRecibida))))
+            var suyas = Lineas.Select(l => new LineaContabilizable(l.Linea.ProductoId, Moneda.AEuros(l.Importe), l.ReconocidoAlRecibir(Moneda)))
                 .Concat(Conceptos.Select(c =>
                 {
                     var articulo = c.Concepto is { CuentaContable: null, LineaId: { } linea } ? Articulos.GetValueOrDefault(linea) : null;
@@ -110,7 +110,7 @@ public sealed class IvaDePedido
         var indicado = string.IsNullOrWhiteSpace(codigoIva) ? null : codigoIva.Trim();
 
         // La clase del proveedor solo hace falta si alguna línea no dice su IVA.
-        var regla = await ReglaAsync(empresaId, indicado is null && lineas.Any(l => l.Linea.CodigoIva is null) ? proveedor : null, indicado, ct).ConfigureAwait(false);
+        var regla = await ReglaAsync(empresaId, indicado is null && lineas.Any(l => l.CodigoIva is null) ? proveedor : null, indicado, ct).ConfigureAwait(false);
         if (regla.EsFallo)
         {
             return Resultado.Fallo<IReadOnlyList<GrupoIvaPedido>>(regla.Error);
@@ -120,7 +120,7 @@ public sealed class IvaDePedido
         var conCodigo = new List<(string Codigo, string Que, LineaAFacturarCompra? Linea, ConceptoAFacturarCompra? Concepto)>(lineas.Count + conceptos.Count);
         foreach (var linea in lineas)
         {
-            conCodigo.Add((indicado ?? linea.Linea.CodigoIva ?? await QueLeTocaAsync(regla.Valor, linea.Linea.ProductoId, ct).ConfigureAwait(false), linea.Linea.Descripcion, linea, null));
+            conCodigo.Add((indicado ?? linea.CodigoIva ?? await QueLeTocaAsync(regla.Valor, linea.Linea.ProductoId, ct).ConfigureAwait(false), linea.Linea.Descripcion, linea, null));
         }
 
         conCodigo.AddRange(conceptos.Select(c => (indicado ?? c.Concepto.CodigoIva, c.Concepto.Concepto, (LineaAFacturarCompra?)null, (ConceptoAFacturarCompra?)c)));
@@ -193,6 +193,13 @@ public sealed class IvaDePedido
     public async Task<TotalesPedidoDto> TotalesAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<LineaPedidoDto> lineas, IReadOnlyList<ConceptoPedidoDto> conceptos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
+        return await TotalesAsync(empresaId, proveedor, lineas.Select(l => (l.CodigoIva, l.ProductoId, l.Importe)).ToList(), conceptos, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Lo que suman las líneas de un albarán y sus conceptos adicionales que van aparte, con sus impuestos y en su moneda.</summary>
+    internal async Task<TotalesPedidoDto> TotalesAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<(string? CodigoIva, Guid? ProductoId, decimal Importe)> lineas, IReadOnlyList<ConceptoPedidoDto> conceptos,
+        CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(conceptos);
         var deSuClase = await ReglaAsync(empresaId, lineas.Any(l => l.CodigoIva is null) ? proveedor : null, null, ct).ConfigureAwait(false);
         var regla = deSuClase.EsFallo ? (await ReglaAsync(empresaId, null, null, ct).ConfigureAwait(false)).Valor : deSuClase.Valor;
@@ -224,11 +231,13 @@ public sealed class IvaDePedido
 public sealed class ProponerFacturaPedido
 {
     private readonly IRepositorioPedidos _pedidos;
+    private readonly IRepositorioAlbaranes _albaranes;
     private readonly IvaDePedido _iva;
     private readonly IConsultaProveedores _proveedores;
 
-    public ProponerFacturaPedido(IRepositorioPedidos pedidos, IvaDePedido iva, IConsultaProveedores proveedores)
+    public ProponerFacturaPedido(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IvaDePedido iva, IConsultaProveedores proveedores)
     {
+        _albaranes = albaranes;
         _pedidos = pedidos;
         _iva = iva;
         _proveedores = proveedores;
@@ -255,8 +264,14 @@ public sealed class ProponerFacturaPedido
             return Resultado.Fallo<PropuestaFacturaPedidoDto>(noVale);
         }
 
-        var (faltan, van) = (pedido.ConceptosAFacturar(preparada.Valor), pedido.ConceptosAFacturar(preparada.Valor, sinConceptos));
-        var reparto = await _iva.RepartirAsync(empresaId, pedido, preparada.Valor, van, codigoIva, ct).ConfigureAwait(false);
+        var porAlbaranes = FacturacionDeAlbaranes.Repartir(preparada.Valor, await _albaranes.DePedidosAsync(empresaId, [pedidoId], ct).ConfigureAwait(false));
+        if (porAlbaranes.EsFallo)
+        {
+            return Resultado.Fallo<PropuestaFacturaPedidoDto>(porAlbaranes.Error);
+        }
+
+        var (faltan, van) = (pedido.ConceptosAFacturar(porAlbaranes.Valor), pedido.ConceptosAFacturar(porAlbaranes.Valor, sinConceptos));
+        var reparto = await _iva.RepartirAsync(empresaId, pedido, porAlbaranes.Valor, van, codigoIva, ct).ConfigureAwait(false);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<PropuestaFacturaPedidoDto>(reparto.Error);

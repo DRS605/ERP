@@ -7,7 +7,9 @@ public sealed record EntradaApuntada(string Referencia, DateTimeOffset Apuntada)
 
 /// <summary>El albarán con el que entró una mercancía y de quién es.</summary>
 /// <param name="SuAlbaran">El número del albarán del proveedor.</param>
-public sealed record RecepcionDeCompra(Guid AlbaranId, string Numero, DateOnly Fecha, string? SuAlbaran, Guid PedidoId, string Pedido, Guid? ProveedorId, string Proveedor);
+/// <param name="PedidoId">Null si se recibió sin pedido o si trae mercancía de varios.</param>
+/// <param name="Pedido">Los números de sus pedidos. Null si se recibió sin pedido.</param>
+public sealed record RecepcionDeCompra(Guid AlbaranId, string Numero, DateOnly Fecha, string? SuAlbaran, Guid? PedidoId, string? Pedido, Guid? ProveedorId, string Proveedor);
 
 /// <summary>De quién vino lo que entró en el almacén: los movimientos llevan el número de su albarán y aquí se sabe cuál es.</summary>
 public interface IConsultaRecepciones

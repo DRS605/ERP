@@ -171,7 +171,7 @@ public sealed class RegistroAlmacen
         foreach (var l in d.Lineas.OrderBy(l => l.Orden))
         {
             IReadOnlyList<LoteEntrada>? lotes = l.Lote is { } codigo ? [new LoteEntrada(codigo, null, l.Caducidad, l.FechaFabricacion, l.LoteProveedor)] : null;
-            var preparados = await _entradas.PrepararAsync(d.EmpresaId, l.ProductoId, l.Cantidad, d.Fecha, lotes, series, ct).ConfigureAwait(false);
+            var preparados = await _entradas.PrepararAsync(d.EmpresaId, l.ProductoId, l.Cantidad, d.Fecha, lotes, series, ct: ct).ConfigureAwait(false);
             if (preparados.EsFallo)
             {
                 return MovimientosDeDocumento.EnLinea(l, preparados.Error);

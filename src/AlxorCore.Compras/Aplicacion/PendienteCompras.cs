@@ -11,9 +11,11 @@ public sealed record PedidoCompraAbiertoDto(
     Guid PedidoId, string NumeroCompleto, DateOnly Fecha, Guid? ProveedorId, string ProveedorNombre, string Estado,
     decimal Total, decimal RecibidoSinFacturar, decimal PendienteRecibir, decimal PendienteFacturar);
 
-/// <summary>Un albarán de compra con mercancía recibida y aún sin facturar: lo que le queda pendiente, sin IVA.</summary>
+/// <summary>Un albarán de compra con mercancía recibida y sin facturar: lo que le queda pendiente, sin IVA y en euros.</summary>
+/// <param name="PedidoId">Null si se recibió sin pedido o si trae mercancía de varios.</param>
+/// <param name="PedidoNumero">Los números de sus pedidos. Null si se recibió sin pedido.</param>
 public sealed record AlbaranCompraPendienteDto(
-    Guid AlbaranId, string NumeroCompleto, DateOnly Fecha, string? Referencia, Guid PedidoId, string PedidoNumero, decimal Base);
+    Guid AlbaranId, string NumeroCompleto, DateOnly Fecha, string? Referencia, Guid? PedidoId, string? PedidoNumero, decimal Base);
 
 /// <summary>Lo que hay abierto con un proveedor en las compras: pedidos y albaranes sin facturar, con sus totales.</summary>
 public sealed record PendienteComprasDto(
@@ -22,9 +24,8 @@ public sealed record PendienteComprasDto(
 
 /// <summary>
 /// Consulta lo abierto en las compras de una empresa con un proveedor (o con todos): los pedidos confirmados,
-/// en curso o pendientes de aprobación con algo pendiente, y los albaranes con mercancía recibida y aún sin
-/// facturar. La factura de compra se registra contra el pedido; lo pendiente de cada línea se atribuye a sus
-/// albaranes más recientes.
+/// en curso o pendientes de aprobación con algo pendiente, y los albaranes, de un pedido o no, con mercancía sin
+/// facturar.
 /// </summary>
 public sealed class ConsultarPendienteCompras
 {
@@ -41,7 +42,6 @@ public sealed class ConsultarPendienteCompras
     {
         var pedidos = await _pedidos.ListarAbiertosAsync(empresaId, proveedorId, ct).ConfigureAwait(false);
         var abiertos = new List<PedidoCompraAbiertoDto>();
-        var albaranes = new List<AlbaranCompraPendienteDto>();
         foreach (var p in pedidos)
         {
             var pendiente = p.Pendiente();
@@ -52,25 +52,18 @@ public sealed class ConsultarPendienteCompras
 
             abiertos.Add(new PedidoCompraAbiertoDto(p.Id, p.NumeroCompleto, p.Fecha, p.ProveedorId, p.ProveedorTexto, NombreEstado(p.Estado),
                 p.TotalEnEuros, pendiente.RecibidoSinFacturar, pendiente.PendienteRecibir, pendiente.PendienteFacturar));
-            if (pendiente.RecibidoSinFacturar == 0m)
-            {
-                continue;
-            }
-
-            var delPedido = await _albaranes.ListarPorPedidoAsync(empresaId, p.Id, ct).ConfigureAwait(false);
-            var porAlbaran = p.PendienteAlbaranes(delPedido.Select(a => new AlbaranReparto(
-                a.Id, a.Fecha, a.Numero, a.Lineas.Select(l => new LineaAlbaranReparto(l.LineaPedidoId, l.Cantidad)).ToList())));
-            albaranes.AddRange(delPedido
-                .Where(a => porAlbaran.ContainsKey(a.Id))
-                .Select(a => new AlbaranCompraPendienteDto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, p.Id, p.NumeroCompleto, porAlbaran[a.Id])));
         }
 
+        var albaranes = await _albaranes.PendientesAsync(empresaId, proveedorId, ct).ConfigureAwait(false);
+        var numeros = await _pedidos.NumerosAsync(empresaId, albaranes.SelectMany(a => a.PedidoIds).Distinct().ToList(), ct).ConfigureAwait(false);
+        var recibido = albaranes.Select(a => new AlbaranCompraPendienteDto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, a.PedidoIds is [var unico] ? unico : null,
+            a.PedidoIds.Count == 0 ? null : string.Join(", ", a.PedidoIds.Select(p => numeros.GetValueOrDefault(p, string.Empty))), AlbaranCompraResumen.PendienteEnEuros(a))).ToList();
         return new PendienteComprasDto(
-            Redondeo.Dos(abiertos.Sum(x => x.RecibidoSinFacturar)),
+            Redondeo.Dos(recibido.Sum(x => x.Base)),
             Redondeo.Dos(abiertos.Sum(x => x.PendienteRecibir)),
             Redondeo.Dos(abiertos.Sum(x => x.PendienteFacturar)),
             abiertos,
-            albaranes.OrderBy(a => a.Fecha).ThenBy(a => a.NumeroCompleto, StringComparer.Ordinal).ToList());
+            recibido.OrderBy(a => a.Fecha).ThenBy(a => a.NumeroCompleto, StringComparer.Ordinal).ToList());
     }
 
     /// <summary>Nombre del estado de un pedido de compra tal como se lee en pantalla.</summary>

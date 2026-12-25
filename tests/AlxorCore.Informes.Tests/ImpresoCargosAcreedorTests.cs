@@ -40,7 +40,7 @@ public class ImpresoCargosAcreedorTests
         }
     }
 
-    private static readonly ConceptoDeTercero Flete = new(new AcreedorCargo(Mar, "Álamo Seguros"), "Flete", Guid.NewGuid(), "AC2026/00004", new DateOnly(2026, 12, 2), Guid.NewGuid(), "Semillas del Sur", 80m);
+    private static readonly ConceptoDeTercero Flete = new(new AcreedorCargo(Mar, "Álamo Seguros"), "Flete", Guid.NewGuid(), Guid.NewGuid(), "AC2026/00004", new DateOnly(2026, 12, 2), Guid.NewGuid(), "Semillas del Sur", 80m);
 
     private static readonly CargoDeAcreedor[] Tres =
     [

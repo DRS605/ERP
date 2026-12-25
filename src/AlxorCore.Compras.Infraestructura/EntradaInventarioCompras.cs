@@ -2,6 +2,7 @@ using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Compras.Aplicacion;
 using AlxorCore.Compras.Dominio;
 using AlxorCore.Inventario.Aplicacion;
+using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
@@ -14,23 +15,27 @@ namespace AlxorCore.Compras.Infraestructura;
 /// por defecto de la empresa para los artículos con control de stock), en la ubicación
 /// por defecto del artículo o de su familia (la de ese proveedor, si la hay).
 ///
-/// La cantidad recibida llega en la <b>unidad del pedido</b> (p. ej. cajas); aquí se convierte a
-/// <b>unidades base</b> con el factor que quedó fijado en la línea del pedido, porque el stock
+/// La cantidad recibida llega en la <b>unidad de la compra</b> (p. ej. cajas); aquí se convierte a
+/// <b>unidades base</b> con el factor que quedó fijado en la línea, porque el stock
 /// siempre se lleva en la unidad base del artículo.
 /// </summary>
 internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
 {
     private readonly MovimientosInventario _movimientos;
     private readonly EntradasStock _entradas;
+    private readonly CorreccionEntradas _correccion;
+    private readonly IValoracionArticulos _valoracion;
     private readonly AlmacenPorDefecto _almacenPorDefecto;
     private readonly IConsultaArticulosInventario _articulos;
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioAlmacenes _almacenes;
     private readonly LugaresStock _lugares;
 
-    public EntradaInventarioCompras(MovimientosInventario movimientos, EntradasStock entradas, AlmacenPorDefecto almacenPorDefecto,
+    public EntradaInventarioCompras(MovimientosInventario movimientos, EntradasStock entradas, CorreccionEntradas correccion, IValoracionArticulos valoracion, AlmacenPorDefecto almacenPorDefecto,
         IConsultaArticulosInventario articulos, IConsultaProductos productos, IRepositorioAlmacenes almacenes, LugaresStock lugares)
     {
+        _correccion = correccion;
+        _valoracion = valoracion;
         _lugares = lugares;
         _almacenes = almacenes;
         _movimientos = movimientos;
@@ -40,30 +45,60 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
         _productos = productos;
     }
 
-    public async Task<Resultado<bool>> RegistrarEntradaAsync(Guid empresaId, Guid productoId, Guid? almacenIndicado, Guid? proveedorId,
-        decimal cantidad, decimal factorUnidad, string? referencia, DateOnly fecha, IReadOnlyList<LoteAlbaran> lotes, decimal costeUnitarioCompra, string? origen,
-        Guid albaranId, CancellationToken ct = default)
+    public async Task<Resultado<bool>> RegistrarEntradaAsync(Guid empresaId, Guid albaranId, EntradaDeAlbaran entrada, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(lotes);
-        if (!await EntraAsync(productoId, almacenIndicado, ct).ConfigureAwait(false))
+        ArgumentNullException.ThrowIfNull(entrada);
+        if (await OrdenAsync(empresaId, entrada, ct).ConfigureAwait(false) is not { } o)
         {
             return Resultado.Ok(false);
         }
 
-        var almacenId = almacenIndicado ?? await _almacenPorDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
-        // El precio del pedido es por su unidad; el coste por unidad base = precio / factor.
-        var costeBase = Math.Round(costeUnitarioCompra / factorUnidad, 4, MidpointRounding.AwayFromZero);
-        var entrada = await _movimientos.EntradaAsync(empresaId,
-            new MovimientoComando(productoId, almacenId, EnBase(cantidad, factorUnidad), null, fecha, AlxorCore.Inventario.Dominio.MotivosEntrada.Recepcion, referencia, CosteUnitario: costeBase,
-                Origen: origen, ProveedorId: proveedorId,
-                Lotes: lotes.Select(l => new LoteEntrada(l.Codigo, l.Cantidad, l.Caducidad, l.FechaFabricacion, l.LoteProveedor)).ToList())
+        var estimado = o.CosteUnitario is null ? await _valoracion.ValorUnitarioAsync(empresaId, o.ProductoId, ct: ct).ConfigureAwait(false) : (decimal?)null;
+        var hecha = await _movimientos.EntradaAsync(empresaId,
+            new MovimientoComando(o.ProductoId, o.AlmacenId, o.Cantidad, null, o.Fecha, o.Motivo, o.Referencia, CosteUnitario: o.CosteUnitario, Origen: o.Origen, ProveedorId: o.ProveedorId, Lotes: o.Lotes)
             {
-                Documento = new DocumentoOrigen(OrigenesMovimiento.AlbaranCompra, albaranId),
+                Documento = Documento(albaranId), CosteEstimado = estimado,
             }, ct).ConfigureAwait(false);
-        return entrada.EsCorrecto ? Resultado.Ok(true) : Resultado.Fallo<bool>(entrada.Error);
+        return hecha.EsCorrecto ? Resultado.Ok(true) : Resultado.Fallo<bool>(hecha.Error);
     }
 
-    public async Task<Resultado<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>> PrepararAsync(Guid empresaId, DateOnly fecha, IReadOnlyList<EntradaCompra> lineas,
+    public async Task<Resultado<IReadOnlyCollection<Guid>>> RehacerAsync(Guid empresaId, Guid albaranId, IReadOnlyList<EntradaDeAlbaran> ahora, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ahora);
+        var ordenes = new List<OrdenEntrada>(ahora.Count);
+        foreach (var entrada in ahora)
+        {
+            if (await OrdenAsync(empresaId, entrada, ct).ConfigureAwait(false) is { } orden)
+            {
+                ordenes.Add(orden);
+            }
+        }
+
+        return await _correccion.RehacerAsync(empresaId, Documento(albaranId), ordenes, ct).ConfigureAwait(false);
+    }
+
+    public Task<Resultado<IReadOnlyCollection<Guid>>> AnularAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default) => _correccion.AnularAsync(empresaId, Documento(albaranId), ct);
+
+    private static DocumentoOrigen Documento(Guid albaranId) => new(OrigenesMovimiento.AlbaranCompra, albaranId);
+
+    /// <summary>La entrada en unidades del stock. Null si el artículo no lo lleva.</summary>
+    private async Task<OrdenEntrada?> OrdenAsync(Guid empresaId, EntradaDeAlbaran e, CancellationToken ct)
+    {
+        if (!await EntraAsync(e.ProductoId, e.AlmacenId, ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var almacenId = e.AlmacenId ?? await _almacenPorDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
+        // El precio es por la unidad de la compra; el coste por unidad base = precio / factor.
+        var coste = e.Coste is { } deLaUnidad ? Math.Round(deLaUnidad / e.FactorUnidad, 4, MidpointRounding.AwayFromZero) : (decimal?)null;
+        return new OrdenEntrada(e.ProductoId, almacenId, EnBase(e.Cantidad, e.FactorUnidad), TipoMovimientoInventario.Entrada, e.Fecha, MotivosEntrada.Recepcion, e.Referencia,
+            Lotes: e.Lotes.Select(EnElStock).ToList(), CosteUnitario: coste, Origen: e.Origen, ProveedorId: e.ProveedorId);
+    }
+
+    private static LoteEntrada EnElStock(LoteAlbaran l) => new(l.Codigo, l.Cantidad, l.Caducidad, l.FechaFabricacion, l.LoteProveedor);
+
+    public async Task<Resultado<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>> PrepararAsync(Guid empresaId, DateOnly fecha, IReadOnlyList<EntradaCompra> lineas, Guid? albaranId = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
@@ -75,6 +110,7 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
             }
         }
 
+        var yaDentro = albaranId is { } suyo ? await _correccion.YaDentroAsync(empresaId, Documento(suyo), ct).ConfigureAwait(false) : null;
         var series = new HashSet<(Guid, string)>();
         var resultado = new List<IReadOnlyList<LoteAlbaran>>(lineas.Count);
         foreach (var linea in lineas)
@@ -88,7 +124,7 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
             var articulo = await _articulos.ObtenerAsync(linea.ProductoId, ct).ConfigureAwait(false);
             var indicados = EnUnidadesBase(articulo, linea);
             var preparados = indicados.EsFallo ? Resultado.Fallo<IReadOnlyList<LotePreparado>>(indicados.Error)
-                : await _entradas.PrepararAsync(empresaId, linea.ProductoId, EnBase(linea.Cantidad, linea.FactorUnidad), fecha, indicados.Valor, series, ct).ConfigureAwait(false);
+                : await _entradas.PrepararAsync(empresaId, linea.ProductoId, EnBase(linea.Cantidad, linea.FactorUnidad), fecha, indicados.Valor, series, yaDentro, ct).ConfigureAwait(false);
             if (preparados.EsFallo)
             {
                 return Resultado.Fallo<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>(preparados.Error);
@@ -101,13 +137,10 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
         return Resultado.Ok<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>(resultado);
     }
 
-    public async Task<string?> NombreAlmacenAsync(Guid almacenId, CancellationToken ct = default) =>
-        (await _almacenes.ObtenerAsync(almacenId, ct).ConfigureAwait(false))?.Nombre;
-
     public async Task<Resultado<string>> AlmacenParaPedirAsync(Guid almacenId, CancellationToken ct = default) =>
         await _lugares.AdmiteEntradaAsync(almacenId, ct: ct).ConfigureAwait(false) is { Codigo: not "almacen.bloqueado" } error
             ? Resultado.Fallo<string>(error)
-            : Resultado.Ok((await NombreAlmacenAsync(almacenId, ct).ConfigureAwait(false))!);
+            : Resultado.Ok((await _almacenes.ObtenerAsync(almacenId, ct).ConfigureAwait(false))!.Nombre);
 
     public async Task<IReadOnlyDictionary<Guid, ReglasRecepcion>> ReglasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
         (await _articulos.PorIdsAsync(productoIds, ct).ConfigureAwait(false)).ToDictionary(a => a.Key,
@@ -123,6 +156,12 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
     /// </summary>
     private static Resultado<IReadOnlyList<LoteEntrada>> EnUnidadesBase(ArticuloInventario articulo, EntradaCompra linea)
     {
+        // Los que ya tenía, en unidades del stock. Uno solo se lleva siempre toda la cantidad, aunque cambie.
+        if (linea.DeAntes.Count > 0)
+        {
+            return Resultado.Ok<IReadOnlyList<LoteEntrada>>(linea.DeAntes.Select(l => EnElStock(l) with { Cantidad = linea.DeAntes.Count == 1 || articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Serie ? null : l.Cantidad }).ToList());
+        }
+
         var lotes = linea.Lotes.Where(l => !string.IsNullOrWhiteSpace(l.Codigo)).ToList();
         if (articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Serie || lotes.TrueForAll(l => l.Cantidad is null))
         {

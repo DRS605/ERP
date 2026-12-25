@@ -161,7 +161,7 @@ public static class ImpresoSituacionTerceros
                 "Sin pedidos de compra abiertos.", "Importes sin IVA."),
             new("Albaranes pendientes de facturar",
                 [Col("Albarán"), Col("Fecha"), Col("Pedido"), Col("Referencia"), Num("Base")],
-                compras.Albaranes.Select(a => Fila(a.NumeroCompleto, Fecha(a.Fecha), a.PedidoNumero, a.Referencia ?? "", Importe(a.Base))).ToList(),
+                compras.Albaranes.Select(a => Fila(a.NumeroCompleto, Fecha(a.Fecha), a.PedidoNumero ?? "", a.Referencia ?? "", Importe(a.Base))).ToList(),
                 compras.Albaranes.Count == 0 ? null : ["Total", "", "", "", Importe(compras.Albaranes.Sum(a => a.Base))],
                 "Sin albaranes pendientes de facturar.",
                 "Sin IVA. El importe pendiente de cada línea se atribuye a sus albaranes más recientes."),

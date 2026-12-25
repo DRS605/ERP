@@ -138,7 +138,7 @@ public sealed class CabecerasDePedido
     private async Task<Resultado<(DeMaestro Almacen, DeMaestro Transportista, DeMaestro FormaPago, DeMaestro Comprador)>> ElegidosAsync(Guid empresaId, EleccionDeCabecera e, PedidoCompra? actual, CancellationToken ct)
     {
         var almacen = await AlmacenAsync(e.AlmacenId, new DeMaestro(actual?.AlmacenId, actual?.AlmacenNombre), ct).ConfigureAwait(false);
-        var transportista = almacen.EsFallo ? almacen : await TransportistaAsync(e.TransportistaId, new DeMaestro(actual?.TransportistaId, actual?.TransportistaNombre), ct).ConfigureAwait(false);
+        var transportista = almacen.EsFallo ? almacen : await TransportistaAsync(e.TransportistaId, new DeMaestro(actual?.TransportistaId, actual?.TransportistaNombre), "pedido", ct).ConfigureAwait(false);
         var formaPago = transportista.EsFallo ? transportista : await FormaPagoAsync(e.FormaPagoId, new DeMaestro(actual?.FormaPagoId, actual?.FormaPagoNombre), ct).ConfigureAwait(false);
         var comprador = formaPago.EsFallo ? formaPago : await CompradorAsync(empresaId, e.CompradorId, new DeMaestro(actual?.CompradorId, actual?.CompradorNombre), ct).ConfigureAwait(false);
         return comprador.EsFallo ? Resultado.Fallo<(DeMaestro, DeMaestro, DeMaestro, DeMaestro)>(comprador.Error)
@@ -157,7 +157,8 @@ public sealed class CabecerasDePedido
         return nombre.EsFallo ? Resultado.Fallo<DeMaestro>(nombre.Error) : Resultado.Ok(new DeMaestro(id, nombre.Valor));
     }
 
-    private async Task<Resultado<DeMaestro>> TransportistaAsync(Guid? elegido, DeMaestro actual, CancellationToken ct)
+    /// <param name="documento">«pedido» o «albarán».</param>
+    internal async Task<Resultado<DeMaestro>> TransportistaAsync(Guid? elegido, DeMaestro actual, string documento, CancellationToken ct)
     {
         if (elegido is not { } id || id == Guid.Empty || id == actual.Id)
         {
@@ -166,13 +167,13 @@ public sealed class CabecerasDePedido
 
         return await _transportistas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) switch
         {
-            null => No("pedido.transportista", "No existe ese transportista."),
-            { Activo: false } deBaja => No("pedido.transportista_de_baja", $"El transportista «{deBaja.Nombre}» está de baja: selecciona otro o deja el pedido sin transportista."),
+            null => No($"{TextoPlano.SinAcentos(documento)}.transportista", "No existe ese transportista."),
+            { Activo: false } deBaja => No($"{TextoPlano.SinAcentos(documento)}.transportista_de_baja", $"El transportista «{deBaja.Nombre}» está de baja: selecciona otro o deja el {documento} sin transportista."),
             var otro => Resultado.Ok(new DeMaestro(otro.Id, otro.Nombre)),
         };
     }
 
-    private async Task<Resultado<DeMaestro>> FormaPagoAsync(Guid? elegida, DeMaestro actual, CancellationToken ct)
+    internal async Task<Resultado<DeMaestro>> FormaPagoAsync(Guid? elegida, DeMaestro actual, CancellationToken ct)
     {
         if (elegida is not { } id || id == Guid.Empty || id == actual.Id)
         {

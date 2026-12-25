@@ -545,6 +545,15 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos
             .OrderBy(m => m.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<MovimientoInventario>> VigentesDelDocumentoAsync(Guid empresaId, DocumentoOrigen documento, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(documento);
+        return await _ctx.Movimientos
+            .Where(m => m.EmpresaId == empresaId && m.OrigenId == documento.Id && m.OrigenTipo == documento.Tipo && m.AnulaMovimientoId == null
+                && !_ctx.Movimientos.Any(a => a.AnulaMovimientoId == m.Id))
+            .OrderBy(m => m.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<MovimientoDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
     {
         var lista = await _ctx.Movimientos.AsNoTracking()

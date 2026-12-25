@@ -20,21 +20,9 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    que entra en almacén van con los descuentos. Lo que no se indica lo pone el proveedor: ver
    [precio de la línea](#precio-de-la-línea-y-precios-nuevos-al-recibir-a5b). Se numera con su [serie](numeracion-series.md) (`PC` de fábrica): la
    elegida, la del proveedor, la del centro o la general. El número se toma al guardar el pedido.
-3. **Albarán de recepción** (`AlbaranCompra`) — registra qué y cuánto se recibe contra el pedido;
-   al crearse **actualiza** las cantidades recibidas del pedido (casación por línea). Admite
-   recepciones parciales; `RecibidoCompleto` indica si ya llegó todo. Se numera con su
-   [serie](numeracion-series.md) (`AC` de fábrica), que también se puede elegir al recibir. Cada línea con artículo genera una **entrada automática de stock** en el almacén de la
-   recepción (o, si no se indica, el de la línea del pedido o el del pedido), en la ubicación por defecto (proveedor+almacén o, si
-   no hay, la del almacén). Sin almacén en ninguno de los dos, los artículos con control de stock entran
-   en el **almacén por defecto** de la empresa (ver [Inventario](inventario.md#un-solo-libro-de-existencias)).
-   Lleva además una **cabecera de gestión y logística** (Inc ALB1b), análoga a la del albarán de venta:
-   almacén de entrada (`AlmacenId` + `AlmacenNombre`), expedición (`Incoterm` 2020, `TransportistaId` +
-   `TransportistaNombre`, `Portes` = `NoAplica`/`Pagados`/`Debidos`), transporte físico (`Matricula`,
-   `Conductor`, `FechaSalida`, `FechaLlegada`), `CentroCosteId` y `Observaciones`. Todos opcionales y
-   **informativos** (no alteran importes ni stock; la `FechaSalida` de lo comprado en otro país de la UE decide
-   en qué periodo tributa su [envase de plástico](modelo-592.md)); se fijan en el propio comando de recepción con
-   `AlbaranCompra.EstablecerAlmacen` / `EstablecerExpedicion` / `EstablecerTransporte` /
-   `EstablecerCentroCoste` / `EstablecerObservaciones`.
+3. **Albarán de compra** (`AlbaranCompra`) — la mercancía que entrega un proveedor, de uno o varios pedidos o sin pedido: ver
+   [el albarán de compra](#el-albarán-de-compra-c3). Al registrarlo entra en el almacén y se anota como recibida en sus pedidos. Se numera con su
+   [serie](numeracion-series.md) (`AC` de fábrica).
 4. **Factura** — facturar el pedido lo **contabiliza**: crea el gasto con IVA soportado (modo Simple)
    y, en modo Completo, además el asiento de partida doble. La petición lleva:
    - `codigoIva` (opcional: un solo tipo para toda la factura) y `porcentajeIrpf` (sin él, el de la ficha del proveedor);
@@ -174,6 +162,43 @@ Portes, envases, seguro, aranceles, descuento de campaña… de **todo el pedido
 - **Impreso.** Salen los que factura el proveedor, bajo su línea o al pie; los de terceros, la cuenta y el coste, no.
 
 `POST /compras/conceptos/calcular` da lo que sumaría un pedido sin guardarlo: precio, coste de cada línea, importe de cada concepto y totales.
+
+## El albarán de compra (C3)
+
+Se registra desde un pedido (`/compras/pedidos/{id}/recibir`, `PedidoId`) o por sí mismo (`POST /compras/albaranes`), con líneas de **varios pedidos** del mismo
+proveedor y líneas **sin pedido**. Cada línea del pedido trae lo suyo (artículo, precio, descuentos, IVA, referencia, conceptos), que se puede cambiar; una sin pedido
+sale con las condiciones del proveedor, como la de un pedido.
+
+- **Cabecera.** Proveedor y su NIF, que quedan fijados, su número de albarán (`Referencia`; si ya hay otro con el mismo, se avisa), fecha, almacén, forma de pago,
+  incoterm, portes, transportista del maestro, matrícula, conductor, salida y llegada, bultos, peso, centro de coste, observaciones y notas internas. De varios pedidos
+  se toma el dato en el que coinciden todos; si difieren la forma de pago o el centro, se avisa. La `FechaSalida` de lo comprado en otro país de la UE decide en qué
+  periodo tributa su [envase de plástico](modelo-592.md).
+- **Estados.** `PendienteValorar` (hay líneas sin precio) → `PendienteFacturar` → `FacturadoParcial` → `Facturado`; o bien `SinFactura` (cerrado con un motivo; se puede
+  reabrir) y `Anulado`.
+- **Almacén.** Cada artículo entra en el almacén de su línea o en el del albarán, con su lote, al coste de la compra: precio con sus descuentos, conceptos en el precio y
+  parte de los que van al coste, en euros. Sin precio, entra a un coste estimado, que se corrige al valorarlo.
+- **De más.** No se recibe más de lo pedido, salvo hasta el porcentaje de `compras.exceso_recepcion` (0 de fábrica), y se avisa. Se factura todo lo recibido.
+- **Cambios** mientras no esté facturado ni cerrado: datos, precios, cantidades, lotes y líneas. Al cambiar la mercancía se rehacen su entrada y lo recibido en los pedidos;
+  al cambiar el precio, el coste de la entrada. Si parte ya ha salido del almacén, la cantidad no se puede bajar.
+- **Anular** (con motivo) saca la mercancía del almacén, la devuelve a lo pendiente de recibir y deshace el asiento. El número no se reutiliza.
+- **Factura.** Lo de un pedido se factura desde el pedido, al precio del albarán (`facturacion_albaran_compra` guarda cuánto y con qué gasto). Si la factura llegó antes
+  que la mercancía, el albarán nace facturado (`anticipada`). Al anular el gasto queda otra vez pendiente.
+- **Asiento.** Con «contabilizar albaranes», la provisión de lo recibido sin facturar (4009): se rehace al cambiarlo y se cancela al facturarlo, cerrarlo o anularlo.
+- **Conceptos adicionales.** Los de sus pedidos que afectan al precio o al coste vienen con la línea; el albarán puede añadir los suyos, por línea o del documento.
+- **Periodo cerrado.** No se registra, cambia de mercancía, fecha o almacén, ni se anula. Precio y datos, sí.
+- **Moneda.** La de sus pedidos y su cambio; no se mezclan monedas en un albarán.
+
+| Método | Ruta | Permiso | Descripción |
+|---|---|---|---|
+| `GET` | `/compras/albaranes` | `compra.leer` | La lista, filtrada: `desde`, `hasta`, `proveedorId`, `estado`, `almacenId`, `porFacturar` y `texto` (número, el del proveedor, su nombre, un pedido, un artículo o un lote). |
+| `GET` | `/compras/albaranes/nuevo` | `compra.leer` | Lo que propone un proveedor y sus pedidos por recibir (`proveedorId`, `fecha`). |
+| `POST` | `/compras/albaranes/calcular` | `compra.leer` | Precios, coste, impuestos y totales sin guardarlo. |
+| `GET` | `/compras/albaranes/{id}` | `compra.leer` | La ficha. |
+| `POST` | `/compras/albaranes` | `compra.gestionar` | Lo registra. **201** |
+| `PUT` | `/compras/albaranes/{id}` | `compra.gestionar` | Lo cambia: la cabecera tal como queda y las líneas (`id`); las que no vienen se quitan. Sin `lineas`, se dejan como están. |
+| `POST` | `/compras/albaranes/{id}/cerrar` | `compra.gestionar` | Lo cierra sin factura (`motivo`). |
+| `POST` | `/compras/albaranes/{id}/reabrir` | `compra.gestionar` | Vuelve a quedar pendiente de facturar. |
+| `POST` | `/compras/albaranes/{id}/anular` | `compra.gestionar` | Lo anula (`motivo`). |
 
 ## Precio de la línea y precios nuevos al recibir (A5b)
 
@@ -317,6 +342,8 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - `NumeracionYProductoCompras`: numeración por serie y `producto_id`.
   - `FacturacionPorRecepciones`: la tabla de facturaciones, sin relleno de datos antiguos.
   - `PedidoDeCompraCompleto` (C1): cabecera, divisa, envío, cierre del pendiente y almacén, fecha e IVA por línea.
+  - `AlbaranDeCompraCompleto` (C3): el albarán deja de colgar de un pedido (cada línea lleva el suyo) y tiene proveedor, moneda, precios, IVA, estado, conceptos y lo facturado. A los
+    que había se les da lo de su pedido; los de pedidos cancelados quedan «Sin factura». Volver atrás elimina los que no son de un solo pedido y los anulados.
   - `ConceptosDePedidoDeCompra` (C2): `concepto_pedido_compra`; lo que pone cada concepto por unidad y las medidas, en la línea; y la facturación de un concepto, que no lleva línea.
 
 ## Tests
@@ -336,11 +363,11 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   `PedidoCompraCompletoEndpointsTests` (C1) recorre el pedido entero: propuesta del proveedor, IVA por línea, cambios, cierre, varios
   almacenes, dólares, envío, lista y aprobación.
   `ConceptosPedidoCompraEndpointsTests` (C2): del pedido al coste de entrada y a las facturas, el asiento, el cálculo previo, los cambios, el IVA, otra moneda y el impreso.
+  `AlbaranCompraEndpointsTests` (C3): varios pedidos, sin pedido, sin precio, corregir, facturar y liberar, factura anterior, anular, cerrar, recibir de más, periodo cerrado, otra moneda y acreedor.
   `ImpresoPedidoCompraTests` (C1) lee el PDF real y el correo: idioma, varios almacenes, varios a la vez, el servidor que falla y el diseño de un proveedor.
   `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
   gasto deja el pedido otra vez pendiente de facturar.
 
 ## Futuro (documentado)
 
-Casación factura↔albarán (fase 2 del pliego): elegir qué albaranes cubre cada factura del proveedor y
-cuadrar las diferencias de precio.
+Factura de compra con líneas (C4): elegir qué albaranes cubre cada factura del proveedor, aunque no sean de un pedido, y cuadrar las diferencias de precio.

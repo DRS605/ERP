@@ -21,28 +21,6 @@ public sealed record SolicitudDto(Guid Id, string Estado, string? ProveedorSuger
         s.CreadoEn, s.Lineas.Select(l => new LineaSolicitudDto(l.Id, l.Descripcion, l.Cantidad)).ToList());
 }
 
-/// <param name="Lotes">Con qué lotes o números de serie entró, con su cantidad en la unidad del stock.</param>
-public sealed record LineaAlbaranDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad, IReadOnlyList<LoteAlbaran> Lotes)
-{
-    /// <summary>En el que ha entrado, si no es el del albarán.</summary>
-    public Guid? AlmacenId { get; init; }
-
-    public string? AlmacenNombre { get; init; }
-}
-
-/// <param name="Avisos">Al recibirlo: lo que no ha podido entrar en el almacén, y por qué.</param>
-public sealed record AlbaranDto(Guid Id, Guid PedidoId, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia,
-    Guid? AlmacenId, string? AlmacenNombre, string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesCompra Portes,
-    string? Matricula, string? Conductor, DateOnly? FechaSalida, DateOnly? FechaLlegada,
-    Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaAlbaranDto> Lineas, IReadOnlyList<string>? Avisos = null)
-{
-    public static AlbaranDto Desde(AlbaranCompra a) => new(a.Id, a.PedidoId, a.Numero, a.NumeroCompleto, a.Fecha, a.Referencia,
-        a.AlmacenId, a.AlmacenNombre, a.Incoterm, a.TransportistaId, a.TransportistaNombre, a.Portes,
-        a.Matricula, a.Conductor, a.FechaSalida, a.FechaLlegada,
-        a.CentroCosteId, a.Observaciones,
-        a.Lineas.Select(l => new LineaAlbaranDto(l.LineaPedidoId, l.ProductoId, l.Descripcion, l.Cantidad, l.Lotes) { AlmacenId = l.AlmacenId, AlmacenNombre = l.AlmacenNombre }).ToList());
-}
-
 // ---------------------------------------------------------------------------- Puertos
 public interface IRepositorioSolicitudes
 {
@@ -94,16 +72,17 @@ public interface IRepositorioPedidos
     /// <summary>Proveedores a los que se suele comprar este artículo, por frecuencia y recencia (con su último precio).</summary>
     Task<IReadOnlyList<SugerenciaProveedorCompra>> ProveedoresFrecuentesDeArticuloAsync(Guid empresaId, Guid productoId, int limite, CancellationToken ct = default);
 
+    /// <summary>Con seguimiento: los pedidos de la empresa a los que pertenecen esas líneas.</summary>
+    Task<IReadOnlyList<PedidoCompra>> DeLineasAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, CancellationToken ct = default);
+
+    /// <summary>Los pedidos de un proveedor con algo por recibir, el más antiguo primero. También los facturados antes de llegar la mercancía.</summary>
+    Task<IReadOnlyList<PedidoCompra>> PorRecibirAsync(Guid empresaId, Guid proveedorId, CancellationToken ct = default);
+
+    /// <summary>El número de cada uno de esos pedidos.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> NumerosAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
     /// <summary>Lo pedido de cada artículo que aún no ha llegado, por almacén de entrega.</summary>
     Task<IReadOnlyList<CompraPendiente>> PendienteRecibirAsync(Guid empresaId, CancellationToken ct = default);
-}
-
-public interface IRepositorioAlbaranes
-{
-    void Agregar(AlbaranCompra albaran);
-    Task<IReadOnlyList<AlbaranDto>> ListarPorPedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default);
-    /// <summary>El número que le toca al siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otro.</summary>
-    Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
 }
 
 public interface IUnidadDeTrabajoCompras : IUnidadDeTrabajo;
@@ -118,7 +97,19 @@ public sealed record ReglasRecepcion(string Trazabilidad, int? VidaUtilDias, int
 /// <summary>Una línea que se recibe y tiene que entrar en el almacén, con los lotes que se han indicado.</summary>
 /// <param name="Cantidad">En la unidad del pedido, que contiene <paramref name="FactorUnidad"/> unidades del stock.</param>
 /// <param name="AlmacenId">En el que entra. Null = el de por defecto, si el artículo lleva control de stock.</param>
-public sealed record EntradaCompra(Guid ProductoId, decimal Cantidad, decimal FactorUnidad, IReadOnlyList<LoteRecibidoComando> Lotes, Guid? AlmacenId);
+public sealed record EntradaCompra(Guid ProductoId, decimal Cantidad, decimal FactorUnidad, IReadOnlyList<LoteRecibidoComando> Lotes, Guid? AlmacenId)
+{
+    /// <summary>Los que ya tenía, en unidades del stock, si no se dicen otros.</summary>
+    public IReadOnlyList<LoteAlbaran> DeAntes { get; init; } = [];
+}
+
+/// <summary>Lo que entra en el almacén con una línea de un albarán.</summary>
+/// <param name="Cantidad">En la unidad de la línea, que contiene <paramref name="FactorUnidad"/> unidades del stock.</param>
+/// <param name="AlmacenId">Null = el de por defecto, si el artículo lleva control de stock.</param>
+/// <param name="Lotes">Los que devolvió <see cref="IEntradaInventarioCompras.PrepararAsync"/>.</param>
+/// <param name="Coste">Lo que cuesta cada unidad de la línea, en euros. Null = aún no se sabe: entra con lo que vale el artículo.</param>
+/// <param name="Origen">De quién viene, para la ficha del lote.</param>
+public sealed record EntradaDeAlbaran(Guid ProductoId, decimal Cantidad, decimal FactorUnidad, Guid? AlmacenId, Guid? ProveedorId, string Referencia, DateOnly Fecha, IReadOnlyList<LoteAlbaran> Lotes, decimal? Coste, string? Origen);
 
 /// <summary>
 /// Puerto para la entrada automática en el almacén al recibir un albarán. Lo implementa la
@@ -128,28 +119,25 @@ public sealed record EntradaCompra(Guid ProductoId, decimal Cantidad, decimal Fa
 public interface IEntradaInventarioCompras
 {
     /// <summary>
-    /// Registra la entrada de lo recibido. Sin <paramref name="almacenId"/> (ni en la recepción ni en el
-    /// pedido) entra en el almacén por defecto, pero solo si el artículo lleva control de stock. Devuelve
-    /// si ha entrado algo. La <paramref name="cantidad"/> y el coste van en la unidad del pedido, que contiene
-    /// <paramref name="factorUnidad"/> unidades base; el stock se lleva siempre en unidades base.
+    /// Registra la entrada de lo recibido en una línea. Sin almacén entra en el de por defecto, pero solo si el artículo lleva control de stock.
     /// </summary>
-    /// <param name="lotes">Los que devolvió <see cref="PrepararAsync"/>.</param>
-    /// <param name="origen">De quién viene, para la ficha del lote.</param>
-    /// <param name="albaranId">El albarán con el que entra, para llegar a él desde el movimiento.</param>
-    /// <param name="costeUnitarioCompra">En euros.</param>
-    Task<Resultado<bool>> RegistrarEntradaAsync(Guid empresaId, Guid productoId, Guid? almacenId, Guid? proveedorId,
-        decimal cantidad, decimal factorUnidad, string? referencia, DateOnly fecha, IReadOnlyList<LoteAlbaran> lotes, decimal costeUnitarioCompra, string? origen,
-        Guid albaranId, CancellationToken ct = default);
+    /// <returns>Si ha entrado algo.</returns>
+    Task<Resultado<bool>> RegistrarEntradaAsync(Guid empresaId, Guid albaranId, EntradaDeAlbaran entrada, CancellationToken ct = default);
+
+    /// <summary>Deja lo que entró con un albarán como dice ahora. Falla, sin tocar nada, si hay que quitar mercancía que ya no está donde entró.</summary>
+    /// <returns>Los artículos cuya existencia o cuyo coste han cambiado.</returns>
+    Task<Resultado<IReadOnlyCollection<Guid>>> RehacerAsync(Guid empresaId, Guid albaranId, IReadOnlyList<EntradaDeAlbaran> ahora, CancellationToken ct = default);
+
+    /// <summary>Saca del almacén lo que entró con un albarán que se anula. Falla, sin tocar nada, si ya no está donde entró.</summary>
+    Task<Resultado<IReadOnlyCollection<Guid>>> AnularAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default);
 
     /// <summary>
     /// Comprueba que lo recibido podrá entrar (lote de los artículos que lo llevan, un número de serie por unidad, cantidades
     /// que cuadran) antes de guardar el albarán, y devuelve los lotes de cada línea con su cantidad en unidades del stock y su
     /// caducidad, en el mismo orden.
     /// </summary>
-    Task<Resultado<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>> PrepararAsync(Guid empresaId, DateOnly fecha, IReadOnlyList<EntradaCompra> lineas, CancellationToken ct = default);
-
-    /// <summary>Nombre de un almacén, o null si no existe.</summary>
-    Task<string?> NombreAlmacenAsync(Guid almacenId, CancellationToken ct = default);
+    /// <param name="albaranId">El que se corrige: sus números de serie ya están en el almacén. Null si es nuevo.</param>
+    Task<Resultado<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>> PrepararAsync(Guid empresaId, DateOnly fecha, IReadOnlyList<EntradaCompra> lineas, Guid? albaranId = null, CancellationToken ct = default);
 
     /// <summary>El nombre del almacén, si se puede pedir para él: existe, está de alta y no es de tránsito. Si está bloqueado, sí: ya se desbloqueará.</summary>
     Task<Resultado<string>> AlmacenParaPedirAsync(Guid almacenId, CancellationToken ct = default);
@@ -280,273 +268,6 @@ public sealed class ListarSolicitudes
 }
 
 // ---------------------------------------------------------------------------- Recepción (albarán)
-public sealed class RecibirMercancia
-{
-    private readonly IRepositorioPedidos _pedidos;
-    private readonly IRepositorioAlbaranes _albaranes;
-    private readonly IResolverSerie _resolverSerie;
-    private readonly IUnidadDeTrabajoCompras _unidad;
-    private readonly EncolarSalidaCompras _encolarSalida;
-    private readonly DespacharSalidaCompras _despacharSalida;
-    private readonly IReloj _reloj;
-    private readonly IEntradaInventarioCompras? _inventario;
-    private readonly IAsignacionVentas? _asignacionVentas;
-    private readonly ControlBloqueosTercero _bloqueos;
-    private readonly ICondicionesTerceros? _condiciones;
-    private readonly IRepositorioTransportistas? _transportistas;
-    private readonly IConsultaProveedores _proveedores;
-
-    private readonly IControlBloqueoDocumentos _control;
-    private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
-    private readonly PreciosAlRecibirPedido? _precios;
-    private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
-
-    public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
-        EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos, IConsultaProveedores proveedores,
-        IControlBloqueoDocumentos control, IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null,
-        IRepositorioTransportistas? transportistas = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null, PreciosAlRecibirPedido? precios = null,
-        AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null)
-    {
-        _control = control;
-        _precios = precios;
-        _productos = productos;
-        _centros = centros;
-        _transportistas = transportistas;
-        _proveedores = proveedores;
-        _bloqueos = bloqueos;
-        _condiciones = condiciones;
-        _pedidos = pedidos; _albaranes = albaranes; _resolverSerie = resolverSerie; _unidad = unidad;
-        _encolarSalida = encolarSalida; _despacharSalida = despacharSalida;
-        _reloj = reloj; _inventario = inventario; _asignacionVentas = asignacionVentas;
-    }
-
-    public async Task<Resultado<AlbaranDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, RecibirMercanciaComando comando, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(comando);
-
-        // Antes de leer el pedido: lo mismo no se puede recibir dos veces a la vez.
-        await _unidad.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
-        var pedido = await _pedidos.ObtenerPorIdAsync(pedidoId, ct).ConfigureAwait(false);
-        if (pedido is null || pedido.EmpresaId != empresaId)
-        {
-            return Resultado.Fallo<AlbaranDto>(Error.NoEncontrado("pedido.no_encontrado", "No se encontró el pedido."));
-        }
-
-        var recepciones = (comando.Lineas ?? Array.Empty<RecepcionLineaComando>()).Select(l => (l.LineaPedidoId, l.Cantidad)).ToList();
-        if (recepciones.Count == 0)
-        {
-            return Resultado.Fallo<AlbaranDto>(Error.Validacion("albaran.sin_lineas", "Indica las cantidades recibidas."));
-        }
-
-        var fecha = comando.Fecha ?? _reloj.Hoy;
-        if (await _control.NoAdmiteAsync(empresaId, TipoDocumento.AlbaranCompra, fecha, "albaran", ct).ConfigureAwait(false) is { } cerrado)
-        {
-            return Resultado.Fallo<AlbaranDto>(cerrado);
-        }
-
-        // Proveedor bloqueado para recepciones (o para compras): no se le admite mercancía.
-        if (pedido.ProveedorId is { } proveedorId
-            && await _bloqueos.ProveedorAsync(proveedorId, ProcesoBloqueado.RecepcionesCompra, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
-        {
-            return Resultado.Fallo<AlbaranDto>(bloqueo);
-        }
-
-        // Otro transportista que el del pedido no puede estar de baja (el del pedido sigue trayéndolo).
-        if (comando.TransportistaId is { } trRecepcion && trRecepcion != pedido.TransportistaId && _transportistas is not null
-            && await _transportistas.ObtenerPorIdAsync(trRecepcion, ct).ConfigureAwait(false) is { Activo: false } deBaja)
-        {
-            return Resultado.Fallo<AlbaranDto>(Error.Validacion("albaran.transportista_de_baja",
-                $"El transportista «{deBaja.Nombre}» está de baja: selecciona otro o deja el del pedido."));
-        }
-
-        if (_centros is not null && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, pedido.CentroCosteId, ct).ConfigureAwait(false) is { } centroNoValido)
-        {
-            return Resultado.Fallo<AlbaranDto>(centroNoValido);
-        }
-
-        var registro = pedido.RegistrarRecepcion(recepciones);
-        if (registro.EsFallo)
-        {
-            return Resultado.Fallo<AlbaranDto>(registro.Error);
-        }
-
-        var serie = await _resolverSerie.ParaAsync(empresaId, TipoDocumento.AlbaranCompra, fecha.Year, comando.Serie, pedido.ProveedorId, comando.CentroCosteId ?? pedido.CentroCosteId, ct).ConfigureAwait(false);
-        if (serie.EsFallo)
-        {
-            return Resultado.Fallo<AlbaranDto>(serie.Error);
-        }
-
-        // Los lotes se comprueban ANTES de guardar nada: un albarán guardado cuya mercancía no puede entrar en el almacén
-        // dejaría el pedido recibido y el stock sin subir.
-        var lineas = comando.Lineas!.Select(r => (Pedido: pedido.Lineas.Single(l => l.Id == r.LineaPedidoId), Recibida: r)).ToList();
-        var destinos = lineas.ConvertAll(l => l.Recibida.AlmacenId ?? comando.AlmacenId ?? pedido.AlmacenDe(l.Pedido));
-
-        // Si todo entra en el mismo sitio, es el del albarán; si no, cada línea dice el suyo.
-        var almacenId = destinos.Distinct().Count() == 1 ? destinos[0] : comando.AlmacenId ?? pedido.AlmacenId;
-        var almacenes = await NombresAsync(destinos.Append(almacenId), pedido, comando, ct).ConfigureAwait(false);
-        var lotes = await PrepararLotesAsync(empresaId, fecha, lineas, destinos, ct).ConfigureAwait(false);
-        if (lotes.EsFallo)
-        {
-            return Resultado.Fallo<AlbaranDto>(lotes.Error);
-        }
-
-        var plasticos = await PlasticosAsync(lineas.ConvertAll(l => l.Pedido), ct).ConfigureAwait(false);
-        var lineasAlbaran = lineas.Select((l, i) => new LineaRecibida(l.Pedido.Id, l.Pedido.ProductoId, l.Pedido.Descripcion, l.Recibida.Cantidad, lotes.Valor[i],
-            Plastico(l.Pedido, l.Recibida.Cantidad, plasticos))
-        {
-            AlmacenId = destinos[i] == almacenId ? null : destinos[i],
-            AlmacenNombre = destinos[i] == almacenId || destinos[i] is not { } suyo ? null : almacenes.GetValueOrDefault(suyo),
-        }).ToList();
-
-        var numero = await _albaranes.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
-        var albaran = AlbaranCompra.Crear(empresaId, pedidoId, numero, fecha, comando.Referencia, lineasAlbaran, _reloj, serie.Valor.PrefijoONulo);
-        if (albaran.EsFallo)
-        {
-            return Resultado.Fallo<AlbaranDto>(albaran.Error);
-        }
-
-        // Cabecera de gestión y logística del albarán (dimensiones informativas; no alteran importes ni stock).
-        // El albarán HEREDA del pedido cada campo que la recepción no indique expresamente, almacén incluido:
-        // la mercancía entra en el almacén del albarán.
-        albaran.Valor.EstablecerAlmacen(almacenId, almacenId is { } suAlmacen ? almacenes.GetValueOrDefault(suAlmacen) : null);
-        albaran.Valor.EstablecerExpedicion(comando.Incoterm ?? pedido.Incoterm, comando.TransportistaId ?? pedido.TransportistaId,
-            comando.TransportistaNombre ?? pedido.TransportistaNombre, comando.Portes == PortesCompra.NoAplica ? pedido.Portes : comando.Portes);
-        albaran.Valor.EstablecerTransporte(comando.Matricula, comando.Conductor, comando.FechaSalida, comando.FechaLlegada);
-        albaran.Valor.EstablecerCentroCoste(comando.CentroCosteId ?? pedido.CentroCosteId);
-        albaran.Valor.EstablecerObservaciones(comando.Observaciones ?? pedido.Observaciones);
-
-        _albaranes.Agregar(albaran.Valor);
-
-        // Contabilización del albarán de compra (devengo anticipado). Se encola SIEMPRE en la misma
-        // transacción; Contabilidad decide si lo contabiliza según el ajuste de la empresa
-        // (ContabilizarAlbaranes). La base se valora con los precios del pedido de lo recibido, en euros al cambio del pedido.
-        // Cada línea se redondea como lo hará la factura, para que esta regularice el mismo importe.
-        var lineasContables = recepciones
-            .Select(r => (Linea: pedido.Lineas.Single(l => l.Id == r.LineaPedidoId), r.Cantidad))
-            .Select(x => new LineaContabilizable(x.Linea.ProductoId, pedido.Moneda.AEuros(x.Linea.ImporteDe(x.Cantidad))))
-            .ToList();
-        var baseAlbaran = lineasContables.Sum(l => l.Base);
-        if (baseAlbaran > 0m)
-        {
-            // Con el tipo del proveedor y la cuenta de gasto de sus condiciones en la empresa (las mismas que usará su factura).
-            var cuentaGasto = pedido.ProveedorId is { } provId && _condiciones is not null
-                ? (await _condiciones.ProveedorAsync(empresaId, provId, ct).ConfigureAwait(false))?.CuentaGasto
-                : null;
-            var suyos = lineas.Select(l => l.Pedido.CodigoIva).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var tipoProveedor = pedido.ProveedorId is { } fichaId ? (await _proveedores.ObtenerAsync(fichaId, ct).ConfigureAwait(false))?.Tipo : null;
-            _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-                SentidoContable.Compra, OrigenesContabilizacion.AlbaranCompra, albaran.Valor.Id, albaran.Valor.NumeroCompleto,
-                pedido.ProveedorId, pedido.ProveedorTexto, fecha, baseAlbaran, suyos is [{ } unico] ? unico : Impuesto.IvaGeneral.Codigo, 0m, 0m, 0m, baseAlbaran, TipoTercero: tipoProveedor,
-                CuentaResultado: cuentaGasto, Lineas: RepartoContable.Agrupar(lineasContables)));
-        }
-
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
-
-        // Entrada automática en inventario de las líneas con artículo del catálogo, en el almacén del
-        // albarán (el de la recepción o, si no lo indica, el del pedido). Sin almacén, lo que lleva control
-        // de stock entra en el almacén por defecto: una recepción nunca deja el stock sin actualizar.
-        var avisos = new List<string>();
-        if (_inventario is not null)
-        {
-            var referencia = IConsultaRecepciones.Referencia(albaran.Valor.NumeroCompleto);
-            var origen = string.Join(" · ", new[] { pedido.ProveedorTexto, $"albarán {albaran.Valor.NumeroCompleto}", albaran.Valor.Referencia is { Length: > 0 } suyo ? $"su albarán {suyo}" : null }.Where(t => !string.IsNullOrWhiteSpace(t)));
-            var recibidos = new HashSet<Guid>();
-            foreach (var ((lp, recibida), suyos, destino) in lineas.Zip(lotes.Valor, destinos))
-            {
-                if (lp.ProductoId is not { } productoId)
-                {
-                    continue;
-                }
-
-                var entrada = await _inventario.RegistrarEntradaAsync(empresaId, productoId, destino, pedido.ProveedorId,
-                    recibida.Cantidad, lp.FactorUnidad, referencia, fecha, suyos, lp.CosteUnitario * pedido.Moneda.Tasa, origen, albaran.Valor.Id, ct).ConfigureAwait(false);
-                if (entrada.EsFallo)
-                {
-                    avisos.Add($"«{lp.Descripcion}» no ha entrado en el almacén: {entrada.Error.Mensaje}");
-                }
-                else if (entrada.Valor)
-                {
-                    recibidos.Add(productoId);
-                }
-            }
-
-            // El stock recién entrado se asigna (reserva) a los pedidos de venta que lo esperaban.
-            if (recibidos.Count > 0 && _asignacionVentas is not null)
-            {
-                await _asignacionVentas.AsignarEntradaAsync(empresaId, recibidos, ct).ConfigureAwait(false);
-            }
-        }
-
-        // La última compra de cada artículo a este proveedor y, si se compró a otro precio, el nuevo.
-        if (_precios is not null)
-        {
-            await _precios.RegistrarAsync(empresaId, pedido, albaran.Valor, comando.ActualizarPrecios, ct).ConfigureAwait(false);
-        }
-
-        return Resultado.Ok(AlbaranDto.Desde(albaran.Valor) with { Avisos = avisos.Count > 0 ? avisos : null });
-    }
-
-    private async Task<IReadOnlyDictionary<Guid, string?>> NombresAsync(IEnumerable<Guid?> almacenes, PedidoCompra pedido, RecibirMercanciaComando comando, CancellationToken ct)
-    {
-        var nombres = new Dictionary<Guid, string?>();
-        foreach (var id in almacenes.OfType<Guid>().Distinct())
-        {
-            nombres[id] = (_inventario is null ? null : await _inventario.NombreAlmacenAsync(id, ct).ConfigureAwait(false))
-                ?? (id == comando.AlmacenId ? comando.AlmacenNombre : id == pedido.AlmacenId ? pedido.AlmacenNombre : pedido.Lineas.FirstOrDefault(l => l.AlmacenId == id)?.AlmacenNombre);
-        }
-
-        return nombres;
-    }
-
-    private async Task<IReadOnlyDictionary<Guid, AlxorCore.Catalogo.Aplicacion.PlasticoDeArticulo>> PlasticosAsync(IReadOnlyList<LineaPedido> lineas, CancellationToken ct)
-    {
-        var ids = lineas.Where(l => l.ProductoId is not null).Select(l => l.ProductoId!.Value).Distinct().ToList();
-        return _productos is null ? new Dictionary<Guid, AlxorCore.Catalogo.Aplicacion.PlasticoDeArticulo>() : await _productos.PlasticosAsync(ids, ct).ConfigureAwait(false);
-    }
-
-    /// <summary>El plástico de lo recibido de esa línea: la ficha lo dice por unidad de stock y el pedido puede ir en cajas o palés.</summary>
-    private static PlasticoRecibido? Plastico(LineaPedido linea, decimal cantidad, IReadOnlyDictionary<Guid, AlxorCore.Catalogo.Aplicacion.PlasticoDeArticulo> plasticos)
-    {
-        if (linea.ProductoId is not { } id || !plasticos.TryGetValue(id, out var articulo))
-        {
-            return null;
-        }
-
-        var unidades = cantidad * linea.FactorUnidad;
-        var p = articulo.Plastico;
-        return new PlasticoRecibido(articulo.Nombre, p.Clave, Math.Round(unidades * p.Kg, 6, MidpointRounding.AwayFromZero),
-            Math.Round(unidades * p.KgNoReciclado, 6, MidpointRounding.AwayFromZero), p.Regimen);
-    }
-
-    /// <summary>Los lotes de cada línea, comprobados. Las líneas sin artículo no entran en el almacén.</summary>
-    private async Task<Resultado<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>> PrepararLotesAsync(Guid empresaId, DateOnly fecha,
-        List<(LineaPedido Pedido, RecepcionLineaComando Recibida)> lineas, List<Guid?> destinos, CancellationToken ct)
-    {
-        var resultado = new IReadOnlyList<LoteAlbaran>[lineas.Count];
-        Array.Fill(resultado, []);
-        if (_inventario is null)
-        {
-            return Resultado.Ok<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>(resultado);
-        }
-
-        var conArticulo = lineas.Select((l, i) => (l.Pedido, l.Recibida, Indice: i)).Where(l => l.Pedido.ProductoId is not null).ToList();
-        var preparadas = await _inventario.PrepararAsync(empresaId, fecha,
-            conArticulo.ConvertAll(l => new EntradaCompra(l.Pedido.ProductoId!.Value, l.Recibida.Cantidad, l.Pedido.FactorUnidad, l.Recibida.LotesIndicados, destinos[l.Indice])), ct).ConfigureAwait(false);
-        if (preparadas.EsFallo)
-        {
-            return preparadas;
-        }
-
-        foreach (var (linea, suyos) in conArticulo.Zip(preparadas.Valor))
-        {
-            resultado[linea.Indice] = suyos;
-        }
-
-        return Resultado.Ok<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>(resultado);
-    }
-}
-
 /// <summary>Una línea de un pedido pendiente de recibir, con lo que hay que saber de los lotes de su artículo.</summary>
 /// <param name="UnidadStock">Unidad en que se lleva el stock: los números de serie van por estas unidades, no por las del pedido.</param>
 public sealed record LineaPorRecibirDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, string? Unidad, decimal FactorUnidad, decimal Pendiente,
@@ -560,6 +281,19 @@ public sealed record LineaPorRecibirDto(Guid LineaPedidoId, Guid? ProductoId, st
     public string? ReferenciaProveedor { get; init; }
 
     public DateOnly? FechaPrevista { get; init; }
+
+    public decimal Pedida { get; init; }
+
+    public decimal Recibida { get; init; }
+
+    /// <summary>En la moneda del pedido y antes de los descuentos.</summary>
+    public decimal PrecioUnitario { get; init; }
+
+    public decimal Descuento { get; init; }
+
+    public decimal Descuento2 { get; init; }
+
+    public string? CodigoIva { get; init; }
 }
 
 /// <summary>Lo que falta por recibir de un pedido, con las reglas de lote de cada artículo: lo que necesita la pantalla de recepción.</summary>
@@ -582,10 +316,15 @@ public sealed class ConsultarPorRecibir
             return Resultado.Fallo<IReadOnlyList<LineaPorRecibirDto>>(Error.NoEncontrado("pedido.no_encontrado", "No se encontró el pedido."));
         }
 
-        var pendientes = pedido.Lineas.Where(l => l.PendienteRecibir > 0m).ToList();
-        var ids = pendientes.Where(l => l.ProductoId is not null).Select(l => l.ProductoId!.Value).Distinct().ToList();
+        return Resultado.Ok((await LineasAsync([pedido], ct).ConfigureAwait(false))[0]);
+    }
+
+    /// <summary>Lo que falta por recibir de cada pedido.</summary>
+    internal async Task<IReadOnlyList<IReadOnlyList<LineaPorRecibirDto>>> LineasAsync(IReadOnlyList<PedidoCompra> pedidos, CancellationToken ct)
+    {
+        var ids = pedidos.SelectMany(p => p.Lineas).Where(l => l.PendienteRecibir > 0m).Select(l => l.ProductoId).OfType<Guid>().Distinct().ToList();
         var reglas = _inventario is null || ids.Count == 0 ? new Dictionary<Guid, ReglasRecepcion>() : await _inventario.ReglasAsync(ids, ct).ConfigureAwait(false);
-        return Resultado.Ok<IReadOnlyList<LineaPorRecibirDto>>(pendientes.ConvertAll(l =>
+        return pedidos.Select(pedido => (IReadOnlyList<LineaPorRecibirDto>)pedido.Lineas.Where(l => l.PendienteRecibir > 0m).Select(l =>
         {
             var suyas = l.ProductoId is { } id ? reglas.GetValueOrDefault(id) : null;
             return new LineaPorRecibirDto(l.Id, l.ProductoId, l.Descripcion, l.Unidad, l.FactorUnidad, l.PendienteRecibir,
@@ -595,8 +334,14 @@ public sealed class ConsultarPorRecibir
                 AlmacenNombre = l.AlmacenId is null ? pedido.AlmacenNombre : l.AlmacenNombre,
                 ReferenciaProveedor = l.ReferenciaProveedor,
                 FechaPrevista = pedido.FechaPrevistaDe(l),
+                Pedida = l.CantidadEnPie,
+                Recibida = l.CantidadRecibida,
+                PrecioUnitario = l.PrecioUnitario,
+                Descuento = l.Descuento,
+                Descuento2 = l.Descuento2,
+                CodigoIva = l.CodigoIva,
             };
-        }));
+        }).ToList()).ToList();
     }
 }
 
@@ -619,13 +364,15 @@ public sealed class ListarAlbaranesPedido
 public sealed class FacturarPedido
 {
     private readonly IRepositorioPedidos _pedidos;
+    private readonly IRepositorioAlbaranes _albaranes;
     private readonly IContabilizador _contabilizador;
     private readonly IvaDePedido _iva;
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public FacturarPedido(IRepositorioPedidos pedidos, IContabilizador contabilizador, IvaDePedido iva, IUnidadDeTrabajoCompras unidad, IReloj reloj)
+    public FacturarPedido(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IContabilizador contabilizador, IvaDePedido iva, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
+        _albaranes = albaranes;
         _pedidos = pedidos; _contabilizador = contabilizador; _iva = iva; _unidad = unidad; _reloj = reloj;
     }
 
@@ -653,9 +400,17 @@ public sealed class FacturarPedido
             return Resultado.Fallo<PedidoDto>(noVale);
         }
 
+        // Lo recibido se factura al precio de su albarán, los más antiguos primero.
+        var albaranes = await _albaranes.DePedidosAsync(empresaId, [pedidoId], ct).ConfigureAwait(false);
+        var lineas = FacturacionDeAlbaranes.Repartir(preparada.Valor, albaranes);
+        if (lineas.EsFallo)
+        {
+            return Resultado.Fallo<PedidoDto>(lineas.Error);
+        }
+
         // Los tipos de IVA se comprueban todos antes de registrar el primer gasto.
-        var conceptos = pedido.ConceptosAFacturar(preparada.Valor, comando.SinConceptos);
-        var reparto = await _iva.RepartirAsync(empresaId, pedido, preparada.Valor, conceptos, comando.CodigoIva, ct).ConfigureAwait(false);
+        var conceptos = pedido.ConceptosAFacturar(lineas.Valor, comando.SinConceptos);
+        var reparto = await _iva.RepartirAsync(empresaId, pedido, lineas.Valor, conceptos, comando.CodigoIva, ct).ConfigureAwait(false);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<PedidoDto>(reparto.Error);
@@ -680,10 +435,14 @@ public sealed class FacturarPedido
                     return Resultado.Fallo<PedidoDto>(contabilizado.Error);
                 }
 
-                var facturado = pedido.Facturar(contabilizado.Valor.GastoId, grupo.Lineas, grupo.Conceptos);
-                if (facturado.EsFallo)
+                if (pedido.Facturar(contabilizado.Valor.GastoId, grupo.Lineas, grupo.Conceptos) is { EsFallo: true } noDelPedido)
                 {
-                    return Resultado.Fallo<PedidoDto>(facturado.Error);
+                    return Resultado.Fallo<PedidoDto>(noDelPedido.Error);
+                }
+
+                if (FacturacionDeAlbaranes.Facturar(contabilizado.Valor.GastoId, grupo.Lineas, albaranes) is { EsFallo: true } noDelAlbaran)
+                {
+                    return Resultado.Fallo<PedidoDto>(noDelAlbaran.Error);
                 }
 
                 registrados++;

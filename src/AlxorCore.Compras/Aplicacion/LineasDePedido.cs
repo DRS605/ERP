@@ -9,9 +9,20 @@ namespace AlxorCore.Compras.Aplicacion;
 
 /// <summary>Las líneas de un pedido ya completas.</summary>
 /// <param name="PlazoDias">Lo que tarda el artículo que más tarda, según el proveedor. Cero = no se sabe.</param>
-internal sealed record LineasPreparadas(IReadOnlyList<DatosLineaPedidoCompra> Lineas, int PlazoDias);
+internal sealed record LineasPreparadas(IReadOnlyList<DatosLineaCompra> Lineas, int PlazoDias);
 
-/// <summary>Completa las líneas de un pedido de compra con lo que dejan sin decir: unidad, precio, descuentos, referencia del proveedor e IVA.</summary>
+/// <summary>El pedido o el albarán que se cambia: lo que ya tenía sigue valiendo aunque ahora no se pudiera elegir.</summary>
+/// <param name="Pedido">Null si es un albarán.</param>
+internal sealed record DocumentoDeAntes(IReadOnlyList<LineaDeCompra> Lineas, IReadOnlyList<ConceptoDeCompra> Conceptos, MonedaDocumento Moneda, PedidoCompra? Pedido)
+{
+    public static DocumentoDeAntes? De(PedidoCompra? p) => p is null ? null : new(p.Lineas, p.Conceptos, p.Moneda, p);
+
+    public static DocumentoDeAntes De(AlbaranCompra a) => new(a.Lineas, a.Conceptos, a.Moneda, null);
+
+    public Error LineaDesconocida() => Pedido is null ? Error.Validacion("albaran.linea_desconocida", "Una de las líneas no es de este albarán.") : Error.Validacion("pedido.linea_desconocida", "Una de las líneas no es de este pedido.");
+}
+
+/// <summary>Completa las líneas de un pedido o de un albarán de compra con lo que dejan sin decir: unidad, precio, descuentos, referencia del proveedor e IVA.</summary>
 public sealed class LineasDePedido
 {
     private readonly IConsultaProductos _productos;
@@ -31,12 +42,12 @@ public sealed class LineasDePedido
         _contexto = contexto;
     }
 
-    /// <param name="moneda">En la que ha de quedar el pedido: los precios que no se escriban se pasan a ella.</param>
-    /// <param name="actual">El pedido que se cambia. Null si es nuevo.</param>
-    internal async Task<Resultado<LineasPreparadas>> PrepararAsync(Guid empresaId, ProveedorDto? proveedor, MonedaDocumento moneda, DateOnly fecha, IReadOnlyList<LineaPedidoComando> lineas, PedidoCompra? actual,
+    /// <param name="moneda">En la que ha de quedar el documento: los precios que no se escriban se pasan a ella.</param>
+    /// <param name="actual">El que se cambia. Null si es nuevo.</param>
+    internal async Task<Resultado<LineasPreparadas>> PrepararAsync(Guid empresaId, ProveedorDto? proveedor, MonedaDocumento moneda, DateOnly fecha, IReadOnlyList<LineaPedidoComando> lineas, DocumentoDeAntes? actual,
         CancellationToken ct)
     {
-        // En un pedido de compra solo los artículos que se compran y no están de baja. Los que ya tenía siguen valiendo.
+        // En una compra solo los artículos que se compran y no están de baja. Los que ya tenía siguen valiendo.
         var suyas = actual?.Lineas.ToDictionary(l => l.Id) ?? [];
         var nuevos = lineas.Where(l => !MismoArticulo(l, suyas)).Select(l => l.ProductoId);
         if (await ArticuloEnDocumento.ComprobarCompraAsync(_productos, nuevos, ct).ConfigureAwait(false) is { } articulo)
@@ -52,18 +63,18 @@ public sealed class LineasDePedido
 
         // Lo que pesa y abulta cada artículo, para los conceptos adicionales. Una línea que ya estaba se queda con lo que decía la ficha al pedirla.
         var medidas = await _productos.MedidasAsync(lineas.Select(l => l.ProductoId ?? (l.Id is { } i ? suyas.GetValueOrDefault(i)?.ProductoId : null)).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
-        var preparadas = new List<DatosLineaPedidoCompra>(lineas.Count);
+        var preparadas = new List<DatosLineaCompra>(lineas.Count);
         var plazo = 0;
         foreach (var l in lineas)
         {
             var suya = l.Id is { } id ? suyas.GetValueOrDefault(id) : null;
             if (l.Id is not null && suya is null)
             {
-                return Resultado.Fallo<LineasPreparadas>(Error.Validacion("pedido.linea_desconocida", "Una de las líneas no es de este pedido."));
+                return Resultado.Fallo<LineasPreparadas>(actual?.LineaDesconocida() ?? Error.Validacion("pedido.linea_desconocida", "Una de las líneas no es de este pedido."));
             }
 
             var producto = (l.ProductoId ?? suya?.ProductoId) is { } p ? await _productos.ObtenerAsync(p, ct).ConfigureAwait(false) : null;
-            var datos = suya is not null && EsLaMisma(l, suya) ? Resultado.Ok<(DatosLineaPedidoCompra Datos, int Plazo)>((DeLaSuya(l, suya, moneda, actual!.Moneda), 0))
+            var datos = suya is not null && EsLaMisma(l, suya) ? Resultado.Ok<(DatosLineaCompra Datos, int Plazo)>((DeLaSuya(l, suya, moneda, actual!.Moneda), 0))
                 : await NuevaAsync(empresaId, proveedor?.Id, moneda, fecha, l, suya, producto, ct).ConfigureAwait(false);
             if (datos.EsFallo)
             {
@@ -94,7 +105,7 @@ public sealed class LineasDePedido
     }
 
     /// <summary>Las mismas líneas con sus precios en otra moneda.</summary>
-    internal static IReadOnlyList<DatosLineaPedidoCompra> EnOtraMoneda(PedidoCompra pedido, MonedaDocumento moneda) =>
+    internal static IReadOnlyList<DatosLineaCompra> EnOtraMoneda(PedidoCompra pedido, MonedaDocumento moneda) =>
         pedido.Lineas.Select(l => DeLaSuya(new LineaPedidoComando(null, l.Cantidad), l, moneda, pedido.Moneda) with
         {
             LineaId = l.Id, CodigoIva = l.CodigoIva, AlmacenId = l.AlmacenId, AlmacenNombre = l.AlmacenNombre, FechaPrevista = l.FechaPrevista,
@@ -104,36 +115,36 @@ public sealed class LineasDePedido
     private static MedidasDeLinea? PorUnidad(MedidasDeArticulo? medidas, decimal factor) =>
         medidas is null || factor <= 0m ? null : new(medidas.KilosPorUnidad * factor, medidas.UnidadesPorBulto / factor, medidas.UnidadesPorPale / factor);
 
-    private static bool MismoArticulo(LineaPedidoComando l, Dictionary<Guid, LineaPedido> suyas) =>
+    private static bool MismoArticulo(LineaPedidoComando l, Dictionary<Guid, LineaDeCompra> suyas) =>
         l.ProductoId is null || (l.Id is { } id && suyas.TryGetValue(id, out var suya) && suya.ProductoId == l.ProductoId);
 
-    private static bool EsLaMisma(LineaPedidoComando l, LineaPedido suya) =>
+    private static bool EsLaMisma(LineaPedidoComando l, LineaDeCompra suya) =>
         (l.ProductoId is null || l.ProductoId == suya.ProductoId)
         && (suya.ProductoId is null || string.IsNullOrWhiteSpace(l.Unidad) || string.Equals(l.Unidad.Trim(), suya.Unidad, StringComparison.OrdinalIgnoreCase));
 
-    private static DatosLineaPedidoCompra DeLaSuya(LineaPedidoComando l, LineaPedido suya, MonedaDocumento moneda, MonedaDocumento anterior) =>
+    private static DatosLineaCompra DeLaSuya(LineaPedidoComando l, LineaDeCompra suya, MonedaDocumento moneda, MonedaDocumento anterior) =>
         new(suya.ProductoId, string.IsNullOrWhiteSpace(l.Descripcion) ? suya.Descripcion : l.Descripcion, l.Cantidad, l.PrecioUnitario ?? moneda.PrecioDesde(suya.PrecioSinConceptos, anterior),
             suya.ProductoId is null && l.Unidad is not null ? l.Unidad : suya.Unidad, suya.FactorUnidad, l.Descuento ?? suya.Descuento, l.Descuento2 ?? suya.Descuento2, l.ReferenciaProveedor ?? suya.ReferenciaProveedor) { Medidas = suya.Medidas };
 
     // Completa la línea con lo que deja sin decir. Una sin artículo se queda como se escriba.
-    private async Task<Resultado<(DatosLineaPedidoCompra Datos, int Plazo)>> NuevaAsync(Guid empresaId, Guid? proveedorId, MonedaDocumento moneda, DateOnly fecha, LineaPedidoComando l, LineaPedido? suya, ProductoDto? producto,
+    private async Task<Resultado<(DatosLineaCompra Datos, int Plazo)>> NuevaAsync(Guid empresaId, Guid? proveedorId, MonedaDocumento moneda, DateOnly fecha, LineaPedidoComando l, LineaDeCompra? suya, ProductoDto? producto,
         CancellationToken ct)
     {
         var texto = string.IsNullOrWhiteSpace(l.Descripcion) ? producto?.Nombre ?? suya?.Descripcion ?? string.Empty : l.Descripcion;
         if (producto is null)
         {
-            return Resultado.Ok((new DatosLineaPedidoCompra(l.ProductoId, texto, l.Cantidad, l.PrecioUnitario ?? 0m, l.Unidad, 1m, l.Descuento ?? 0m, l.Descuento2 ?? 0m, l.ReferenciaProveedor), 0));
+            return Resultado.Ok((new DatosLineaCompra(l.ProductoId, texto, l.Cantidad, l.PrecioUnitario ?? 0m, l.Unidad, 1m, l.Descuento ?? 0m, l.Descuento2 ?? 0m, l.ReferenciaProveedor), 0));
         }
 
         var unidad = await UnidadesDePedido.ResolverAsync(_unidades, _contexto.GrupoId, producto, l.Unidad, ct).ConfigureAwait(false);
         if (unidad.EsFallo)
         {
-            return Resultado.Fallo<(DatosLineaPedidoCompra, int)>(unidad.Error);
+            return Resultado.Fallo<(DatosLineaCompra, int)>(unidad.Error);
         }
 
         var propuesta = await _precios.ProponerAsync(empresaId, producto, proveedorId, unidad.Valor, l.Cantidad, fecha, moneda, ct).ConfigureAwait(false);
         var propuesto = l.PrecioUnitario is null ? propuesta : null;
-        return Resultado.Ok((new DatosLineaPedidoCompra(producto.Id, texto, l.Cantidad, l.PrecioUnitario ?? propuesta.Precio, propuesta.Unidad, producto.FactorDe(propuesta.Unidad),
+        return Resultado.Ok((new DatosLineaCompra(producto.Id, texto, l.Cantidad, l.PrecioUnitario ?? propuesta.Precio, propuesta.Unidad, producto.FactorDe(propuesta.Unidad),
             l.Descuento ?? propuesto?.Descuento ?? 0m, l.Descuento2 ?? propuesto?.Descuento2 ?? 0m, l.ReferenciaProveedor ?? propuesta.Referencia), propuesta.PlazoEntregaDias));
     }
 }

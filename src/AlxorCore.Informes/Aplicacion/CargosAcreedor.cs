@@ -79,7 +79,7 @@ public sealed class ConsultarCargosAcreedor
         if (situacion is SituacionCargoAcreedor.Todo or SituacionCargoAcreedor.Compras)
         {
             var compras = await _compras.ListarAsync(empresaId, desde, hasta, acreedorId, ct).ConfigureAwait(false);
-            conceptos.AddRange(compras.Select(c => (c.Acreedor, new ConceptoDeAcreedorDto(OrigenConceptoAcreedor.Recepcion, c.PedidoId, c.Recepcion, c.Fecha, c.Concepto, DestinoCargo.SoloCoste, c.ProveedorId, c.Proveedor, c.Importe))));
+            conceptos.AddRange(compras.Select(c => (c.Acreedor, new ConceptoDeAcreedorDto(OrigenConceptoAcreedor.Recepcion, c.PedidoId ?? c.AlbaranId, c.Recepcion, c.Fecha, c.Concepto, DestinoCargo.SoloCoste, c.ProveedorId, c.Proveedor, c.Importe))));
         }
 
         // Si le cambiaron el nombre, el del último documento.

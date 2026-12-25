@@ -43,6 +43,7 @@ public static class CatalogoAjustes
     public const string IvaGranEmpresa = "iva.gran_empresa";
     public const string ComprasPrecioProveedorAlRecibir = "compras.precio_proveedor_al_recibir";
     public const string ComprasCosteFichaAlRecibir = "compras.coste_ficha_al_recibir";
+    public const string ComprasExcesoRecepcion = "compras.exceso_recepcion";
     public const string TransporteDireccionDeca = "transporte.direccion_deca";
     public const string UnidadMedidaGeneral = "general.unidad_medida";
     public const string CorreoRemitenteNombre = "correo.remitente_nombre";
@@ -64,6 +65,7 @@ public static class CatalogoAjustes
         new DefinicionAjuste(IvaGranEmpresa, "Impuestos", TipoAjuste.Booleano, "false", "Ventas del año anterior superiores a 6.010.121,04 €: el plazo para recuperar el IVA de una factura impagada es de un año en lugar de seis meses. Si la facturación del ERP supera esa cifra, se aplica sin marcarlo."),
         new DefinicionAjuste(ComprasPrecioProveedorAlRecibir, "Compras", TipoAjuste.Booleano, "true", "Al recibir mercancía, un precio distinto al del proveedor en el pedido pasa a ser su precio en la ficha del artículo (se puede cambiar en cada recepción)."),
         new DefinicionAjuste(ComprasCosteFichaAlRecibir, "Compras", TipoAjuste.Booleano, "false", "Al recibir mercancía del proveedor habitual, su coste actualiza el precio de compra de la ficha del artículo."),
+        new DefinicionAjuste(ComprasExcesoRecepcion, "Compras", TipoAjuste.Numero, "0", "Exceso admitido al recibir un pedido, en % sobre la cantidad pedida de cada línea. Con 0, no se admite más de lo pedido."),
         new DefinicionAjuste(TransporteDireccionDeca, "Transporte", TipoAjuste.DireccionWeb, "", "Dirección pública de este ERP (https://…) desde la que se descarga el DeCA al leer su código QR. Los ya emitidos conservan la anterior."),
         new DefinicionAjuste(CorreoRemitenteNombre, "Correo", TipoAjuste.Texto, "", "Nombre mostrado como remitente en los correos (si se deja vacío, el del servidor)."),
         new DefinicionAjuste(CorreoResponderA, "Correo", TipoAjuste.Texto, "", "Dirección de «responder a» en los correos enviados."),

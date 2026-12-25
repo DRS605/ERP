@@ -66,7 +66,41 @@ public sealed record PendienteCompraPedido(decimal RecibidoSinFacturar, decimal 
 /// <summary>Una línea a facturar de un pedido de compra: cuánto se factura y cuánto de ello ya se recibió.</summary>
 public sealed record LineaAFacturarCompra(LineaPedido Linea, decimal Cantidad, decimal CantidadRecibida)
 {
-    public decimal Importe => Linea.ImporteDe(Cantidad);
+    /// <summary>De qué líneas de qué albaranes es lo recibido: con el precio que tiene en ellos.</summary>
+    public IReadOnlyList<LineaDeAlbaranAFacturar> Recibido { get; init; } = [];
+
+    /// <summary>Si todo entró al precio del pedido, el de la cantidad entera: como lo calcula el proveedor.</summary>
+    public decimal Importe => AlPrecioDelPedido ? Linea.ImporteDe(Cantidad) : Recibido.Sum(r => r.Importe) + Linea.ImporteDe(Cantidad - EnAlbaranes);
+
+    /// <summary>El del albarán, si ya se ha recibido. Null solo en los pedidos anteriores a que se guardara.</summary>
+    public string? CodigoIva => Recibido.Count > 0 ? Recibido[0].Linea.CodigoIva : Linea.CodigoIva;
+
+    /// <summary>Lo que valían en euros los albaranes que lleva, cada uno con su redondeo: si están contabilizados, la factura lo regulariza.</summary>
+    public decimal ReconocidoAlRecibir(MonedaDocumento moneda)
+    {
+        ArgumentNullException.ThrowIfNull(moneda);
+        return Recibido.Sum(r => moneda.AEuros(r.Importe)) + moneda.AEuros(Linea.ImporteDe(Math.Max(0m, CantidadRecibida - EnAlbaranes)));
+    }
+
+    private decimal EnAlbaranes => Recibido.Sum(r => r.Cantidad);
+
+    private bool AlPrecioDelPedido => Recibido.All(r => r.Linea.PrecioUnitario == Linea.PrecioUnitario && r.Linea.Descuento == Linea.Descuento && r.Linea.Descuento2 == Linea.Descuento2);
+
+    /// <summary>La cantidad con su precio definitivo, para calcular sobre ella los conceptos adicionales que van aparte.</summary>
+    internal LineaParaCargos ParaConceptos()
+    {
+        var suya = Linea.ParaConceptos(Cantidad);
+        if (AlPrecioDelPedido)
+        {
+            return suya;
+        }
+
+        // En algún albarán entró a otro precio: el medio de todo lo que se factura.
+        var resto = Cantidad - EnAlbaranes;
+        var bruto = Recibido.Sum(r => r.Cantidad * r.Linea.PrecioUnitario) + (resto * Linea.PrecioUnitario);
+        var neto = Recibido.Sum(r => r.Cantidad * r.Linea.PrecioNeto) + (resto * Linea.PrecioNeto);
+        return suya with { Precio = bruto / Cantidad, Descuento = bruto == 0m ? 0m : 100m * (1m - (neto / bruto)) };
+    }
 }
 
 /// <summary>
@@ -138,7 +172,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     public const int LongitudMaximaDestinatarios = 300;
     private readonly List<LineaPedido> _lineas = new();
     private readonly List<FacturacionPedidoCompra> _facturaciones = new();
-    private readonly List<ConceptoDePedido> _conceptos = new();
+    private readonly List<ConceptoDeCompra> _conceptos = new();
 
     private PedidoCompra(Guid id) : base(id, Guid.Empty) { ProveedorTexto = null!; }
 
@@ -462,7 +496,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     public IReadOnlyList<Guid> GastoIds => _facturaciones.OrderBy(f => f.Orden).Select(f => f.GastoId).Distinct().ToList();
 
     /// <summary>Todos sus conceptos adicionales, en el orden en que se aplican: los que van aparte y los que ya van en el precio o en el coste de sus líneas.</summary>
-    public IReadOnlyList<ConceptoDePedido> Conceptos => _conceptos.OrderBy(c => c.Orden).ToList();
+    public IReadOnlyList<ConceptoDeCompra> Conceptos => _conceptos.OrderBy(c => c.Orden).ToList();
 
     /// <summary>Los que van aparte, calculados sobre todo el pedido sin lo que se ha cerrado.</summary>
     public IReadOnlyList<CargoAparte> ConceptosAparte => CalculoCargos.Aparte(Conceptos.Select(c => c.Datos()).ToList(), Lineas.Select(l => l.ParaConceptos(l.CantidadEnPie)).ToList());
@@ -493,9 +527,16 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
 
     public const string RecibidoParcial = "RecibidoParcial";
     public const string FacturadoParcial = "FacturadoParcial";
+    public const string SinFactura = "SinFactura";
 
-    /// <summary>En qué está. Como <see cref="Estado"/>, pero «Recibido» solo lo es del todo: a medias dice si se ha recibido o facturado una parte.</summary>
-    public string Situacion => Estado is not EstadoPedido.Recibido || RecibidoCompleto ? Estado.ToString() : HayRecepciones ? RecibidoParcial : FacturadoParcial;
+    /// <summary>No le queda nada por facturar, pero porque todo lo recibido se ha cerrado sin factura.</summary>
+    private bool CerradoSinFactura => Estado is EstadoPedido.Facturado && _lineas.TrueForAll(l => l.CantidadFacturada <= 0m);
+
+    /// <summary>
+    /// En qué está. Como <see cref="Estado"/>, pero «Recibido» solo lo es del todo: a medias dice si se ha recibido o facturado una parte. Tampoco dice
+    /// facturado lo que se ha cerrado sin factura.
+    /// </summary>
+    public string Situacion => CerradoSinFactura ? SinFactura : Estado is not EstadoPedido.Recibido || RecibidoCompleto ? Estado.ToString() : HayRecepciones ? RecibidoParcial : FacturadoParcial;
 
     /// <summary>El día en que se espera una línea: el suyo o el del pedido.</summary>
     public DateOnly? FechaPrevistaDe(LineaPedido linea)
@@ -528,63 +569,25 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
         decimal recibido = 0m, porRecibir = 0m, porFacturar = 0m;
         foreach (var l in _lineas.Where(l => l.Cantidad > 0m))
         {
-            recibido += l.ImporteDe(RecibidoSinFacturar(l));
+            recibido += l.ImporteDe(l.RecibidoSinFacturar);
             porRecibir += l.ImporteDe(l.PendienteRecibir);
             porFacturar += l.ImporteDe(l.PendienteFacturar);
         }
 
-        porFacturar += CalcularConceptos(Lineas.Select(l => (l, l.PendienteFacturar))).Sum(c => c.Importe);
+        porFacturar += CalcularConceptos(Lineas.Where(l => l.PendienteFacturar > 0m).Select(l => l.ParaConceptos(l.PendienteFacturar))).Sum(c => c.Importe);
         return new PendienteCompraPedido(Moneda.AEuros(recibido), Moneda.AEuros(porRecibir), Moneda.AEuros(porFacturar));
     }
-
-    /// <summary>
-    /// Lo recibido con cada albarán y aún sin facturar, sin IVA y en euros. Solo en los pedidos abiertos. De cada línea, lo
-    /// recibido sin facturar se atribuye a sus albaranes más recientes (ver <see cref="RepartoPendienteAlbaranes"/>).
-    /// </summary>
-    public IReadOnlyDictionary<Guid, decimal> PendienteAlbaranes(IEnumerable<AlbaranReparto> albaranes)
-    {
-        ArgumentNullException.ThrowIfNull(albaranes);
-        var resultado = new Dictionary<Guid, decimal>();
-        if (!EstaAbierto)
-        {
-            return resultado;
-        }
-
-        var sinFacturar = _lineas
-            .Where(l => l.Cantidad > 0m)
-            .Select(l => (l.Id, Cantidad: RecibidoSinFacturar(l)))
-            .Where(x => x.Cantidad > 0m)
-            .ToDictionary(x => x.Id, x => x.Cantidad);
-        if (sinFacturar.Count == 0)
-        {
-            return resultado;
-        }
-
-        var lineas = _lineas.ToDictionary(l => l.Id);
-        foreach (var (albaranId, cantidades) in RepartoPendienteAlbaranes.Repartir(sinFacturar, albaranes))
-        {
-            var importe = cantidades.Sum(c => lineas[c.Key].ImporteDe(c.Value));
-            if (importe != 0m)
-            {
-                resultado[albaranId] = Moneda.AEuros(importe);
-            }
-        }
-
-        return resultado;
-    }
-
-    private static decimal RecibidoSinFacturar(LineaPedido l) => Math.Min(l.PendienteFacturar, Math.Max(0m, l.CantidadRecibida - l.CantidadFacturada));
 
     public static Resultado<PedidoCompra> Crear(Guid empresaId, Guid? proveedorId, string? proveedorTexto,
         DateOnly fecha, int numero, Guid? solicitudOrigenId, IReadOnlyList<(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio)> lineas, IReloj reloj, string? serie = null)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         return Crear(empresaId, proveedorId, proveedorTexto, fecha, numero, solicitudOrigenId,
-            lineas.Select(l => new DatosLineaPedidoCompra(l.ProductoId, l.Descripcion, l.Cantidad, l.Precio)).ToList(), reloj, serie);
+            lineas.Select(l => new DatosLineaCompra(l.ProductoId, l.Descripcion, l.Cantidad, l.Precio)).ToList(), reloj, serie);
     }
 
     public static Resultado<PedidoCompra> Crear(Guid empresaId, Guid? proveedorId, string? proveedorTexto,
-        DateOnly fecha, int numero, Guid? solicitudOrigenId, IReadOnlyList<DatosLineaPedidoCompra> lineas, IReloj reloj, string? serie = null)
+        DateOnly fecha, int numero, Guid? solicitudOrigenId, IReadOnlyList<DatosLineaCompra> lineas, IReloj reloj, string? serie = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(lineas);
@@ -648,7 +651,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     /// Deja el pedido con esas líneas: las que no estén se quitan. De lo que ya se ha recibido, facturado o cerrado solo cambian el texto, el almacén, el día y
     /// cuánto se pide, y no puede quedar por debajo de lo que ha entrado.
     /// </summary>
-    public Resultado CambiarLineas(IReadOnlyList<DatosLineaPedidoCompra> lineas)
+    public Resultado CambiarLineas(IReadOnlyList<DatosLineaCompra> lineas)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         if (PuedeCambiarse() is { EsFallo: true } no)
@@ -706,7 +709,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     /// Pone los conceptos adicionales del pedido en lugar de los que tenía. Los que entran en el precio o en el coste han de estar ya repartidos en sus líneas
     /// (<see cref="ConceptosDePedido.Repartir"/>).
     /// </summary>
-    public Resultado EstablecerConceptos(IReadOnlyList<DatosConceptoPedido> conceptos)
+    public Resultado EstablecerConceptos(IReadOnlyList<DatosConceptoCompra> conceptos)
     {
         ArgumentNullException.ThrowIfNull(conceptos);
         if (PuedeCambiarse() is { EsFallo: true } no)
@@ -729,7 +732,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
             }
             else
             {
-                _conceptos.Add(new ConceptoDePedido(i + 1, conceptos[i].Datos));
+                _conceptos.Add(new ConceptoDeCompra(i + 1, conceptos[i].Datos));
             }
         }
 
@@ -740,7 +743,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     /// Por qué no puede quedarse con esos conceptos adicionales. Los que ya se han facturado, y los repartidos en mercancía que se ha recibido o facturado, no
     /// cambian; ni se puede repartir otro en ella.
     /// </summary>
-    internal Error? NoAdmiteConceptos(IReadOnlyList<DatosConceptoPedido> conceptos)
+    internal Error? NoAdmiteConceptos(IReadOnlyList<DatosConceptoCompra> conceptos)
     {
         var quedan = conceptos.Where(c => c.Id is not null).Select(c => c.Id!.Value).ToList();
         if (quedan.Distinct().Count() != quedan.Count || quedan.Exists(id => !_conceptos.Exists(c => c.Id == id)))
@@ -894,7 +897,8 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     }
 
     /// <summary>Registra la recepción de cantidades (desde un albarán).</summary>
-    public Resultado RegistrarRecepcion(IReadOnlyList<(Guid LineaId, decimal Cantidad)> recepciones)
+    /// <param name="exceso">El tanto por ciento sobre lo pedido que se admite de más.</param>
+    public Resultado RegistrarRecepcion(IReadOnlyList<(Guid LineaId, decimal Cantidad)> recepciones, decimal exceso = 0m)
     {
         ArgumentNullException.ThrowIfNull(recepciones);
         // Una factura puede llegar antes que la mercancía: un pedido ya facturado sigue admitiendo la
@@ -918,10 +922,12 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
             }
 
             // La misma línea puede venir repartida entre varios almacenes.
-            if (recepciones.Where(r => r.LineaId == lineaId).Sum(r => r.Cantidad) > linea.PendienteRecibir)
+            var margen = linea.CantidadAnulada > 0m ? 0m : Math.Round(linea.Cantidad * exceso / 100m, 3, MidpointRounding.AwayFromZero);
+            if (recepciones.Where(r => r.LineaId == lineaId).Sum(r => r.Cantidad) > Math.Max(0m, linea.CantidadEnPie + margen - linea.CantidadRecibida))
             {
                 return Resultado.Fallo(Error.Validacion("pedido.sobre_recepcion", linea.CantidadAnulada > 0m
                     ? $"El pendiente de «{linea.Descripcion}» se cerró en el pedido {NumeroCompleto}: vuelve a abrirlo para recibir más."
+                    : exceso > 0m ? $"De «{linea.Descripcion}» quedan {linea.PendienteRecibir.EnEspanol()} por recibir en el pedido {NumeroCompleto} y el exceso admitido es del {exceso.EnEspanol()} %."
                     : $"No puedes recibir más de lo pedido en «{linea.Descripcion}»."));
             }
         }
@@ -935,6 +941,60 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
         return Resultado.Ok();
     }
 
+    /// <summary>Lo que se había recibido con un albarán vuelve a esperarse: se ha anulado o trae otra cantidad.</summary>
+    public void DeshacerRecepcion(IEnumerable<(Guid LineaId, decimal Cantidad)> recepciones)
+    {
+        ArgumentNullException.ThrowIfNull(recepciones);
+        foreach (var (lineaId, cantidad) in recepciones)
+        {
+            _lineas.Find(l => l.Id == lineaId)?.Desrecibir(cantidad);
+        }
+
+        if (Estado is EstadoPedido.Recibido or EstadoPedido.Facturado)
+        {
+            RecalcularEstado();
+        }
+    }
+
+    /// <summary>Lo recibido en un albarán que se cierra sin factura ya no se va a facturar.</summary>
+    /// <param name="cantidades">Negativas si el albarán se vuelve a abrir.</param>
+    public void AnotarSinFactura(IEnumerable<(Guid LineaId, decimal Cantidad)> cantidades)
+    {
+        ArgumentNullException.ThrowIfNull(cantidades);
+        foreach (var (lineaId, cantidad) in cantidades)
+        {
+            _lineas.Find(l => l.Id == lineaId)?.AnotarSinFactura(cantidad);
+        }
+
+        if (Estado is EstadoPedido.Recibido or EstadoPedido.Facturado)
+        {
+            RecalcularEstado();
+        }
+    }
+
+    /// <summary>De lo próximo que se reciba de una línea, lo que ya llevan facturas anteriores a la mercancía, de la más antigua a la más reciente.</summary>
+    public IReadOnlyList<(Guid GastoId, decimal Cantidad)> FacturadoSinRecibir(Guid lineaId, decimal cantidad)
+    {
+        var linea = _lineas.Find(l => l.Id == lineaId);
+        var queda = linea is null ? 0m : Math.Min(cantidad, linea.CantidadFacturada + linea.CantidadSinFactura - linea.CantidadRecibida);
+        var resultado = new List<(Guid, decimal)>();
+
+        // Lo ya recibido lo llevan las primeras facturas.
+        var saltar = (linea?.CantidadRecibida ?? 0m) - (linea?.CantidadSinFactura ?? 0m);
+        foreach (var f in _facturaciones.Where(f => f.LineaPedidoId == lineaId).OrderBy(f => f.Orden))
+        {
+            var libre = Math.Max(0m, f.Cantidad - Math.Max(0m, saltar));
+            saltar -= f.Cantidad;
+            if (Math.Min(libre, queda) is > 0m and var suya)
+            {
+                resultado.Add((f.GastoId, suya));
+                queda -= suya;
+            }
+        }
+
+        return resultado;
+    }
+
     /// <summary>
     /// Lo que se factura ahora del pedido. Si se recibió algo, se factura <b>lo recibido y aún no
     /// facturado</b> (lo que falte se facturará cuando llegue). Si no se recibió nada (servicios, o la factura
@@ -945,7 +1005,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
         var conRecepciones = _lineas.Any(l => l.CantidadRecibida > 0m);
         return Lineas
             .Select(l => conRecepciones
-                ? new LineaAFacturarCompra(l, Math.Max(0m, l.CantidadRecibida - l.CantidadFacturada), Math.Max(0m, l.CantidadRecibida - l.CantidadFacturada))
+                ? new LineaAFacturarCompra(l, l.RecibidoSinFacturar, l.RecibidoSinFacturar)
                 : new LineaAFacturarCompra(l, l.PendienteFacturar, 0m))
             .Where(x => x.Cantidad > 0m)
             .ToList();
@@ -956,7 +1016,9 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     {
         if (Estado is EstadoPedido.Facturado)
         {
-            return Resultado.Fallo<IReadOnlyList<LineaAFacturarCompra>>(Error.Conflicto("pedido.ya_facturado", "El pedido ya está facturado."));
+            return Resultado.Fallo<IReadOnlyList<LineaAFacturarCompra>>(CerradoSinFactura
+                ? Error.Conflicto("pedido.nada_que_facturar", "La mercancía del pedido se ha cerrado sin factura: para facturarla, reabre su albarán.")
+                : Error.Conflicto("pedido.ya_facturado", "El pedido ya está facturado."));
         }
 
         if (Estado is not (EstadoPedido.Confirmado or EstadoPedido.Recibido))
@@ -982,7 +1044,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     public IReadOnlyList<ConceptoAFacturarCompra> ConceptosAFacturar(IReadOnlyList<LineaAFacturarCompra> lineas, IReadOnlyCollection<Guid>? sinFacturar = null)
     {
         ArgumentNullException.ThrowIfNull(lineas);
-        return CalcularConceptos(lineas.Select(l => (l.Linea, l.Cantidad)), sinFacturar).Where(c => c.Importe != 0m).ToList();
+        return CalcularConceptos(lineas.Where(l => l.Cantidad > 0m).Select(l => l.ParaConceptos()), sinFacturar).Where(c => c.Importe != 0m).ToList();
     }
 
     /// <summary>Por qué una factura no puede dejar fuera esos conceptos adicionales: solo se elige con los de importe fijo; los demás van con su mercancía.</summary>
@@ -1004,10 +1066,10 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
         return null;
     }
 
-    private List<ConceptoAFacturarCompra> CalcularConceptos(IEnumerable<(LineaPedido Linea, decimal Cantidad)> lineas, IReadOnlyCollection<Guid>? sinFacturar = null)
+    private List<ConceptoAFacturarCompra> CalcularConceptos(IEnumerable<LineaParaCargos> lineas, IReadOnlyCollection<Guid>? sinFacturar = null)
     {
         var suyos = Conceptos;
-        var suyas = lineas.Where(l => l.Cantidad > 0m).Select(l => l.Linea.ParaConceptos(l.Cantidad)).ToList();
+        var suyas = lineas.ToList();
         return suyas.Count == 0 ? [] : CalculoCargos.Aparte(suyos.Select(c => c.Datos()).ToList(), suyas, i => !_facturaciones.Exists(f => f.ConceptoId == suyos[i].Id) && sinFacturar?.Contains(suyos[i].Id) != true)
             .Select(c => new ConceptoAFacturarCompra(suyos[c.Orden - 1], c)).ToList();
     }

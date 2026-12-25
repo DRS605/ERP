@@ -100,30 +100,29 @@ public sealed class PreciosAlRecibirPedido
     public async Task<Resultado<CambiosPrecioPedidoDto>> CambiosAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default)
     {
         var pedido = await _pedidos.ObtenerPorIdAsync(pedidoId, ct).ConfigureAwait(false);
-        if (pedido is null)
+        if (pedido is null || pedido.EmpresaId != empresaId)
         {
             return Resultado.Fallo<CambiosPrecioPedidoDto>(Error.NoEncontrado("pedido.no_encontrado", "No se encontró el pedido."));
         }
 
         var actualizar = await AjusteAsync(empresaId, CatalogoAjustes.ComprasPrecioProveedorAlRecibir, ct).ConfigureAwait(false);
-        var pendientes = pedido.Lineas.Where(l => l.PendienteRecibir > 0m).Select(l => (Linea: l, Recibido: l.PendienteRecibir));
+        var pendientes = pedido.Lineas.Where(l => l.PendienteRecibir > 0m).Select(l => (Linea: (LineaDeCompra)l, Pedida: l.Cantidad, Recibido: l.PendienteRecibir));
         return Resultado.Ok(new CambiosPrecioPedidoDto(actualizar, pedido.ProveedorId is { } proveedor
             ? await _precios.CambiosAsync(proveedor, pedido.Fecha, Compradas(pendientes), pedido.Moneda, ct).ConfigureAwait(false)
             : []));
     }
 
-    /// <summary>Apunta en los artículos lo recibido del pedido. <paramref name="actualizar"/> manda sobre el ajuste de la empresa.</summary>
-    public async Task RegistrarAsync(Guid empresaId, PedidoCompra pedido, AlbaranCompra albaran, bool? actualizar, CancellationToken ct = default)
+    /// <summary>
+    /// Apunta en los artículos lo recibido con un albarán, a su precio: el de cada pedido vale desde el día en que se pidió, y el de lo que vino sin pedido, desde el del
+    /// albarán. <paramref name="actualizar"/> manda sobre el ajuste de la empresa.
+    /// </summary>
+    /// <param name="pedidos">Los del albarán.</param>
+    public async Task RegistrarAsync(Guid empresaId, IReadOnlyList<PedidoCompra> pedidos, AlbaranCompra albaran, bool? actualizar, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(pedido);
+        ArgumentNullException.ThrowIfNull(pedidos);
         ArgumentNullException.ThrowIfNull(albaran);
-        if (pedido.ProveedorId is not { } proveedor)
-        {
-            return;
-        }
-
-        var lineas = Compradas(albaran.Lineas.Select(a => (Linea: pedido.Lineas.Single(l => l.Id == a.LineaPedidoId), Recibido: a.Cantidad)));
-        if (lineas.Count == 0)
+        var valoradas = albaran.Lineas.Where(l => !l.SinValorar && l.ProductoId is not null).ToList();
+        if (albaran.ProveedorId is not { } proveedor || valoradas.Count == 0)
         {
             return;
         }
@@ -131,15 +130,21 @@ public sealed class PreciosAlRecibirPedido
         var cambiar = new PreciosAlRecibir(
             actualizar ?? await AjusteAsync(empresaId, CatalogoAjustes.ComprasPrecioProveedorAlRecibir, ct).ConfigureAwait(false),
             actualizar is not false && await AjusteAsync(empresaId, CatalogoAjustes.ComprasCosteFichaAlRecibir, ct).ConfigureAwait(false));
-        await _precios.RegistrarRecepcionAsync(proveedor, pedido.Fecha, albaran.Fecha, $"Albarán {albaran.NumeroCompleto}", lineas, cambiar, pedido.Moneda, ct).ConfigureAwait(false);
+        foreach (var suyas in valoradas.GroupBy(l => l.PedidoId))
+        {
+            var pedido = pedidos.FirstOrDefault(p => p.Id == suyas.Key);
+            var lineas = Compradas(suyas.Select(l => (Linea: (LineaDeCompra)l, Pedida: pedido?.Lineas.FirstOrDefault(x => x.Id == l.LineaPedidoId)?.Cantidad ?? l.Cantidad, Recibido: l.Cantidad)));
+            await _precios.RegistrarRecepcionAsync(proveedor, pedido?.Fecha ?? albaran.Fecha, albaran.Fecha, $"Albarán {albaran.NumeroCompleto}", lineas, cambiar, albaran.Moneda, ct).ConfigureAwait(false);
+        }
     }
 
     private async Task<bool> AjusteAsync(Guid empresaId, string clave, CancellationToken ct) =>
         _contexto.GrupoId is { } grupoId && await _ajustes.ObtenerBooleanoAsync(grupoId, empresaId, clave, ct).ConfigureAwait(false);
 
-    private static List<LineaComprada> Compradas(IEnumerable<(LineaPedido Linea, decimal Recibido)> lineas) =>
+    // El precio del proveedor es el suyo, sin ningún concepto adicional: ni los del documento ni los que ya traía del pedido.
+    private static List<LineaComprada> Compradas(IEnumerable<(LineaDeCompra Linea, decimal Pedida, decimal Recibido)> lineas) =>
         lineas.Where(x => x.Linea.ProductoId is not null)
-            .Select(x => new LineaComprada(x.Linea.Id, x.Linea.ProductoId!.Value, x.Linea.Unidad, x.Linea.FactorUnidad, x.Linea.Cantidad, x.Recibido, x.Linea.PrecioSinConceptos, x.Linea.Descuento,
+            .Select(x => new LineaComprada(x.Linea.Id, x.Linea.ProductoId!.Value, x.Linea.Unidad, x.Linea.FactorUnidad, x.Pedida, x.Recibido, x.Linea.PrecioUnitario - CalculoCargos.EnElPrecio(x.Linea.Conceptos), x.Linea.Descuento,
                 x.Linea.Descuento2, x.Linea.ReferenciaProveedor))
             .ToList();
 }

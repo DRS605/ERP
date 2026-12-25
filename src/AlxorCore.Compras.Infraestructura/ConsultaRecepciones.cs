@@ -8,8 +8,13 @@ namespace AlxorCore.Compras.Infraestructura;
 internal sealed class ConsultaRecepciones : IConsultaRecepciones
 {
     private readonly ComprasDbContext _ctx;
+    private readonly IRepositorioPedidos _pedidos;
 
-    public ConsultaRecepciones(ComprasDbContext ctx) => _ctx = ctx;
+    public ConsultaRecepciones(ComprasDbContext ctx, IRepositorioPedidos pedidos)
+    {
+        _ctx = ctx;
+        _pedidos = pedidos;
+    }
 
     public async Task<IReadOnlyDictionary<EntradaApuntada, RecepcionDeCompra>> BuscarAsync(Guid empresaId, IReadOnlyCollection<EntradaApuntada> entradas, CancellationToken ct = default)
     {
@@ -21,19 +26,19 @@ internal sealed class ConsultaRecepciones : IConsultaRecepciones
             return resultado;
         }
 
-        var albaranes = (await _ctx.Albaranes.AsNoTracking().Where(a => a.EmpresaId == empresaId && numeros.Contains(a.Numero)).ToListAsync(ct).ConfigureAwait(false)).ToLookup(a => a.Numero);
+        var albaranes = (await _ctx.Albaranes.AsNoTracking().AsSplitQuery().Where(a => a.EmpresaId == empresaId && numeros.Contains(a.Numero)).ToListAsync(ct).ConfigureAwait(false)).ToLookup(a => a.Numero);
         var deEntrada = entradas.Distinct()
             // El albarán se hace antes de que entre la mercancía: es el último con ese número hecho antes.
             .Select(e => (Entrada: e, Albaran: DeReferencia(e.Referencia) is var (n, completo)
                 ? albaranes[n].Where(a => a.CreadoEn <= e.Apuntada && (completo is null || a.NumeroCompleto == completo)).MaxBy(a => a.CreadoEn)
                 : null))
             .Where(x => x.Albaran is not null).ToList();
-        var ids = deEntrada.Select(x => x.Albaran!.PedidoId).Distinct().ToList();
-        var pedidos = await _ctx.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id)).AsSplitQuery().ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
+        var pedidos = await _pedidos.NumerosAsync(empresaId, deEntrada.SelectMany(x => x.Albaran!.PedidoIds).Distinct().ToList(), ct).ConfigureAwait(false);
         foreach (var (entrada, a) in deEntrada)
         {
-            var pedido = pedidos.GetValueOrDefault(a!.PedidoId);
-            resultado[entrada] = new RecepcionDeCompra(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, a.PedidoId, pedido?.NumeroCompleto ?? string.Empty, pedido?.ProveedorId, pedido?.ProveedorTexto ?? string.Empty);
+            var suyos = a!.PedidoIds;
+            resultado[entrada] = new RecepcionDeCompra(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, suyos is [var unico] ? unico : null,
+                suyos.Count == 0 ? null : string.Join(", ", suyos.Select(p => pedidos.GetValueOrDefault(p, string.Empty))), a.ProveedorId, a.ProveedorTexto);
         }
 
         return resultado;

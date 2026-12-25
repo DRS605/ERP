@@ -34,7 +34,7 @@ internal sealed class NumerosDeCompras : INumerosUsados
         TipoDocumento.PedidoCompra => _contexto.Pedidos.Where(p => p.EmpresaId == empresaId)
             .Select(p => new FilaNumerada { Serie = p.Serie, Ejercicio = p.Ejercicio, Numero = p.Numero, Fecha = p.Fecha }),
         TipoDocumento.AlbaranCompra => _contexto.Albaranes.Where(a => a.EmpresaId == empresaId)
-            .Select(a => new FilaNumerada { Serie = a.Serie, Ejercicio = a.Fecha.Year, Numero = a.Numero, Fecha = a.Fecha }),
+            .Select(a => new FilaNumerada { Serie = a.Serie, Ejercicio = a.Ejercicio, Numero = a.Numero, Fecha = a.Fecha }),
         _ => null,
     };
 }

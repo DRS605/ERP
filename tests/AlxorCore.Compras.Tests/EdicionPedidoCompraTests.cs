@@ -13,7 +13,7 @@ public sealed class EdicionPedidoCompraTests
     private static readonly IReloj MasTarde = new RelojFijo { AhoraUtc = Reloj.AhoraUtc.AddHours(1) };
     private static readonly DateOnly Fecha = new(2026, 8, 1);
 
-    private static DatosLineaPedidoCompra Linea(string descripcion, decimal cantidad, decimal precio, Guid? id = null, Guid? producto = null) => new(producto, descripcion, cantidad, precio) { LineaId = id, CodigoIva = "IVA21" };
+    private static DatosLineaCompra Linea(string descripcion, decimal cantidad, decimal precio, Guid? id = null, Guid? producto = null) => new(producto, descripcion, cantidad, precio) { LineaId = id, CodigoIva = "IVA21" };
 
     private static PedidoCompra Pedido(bool confirmado = true, Guid? producto = null)
     {
@@ -26,7 +26,7 @@ public sealed class EdicionPedidoCompraTests
         return p;
     }
 
-    private static List<DatosLineaPedidoCompra> Iguales(PedidoCompra p) => p.Lineas.Select(l => Linea(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Id, l.ProductoId)).ToList();
+    private static List<DatosLineaCompra> Iguales(PedidoCompra p) => p.Lineas.Select(l => Linea(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Id, l.ProductoId)).ToList();
 
     [Fact]
     public void Confirmado_admite_cambiar_anadir_y_quitar_lineas()

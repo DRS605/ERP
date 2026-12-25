@@ -4,27 +4,14 @@ using AlxorCore.Nucleo.Aplicacion;
 namespace AlxorCore.Compras.Infraestructura;
 
 /// <summary>
-/// Implementación de <see cref="IOrigenGasto"/> para el pedido de compra: si se anula el gasto con el que
-/// se facturó, lo que facturó vuelve a estar pendiente de facturar en el pedido.
+/// Implementación de <see cref="IOrigenGasto"/> para las compras: si se anula el gasto con el que se facturaron, lo que
+/// facturó vuelve a estar pendiente en el pedido y en los albaranes con los que entró.
 /// </summary>
 internal sealed class OrigenGastoCompras : IOrigenGasto
 {
-    private readonly IRepositorioPedidos _pedidos;
-    private readonly IUnidadDeTrabajoCompras _unidad;
+    private readonly LiberarGastoDeCompras _liberar;
 
-    public OrigenGastoCompras(IRepositorioPedidos pedidos, IUnidadDeTrabajoCompras unidad)
-    {
-        _pedidos = pedidos;
-        _unidad = unidad;
-    }
+    public OrigenGastoCompras(LiberarGastoDeCompras liberar) => _liberar = liberar;
 
-    public async Task LiberarGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default)
-    {
-        var pedidos = await _pedidos.ListarPorGastoAsync(gastoId, ct).ConfigureAwait(false);
-        var liberados = pedidos.Where(p => p.EmpresaId == empresaId).Count(p => p.LiberarGasto(gastoId));
-        if (liberados > 0)
-        {
-            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        }
-    }
+    public Task LiberarGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) => _liberar.EjecutarAsync(empresaId, gastoId, ct);
 }

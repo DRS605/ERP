@@ -52,14 +52,14 @@ public sealed class ConceptoPorDefectoTests
         c.Destino.Should().Be(DestinoCargo.SoloCoste, "lo que no vale no cambia nada");
     }
 
-    private static DatosLineaPedidoCompra Linea(decimal cantidad, MedidasDeLinea? medidas = null) => new(Guid.NewGuid(), "Tomate", cantidad, 20m) { NuevoId = Guid.NewGuid(), CodigoIva = "IVA21", Medidas = medidas ?? new(10m, 1m, 40m) };
+    private static DatosLineaCompra Linea(decimal cantidad, MedidasDeLinea? medidas = null) => new(Guid.NewGuid(), "Tomate", cantidad, 20m) { NuevoId = Guid.NewGuid(), CodigoIva = "IVA21", Medidas = medidas ?? new(10m, 1m, 40m) };
 
     [Fact]
     public void Los_automaticos_que_no_suman_nada_no_se_quedan_en_el_pedido()
     {
-        DatosConceptoPedido Uno(string nombre, CalculoCargo calculo, bool porDefecto = true, DestinoCargo destino = DestinoCargo.Aparte, Guid? id = null) => new(id, new DatosCargo(nombre, 2m, "IVA21", calculo, Destino: destino, PorDefecto: porDefecto));
-        List<DatosLineaPedidoCompra> lineas = [Linea(10m, new MedidasDeLinea(null, 1m, null))];
-        List<DatosConceptoPedido> conceptos = [Uno("Portes", CalculoCargo.Importe), Uno("Ecotasa", CalculoCargo.PorKilo), Uno("Selección", CalculoCargo.PorKilo, destino: DestinoCargo.EnElPrecio), Uno("Manipulado", CalculoCargo.PorUnidad, destino: DestinoCargo.EnElPrecio)];
+        DatosConceptoCompra Uno(string nombre, CalculoCargo calculo, bool porDefecto = true, DestinoCargo destino = DestinoCargo.Aparte, Guid? id = null) => new(id, new DatosCargo(nombre, 2m, "IVA21", calculo, Destino: destino, PorDefecto: porDefecto));
+        List<DatosLineaCompra> lineas = [Linea(10m, new MedidasDeLinea(null, 1m, null))];
+        List<DatosConceptoCompra> conceptos = [Uno("Portes", CalculoCargo.Importe), Uno("Ecotasa", CalculoCargo.PorKilo), Uno("Selección", CalculoCargo.PorKilo, destino: DestinoCargo.EnElPrecio), Uno("Manipulado", CalculoCargo.PorUnidad, destino: DestinoCargo.EnElPrecio)];
 
         var repartidos = ConceptosDePedido.Repartir(lineas, conceptos, null);
 
@@ -72,8 +72,8 @@ public sealed class ConceptoPorDefectoTests
     [InlineData(0.8, new[] { 26.66, 26.68, 26.66 })]
     public void Entre_las_recepciones_se_reparte_lo_que_factura_otro_al_centimo(double tasa, double[] importes)
     {
-        List<DatosLineaPedidoCompra> lineas = [Linea(3m)];
-        DatosConceptoPedido[] conceptos =
+        List<DatosLineaCompra> lineas = [Linea(3m)];
+        DatosConceptoCompra[] conceptos =
         [
             new(null, new DatosCargo("Flete", 100m, "IVA21", Destino: DestinoCargo.SoloCoste) { Detalle = new DetalleCargo(Acreedor: new AcreedorCargo(Vega, "Transportes Vega")) }),
             new(null, new DatosCargo("Seguro propio", 9m, "IVA21", Destino: DestinoCargo.SoloCoste)), new(null, new DatosCargo("Portes", 40m, "IVA21")),
@@ -82,7 +82,8 @@ public sealed class ConceptoPorDefectoTests
         var p = PedidoCompra.Crear(Guid.NewGuid(), Guid.NewGuid(), "Midwest Seeds Inc", new DateOnly(2026, 8, 1), 7, null, ConceptosDePedido.Repartir(lineas, conceptos, null).Valor.Lineas, Reloj, "PC").Valor;
         p.EstablecerMoneda(moneda).EsCorrecto.Should().BeTrue();
         p.EstablecerConceptos(conceptos).EsCorrecto.Should().BeTrue();
-        AlbaranCompra Recepcion(int n) => AlbaranCompra.Crear(p.EmpresaId, p.Id, n, new DateOnly(2026, 8, n), null, [new LineaRecibida(p.Lineas[0].Id, p.Lineas[0].ProductoId, "Tomate", 1m)], Reloj, "AC").Valor;
+        AlbaranCompra Recepcion(int n) => AlbaranCompra.Crear(p.EmpresaId, new ProveedorDelAlbaran(p.ProveedorId, p.ProveedorTexto), new DateOnly(2026, 8, n), n, moneda,
+            [new DatosLineaAlbaran(new DatosLineaCompra(p.Lineas[0].ProductoId, "Tomate", 1m, 10m), new OrigenDeLinea(p.Id, p.Lineas[0].Id))], Reloj, "AC").Valor;
 
         // Da igual en qué orden lleguen.
         var suyos = ConceptosDeTerceros.De(p, [Recepcion(3), Recepcion(1), Recepcion(2)]).ToList();

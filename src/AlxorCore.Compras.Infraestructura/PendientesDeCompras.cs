@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AlxorCore.Compras.Infraestructura;
 
-/// <summary>Los pedidos a proveedores que ya han llegado y aún no tienen su factura.</summary>
+/// <summary>Los albaranes de proveedores que aún no tienen su factura.</summary>
 internal sealed class PendientesDeCompras : IPendientesDePeriodo
 {
     private readonly ComprasDbContext _contexto;
@@ -13,7 +13,7 @@ internal sealed class PendientesDeCompras : IPendientesDePeriodo
 
     public async Task<IReadOnlyList<PendienteDePeriodo>> HastaAsync(Guid empresaId, DateOnly hasta, CancellationToken ct = default) =>
     [
-        new("Pedidos de compra recibidos sin factura", await _contexto.Pedidos.CountAsync(p => p.EmpresaId == empresaId && p.Estado == EstadoPedido.Recibido
-            && p.Lineas.Any(l => l.CantidadRecibida > l.CantidadFacturada) && _contexto.Albaranes.Any(a => a.PedidoId == p.Id && a.Fecha <= hasta), ct).ConfigureAwait(false), "/pedidos-compra"),
+        new("Albaranes de compra pendientes de facturar", await _contexto.Albaranes.CountAsync(a => a.EmpresaId == empresaId && a.Fecha <= hasta
+            && (a.Estado == EstadoAlbaranCompra.PendienteValorar || a.Estado == EstadoAlbaranCompra.PendienteFacturar || a.Estado == EstadoAlbaranCompra.FacturadoParcial), ct).ConfigureAwait(false), "/pedidos-compra"),
     ];
 }

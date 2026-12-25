@@ -324,7 +324,7 @@ public sealed class ModificarPedidoCompra
             return No(moneda.Error);
         }
 
-        var lineas = d.Lineas is null ? null : await _lineas.PrepararAsync(empresaId, proveedor, moneda.Valor, fecha, d.Lineas, pedido, ct).ConfigureAwait(false);
+        var lineas = d.Lineas is null ? null : await _lineas.PrepararAsync(empresaId, proveedor, moneda.Valor, fecha, d.Lineas, DocumentoDeAntes.De(pedido), ct).ConfigureAwait(false);
         if (lineas is { EsFallo: true })
         {
             return No(lineas.Error);
@@ -339,7 +339,7 @@ public sealed class ModificarPedidoCompra
         }
 
         var quedan = lineas is null && d.Conceptos is null && moneda.Valor.MismaDivisa(pedido.Moneda) ? null
-            : await _conceptos.PonerAsync(empresaId, proveedor, lineas?.Valor.Lineas ?? LineasDePedido.EnOtraMoneda(pedido, moneda.Valor), d.Conceptos, moneda.Valor, pedido, paraGuardar: true, ct).ConfigureAwait(false);
+            : await _conceptos.PonerAsync(empresaId, proveedor, lineas?.Valor.Lineas ?? LineasDePedido.EnOtraMoneda(pedido, moneda.Valor), d.Conceptos, moneda.Valor, DocumentoDeAntes.De(pedido), paraGuardar: true, ct).ConfigureAwait(false);
         if (quedan is { EsFallo: true })
         {
             return No(quedan.Error);

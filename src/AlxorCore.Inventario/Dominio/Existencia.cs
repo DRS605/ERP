@@ -221,6 +221,10 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
         CosteEstimado = true;
     }
 
+    /// <summary>Corrige a cuánto entró, cuando el documento con el que entró cambia de precio.</summary>
+    /// <param name="estimado">El documento no lo dice: es lo que valía el artículo.</param>
+    public void CorregirCoste(decimal? costeUnitario, bool estimado) => (CosteUnitario, CosteEstimado) = (costeUnitario is { } c ? Redondeo.Precio(c) : null, estimado && costeUnitario is not null);
+
     /// <summary>Adónde va el coste de lo consumido, y de qué centro viene.</summary>
     public void Destinar(Guid? centroCosteId, Guid? proyectoId, Guid? centroOrigenId)
     {
@@ -254,9 +258,20 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
     public MovimientoInventario Anular(IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
-        var hoy = reloj.Hoy;
+        return Anular(reloj, reloj.Hoy > Fecha ? reloj.Hoy : Fecha, "Anulación");
+    }
+
+    /// <summary>El movimiento que lo deshace porque su documento dice otra cosa. Lleva su misma fecha: nunca fue como se apuntó.</summary>
+    public MovimientoInventario Corregir(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        return Anular(reloj, Fecha, "Corrección");
+    }
+
+    private MovimientoInventario Anular(IReloj reloj, DateOnly fecha, string que)
+    {
         return new MovimientoInventario(Guid.NewGuid(), EmpresaId, ProductoId, AlmacenId, UbicacionId, Tipo, -Cantidad,
-            hoy > Fecha ? hoy : Fecha, Recortar($"Anulación: {Motivo ?? Tipo.ToString()}"), Referencia, Lote, CosteUnitario, CentroCosteId, ProyectoId, null, Id, reloj.AhoraUtc)
+            fecha, Recortar($"{que}: {Motivo ?? Tipo.ToString()}"), Referencia, Lote, CosteUnitario, CentroCosteId, ProyectoId, null, Id, reloj.AhoraUtc)
         {
             CentroOrigenId = CentroOrigenId,
             OrigenTipo = OrigenTipo,

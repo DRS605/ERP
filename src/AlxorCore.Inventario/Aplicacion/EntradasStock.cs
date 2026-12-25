@@ -98,8 +98,9 @@ public sealed class EntradasStock
     /// saber si la mercancía podrá entrar antes de guardar su documento.
     /// </summary>
     /// <param name="vistos">Números de serie de otras líneas del mismo documento; se le añaden los de esta.</param>
+    /// <param name="yaDentro">Los que están en el almacén porque entraron con el mismo documento, que se está corrigiendo.</param>
     public async Task<Resultado<IReadOnlyList<LotePreparado>>> PrepararAsync(Guid empresaId, Guid productoId, decimal cantidad, DateOnly fecha,
-        IReadOnlyList<LoteEntrada>? lotes, ISet<(Guid ProductoId, string Serie)>? vistos = null, CancellationToken ct = default)
+        IReadOnlyList<LoteEntrada>? lotes, ISet<(Guid ProductoId, string Serie)>? vistos = null, IReadOnlySet<(Guid ProductoId, string Serie)>? yaDentro = null, CancellationToken ct = default)
     {
         cantidad = ReglaReparto.Redondear(cantidad);
         if (cantidad <= 0m)
@@ -131,7 +132,7 @@ public sealed class EntradasStock
 
         var enSerie = articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Serie;
         var cantidades = enSerie
-            ? await ComprobarSeriesAsync(empresaId, articulo, cantidad, indicados, vistos, ct).ConfigureAwait(false)
+            ? await ComprobarSeriesAsync(empresaId, articulo, cantidad, indicados, vistos, yaDentro, ct).ConfigureAwait(false)
             : RepartirCantidad(articulo, cantidad, indicados);
         if (cantidades.EsFallo)
         {
@@ -156,7 +157,10 @@ public sealed class EntradasStock
     }
 
     /// <summary>Registra la entrada: suma a las existencias de cada lote, deja su movimiento y da de alta (o completa) la ficha del lote.</summary>
-    public async Task<Resultado<IReadOnlyList<Existencia>>> EntrarAsync(Guid empresaId, OrdenEntrada orden, CancellationToken ct = default)
+    public Task<Resultado<IReadOnlyList<Existencia>>> EntrarAsync(Guid empresaId, OrdenEntrada orden, CancellationToken ct = default) => EntrarAsync(empresaId, orden, null, ct);
+
+    /// <param name="yaDentro">Los números de serie que están en el almacén porque entraron con el mismo documento, que se está corrigiendo.</param>
+    internal async Task<Resultado<IReadOnlyList<Existencia>>> EntrarAsync(Guid empresaId, OrdenEntrada orden, IReadOnlySet<(Guid ProductoId, string Serie)>? yaDentro, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(orden);
         if (await _lugares.AdmiteEntradaAsync(orden.AlmacenId, orden.UbicacionId, ct: ct).ConfigureAwait(false) is { } noEntra)
@@ -164,7 +168,7 @@ public sealed class EntradasStock
             return Resultado.Fallo<IReadOnlyList<Existencia>>(noEntra);
         }
 
-        var preparados = await PrepararAsync(empresaId, orden.ProductoId, orden.Cantidad, orden.Fecha, orden.Lotes, null, ct).ConfigureAwait(false);
+        var preparados = await PrepararAsync(empresaId, orden.ProductoId, orden.Cantidad, orden.Fecha, orden.Lotes, null, yaDentro, ct).ConfigureAwait(false);
         if (preparados.EsFallo)
         {
             return Resultado.Fallo<IReadOnlyList<Existencia>>(preparados.Error);
@@ -276,7 +280,7 @@ public sealed class EntradasStock
     }
 
     private async Task<Resultado<IReadOnlyList<decimal>>> ComprobarSeriesAsync(Guid empresaId, ArticuloInventario articulo, decimal cantidad, List<LoteEntrada> series,
-        ISet<(Guid, string)>? vistos, CancellationToken ct)
+        ISet<(Guid, string)>? vistos, IReadOnlySet<(Guid, string)>? yaDentro, CancellationToken ct)
     {
         Resultado<IReadOnlyList<decimal>> Mal(string codigo, string mensaje) => Resultado.Fallo<IReadOnlyList<decimal>>(Error.Validacion(codigo, mensaje));
         if (series.Count != cantidad || series.Exists(s => s.Cantidad is not (null or 1m)))
@@ -292,7 +296,7 @@ public sealed class EntradasStock
 
         var dentro = (await _existencias.ListarPorProductoAsync(empresaId, articulo.Id, ct).ConfigureAwait(false)).Where(e => e.Cantidad > 0m && e.Lote is not null)
             .GroupBy(e => e.Lote!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().AlmacenNombre, StringComparer.Ordinal);
-        return series.Find(s => dentro.ContainsKey(s.Codigo)) is { } ya
+        return series.Find(s => dentro.ContainsKey(s.Codigo) && yaDentro?.Contains((articulo.Id, s.Codigo)) != true) is { } ya
             ? Mal("inventario.serie_en_almacen", $"El número de serie «{ya.Codigo}» de «{articulo.Nombre}» ya está en el almacén {dentro[ya.Codigo]}.")
             : Resultado.Ok<IReadOnlyList<decimal>>(series.ConvertAll(_ => 1m));
     }

@@ -8,8 +8,7 @@ using Xunit;
 namespace AlxorCore.Compras.Tests;
 
 /// <summary>
-/// T7e2a: lo que un pedido de compra abierto tiene pendiente (recibido sin facturar, por recibir y por
-/// facturar) y lo recibido sin facturar de cada albarán, atribuido a los más recientes.
+/// T7e2a: lo que un pedido de compra abierto tiene pendiente: recibido sin facturar, por recibir y por facturar.
 /// </summary>
 public sealed class PendienteCompraPedidoTests
 {
@@ -26,9 +25,6 @@ public sealed class PendienteCompraPedidoTests
 
         return p;
     }
-
-    private static AlbaranReparto Albaran(Guid id, int dia, params (Guid Linea, decimal Cantidad)[] lineas) =>
-        new(id, new DateOnly(2026, 8, dia), dia, lineas.Select(l => new LineaAlbaranReparto(l.Linea, l.Cantidad)).ToList());
 
     [Fact]
     public void Un_pedido_confirmado_sin_recibir_tiene_todo_por_recibir_y_por_facturar()
@@ -57,23 +53,6 @@ public sealed class PendienteCompraPedidoTests
     }
 
     [Fact]
-    public void Lo_recibido_sin_facturar_va_a_los_albaranes_mas_recientes()
-    {
-        var p = Pedido();
-        var caja = p.Lineas[0].Id;
-        p.RegistrarRecepcion(new[] { (caja, 5m) });
-        p.Facturar(Guid.NewGuid(), [new LineaAFacturarCompra(p.Lineas[0], 5m, 5m)]).EsCorrecto.Should().BeTrue();
-        p.RegistrarRecepcion(new[] { (caja, 3m) });
-
-        var primero = Guid.NewGuid();
-        var segundo = Guid.NewGuid();
-        var pendientes = p.PendienteAlbaranes([Albaran(primero, 2, (caja, 5m)), Albaran(segundo, 9, (caja, 3m))]);
-
-        pendientes.Should().ContainSingle();
-        pendientes[segundo].Should().Be(6m);
-    }
-
-    [Fact]
     public void Un_pedido_en_borrador_o_cancelado_no_tiene_nada_pendiente()
     {
         Pedido(confirmar: false).Pendiente().EstaVacio.Should().BeTrue();
@@ -81,7 +60,6 @@ public sealed class PendienteCompraPedidoTests
         var cancelado = Pedido();
         cancelado.Cancelar().EsCorrecto.Should().BeTrue();
         cancelado.Pendiente().EstaVacio.Should().BeTrue();
-        cancelado.PendienteAlbaranes([Albaran(Guid.NewGuid(), 2, (cancelado.Lineas[0].Id, 1m))]).Should().BeEmpty();
     }
 
     [Fact]

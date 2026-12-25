@@ -7,8 +7,8 @@ using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Compras.Aplicacion;
 
-/// <summary>Un concepto adicional de un pedido de compra: portes, seguro, envases, descuento de campaña…</summary>
-/// <param name="Valor">El importe, el tanto por ciento o lo que se cobra por cada kilo, unidad, bulto o palé, en la moneda del pedido.</param>
+/// <summary>Un concepto adicional de un pedido o de un albarán de compra: portes, seguro, envases, descuento de campaña…</summary>
+/// <param name="Valor">El importe, el tanto por ciento o lo que se cobra por cada kilo, unidad, bulto o palé, en la moneda del documento.</param>
 /// <param name="CodigoIva">El de su línea en la factura, si va aparte. Null = el que tenía o, si es nuevo, el de su línea o el que corresponde al proveedor.</param>
 /// <param name="EsAbono">Resta en lugar de sumar.</param>
 /// <param name="Destino">En línea aparte, dentro del precio de la mercancía o solo en su coste, porque lo factura otro.</param>
@@ -18,14 +18,14 @@ namespace AlxorCore.Compras.Aplicacion;
 public sealed record ConceptoCompraComando(string? Concepto, decimal Valor, string? CodigoIva = null, bool EsAbono = false, CalculoCargo Calculo = CalculoCargo.Importe, DestinoCargo Destino = DestinoCargo.Aparte,
     RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto, bool PorDefecto = false, string? Cuenta = null, Guid? AcreedorId = null, bool EnCoste = false)
 {
-    /// <summary>El que ya está en el pedido. Null = se añade. En un pedido nuevo no cuenta.</summary>
+    /// <summary>El que ya está en el documento. Null = se añade. En uno nuevo no cuenta.</summary>
     public Guid? Id { get; init; }
 
-    /// <summary>El número de la línea sobre la que se calcula, desde 1 y en el orden en que se mandan con él. Null = todo el pedido.</summary>
+    /// <summary>El número de la línea sobre la que se calcula, desde 1 y en el orden en que se mandan con él. Null = todo el documento.</summary>
     public int? Linea { get; init; }
 
     /// <summary>Lo escrito, comprobado por sí solo. El IVA, la cuenta y el acreedor se comprueban después.</summary>
-    internal Resultado<DatosCargo> Datos(IReadOnlyList<DatosLineaPedidoCompra> lineas)
+    internal Resultado<DatosCargo> Datos(IReadOnlyList<DatosLineaCompra> lineas)
     {
         if (Linea is < 1 || Linea > lineas.Count)
         {
@@ -35,7 +35,7 @@ public sealed record ConceptoCompraComando(string? Concepto, decimal Valor, stri
         var datos = DatosCargo.Crear(Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto);
         if (datos.EsCorrecto)
         {
-            // Lo que factura el proveedor del pedido no tiene otro acreedor.
+            // Lo que factura el mismo proveedor no tiene otro acreedor.
             var acreedor = Destino == DestinoCargo.SoloCoste && AcreedorId is { } id && id != Guid.Empty ? new AcreedorCargo(id, string.Empty) : null;
             datos = datos.Valor.Con(new DetalleCargo(Cuenta, acreedor) { EnCoste = EnCoste });
         }
@@ -44,13 +44,13 @@ public sealed record ConceptoCompraComando(string? Concepto, decimal Valor, stri
     }
 }
 
-/// <summary>Un concepto adicional de un pedido de compra, con lo que suma.</summary>
+/// <summary>Un concepto adicional de un pedido o de un albarán de compra, con lo que suma.</summary>
 public sealed record ConceptoPedidoDto(Guid Id, string Concepto, decimal Valor, string CodigoIva, bool EsAbono, CalculoCargo Calculo, DestinoCargo Destino, RepartoCargo Reparto, BaseCargo Base, bool PorDefecto)
 {
     /// <summary>Los kilos, unidades, bultos o palés por los que se cobra, si va aparte. Uno si es un importe o un tanto por ciento.</summary>
     public decimal Cantidad { get; init; } = 1m;
 
-    /// <summary>Lo que suma al pedido o, si es solo coste, a lo que cuesta la mercancía. Con signo menos si resta.</summary>
+    /// <summary>Lo que suma al documento o, si es solo coste, a lo que cuesta la mercancía. Con signo menos si resta.</summary>
     public decimal Importe { get; init; }
 
     public string? Cuenta { get; init; }
@@ -61,7 +61,7 @@ public sealed record ConceptoPedidoDto(Guid Id, string Concepto, decimal Valor, 
 
     public bool EnCoste { get; init; }
 
-    /// <summary>La línea sobre la que se calcula. Null = todo el pedido.</summary>
+    /// <summary>La línea sobre la que se calcula. Null = todo el documento.</summary>
     public Guid? LineaId { get; init; }
 
     /// <summary>Está en alguna factura del proveedor: ya no cambia.</summary>
@@ -70,23 +70,30 @@ public sealed record ConceptoPedidoDto(Guid Id, string Concepto, decimal Valor, 
     /// <summary>Se ha facturado o está repartido en mercancía recibida: ya no se puede cambiar ni quitar.</summary>
     public bool Fijado { get; init; }
 
-    internal static IReadOnlyList<ConceptoPedidoDto> De(PedidoCompra p)
+    internal static IReadOnlyList<ConceptoPedidoDto> De(PedidoCompra p) =>
+        De(p.Conceptos, p.ConceptosAparte, c => p.Lineas.Sum(l => l.CantidadEnPie * l.DeUnConcepto(c)), p.ConceptoFacturado, c => p.YaEnMercancia(c.Datos()));
+
+    internal static IReadOnlyList<ConceptoPedidoDto> De(AlbaranCompra a) =>
+        De(a.Conceptos, a.ConceptosAparte, c => a.Lineas.Sum(l => l.Cantidad * l.DeUnConcepto(c)), a.ConceptoFacturado, _ => a.Facturaciones.Count > 0);
+
+    private static List<ConceptoPedidoDto> De(IReadOnlyList<ConceptoDeCompra> conceptos, IReadOnlyList<CargoAparte> vanAparte, Func<ConceptoDeCompra, decimal> enLasLineas, Func<Guid, bool> estaFacturado,
+        Func<ConceptoDeCompra, bool> estaFijado)
     {
-        var aparte = p.ConceptosAparte.ToDictionary(c => c.Orden);
-        return p.Conceptos.Select((c, i) =>
+        var aparte = vanAparte.ToDictionary(c => c.Orden);
+        return conceptos.Select((c, i) =>
         {
-            var facturado = p.ConceptoFacturado(c.Id);
-            var (cantidad, importe) = aparte.TryGetValue(i + 1, out var suyo) ? (suyo.Cantidad, suyo.Importe) : (1m, Redondeo.Dos(p.Lineas.Sum(l => l.CantidadEnPie * l.DeUnConcepto(c))));
+            var facturado = estaFacturado(c.Id);
+            var (cantidad, importe) = aparte.TryGetValue(i + 1, out var suyo) ? (suyo.Cantidad, suyo.Importe) : (1m, Redondeo.Dos(enLasLineas(c)));
             return new ConceptoPedidoDto(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto)
             {
                 Cantidad = cantidad, Importe = importe, Cuenta = c.CuentaContable, AcreedorId = c.AcreedorId, AcreedorNombre = c.AcreedorNombre, EnCoste = c.EnCoste, LineaId = c.LineaId, Facturado = facturado,
-                Fijado = facturado || p.YaEnMercancia(c.Datos()),
+                Fijado = facturado || estaFijado(c),
             };
         }).ToList();
     }
 }
 
-/// <summary>Los conceptos adicionales de un pedido de compra: los comprueba, les pone su IVA y reparte entre las líneas los que entran en su precio o en su coste.</summary>
+/// <summary>Los conceptos adicionales de un pedido o de un albarán de compra: los comprueba, les pone su IVA y reparte entre las líneas los que entran en su precio o en su coste.</summary>
 public sealed class ConceptosDeCompra
 {
     private readonly DetallesDeCargos _detalles;
@@ -100,12 +107,12 @@ public sealed class ConceptosDeCompra
         _deLaEmpresa = deLaEmpresa;
     }
 
-    /// <summary>Las líneas y los conceptos con los que ha de quedar un pedido.</summary>
-    /// <param name="pedidos">Null = los que tiene, sin los de las líneas que se quitan; en un pedido nuevo, los que la empresa añade siempre a ese proveedor.</param>
-    /// <param name="actual">El pedido que se cambia. Null si es nuevo.</param>
-    /// <param name="paraGuardar">Sin los que la empresa añade siempre y en este pedido no suman nada.</param>
-    internal async Task<Resultado<PedidoConConceptos>> PonerAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<DatosLineaPedidoCompra> lineas, IReadOnlyList<ConceptoCompraComando>? pedidos, MonedaDocumento moneda,
-        PedidoCompra? actual, bool paraGuardar, CancellationToken ct)
+    /// <summary>Las líneas y los conceptos con los que ha de quedar un documento.</summary>
+    /// <param name="pedidos">Null = los que tiene, sin los de las líneas que se quitan; en uno nuevo, los que la empresa añade siempre a ese proveedor.</param>
+    /// <param name="actual">El que se cambia. Null si es nuevo.</param>
+    /// <param name="paraGuardar">Sin los que la empresa añade siempre y en este documento no suman nada.</param>
+    internal async Task<Resultado<PedidoConConceptos>> PonerAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<DatosLineaCompra> lineas, IReadOnlyList<ConceptoCompraComando>? pedidos, MonedaDocumento moneda,
+        DocumentoDeAntes? actual, bool paraGuardar, CancellationToken ct)
     {
         if (actual is null)
         {
@@ -119,7 +126,7 @@ public sealed class ConceptosDeCompra
         }
 
         var conceptos = EnOrden(resueltos.Valor, lineas);
-        var repartidos = ConceptosDePedido.Repartir(lineas, conceptos, actual);
+        var repartidos = ConceptosDePedido.Repartir(lineas, conceptos, actual?.Pedido);
         if (repartidos.EsFallo)
         {
             return Resultado.Fallo<PedidoConConceptos>(repartidos.Error);
@@ -129,26 +136,26 @@ public sealed class ConceptosDeCompra
         if (paraGuardar && ConceptosDePedido.QueNoSuman(conceptos, repartidos.Valor.Lineas) is { Count: > 0 } sobran)
         {
             conceptos.RemoveAll(sobran.Contains);
-            repartidos = ConceptosDePedido.Repartir(lineas, conceptos, actual);
+            repartidos = ConceptosDePedido.Repartir(lineas, conceptos, actual?.Pedido);
         }
 
         return repartidos.EsFallo ? Resultado.Fallo<PedidoConConceptos>(repartidos.Error) : Resultado.Ok(new PedidoConConceptos(repartidos.Valor.Lineas, conceptos, avisos));
     }
 
-    private static List<DatosConceptoPedido> LosQueTiene(PedidoCompra? actual, IReadOnlyList<DatosLineaPedidoCompra> lineas, MonedaDocumento moneda)
+    private static List<DatosConceptoCompra> LosQueTiene(DocumentoDeAntes? actual, IReadOnlyList<DatosLineaCompra> lineas, MonedaDocumento moneda)
     {
         var quedan = lineas.Select(l => l.LineaId).OfType<Guid>().ToHashSet();
-        return actual is null ? [] : actual.Conceptos.Where(c => c.LineaId is not { } id || quedan.Contains(id)).Select(c => new DatosConceptoPedido(c.Id, c.Datos().Pasar(actual.Moneda, moneda))).ToList();
+        return actual is null ? [] : actual.Conceptos.Where(c => c.LineaId is not { } id || quedan.Contains(id)).Select(c => new DatosConceptoCompra(c.Id, c.Datos().Pasar(actual.Moneda, moneda))).ToList();
     }
 
     /// <summary>Primero los de cada línea, en el orden de las líneas, y después los de todo el pedido.</summary>
-    private static List<DatosConceptoPedido> EnOrden(IEnumerable<DatosConceptoPedido> conceptos, IReadOnlyList<DatosLineaPedidoCompra> lineas)
+    private static List<DatosConceptoCompra> EnOrden(IEnumerable<DatosConceptoCompra> conceptos, IReadOnlyList<DatosLineaCompra> lineas)
     {
         var puestos = lineas.Select((l, i) => (Id: l.SuId, Puesto: i)).ToDictionary(l => l.Id, l => l.Puesto);
         return conceptos.OrderBy(c => c.Datos.LineaId is { } id ? puestos[id] : int.MaxValue).ToList();
     }
 
-    private async Task<Resultado<List<DatosConceptoPedido>>> ResolverAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<ConceptoCompraComando> pedidos, IReadOnlyList<DatosLineaPedidoCompra> lineas, PedidoCompra? actual,
+    private async Task<Resultado<List<DatosConceptoCompra>>> ResolverAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<ConceptoCompraComando> pedidos, IReadOnlyList<DatosLineaCompra> lineas, DocumentoDeAntes? actual,
         CancellationToken ct)
     {
         if (DatosCargo.Demasiados(pedidos.Count) is { } demasiados)
@@ -175,7 +182,7 @@ public sealed class ConceptosDeCompra
         }
 
         var suyos = actual?.Conceptos.ToDictionary(c => c.Id) ?? [];
-        var resueltos = new List<DatosConceptoPedido>(pedidos.Count);
+        var resueltos = new List<DatosConceptoCompra>(pedidos.Count);
         foreach (var (pedido, datos) in pedidos.Zip(comprobados.Valor))
         {
             // Lo que no va aparte no tiene IVA propio: se queda con el que le tocaría si algún día va.
@@ -193,19 +200,19 @@ public sealed class ConceptosDeCompra
                 suIva = iva.Valor;
             }
 
-            resueltos.Add(new DatosConceptoPedido(actual is null ? null : pedido.Id, datos with { CodigoIva = suIva }));
+            resueltos.Add(new DatosConceptoCompra(actual is null ? null : pedido.Id, datos with { CodigoIva = suIva }));
         }
 
         return Resultado.Ok(resueltos);
 
-        static Resultado<List<DatosConceptoPedido>> No(Error error) => Resultado.Fallo<List<DatosConceptoPedido>>(error);
+        static Resultado<List<DatosConceptoCompra>> No(Error error) => Resultado.Fallo<List<DatosConceptoCompra>>(error);
     }
 }
 
-/// <summary>Cómo queda un pedido con sus conceptos adicionales.</summary>
+/// <summary>Cómo queda un documento con sus conceptos adicionales.</summary>
 /// <param name="Lineas">Ya con los que entran en su precio o en su coste.</param>
 /// <param name="Avisos">Lo que no se ha podido aplicar.</param>
-internal sealed record PedidoConConceptos(IReadOnlyList<DatosLineaPedidoCompra> Lineas, IReadOnlyList<DatosConceptoPedido> Conceptos, IReadOnlyList<string> Avisos);
+internal sealed record PedidoConConceptos(IReadOnlyList<DatosLineaCompra> Lineas, IReadOnlyList<DatosConceptoCompra> Conceptos, IReadOnlyList<string> Avisos);
 
 /// <summary>Un pedido que se está escribiendo.</summary>
 /// <param name="PedidoId">El que se cambia. Null si es nuevo.</param>
@@ -261,7 +268,7 @@ public sealed class PreverPedidoCompra
             return No(moneda.Error);
         }
 
-        var lineas = await _lineas.PrepararAsync(empresaId, proveedor, moneda.Valor, fecha, d.Lineas ?? [], actual, ct).ConfigureAwait(false);
+        var lineas = await _lineas.PrepararAsync(empresaId, proveedor, moneda.Valor, fecha, d.Lineas ?? [], DocumentoDeAntes.De(actual), ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return No(lineas.Error);
@@ -273,7 +280,7 @@ public sealed class PreverPedidoCompra
             return Resultado.Ok(new PedidoCompraPrevisto([], (d.Conceptos ?? []).Select(SinCalcular).ToList(), 0m, new TotalesPedidoDto(0m, 0m, 0m, 0m, []), []));
         }
 
-        var puestos = await _conceptos.PonerAsync(empresaId, proveedor, lineas.Valor.Lineas, d.Conceptos, moneda.Valor, actual, paraGuardar: false, ct).ConfigureAwait(false);
+        var puestos = await _conceptos.PonerAsync(empresaId, proveedor, lineas.Valor.Lineas, d.Conceptos, moneda.Valor, DocumentoDeAntes.De(actual), paraGuardar: false, ct).ConfigureAwait(false);
         if (puestos.EsFallo)
         {
             return No(puestos.Error);
@@ -292,17 +299,14 @@ public sealed class PreverPedidoCompra
         }
 
         var visto = PedidoDto.Desde(pedido.Valor);
-        var deCadaUno = visto.Conceptos.ToList();
-        if (d.Conceptos is { } mandados)
-        {
-            // Se calculan primero los de cada línea, pero se devuelven como se han mandado.
-            deCadaUno = mandados.Select((c, i) => (Linea: c.Linea ?? int.MaxValue, Puesto: i)).OrderBy(c => c.Linea).Zip(visto.Conceptos).OrderBy(c => c.First.Puesto).Select(c => c.Second).ToList();
-        }
-
-        return Resultado.Ok(new PedidoCompraPrevisto(visto.Lineas, deCadaUno, pedido.Valor.NetoLineas, await _iva.TotalesAsync(empresaId, proveedor, visto.Lineas, visto.Conceptos, ct).ConfigureAwait(false), puestos.Valor.Avisos));
+        return Resultado.Ok(new PedidoCompraPrevisto(visto.Lineas, d.Conceptos is null ? visto.Conceptos : ComoSeMandaron(d.Conceptos, visto.Conceptos), pedido.Valor.NetoLineas, await _iva.TotalesAsync(empresaId, proveedor, visto.Lineas, visto.Conceptos, ct).ConfigureAwait(false), puestos.Valor.Avisos));
     }
 
-    private static ConceptoPedidoDto SinCalcular(ConceptoCompraComando c) =>
+    /// <summary>Se calculan primero los de cada línea, pero se devuelven como se han mandado.</summary>
+    internal static IReadOnlyList<ConceptoPedidoDto> ComoSeMandaron(IReadOnlyList<ConceptoCompraComando> mandados, IReadOnlyList<ConceptoPedidoDto> calculados) =>
+        mandados.Select((c, i) => (Linea: c.Linea ?? int.MaxValue, Puesto: i)).OrderBy(c => c.Linea).Zip(calculados).OrderBy(c => c.First.Puesto).Select(c => c.Second).ToList();
+
+    internal static ConceptoPedidoDto SinCalcular(ConceptoCompraComando c) =>
         new(c.Id ?? Guid.Empty, c.Concepto ?? string.Empty, c.Valor, c.CodigoIva ?? string.Empty, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto) { Cantidad = 0m, Cuenta = c.Cuenta, AcreedorId = c.AcreedorId, EnCoste = c.EnCoste };
 
     private static Resultado<PedidoCompraPrevisto> No(Error error) => Resultado.Fallo<PedidoCompraPrevisto>(error);

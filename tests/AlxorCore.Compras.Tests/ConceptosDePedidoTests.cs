@@ -15,14 +15,14 @@ public sealed class ConceptosDePedidoTests
     private static readonly DateOnly Fecha = new(2026, 8, 1);
     private static readonly MedidasDeLinea Caja = new(10m, 1m, 40m);
 
-    private static DatosLineaPedidoCompra Linea(string descripcion, decimal cantidad, decimal precio, Guid? id = null, MedidasDeLinea? medidas = null, decimal descuento = 0m) =>
+    private static DatosLineaCompra Linea(string descripcion, decimal cantidad, decimal precio, Guid? id = null, MedidasDeLinea? medidas = null, decimal descuento = 0m) =>
         new(Guid.NewGuid(), descripcion, cantidad, precio, Descuento: descuento) { LineaId = id, NuevoId = id is null ? Guid.NewGuid() : null, CodigoIva = "IVA21", Medidas = medidas ?? Caja };
 
-    private static DatosConceptoPedido Concepto(string nombre, decimal valor, DestinoCargo destino = DestinoCargo.Aparte, CalculoCargo calculo = CalculoCargo.Importe, bool abono = false, Guid? linea = null, bool enCoste = false,
+    private static DatosConceptoCompra Concepto(string nombre, decimal valor, DestinoCargo destino = DestinoCargo.Aparte, CalculoCargo calculo = CalculoCargo.Importe, bool abono = false, Guid? linea = null, bool enCoste = false,
         Guid? id = null, RepartoCargo reparto = RepartoCargo.PorImporte, bool porDefecto = false) =>
         new(id, new DatosCargo(nombre, valor, "IVA21", calculo, abono, destino, reparto, BaseCargo.Neto, porDefecto) { LineaId = linea, Detalle = new DetalleCargo { EnCoste = enCoste } });
 
-    private static PedidoCompra Pedido(IReadOnlyList<DatosLineaPedidoCompra> lineas, params DatosConceptoPedido[] conceptos)
+    private static PedidoCompra Pedido(IReadOnlyList<DatosLineaCompra> lineas, params DatosConceptoCompra[] conceptos)
     {
         var repartidos = ConceptosDePedido.Repartir(lineas, conceptos, null);
         repartidos.EsCorrecto.Should().BeTrue();
@@ -33,12 +33,12 @@ public sealed class ConceptosDePedidoTests
     }
 
     /// <summary>Las líneas del pedido, como vuelven de la pantalla: con el precio del proveedor.</summary>
-    private static List<DatosLineaPedidoCompra> Lineas(PedidoCompra p) => p.Lineas.Select(l =>
-        new DatosLineaPedidoCompra(l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioSinConceptos, l.Unidad, l.FactorUnidad, l.Descuento, l.Descuento2) { LineaId = l.Id, CodigoIva = l.CodigoIva, Medidas = l.Medidas }).ToList();
+    private static List<DatosLineaCompra> Lineas(PedidoCompra p) => p.Lineas.Select(l =>
+        new DatosLineaCompra(l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioSinConceptos, l.Unidad, l.FactorUnidad, l.Descuento, l.Descuento2) { LineaId = l.Id, CodigoIva = l.CodigoIva, Medidas = l.Medidas }).ToList();
 
-    private static List<DatosConceptoPedido> Conceptos(PedidoCompra p) => p.Conceptos.Select(c => new DatosConceptoPedido(c.Id, c.Datos())).ToList();
+    private static List<DatosConceptoCompra> Conceptos(PedidoCompra p) => p.Conceptos.Select(c => new DatosConceptoCompra(c.Id, c.Datos())).ToList();
 
-    private static Error? Cambiar(PedidoCompra p, IReadOnlyList<DatosLineaPedidoCompra> lineas, IReadOnlyList<DatosConceptoPedido> conceptos)
+    private static Error? Cambiar(PedidoCompra p, IReadOnlyList<DatosLineaCompra> lineas, IReadOnlyList<DatosConceptoCompra> conceptos)
     {
         var repartidos = ConceptosDePedido.Repartir(lineas, conceptos, p);
         if (repartidos.EsFallo)
@@ -161,7 +161,7 @@ public sealed class ConceptosDePedidoTests
     [Fact]
     public void Sin_el_dato_que_hace_falta_se_dice_de_que_articulo()
     {
-        DatosLineaPedidoCompra[] lineas = [Linea("Tomate", 10m, 20m, medidas: new(null, 1m, null))];
+        DatosLineaCompra[] lineas = [Linea("Tomate", 10m, 20m, medidas: new(null, 1m, null))];
 
         var r = ConceptosDePedido.Repartir(lineas, [Concepto("Ecotasa", 0.1m, DestinoCargo.EnElPrecio, CalculoCargo.PorKilo)], null);
         r.Error.Codigo.Should().Be("cargo.falta_medida");

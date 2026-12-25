@@ -16,7 +16,7 @@ import { numeroDeTexto } from "./tabla";
 import type { CondicionPortes, Proveedor } from "./tipos";
 import { cantidadCon, mismaUnidad, unidadPara } from "./unidades";
 
-export type SituacionPedidoCompra = "Borrador" | "PendienteAprobacion" | "Confirmado" | "RecibidoParcial" | "FacturadoParcial" | "Recibido" | "Facturado" | "Cancelado";
+export type SituacionPedidoCompra = "Borrador" | "PendienteAprobacion" | "Confirmado" | "RecibidoParcial" | "FacturadoParcial" | "Recibido" | "Facturado" | "SinFactura" | "Cancelado";
 export const SITUACIONES_PEDIDO_COMPRA: Record<SituacionPedidoCompra, { nombre: string; clase: string }> = {
   Borrador: { nombre: "Borrador", clase: "" },
   PendienteAprobacion: { nombre: "Pendiente de aprobación", clase: "warn" },
@@ -25,6 +25,7 @@ export const SITUACIONES_PEDIDO_COMPRA: Record<SituacionPedidoCompra, { nombre: 
   FacturadoParcial: { nombre: "Facturado en parte", clase: "warn" },
   Recibido: { nombre: "Recibido", clase: "ok" },
   Facturado: { nombre: "Facturado", clase: "ok" },
+  SinFactura: { nombre: "Cerrado sin factura", clase: "" },
   Cancelado: { nombre: "Cancelado", clase: "err" },
 };
 export const situacionDeCompra = (p: { situacion?: string; estado?: string }) => {

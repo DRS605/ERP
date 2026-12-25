@@ -69,6 +69,16 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion, AplicadorResolucionPedidos>();
         servicios.AddScoped<ListarPedidos>();
         servicios.AddScoped<ObtenerPedido>();
+        servicios.AddScoped<ObtenerAlbaranCompra>();
+        servicios.AddScoped<ReglasDeAlbaranCompra>();
+        servicios.AddScoped<PreparacionAlbaranCompra>();
+        servicios.AddScoped<ContabilidadAlbaranesCompra>();
+        servicios.AddScoped<AlmacenDeAlbaranesCompra>();
+        servicios.AddScoped<CrearAlbaranCompra>();
+        servicios.AddScoped<GestionAlbaranesCompra>();
+        servicios.AddScoped<LiberarGastoDeCompras>();
+        servicios.AddScoped<EmpezarAlbaranCompra>();
+        servicios.AddScoped<PreverAlbaranCompra>();
         servicios.AddScoped<RecibirMercancia>();
         servicios.AddScoped<ConsultarPorRecibir>();
         servicios.AddScoped<ListarAlbaranesPedido>();

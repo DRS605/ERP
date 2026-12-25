@@ -58,6 +58,10 @@ public interface IRepositorioMovimientos
     /// <summary>Lo que movió un documento, sin sus anulaciones, en el orden en que se hizo.</summary>
     Task<IReadOnlyList<MovimientoInventario>> DelDocumentoAsync(Guid empresaId, DocumentoOrigen documento, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<MovimientoInventario>>([]);
+
+    /// <summary>Lo que un documento movió y sigue en pie, para poder corregirlo: ni las anulaciones ni lo anulado.</summary>
+    Task<IReadOnlyList<MovimientoInventario>> VigentesDelDocumentoAsync(Guid empresaId, DocumentoOrigen documento, CancellationToken ct = default) =>
+        DelDocumentoAsync(empresaId, documento, ct);
 }
 
 public interface IUnidadDeTrabajoInventario : IUnidadDeTrabajo;
@@ -74,6 +78,10 @@ public sealed record MovimientoComando(Guid ProductoId, Guid AlmacenId, decimal 
     /// <summary>El documento del que sale. Lo pone quien llama desde dentro: nunca llega de fuera.</summary>
     [JsonIgnore]
     public DocumentoOrigen? Documento { get; init; }
+
+    /// <summary>Lo que se calcula que vale cada unidad, si aún no se sabe lo que cuesta.</summary>
+    [JsonIgnore]
+    public decimal? CosteEstimado { get; init; }
 }
 
 /// <param name="UbicacionDestinoId">Null, a otro almacén = la ubicación por defecto del artículo en él.</param>
@@ -123,7 +131,7 @@ public sealed class MovimientosInventario
         IReadOnlyList<LoteEntrada>? lotes = c.Lotes is { Count: > 0 } ? c.Lotes
             : Limpio(c.Lote) is { } unico ? [new LoteEntrada(unico, null, c.Caducidad, c.FechaFabricacion, c.LoteProveedor)] : null;
         var entrada = await _entradas.EntrarAsync(empresaId, new OrdenEntrada(c.ProductoId, c.AlmacenId, c.Cantidad, TipoMovimientoInventario.Entrada, c.Fecha ?? Hoy(),
-            c.Motivo, c.Referencia, c.UbicacionId, lotes, c.CosteUnitario, c.Origen, c.PartidaId, c.ProveedorId, Documento: c.Documento), ct).ConfigureAwait(false);
+            c.Motivo, c.Referencia, c.UbicacionId, lotes, c.CosteUnitario, c.Origen, c.PartidaId, c.ProveedorId, Documento: c.Documento) { CosteEstimado = c.CosteUnitario is null ? c.CosteEstimado : null }, ct).ConfigureAwait(false);
         if (entrada.EsFallo)
         {
             return Resultado.Fallo<ExistenciaDto>(entrada.Error);

@@ -11,4 +11,9 @@
     <ProjectReference Include="..\AlxorCore.Recepcion\AlxorCore.Recepcion.csproj" />
     <ProjectReference Include="..\AlxorCore.Gastos\AlxorCore.Gastos.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlxorCore.Compras.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -58,7 +58,7 @@ internal sealed class RepositorioConceptosPorDefecto : IRepositorioConceptosPorD
         await _contexto.ConceptosPorDefecto.AsNoTracking().Where(c => c.EmpresaId == empresaId).OrderBy(c => c.Orden).ThenBy(c => c.Concepto).ToListAsync(ct).ConfigureAwait(false);
 }
 
-/// <summary>Lo que los conceptos de los pedidos de compra le dejan a pagar a otro proveedor, por cada recepción de su mercancía.</summary>
+/// <summary>Lo que los conceptos de los pedidos y los albaranes de compra le dejan a pagar a otro proveedor, por cada albarán.</summary>
 internal sealed class ConsultaConceptosDeTerceros : IConsultaConceptosDeTerceros
 {
     private readonly ComprasDbContext _contexto;
@@ -69,16 +69,16 @@ internal sealed class ConsultaConceptosDeTerceros : IConsultaConceptosDeTerceros
     {
         var pedidos = await _contexto.Pedidos.AsNoTracking().AsSplitQuery()
             .Where(p => p.EmpresaId == empresaId && p.Conceptos.Any(c => c.AcreedorId != null && (acreedorId == null || c.AcreedorId == acreedorId))
-                && _contexto.Albaranes.Any(a => a.PedidoId == p.Id && a.Fecha >= desde && a.Fecha <= hasta))
+                && _contexto.Albaranes.Any(a => a.Fecha >= desde && a.Fecha <= hasta && a.Lineas.Any(l => l.PedidoId == p.Id)))
             .ToListAsync(ct).ConfigureAwait(false);
-        if (pedidos.Count == 0)
-        {
-            return [];
-        }
 
         // Todas las recepciones de esos pedidos, también las de otros días: el importe se reparte entre ellas al céntimo.
         var ids = pedidos.ConvertAll(p => p.Id);
-        var recepciones = (await _contexto.Albaranes.AsNoTracking().AsSplitQuery().Where(a => a.EmpresaId == empresaId && ids.Contains(a.PedidoId)).ToListAsync(ct).ConfigureAwait(false)).ToLookup(a => a.PedidoId);
-        return pedidos.SelectMany(p => ConceptosDeTerceros.De(p, recepciones[p.Id])).Where(c => c.Fecha >= desde && c.Fecha <= hasta && (acreedorId is null || c.Acreedor.Id == acreedorId)).ToList();
+        var recepciones = pedidos.Count == 0 ? []
+            : await _contexto.Albaranes.AsNoTracking().AsSplitQuery().Where(a => a.EmpresaId == empresaId && a.Lineas.Any(l => l.PedidoId != null && ids.Contains(l.PedidoId.Value))).ToListAsync(ct).ConfigureAwait(false);
+        var conLosSuyos = await _contexto.Albaranes.AsNoTracking().AsSplitQuery()
+            .Where(a => a.EmpresaId == empresaId && a.Fecha >= desde && a.Fecha <= hasta && a.Conceptos.Any(c => c.AcreedorId != null && (acreedorId == null || c.AcreedorId == acreedorId)))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return pedidos.SelectMany(p => ConceptosDeTerceros.De(p, recepciones.Where(a => a.PedidoIds.Contains(p.Id)))).Concat(conLosSuyos.SelectMany(ConceptosDeTerceros.De)).Where(c => c.Fecha >= desde && c.Fecha <= hasta && (acreedorId is null || c.Acreedor.Id == acreedorId)).ToList();
     }
 }
