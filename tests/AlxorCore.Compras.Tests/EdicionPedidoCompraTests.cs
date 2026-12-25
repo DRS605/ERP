@@ -153,6 +153,28 @@ public sealed class EdicionPedidoCompraTests
     }
 
     [Fact]
+    public void Si_cambia_mientras_se_manda_el_correo_el_proveedor_no_lo_tiene()
+    {
+        var p = Pedido();
+        p.AnotarCambio(MasTarde);
+        p.MarcarEnviado(ViaEnvioPedido.Email, "pedidos@ebro.es", Reloj.AhoraUtc).EsCorrecto.Should().BeTrue();
+        (p.EnviadoEn, p.CambiadoTrasEnviar).Should().Be((Reloj.AhoraUtc, true), "se le mandó lo que había antes del cambio");
+        p.MarcarEnviado(ViaEnvioPedido.Email, "pedidos@ebro.es", MasTarde).EsCorrecto.Should().BeTrue();
+        p.CambiadoTrasEnviar.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Solo_se_manda_lo_confirmado()
+    {
+        PedidoCompra.PorQueNoSeEnvia(EstadoPedido.PendienteAprobacion)!.Codigo.Should().Be("pedido.sin_confirmar");
+        PedidoCompra.PorQueNoSeEnvia(EstadoPedido.Cancelado)!.Mensaje.Should().Be("El pedido está cancelado.");
+        foreach (var estado in new[] { EstadoPedido.Confirmado, EstadoPedido.Recibido, EstadoPedido.Facturado })
+        {
+            PedidoCompra.PorQueNoSeEnvia(estado).Should().BeNull();
+        }
+    }
+
+    [Fact]
     public void Enviado_y_cambiado_despues_se_nota()
     {
         var borrador = Pedido(confirmado: false);

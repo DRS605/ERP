@@ -14,6 +14,20 @@
     "tipo": "Mayorista",
     "observacionesDocumentos": "Indicar siempre el número de pedido."
   },
+  "proveedor": {
+    "id": "00000000-0000-0000-0000-000000000002",
+    "codigo": "400012",
+    "nombre": "Cooperativa Ejemplo",
+    "nombreComercial": "Aceites Ejemplo",
+    "nifFiscal": "F00000000",
+    "email": "pedidos@cooperativa.ejemplo.es",
+    "calle": "Carretera de Alcañiz s/n",
+    "codigoPostal": "44550",
+    "poblacion": "Alcorisa",
+    "provincia": "Teruel",
+    "pais": "ES",
+    "tipo": "Cooperativa"
+  },
   "articulos": [
     {
       "id": "00000000-0000-0000-0000-00000000001f",

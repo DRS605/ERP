@@ -145,6 +145,10 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
 
+                    b.Property<Guid?>("ProveedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_id");
+
                     b.Property<Guid?>("SerieId")
                         .HasColumnType("uuid")
                         .HasColumnName("serie_id");
@@ -164,6 +168,11 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .IsUnique()
                         .HasDatabaseName("ux_asignacion_diseno_cliente")
                         .HasFilter("cliente_id IS NOT NULL");
+
+                    b.HasIndex("EmpresaId", "Documento", "ProveedorId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asignacion_diseno_proveedor")
+                        .HasFilter("proveedor_id IS NOT NULL");
 
                     b.HasIndex("EmpresaId", "Documento", "SerieId")
                         .IsUnique()

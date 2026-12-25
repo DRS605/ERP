@@ -14,8 +14,12 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
+import { SelectorDivisa } from "../components/CampoDivisa";
+import { SeccionDisenos, useDisenosAsignados } from "../components/DisenosAsignados";
 import { PestanaSituacionProveedor } from "../components/SituacionTercero";
+import { EURO, leerDivisas, type DivisaConCambio } from "../lib/divisas";
 import { fecha } from "../lib/format";
+import { ESPANOL, IDIOMAS } from "../lib/idiomas";
 import type { CondicionPortes, DescripcionTipoAcreedor, Opcion, Proveedor, RegimenIvaProveedor, TipoAcreedor } from "../lib/tipos";
 
 interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
@@ -62,6 +66,8 @@ interface Formulario {
   transportistaHabitualId: string;
   plazoEntregaDias: string;
   pedidoMinimo: string;
+  divisa: string;
+  idioma: string;
   observacionesDocumentos: string;
   observaciones: string;
   regimenIva: RegimenIvaProveedor;
@@ -74,7 +80,7 @@ const vacio: Formulario = {
   codigo: "", nombre: "", nombreComercial: "", nifFiscal: "", nifIva: "", tipo: "", actividadNegocioId: "", esAcreedor: false, tipoAcreedor: "",
   calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", email: "",
   formaPago: "NoIndicada", formaPagoDefectoId: "", limiteRiesgo: "", porcentajeIrpfDefecto: "0", claveRetencion: "",
-  descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", transportistaHabitualId: "", plazoEntregaDias: "", pedidoMinimo: "",
+  descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", transportistaHabitualId: "", plazoEntregaDias: "", pedidoMinimo: "", divisa: EURO, idioma: ESPANOL,
   observacionesDocumentos: "", observaciones: "", regimenIva: "General", codigoIvaDefecto: "", criterioCaja: false, excluirModelo347: false,
 };
 
@@ -106,6 +112,8 @@ function desde(p: Proveedor): Formulario {
     transportistaHabitualId: p.transportistaHabitualId ?? "",
     plazoEntregaDias: p.plazoEntregaDias == null ? "" : String(p.plazoEntregaDias),
     pedidoMinimo: p.pedidoMinimo == null ? "" : String(p.pedidoMinimo),
+    divisa: p.divisa ?? EURO,
+    idioma: p.idioma ?? ESPANOL,
     observacionesDocumentos: p.observacionesDocumentos ?? "",
     observaciones: p.observaciones ?? "",
     regimenIva: p.regimenIva ?? "General",
@@ -151,6 +159,8 @@ function cuerpo(f: Formulario) {
     transportistaHabitualId: ref(f.transportistaHabitualId),
     plazoEntregaDias: opcional(f.plazoEntregaDias),
     pedidoMinimo: opcional(f.pedidoMinimo),
+    divisa: f.divisa === EURO ? null : f.divisa,
+    idioma: f.idioma === ESPANOL ? null : f.idioma,
     observacionesDocumentos: notas(f.observacionesDocumentos),
     observaciones: notas(f.observaciones),
     regimenIva: f.regimenIva,
@@ -190,6 +200,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
   const [formasPago, setFormasPago] = useState<Opcion[]>([]);
   const [tipos, setTipos] = useState<Opcion[]>([]);
   const [transportistas, setTransportistas] = useState<Opcion[]>([]);
+  const [divisas, setDivisas] = useState<DivisaConCambio[]>([]);
   const tiposIva = useTiposIvaEmpresa(true);
 
   useEffect(() => {
@@ -202,6 +213,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
     lista<Opcion>("/actividades").then(setActividades);
     lista<Opcion>("/formas-pago?uso=pagos").then(setFormasPago);
     lista<Opcion>("/transportistas").then(setTransportistas);
+    void leerDivisas().then(setDivisas);
     lista<Opcion>("/tipos-tercero").then((t) => setTipos(t.filter((x) => x.ambito !== "Cliente")));
   }, []);
   useEffect(() => {
@@ -229,6 +241,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
   });
   const bloqueos = useBloqueos(editando?.sujetoId);
   const condiciones = useCondicionesEmpresa("proveedor", editando?.id, bancos.filas);
+  const impresos = useDisenosAsignados("Proveedor", editando?.id);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   // Tipos de IVA que puede proponer su ficha: los de la clase de su régimen (en el general, los españoles).
@@ -348,6 +361,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
         [() => subcuenta.guardar(idProveedor, form.nombre.trim(), editando?.nombre), "fiscal", "su subcuenta contable"],
         [() => adicionales.guardar(idProveedor), "adicionales", "sus datos adicionales"],
         [() => condiciones.guardar(idProveedor), "empresa", "sus condiciones en esta empresa"],
+        [() => impresos.guardar(idProveedor), "empresa", "el diseño de sus impresos"],
       ] as const) {
         try {
           await paso();
@@ -501,13 +515,21 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
           <Campo etiqueta="Forma de pago (vencimientos)" id="pr_fpago" ancho={3} obligatorio={obligatorios.has("forma_pago")}>
             <SelectorMaestro id="pr_fpago" valor={form.formaPagoDefectoId} opciones={formasPago} onCambio={(v) => set("formaPagoDefectoId", v)} vacioTexto="Según empresa" />
           </Campo>
+          <Campo etiqueta="Divisa" id="pr_divisa" ancho={3}>
+            <SelectorDivisa id="pr_divisa" valor={form.divisa} divisas={divisas} onCambio={(v) => set("divisa", v)} />
+          </Campo>
+          <Campo etiqueta="Idioma de los documentos" id="pr_idioma" ancho={3}>
+            <select id="pr_idioma" value={form.idioma} onChange={(e) => set("idioma", e.target.value)}>
+              {IDIOMAS.map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre}</option>)}
+            </select>
+          </Campo>
           <Campo etiqueta="Dto. pronto pago (%)" id="pr_pp">
             <input id="pr_pp" inputMode="decimal" className="num" value={form.descuentoProntoPago} onChange={(e) => set("descuentoProntoPago", e.target.value)} />
           </Campo>
           <Campo etiqueta="Límite de crédito concedido (€)" id="pr_riesgo">
             <input id="pr_riesgo" inputMode="decimal" className="num" value={form.limiteRiesgo} placeholder="Sin límite" onChange={(e) => set("limiteRiesgo", e.target.value)} />
           </Campo>
-          <Campo etiqueta="Pedido mínimo (€)" id="pr_minimo">
+          <Campo etiqueta={`Pedido mínimo (${form.divisa === EURO ? "€" : form.divisa})`} id="pr_minimo">
             <input id="pr_minimo" inputMode="decimal" className="num" value={form.pedidoMinimo} placeholder="Sin mínimo" onChange={(e) => set("pedidoMinimo", e.target.value)} />
           </Campo>
           <Campo etiqueta="Portes" id="pr_portes">
@@ -622,13 +644,16 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
       id: "empresa",
       titulo: "Empresa",
       contenido: (
-        <PestanaCondicionesEmpresa
-          estado={condiciones}
-          prefijo="pr"
-          formasPago={formasPago}
-          formaFichaId={form.formaPagoDefectoId}
-          cuentasSujeto={bancos.filas}
-        />
+        <>
+          <PestanaCondicionesEmpresa
+            estado={condiciones}
+            prefijo="pr"
+            formasPago={formasPago}
+            formaFichaId={form.formaPagoDefectoId}
+            cuentasSujeto={bancos.filas}
+          />
+          <SeccionDisenos estado={impresos} prefijo="pr_emp" />
+        </>
       ),
     },
     ...(adicionales.campos.length > 0

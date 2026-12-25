@@ -12,13 +12,14 @@ namespace AlxorCore.Documentos.Disenos;
 public sealed record CampoImpreso(CampoFormula Campo, string Grupo);
 
 /// <summary>Un campo personalizado de la empresa que se puede imprimir.</summary>
-/// <param name="Entidad">«cliente», «articulo» o «factura».</param>
+/// <param name="Entidad">«cliente», «proveedor», «articulo» o «factura».</param>
 public sealed record CampoPropio(string Entidad, string Clave, string Nombre, FormatoValor Formato)
 {
     /// <summary>Cómo se escribe en una fórmula: «Cliente.Campo.num_socio», «Linea.Articulo.Campo.variedad».</summary>
     public string EnFormula => Entidad switch
     {
         "cliente" => $"Cliente.Campo.{Clave}",
+        "proveedor" => $"Proveedor.Campo.{Clave}",
         "articulo" => $"Linea.Articulo.Campo.{Clave}",
         _ => $"Campo.{Clave}",
     };
@@ -27,7 +28,7 @@ public sealed record CampoPropio(string Entidad, string Clave, string Nombre, Fo
 /// <summary>Los campos personalizados y sus valores.</summary>
 public interface ICamposPropios
 {
-    /// <summary>Los de clientes, artículos y facturas que están en uso.</summary>
+    /// <summary>Los de clientes, proveedores, artículos y facturas que están en uso.</summary>
     Task<IReadOnlyList<CampoPropio>> ListarAsync(Guid empresaId, CancellationToken ct = default);
 
     /// <summary>Lo que tiene cada ficha, por la clave del campo.</summary>
@@ -41,11 +42,13 @@ public sealed record DatosDeApoyo
 
     public ClienteDto? Cliente { get; init; }
 
+    public ProveedorDto? Proveedor { get; init; }
+
     public IReadOnlyDictionary<Guid, ProductoDto> Articulos { get; init; } = new Dictionary<Guid, ProductoDto>();
 
     public IReadOnlyList<CampoPropio> CamposPropios { get; init; } = [];
 
-    /// <summary>Por ficha (cliente, artículo o factura) y clave del campo.</summary>
+    /// <summary>Por ficha (cliente, proveedor, artículo o factura) y clave del campo.</summary>
     public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, object?>> Valores { get; init; } = new Dictionary<Guid, IReadOnlyDictionary<string, object?>>();
 }
 
@@ -134,4 +137,6 @@ public sealed record DocumentoParaVer
     public static DocumentoParaVer De(FacturaDto factura, EmpresaDto emisor) => new(TipoImpreso.Factura, factura, emisor);
 
     public static DocumentoParaVer De(DevolucionImpresa devolucion, EmpresaDto emisor) => new(TipoImpreso.DevolucionVenta, devolucion, emisor);
+
+    public static DocumentoParaVer De(PedidoCompraImpreso pedido, EmpresaDto emisor) => new(TipoImpreso.PedidoCompra, pedido, emisor);
 }

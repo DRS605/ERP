@@ -1,3 +1,4 @@
+using AlxorCore.Compras.Aplicacion;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
@@ -7,7 +8,7 @@ using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Documentos.Aplicacion;
 
-/// <summary>Documento de venta que se puede enviar por correo al cliente.</summary>
+/// <summary>Documento que se puede enviar por correo al cliente o, si es de compra, al proveedor.</summary>
 public enum DocumentoCorreo
 {
     Factura = 1,
@@ -16,10 +17,11 @@ public enum DocumentoCorreo
     AlbaranVenta = 4,
     DevolucionVenta = 5,
     Reclamacion = 6,
+    PedidoCompra = 7,
 }
 
 /// <summary>
-/// A quién enviar un documento de venta: los emails del cliente para ese documento (facturas,
+/// A quién enviar un documento: los emails del cliente, o del proveedor, para ese documento (facturas,
 /// presupuestos, pedidos o albaranes), su email general, el de su ficha o el de su contacto principal.
 /// Si al enviar se escriben direcciones, se usan esas (validadas); si no, las recomendadas.
 /// </summary>
@@ -35,10 +37,13 @@ public sealed class DestinatariosDocumento
     private readonly GestionReclamaciones _reclamaciones;
     private readonly IDestinatariosCorreo _destinatarios;
     private readonly IConsultaClientes _clientes;
+    private readonly IRepositorioPedidos _pedidosCompra;
 
     public DestinatariosDocumento(IConsultaFacturas facturas, IConsultaPresupuestos presupuestos, IConsultaPedidosVenta pedidos,
-        IConsultaAlbaranesVenta albaranes, IConsultaDevolucionesVenta devoluciones, GestionReclamaciones reclamaciones, IDestinatariosCorreo destinatarios, IConsultaClientes clientes)
+        IConsultaAlbaranesVenta albaranes, IConsultaDevolucionesVenta devoluciones, GestionReclamaciones reclamaciones, IDestinatariosCorreo destinatarios, IConsultaClientes clientes,
+        IRepositorioPedidos pedidosCompra)
     {
+        _pedidosCompra = pedidosCompra;
         _clientes = clientes;
         _facturas = facturas;
         _presupuestos = presupuestos;
@@ -54,7 +59,7 @@ public sealed class DestinatariosDocumento
     {
         DocumentoCorreo.Factura => UsoCorreo.Facturas,
         DocumentoCorreo.Presupuesto => UsoCorreo.Presupuestos,
-        DocumentoCorreo.PedidoVenta => UsoCorreo.Pedidos,
+        DocumentoCorreo.PedidoVenta or DocumentoCorreo.PedidoCompra => UsoCorreo.Pedidos,
         DocumentoCorreo.Reclamacion => UsoCorreo.General,
         _ => UsoCorreo.Albaranes,
     };
@@ -65,6 +70,13 @@ public sealed class DestinatariosDocumento
         if (documento == DocumentoCorreo.Reclamacion)
         {
             return await DeReclamacionAsync(empresaId, id, ct).ConfigureAwait(false);
+        }
+
+        if (documento == DocumentoCorreo.PedidoCompra)
+        {
+            return await _pedidosCompra.ObtenerDtoAsync(empresaId, id, ct).ConfigureAwait(false) is not { } pedido
+                ? Resultado.Fallo<IReadOnlyList<DestinatarioCorreo>>(Error.NoEncontrado("pedido.no_encontrado", "El pedido no existe."))
+                : Resultado.Ok(pedido.ProveedorId is { } proveedor ? await _destinatarios.DeProveedorAsync(proveedor, UsoDe(documento), ct).ConfigureAwait(false) : []);
         }
 
         var cliente = await ClienteDeAsync(empresaId, documento, id, ct).ConfigureAwait(false);
@@ -106,7 +118,7 @@ public sealed class DestinatariosDocumento
 
     /// <summary>
     /// Direcciones a las que enviar: las escritas (una o varias separadas por coma o punto y coma, todas
-    /// válidas) o, si no se escribe ninguna, las recomendadas del cliente para ese documento.
+    /// válidas) o, si no se escribe ninguna, las recomendadas del cliente o del proveedor para ese documento.
     /// </summary>
     public async Task<Resultado<string>> ParaEnviarAsync(Guid empresaId, DocumentoCorreo documento, Guid id, string? escritas, CancellationToken ct = default)
     {
@@ -131,7 +143,7 @@ public sealed class DestinatariosDocumento
         var recomendados = candidatos.Valor.Where(d => d.Recomendado).Select(d => d.Email).ToList();
         return recomendados.Count == 0
             ? Resultado.Fallo<string>(Error.Validacion("correo.destinatario",
-                "El cliente no tiene email para enviarle este documento: añádelo en su ficha (pestaña Contacto) o indícalo al enviar."))
+                $"El {(documento == DocumentoCorreo.PedidoCompra ? "proveedor" : "cliente")} no tiene email para enviarle este documento: añádelo en su ficha (pestaña Contacto) o indícalo al enviar."))
             : Resultado.Ok(string.Join(", ", recomendados));
     }
 

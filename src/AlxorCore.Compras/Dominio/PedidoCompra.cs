@@ -379,15 +379,29 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     public Resultado MarcarEnviado(ViaEnvioPedido via, string? destinatarios, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
-        if (Estado is EstadoPedido.Borrador or EstadoPedido.PendienteAprobacion or EstadoPedido.Cancelado)
+        return MarcarEnviado(via, destinatarios, reloj.AhoraUtc);
+    }
+
+    /// <param name="cuando">El momento en el que se leyó lo que se le ha mandado: lo que haya cambiado desde entonces, no lo tiene.</param>
+    public Resultado MarcarEnviado(ViaEnvioPedido via, string? destinatarios, DateTimeOffset cuando)
+    {
+        if (PorQueNoSeEnvia(Estado) is { } no)
         {
-            return Resultado.Fallo(Error.Conflicto("pedido.sin_confirmar", Estado is EstadoPedido.Cancelado ? "El pedido está cancelado."
-                : Estado is EstadoPedido.Borrador ? "Confirma el pedido antes de enviarlo." : "El pedido está pendiente de aprobación: todavía no se puede enviar."));
+            return Resultado.Fallo(no);
         }
 
-        (EnviadoEn, EnviadoA, EnviadoPor) = (reloj.AhoraUtc, Recortar(destinatarios, LongitudMaximaDestinatarios), via);
+        (EnviadoEn, EnviadoA, EnviadoPor) = (cuando, Recortar(destinatarios, LongitudMaximaDestinatarios), via);
         return Resultado.Ok();
     }
+
+    /// <summary>Por qué no se le puede mandar al proveedor un pedido en ese estado. Null = se puede.</summary>
+    public static Error? PorQueNoSeEnvia(EstadoPedido estado) => estado switch
+    {
+        EstadoPedido.Cancelado => Error.Conflicto("pedido.sin_confirmar", "El pedido está cancelado."),
+        EstadoPedido.Borrador => Error.Conflicto("pedido.sin_confirmar", "Confirma el pedido antes de enviarlo."),
+        EstadoPedido.PendienteAprobacion => Error.Conflicto("pedido.sin_confirmar", "El pedido está pendiente de aprobación: todavía no se puede enviar."),
+        _ => null,
+    };
 
     /// <summary>Lo que se marcó como enviado no se había enviado.</summary>
     public void DesmarcarEnviado() => (EnviadoEn, EnviadoA, EnviadoPor) = (null, null, null);

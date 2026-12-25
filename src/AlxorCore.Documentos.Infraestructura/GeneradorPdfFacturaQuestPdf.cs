@@ -14,13 +14,13 @@ using QuestPDF.Infrastructure;
 namespace AlxorCore.Documentos.Infraestructura;
 
 /// <summary>Genera el PDF de una factura con QuestPDF: en A4, o en rollo de 80 mm si es un ticket.</summary>
-internal sealed partial class GeneradorPdfFacturaQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfFactura
+internal sealed partial class GeneradorPdfFacturaQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfFactura
 {
     public byte[] Generar(FacturaDto factura, EmpresaDto emisor, bool enRollo = false, AjusteImpreso? ajuste = null)
     {
         ArgumentNullException.ThrowIfNull(factura);
         ArgumentNullException.ThrowIfNull(emisor);
-        return EsTicket(factura) || (enRollo && ContenidoLegalFactura.CabeEnRollo(factura)) ? Rollo(factura, emisor).GeneratePdf() : impresor.Pdf([(VistasDeVenta.De(factura, emisor, ajuste), ajuste)]);
+        return EsTicket(factura) || (enRollo && ContenidoLegalFactura.CabeEnRollo(factura)) ? Rollo(factura, emisor).GeneratePdf() : impresor.Pdf([(VistasDeDocumentos.De(factura, emisor, ajuste), ajuste)]);
     }
 
     public string EnRollo(FacturaDto factura, EmpresaDto emisor)
@@ -43,11 +43,11 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf(ImpresorDeVenta impres
         ArgumentNullException.ThrowIfNull(emisor);
         if (!facturas.Any(EsTicket))
         {
-            return impresor.Pdf(facturas.Select(f => (VistasDeVenta.De(f, emisor, ajustes?.GetValueOrDefault(f.Id)), ajustes?.GetValueOrDefault(f.Id))).ToList());
+            return impresor.Pdf(facturas.Select(f => (VistasDeDocumentos.De(f, emisor, ajustes?.GetValueOrDefault(f.Id)), ajustes?.GetValueOrDefault(f.Id))).ToList());
         }
 
         // Los tickets van en su papel, entre las demás.
-        return Document.Merge(facturas.Select(f => EsTicket(f) ? Rollo(f, emisor) : impresor.Dibujar(VistasDeVenta.De(f, emisor, ajustes?.GetValueOrDefault(f.Id)), ajustes?.GetValueOrDefault(f.Id))))
+        return Document.Merge(facturas.Select(f => EsTicket(f) ? Rollo(f, emisor) : impresor.Dibujar(VistasDeDocumentos.De(f, emisor, ajustes?.GetValueOrDefault(f.Id)), ajustes?.GetValueOrDefault(f.Id))))
             .UseOriginalPageNumbers().GeneratePdf();
     }
 

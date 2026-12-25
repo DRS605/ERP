@@ -215,6 +215,11 @@ public sealed class SeguimientoPedidos
             : Resultado.Fallo(Error.Validacion("pedido.via_envio", "Indica la vía de envío.")), ct);
     }
 
+    /// <summary>Anota que se le ha mandado por correo.</summary>
+    /// <param name="cuando">El momento en el que se leyó el pedido que se le ha mandado.</param>
+    public Task<Resultado<PedidoDto>> EnviadoPorCorreoAsync(Guid empresaId, Guid id, string destinatarios, DateTimeOffset cuando, CancellationToken ct = default) =>
+        CambiarAsync(empresaId, id, p => p.MarcarEnviado(ViaEnvioPedido.Email, destinatarios, cuando), ct);
+
     public Task<Resultado<PedidoDto>> DesmarcarEnviadoAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
         CambiarAsync(empresaId, id, p =>
         {

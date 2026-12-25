@@ -14,7 +14,7 @@ import { useToast } from "../lib/toast";
 
 /** A qué se aplica un diseño, en una celda. */
 export function aplicacion(asignaciones: AsignacionDiseno[]): string {
-  const suyas = asignaciones.slice(0, 2).map((a) => (a.ambito === "Empresa" ? "General" : a.ambito === "Serie" ? `Serie ${a.serie}` : a.cliente ?? "Cliente"));
+  const suyas = asignaciones.slice(0, 2).map((a) => (a.ambito === "Empresa" ? "General" : a.ambito === "Serie" ? `Serie ${a.serie}` : a.cliente ?? a.proveedor ?? a.ambito));
   return [...suyas, asignaciones.length > 2 && `${asignaciones.length - 2} más`].filter(Boolean).join(", ");
 }
 

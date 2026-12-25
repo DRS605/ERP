@@ -9,7 +9,7 @@ internal static class DisenosEstandar
     private static readonly Lazy<Dictionary<TipoImpreso, Diseno>> PorTipo = new(() => new()
     {
         [TipoImpreso.Presupuesto] = Presupuesto(), [TipoImpreso.PedidoVenta] = Pedido(), [TipoImpreso.AlbaranVenta] = Albaran(), [TipoImpreso.Factura] = Factura(),
-        [TipoImpreso.DevolucionVenta] = Devolucion(),
+        [TipoImpreso.DevolucionVenta] = Devolucion(), [TipoImpreso.PedidoCompra] = PedidoCompra(),
     });
 
     public static Diseno De(TipoImpreso tipo) => PorTipo.Value[tipo];
@@ -68,6 +68,29 @@ internal static class DisenosEstandar
         }),
         Observaciones(),
         Recibi("Justificante de devolución de mercancía. No tiene carácter de factura: si procede abonarla, se hace con una factura rectificativa."));
+
+    private static Diseno PedidoCompra()
+    {
+        ColumnaDiseno Cifra(string titulo, string valor, decimal ancho, string? si = null) => new(titulo, valor) { Ancho = ancho, Alineacion = Alineacion.Derecha, Condicion = si };
+        return Con(Cabecera(),
+            Franja.De(new Elemento { Id = "cliente", Tipo = TipoElemento.Cliente }),
+            Franja.De(Datos(
+                ("Fecha de entrega", "{FechaEntrega}"), ("Su referencia", "{Referencia}"), ("A la atención de", "{AtencionDe}"), ("Forma de pago", "{FormaPago}"), ("Comprador", "{Comprador}"),
+                ("Transportista", "{Transportista}"), ("Incoterm", "{Incoterm}"), ("Portes", "{Portes}"), ("Moneda", "{Moneda}"))) with { Junta = true },
+            Franja.De(new Elemento
+            {
+                Id = "lineas", Tipo = TipoElemento.Tabla, Grupo = "{Linea.LugarEntrega}", ReunirGrupos = true,
+                Columnas =
+                [
+                    new("Referencia", "{Linea.Referencia}") { Ancho = 64, Condicion = "HayReferencias" }, Descripcion, Cifra("Cantidad", "{UNIR(\" \"; Linea.Cantidad; Linea.Unidad)}", 68),
+                    Cifra("Precio", "{Linea.Precio}", 62), Cifra("Dto.", "{UNIR(\" + \"; Linea.Descuento; Linea.Descuento2)}", 48, "HayDescuentos"), Cifra("{NombreImpuesto}", "{Linea.Impuesto}", 42),
+                    Cifra("Base", "{Linea.Base}", 70),
+                ],
+            }),
+            Cierre(),
+            Observaciones(),
+            Franja.De(Aclaracion("aclaracion", "Rogamos indiquen el número de este pedido en su albarán y en su factura.") with { Condicion = "VACIO(Sello)" }));
+    }
 
     private static Diseno Factura() => Con(
         [

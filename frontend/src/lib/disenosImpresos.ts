@@ -1,4 +1,4 @@
-// Los diseños de los impresos de venta: su forma, tal como la guarda la API, y los cambios que se les hacen al diseñarlos. Todo cambio devuelve un diseño nuevo: así deshacer es
+// Los diseños de los impresos: su forma, tal como la guarda la API, y los cambios que se les hacen al diseñarlos. Todo cambio devuelve un diseño nuevo: así deshacer es
 // volver al anterior.
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./cliente";
@@ -9,9 +9,12 @@ export const IMPRESOS = [
   { tipo: "AlbaranVenta", nombre: "Albaranes de venta", singular: "Albarán de venta", series: ["AlbaranVenta"] },
   { tipo: "Factura", nombre: "Facturas", singular: "Factura", series: ["Factura", "Rectificativa", "Ticket"] },
   { tipo: "DevolucionVenta", nombre: "Devoluciones de clientes", singular: "Devolución de cliente", series: ["DevolucionVenta"] },
+  { tipo: "PedidoCompra", nombre: "Pedidos de compra", singular: "Pedido de compra", series: ["PedidoCompra"], deCompra: true },
 ] as const;
 export type TipoImpreso = (typeof IMPRESOS)[number]["tipo"];
 export const impreso = (tipo: TipoImpreso) => IMPRESOS.find((i) => i.tipo === tipo) ?? IMPRESOS[3];
+/** De quién es el documento: por él se le puede asignar un diseño propio. */
+export const terceroDe = (tipo: TipoImpreso): "Cliente" | "Proveedor" => ("deCompra" in impreso(tipo) ? "Proveedor" : "Cliente");
 
 /** En un desplegable, el diseño con el que se imprime si no hay otro. Así lo llama también la API. */
 export const ESTANDAR = "estandar";
@@ -93,11 +96,13 @@ export interface Diseno { hoja: Hoja; cabecera: Banda[]; cuerpo: Banda[]; pie: B
 export interface AsignacionDiseno {
   id: string;
   tipo: TipoImpreso;
-  ambito: "Empresa" | "Serie" | "Cliente";
+  ambito: "Empresa" | "Serie" | "Cliente" | "Proveedor";
   serieId: string | null;
   serie: string | null;
   clienteId: string | null;
   cliente: string | null;
+  proveedorId: string | null;
+  proveedor: string | null;
   /** Null = el estándar. */
   disenoId: string | null;
   diseno: string | null;
@@ -155,6 +160,8 @@ export const ELEMENTOS: Record<TipoElemento, { nombre: string; grupo: "Contenido
   Espacio: { nombre: "Espacio en blanco", grupo: "Composición" },
   SaltoPagina: { nombre: "Salto de página", grupo: "Composición" },
 };
+/** Cómo se llama en un documento. */
+export const nombreDeTipo = (tipo: TipoElemento, documento: TipoImpreso) => (tipo === "Cliente" && terceroDe(documento) === "Proveedor" ? "Proveedor y entrega" : ELEMENTOS[tipo].nombre);
 export const PARTES = [
   { parte: "cabecera", nombre: "Cabecera" },
   { parte: "cuerpo", nombre: "Cuerpo" },
@@ -170,8 +177,8 @@ export const textoLegible = (texto: string, { campos }: Pick<DefinicionImpreso, 
 
 const recorte = (texto: string, largo = 40) => (texto.length > largo ? `${texto.slice(0, largo - 1)}…` : texto);
 /** «Texto: Gracias por su confianza»: para reconocerlo en la estructura. */
-export function nombreDeElemento(e: Elemento, definicion: Pick<DefinicionImpreso, "campos">): string {
-  const { nombre } = ELEMENTOS[e.tipo];
+export function nombreDeElemento(e: Elemento, definicion: Pick<DefinicionImpreso, "tipo" | "campos">): string {
+  const nombre = nombreDeTipo(e.tipo, definicion.tipo);
   const suyo = e.tipo === "Texto" || e.tipo === "Codigo" || e.tipo === "Firma" ? e.texto
     : e.tipo === "Datos" ? (e.datos ?? []).map((d) => d.rotulo).filter(Boolean).join(", ")
     : e.tipo === "Tabla" ? NOMBRES_TABLA[e.origen ?? "Linea"] : null;

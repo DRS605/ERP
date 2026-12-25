@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AlxorCore.Catalogo.Aplicacion;
+using AlxorCore.Compras.Aplicacion;
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Documentos.Disenos;
 using AlxorCore.Facturacion.Aplicacion;
@@ -17,6 +18,10 @@ internal static class EjemplosDeImpreso
 
     private static readonly DestinatarioImpreso Cliente = new("Distribuciones Ejemplo SL", "B00000000", ["Calle Mayor 1", "44001 Teruel"]);
 
+    private static readonly DestinatarioImpreso Proveedor = new("Cooperativa Ejemplo", "F00000000", ["Carretera de Alcañiz s/n", "44550 Alcorisa (Teruel)"]);
+
+    private static readonly EntregaImpresa Entrega = new("Almacén central", "Polígono Industrial Norte, nave 7\n44002 Teruel");
+
     /// <summary>Quien lo expide cuando no se ve con los datos de la empresa.</summary>
     public static EmpresaDto Empresa { get; } = Deserializar<EmpresaDto>("""
         { "nif": "B00000001", "razonSocial": "Empresa de Ejemplo SL", "calle": "Avenida de la Industria 25", "codigoPostal": "44003", "poblacion": "Teruel", "provincia": "Teruel", "pais": "ES", "moneda": "EUR",
@@ -32,12 +37,16 @@ internal static class EjemplosDeImpreso
             TipoImpreso.Presupuesto => Con<PresupuestoDto>(p => DocumentoParaVer.De(new PresupuestoImpreso(p with { Lineas = Repetir(p.Lineas, veces) }, Cliente), emisor)),
             TipoImpreso.PedidoVenta => Con<PedidoVentaDto>(p => DocumentoParaVer.De(new PedidoImpreso(p with { Lineas = Repetir(p.Lineas, veces) }, Cliente), emisor)),
             TipoImpreso.AlbaranVenta => Con<AlbaranVentaDto>(a => DocumentoParaVer.De(new AlbaranImpreso(a with { Lineas = Repetir(a.Lineas, veces) }, Cliente, Valorado: true), emisor)),
+            TipoImpreso.PedidoCompra => Con<PedidoDto>(p => DocumentoParaVer.De(new PedidoCompraImpreso(p with { Lineas = Repetir(p.Lineas, veces) }, Proveedor, Entrega)
+            {
+                OtrasEntregas = p.Lineas.Where(l => l.AlmacenId is not null).ToDictionary(l => l.AlmacenId!.Value, l => new EntregaImpresa(l.AlmacenNombre, "Calle del Puerto 8\n46024 Valencia")),
+            }, emisor)),
             TipoImpreso.DevolucionVenta => Con<DevolucionVentaDto>(d => DocumentoParaVer.De(new DevolucionImpresa(d with { Lineas = Repetir(d.Lineas, veces) }, Cliente), emisor)),
             _ => Con<FacturaDto>(f => DocumentoParaVer.De(f with { Lineas = Repetir(f.Lineas, veces) }, emisor)),
         };
     }
 
-    /// <summary>Los datos ficticios del cliente y de los artículos, también en los campos personalizados.</summary>
+    /// <summary>Los datos ficticios del cliente, del proveedor y de los artículos, también en los campos personalizados.</summary>
     public static DatosDeApoyo Fichas(IReadOnlyList<CampoPropio> propios)
     {
         var fichas = Deserializar<FichasDeEjemplo>(Leer("Fichas"));
@@ -50,8 +59,9 @@ internal static class EjemplosDeImpreso
         }));
         var suyos = fichas.Articulos.ToDictionary(a => a.Id, _ => Valores("articulo"));
         suyos[fichas.Cliente.Id] = Valores("cliente");
+        suyos[fichas.Proveedor.Id] = Valores("proveedor");
         suyos[Deserializar<FacturaDto>(Leer(nameof(TipoImpreso.Factura))).Id] = Valores("factura");
-        return new DatosDeApoyo { Cliente = fichas.Cliente, Articulos = fichas.Articulos.ToDictionary(a => a.Id), CamposPropios = propios, Valores = suyos };
+        return new DatosDeApoyo { Cliente = fichas.Cliente, Proveedor = fichas.Proveedor, Articulos = fichas.Articulos.ToDictionary(a => a.Id), CamposPropios = propios, Valores = suyos };
     }
 
     private static List<T> Repetir<T>(IReadOnlyList<T> lineas, int veces) => Enumerable.Repeat(lineas, veces).SelectMany(l => l).ToList();
@@ -65,5 +75,5 @@ internal static class EjemplosDeImpreso
         return lector.ReadToEnd();
     }
 
-    private sealed record FichasDeEjemplo(ClienteDto Cliente, IReadOnlyList<ProductoDto> Articulos);
+    private sealed record FichasDeEjemplo(ClienteDto Cliente, ProveedorDto Proveedor, IReadOnlyList<ProductoDto> Articulos);
 }

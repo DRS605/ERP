@@ -22,9 +22,10 @@ public sealed class SelectorDeDisenosTests
     private readonly SeriesEnMemoria _series = new();
     private readonly Campos _campos = new();
     private readonly Clientes _clientes = new();
+    private readonly Proveedores _proveedores = new();
     private readonly Articulos _articulos = new();
 
-    private SelectorDeDisenos Selector => new(_disenos, _series, _clientes, _articulos, _campos);
+    private SelectorDeDisenos Selector => new(_disenos, _series, _clientes, _proveedores, _articulos, _campos);
 
     private DisenoImpreso Alta(string nombre, string? texto = null, TipoDocumento documento = TipoDocumento.Factura, bool correcto = true)
     {
@@ -58,6 +59,22 @@ public sealed class SelectorDeDisenosTests
         Asignar(Alta("Del cliente"), cliente: Cliente);
         (await NombreAsync(Factura("RT2026/000003"))).Should().Be("Del cliente");
         (await NombreAsync(Factura("RT2026/000003", Guid.NewGuid()))).Should().Be("De rectificativas");
+    }
+
+    [Fact]
+    public async Task En_un_pedido_de_compra_manda_el_del_proveedor_y_luego_el_de_la_empresa()
+    {
+        var proveedor = Guid.NewGuid();
+        DocumentoAImprimir Pedido(Guid quien) => new(TipoImpreso.PedidoCompra, Guid.NewGuid(), "PC2026/00001", null, [Articulo]) { ProveedorId = quien };
+        void AsignarCompra(DisenoImpreso diseno, Guid? quien = null) => _disenos.Asignadas.Add(AsignacionDiseno.Crear(Empresa, TipoDocumento.PedidoCompra, null, quien, diseno, Reloj).Valor);
+
+        AsignarCompra(Alta("De compras", documento: TipoDocumento.PedidoCompra));
+        AsignarCompra(Alta("Del proveedor", "{Proveedor.Email} {Proveedor.Campo.zona}", TipoDocumento.PedidoCompra), proveedor);
+        (await NombreAsync(Pedido(Guid.NewGuid()))).Should().Be("De compras");
+        _proveedores.Lecturas.Should().Be(0, "ese diseño no usa la ficha");
+        (await NombreAsync(Pedido(proveedor))).Should().Be("Del proveedor");
+        (_proveedores.Lecturas, _clientes.Lecturas, _campos.Lecturas).Should().Be((1, 0, 1));
+        (await NombreAsync(Factura(cliente: proveedor))).Should().BeNull("una factura no se imprime con el de los pedidos de compra");
     }
 
     [Fact]
@@ -132,8 +149,8 @@ public sealed class SelectorDeDisenosTests
     public void Un_campo_personalizado_retirado_sale_vacio_en_lugar_de_escribirse_tal_cual()
     {
         IReadOnlyList<CampoPropio> vigentes = [new("factura", "obra", "Obra", FormatoValor.Texto)];
-        SelectorDeDisenos.ConLosRetirados("{Campo.obra} {Cliente.Campo.socio} {Artículo.Campo.alta} {Campo.obra}", vigentes).Select(c => (c.Entidad, c.Clave))
-            .Should().BeEquivalentTo([("factura", "obra"), ("cliente", "socio"), ("articulo", "alta")]);
+        SelectorDeDisenos.ConLosRetirados("{Campo.obra} {Cliente.Campo.socio} {Artículo.Campo.alta} {Proveedor.Campo.zona} {Campo.obra}", vigentes).Select(c => (c.Entidad, c.Clave))
+            .Should().BeEquivalentTo([("factura", "obra"), ("cliente", "socio"), ("articulo", "alta"), ("proveedor", "zona")]);
     }
 
     // ------------------------------------------------------------------------- Dobles
@@ -236,6 +253,22 @@ public sealed class SelectorDeDisenosTests
         public Task<IReadOnlyList<ClienteFacturadoAOtro>> FacturadosAAsync(Guid clienteId, CancellationToken ct = default) => throw new NotSupportedException();
 
         public Task<PaginaResultado<ClienteDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    private sealed class Proveedores : IConsultaProveedores
+    {
+        public int Lecturas { get; private set; }
+
+        public Task<ProveedorDto?> ObtenerAsync(Guid proveedorId, CancellationToken ct = default)
+        {
+            Lecturas++;
+            return Task.FromResult<ProveedorDto?>(null);
+        }
+
+        public Task<IReadOnlyList<ProveedorDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<PaginaResultado<ProveedorDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private sealed class Articulos : IConsultaProductos

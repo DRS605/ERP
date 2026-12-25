@@ -7,8 +7,8 @@ using AlxorCore.Organizacion.Aplicacion.Modelos;
 
 namespace AlxorCore.Documentos.Infraestructura.Impresos;
 
-/// <summary>Pasa cada documento de venta a lo que se dibuja: sus bloques, y el valor de cada campo con el que se diseña.</summary>
-internal static class VistasDeVenta
+/// <summary>Pasa cada documento a lo que se dibuja: sus bloques, y el valor de cada campo con el que se diseña.</summary>
+internal static partial class VistasDeDocumentos
 {
     /// <summary>Lo que tiene toda línea.</summary>
     private sealed record LineaVista(string Descripcion, decimal? Cantidad, Guid? ProductoId = null)
@@ -376,22 +376,35 @@ internal static class VistasDeVenta
     private static Dictionary<string, object?> Comunes(TextosImpreso t, EmpresaDto e, TituloImpreso titulo, DateOnly fecha, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, DatosDeApoyo apoyo)
     {
         var ficha = apoyo.Cliente;
+        var valores = DeTodos(t, e, titulo, fecha);
+        Poner(valores,
+            ("Cliente.Nombre", cliente.Nombre), ("Cliente.Nif", cliente.Nif), ("Cliente.Domicilio", string.Join('\n', cliente.Domicilio)), ("Cliente.Codigo", ficha?.Codigo),
+            ("Cliente.NombreComercial", ficha?.NombreComercial), ("Cliente.Calle", ficha?.Calle), ("Cliente.CodigoPostal", ficha?.CodigoPostal), ("Cliente.Poblacion", ficha?.Poblacion),
+            ("Cliente.Provincia", ficha?.Provincia), ("Cliente.Pais", Pais(t, ficha?.Pais)), ("Cliente.Email", ficha?.Email), ("Cliente.Tipo", ficha?.Tipo), ("Cliente.Observaciones", ficha?.ObservacionesDocumentos),
+            ("FacturarA.Nombre", facturarA?.Nombre), ("FacturarA.Nif", facturarA?.Nif), ("FacturarA.Domicilio", facturarA is null ? null : string.Join('\n', facturarA.Domicilio)));
+        DelTercero(valores, apoyo, "cliente", ficha?.Id);
+        return valores;
+    }
+
+    /// <summary>Los campos personalizados de la ficha del cliente o del proveedor.</summary>
+    private static void DelTercero(Dictionary<string, object?> valores, DatosDeApoyo apoyo, string entidad, Guid? ficha)
+    {
+        foreach (var propio in apoyo.CamposPropios.Where(c => c.Entidad == entidad))
+        {
+            valores[propio.EnFormula] = ficha is { } id ? Propio(apoyo, id, propio.Clave) : null;
+        }
+    }
+
+    /// <summary>Lo que tiene cualquier documento, sea de quien sea.</summary>
+    private static Dictionary<string, object?> DeTodos(TextosImpreso t, EmpresaDto e, TituloImpreso titulo, DateOnly fecha)
+    {
         var valores = new Dictionary<string, object?>(StringComparer.Ordinal);
         Poner(valores,
             ("Documento", titulo.Documento), ("Numero", titulo.Numero), ("Fecha", fecha), ("Sello", titulo.Anulado), ("Idioma", t.Codigo),
             ("Pagina", CamposDeImpreso.MarcaPagina.ToString()), ("Paginas", CamposDeImpreso.MarcaPaginas.ToString()),
-            ("Cliente.Nombre", cliente.Nombre), ("Cliente.Nif", cliente.Nif), ("Cliente.Domicilio", string.Join('\n', cliente.Domicilio)), ("Cliente.Codigo", ficha?.Codigo),
-            ("Cliente.NombreComercial", ficha?.NombreComercial), ("Cliente.Calle", ficha?.Calle), ("Cliente.CodigoPostal", ficha?.CodigoPostal), ("Cliente.Poblacion", ficha?.Poblacion),
-            ("Cliente.Provincia", ficha?.Provincia), ("Cliente.Pais", Pais(t, ficha?.Pais)), ("Cliente.Email", ficha?.Email), ("Cliente.Tipo", ficha?.Tipo), ("Cliente.Observaciones", ficha?.ObservacionesDocumentos),
-            ("FacturarA.Nombre", facturarA?.Nombre), ("FacturarA.Nif", facturarA?.Nif), ("FacturarA.Domicilio", facturarA is null ? null : string.Join('\n', facturarA.Domicilio)),
             ("Empresa.Nombre", e.RazonSocial), ("Empresa.Nif", e.Nif), ("Empresa.Domicilio", PlantillaImpreso.LineaDireccion(e)), ("Empresa.Calle", e.Calle), ("Empresa.CodigoPostal", e.CodigoPostal),
             ("Empresa.Poblacion", e.Poblacion), ("Empresa.Provincia", e.Provincia), ("Empresa.Telefono", e.Telefono), ("Empresa.Web", e.Web), ("Empresa.Email", e.EmailContacto),
             ("Empresa.Iban", string.IsNullOrWhiteSpace(e.Iban) ? null : CuentaIban.Formatear(e.Iban)), ("Empresa.TextoPie", string.IsNullOrWhiteSpace(e.TextoPie) ? $"Core Evolution · {e.RazonSocial}" : e.TextoPie));
-        foreach (var propio in apoyo.CamposPropios.Where(c => c.Entidad == "cliente"))
-        {
-            valores[propio.EnFormula] = ficha is null ? null : Propio(apoyo, ficha.Id, propio.Clave);
-        }
-
         return valores;
     }
 

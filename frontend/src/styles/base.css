@@ -6996,6 +6996,8 @@ button.imagen-galeria:focus-visible {
 }
 .tarjeta-suelta {
   padding: 16px 18px 18px;
+  /* Tiene su margen y no hay esquinas que recortar: así no corta la lista de un buscador. */
+  overflow: visible;
 }
 .asignacion-disenos > .seccion-ficha:first-child {
   margin-top: 0;

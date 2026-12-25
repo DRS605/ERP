@@ -18,7 +18,7 @@ public static class RegistroServicios
         // Licencia Community de QuestPDF (gratuita para facturación de pequeño volumen).
         QuestPDF.Settings.License = LicenseType.Community;
 
-        servicios.AddScoped<ImpresorDeVenta>();
+        servicios.AddScoped<ImpresorDeDocumentos>();
         servicios.AddScoped<IMotorImpresos, MotorImpresos>();
         servicios.AddScoped<SelectorDeDisenos>();
         servicios.AddScoped<GestionDisenos>();
@@ -33,6 +33,7 @@ public static class RegistroServicios
         servicios.AddScoped<IGeneradorPdfPedidoVenta, GeneradorPdfPedidoVentaQuestPdf>();
         servicios.AddScoped<IGeneradorPdfAlbaranVenta, GeneradorPdfAlbaranVentaQuestPdf>();
         servicios.AddScoped<IGeneradorPdfDevolucionVenta, GeneradorPdfDevolucionVentaQuestPdf>();
+        servicios.AddScoped<IGeneradorPdfPedidoCompra, GeneradorPdfPedidoCompraQuestPdf>();
         servicios.AddScoped<IGeneradorPdfReclamacion, GeneradorPdfReclamacionQuestPdf>();
         servicios.AddScoped<IGeneradorPdfInforme, GeneradorPdfInformeQuestPdf>();
         servicios.AddScoped<IGeneradorParte, GeneradorParteQuestPdf>();
@@ -65,6 +66,8 @@ public static class RegistroServicios
         servicios.AddScoped<EnviarAlbaranVentaPorEmail>();
         servicios.AddScoped<GenerarPdfDevolucionVenta>();
         servicios.AddScoped<EnviarDevolucionVentaPorEmail>();
+        servicios.AddScoped<GenerarPdfPedidoCompra>();
+        servicios.AddScoped<EnviarPedidoCompraPorEmail>();
         servicios.AddScoped<GenerarPdfReclamacion>();
         servicios.AddScoped<EnviarReclamacionPorEmail>();
         servicios.AddScoped<GenerarPdfInforme>();

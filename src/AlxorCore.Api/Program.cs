@@ -359,6 +359,7 @@ app.MapearContabilidad();
 app.MapearImpuestoPlastico();
 app.MapearInmovilizado();
 app.MapearCompras();
+app.MapearImpresosCompra();
 app.MapearInventario();
 app.MapearAlmacenes();
 app.MapearLotes();

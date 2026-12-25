@@ -47,7 +47,7 @@ public sealed class DisenoImpresoTests
     [Theory]
     [InlineData(TipoDocumento.Ticket)]
     [InlineData(TipoDocumento.Rectificativa)]
-    [InlineData(TipoDocumento.PedidoCompra)]
+    [InlineData(TipoDocumento.AlbaranCompra)]
     public void Hay_documentos_sin_diseno_propio(TipoDocumento documento) =>
         DisenoImpreso.Crear(Empresa, documento, "Otro", "{}", true, null, Reloj).Error.Codigo.Should().Be("diseno.documento");
 
@@ -60,6 +60,16 @@ public sealed class DisenoImpresoTests
         AsignacionDiseno.Crear(Empresa, TipoDocumento.Factura, null, null, diseno, Reloj).Valor.Should().BeEquivalentTo(new { Ambito = AmbitoDiseno.Empresa, DisenoId = diseno.Id });
         AsignacionDiseno.Crear(Empresa, TipoDocumento.Factura, serie, null, diseno, Reloj).Valor.Should().BeEquivalentTo(new { Ambito = AmbitoDiseno.Serie, SerieId = serie.Id });
         AsignacionDiseno.Crear(Empresa, TipoDocumento.Factura, null, cliente, null, Reloj).Valor.Should().BeEquivalentTo(new { Ambito = AmbitoDiseno.Cliente, ClienteId = cliente, DisenoId = (Guid?)null });
+    }
+
+    [Fact]
+    public void Los_de_compra_se_asignan_por_proveedor()
+    {
+        var proveedor = Guid.NewGuid();
+        var diseno = Diseno(TipoDocumento.PedidoCompra);
+        AsignacionDiseno.Crear(Empresa, TipoDocumento.PedidoCompra, null, proveedor, diseno, Reloj).Valor
+            .Should().BeEquivalentTo(new { Ambito = AmbitoDiseno.Proveedor, ProveedorId = (Guid?)proveedor, ClienteId = (Guid?)null, DisenoId = (Guid?)diseno.Id });
+        AsignacionDiseno.Crear(Empresa, TipoDocumento.PedidoCompra, Serie(TipoDocumento.PedidoCompra), proveedor, diseno, Reloj).Error.Mensaje.Should().Contain("proveedor");
     }
 
     [Theory]

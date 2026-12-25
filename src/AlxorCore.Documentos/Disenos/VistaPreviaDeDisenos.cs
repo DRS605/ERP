@@ -21,7 +21,7 @@ public sealed record VistaDiseno(IReadOnlyList<PaginaPrevia> Paginas, IReadOnlyL
 
 /// <summary>Enseña cómo queda un diseño, con un documento de la empresa o con uno de ejemplo, antes de guardarlo.</summary>
 public sealed class VistaPreviaDeDisenos(IMotorImpresos motor, ICamposPropios campos, IConsultaEmpresas empresas, SelectorDeDisenos selector, GenerarPdfPresupuesto presupuestos, GenerarPdfPedidoVenta pedidos,
-    GenerarPdfAlbaranVenta albaranes, GenerarPdfFactura facturas, GenerarPdfDevolucionVenta devoluciones)
+    GenerarPdfAlbaranVenta albaranes, GenerarPdfFactura facturas, GenerarPdfDevolucionVenta devoluciones, GenerarPdfPedidoCompra pedidosDeCompra)
 {
     private const string NoCabe = "El contenido no cabe en la hoja: hay elementos más anchos o más altos que el hueco que tienen.";
 
@@ -120,6 +120,9 @@ public sealed class VistaPreviaDeDisenos(IMotorImpresos motor, ICamposPropios ca
             case TipoImpreso.Factura:
                 var factura = await facturas.LeerAsync(empresaId, id, muestra.Idioma, ct).ConfigureAwait(false);
                 return factura.EsFallo ? No(factura.Error) : await ConAsync(DocumentoParaVer.De(factura.Valor.Factura, emisor), factura.Valor.Factura.AImprimir()).ConfigureAwait(false);
+            case TipoImpreso.PedidoCompra:
+                var compra = await pedidosDeCompra.LeerAsync(empresaId, id, muestra.Idioma, ct).ConfigureAwait(false);
+                return compra.EsFallo ? No(compra.Error) : await ConAsync(DocumentoParaVer.De(compra.Valor, emisor), compra.Valor.AImprimir()).ConfigureAwait(false);
             default:
                 var devolucion = await devoluciones.LeerAsync(empresaId, id, muestra.Idioma, ct).ConfigureAwait(false);
                 return devolucion.EsFallo ? No(devolucion.Error) : await ConAsync(DocumentoParaVer.De(devolucion.Valor, emisor), devolucion.Valor.AImprimir()).ConfigureAwait(false);

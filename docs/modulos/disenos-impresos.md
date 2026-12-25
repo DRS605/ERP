@@ -1,7 +1,7 @@
 # Diseños de impresos
 
-El presupuesto, el pedido, el albarán, la factura y la devolución de venta se dibujan a partir de un **diseño**: qué bloques llevan, dónde y con qué datos. Sin un
-diseño propio salen con el **estándar**, que es también el punto de partida para hacer otro.
+El presupuesto, el pedido, el albarán, la factura y la devolución de venta, y el pedido de compra, se dibujan a partir de un **diseño**: qué bloques llevan, dónde y con qué datos.
+Sin un diseño propio salen con el **estándar**, que es también el punto de partida para hacer otro.
 
 El ticket (80 mm), la carta de porte y el DeCA, los recibos y los listados no usan diseños: ver `documentos.md`.
 
@@ -23,16 +23,16 @@ El ticket (80 mm), la carta de porte y el DeCA, los recibos y los listados no us
 | Imagen | El logotipo o una imagen propia (PNG o JPG) |
 | Código | QR, Code 128 o EAN-13 con el dato que se elija |
 | Raya, espacio, salto de página, firma | |
-| Emisor, título, cliente, impuestos, totales, vencimientos, cuenta de cobro | Los bloques del estándar, ya montados |
+| Emisor, título, cliente (en compras, proveedor), impuestos, totales, vencimientos, cuenta de cobro | Los bloques del estándar, ya montados |
 | QR tributario, avisos, menciones, contravalor | Lo que la ley pide en una factura |
 
 Todo máximo: 150 elementos, 16 columnas por tabla, 60 datos por bloque.
 
 ## Campos y fórmulas
 
-Los campos de cada documento están en `CamposDeImpreso` (documento, comercial y transporte, pago, importes, cliente, empresa, líneas, artículo de la línea,
-vencimientos y cuadro de impuestos). A ellos se suman los **campos personalizados** de clientes (`Cliente.Campo.clave`), artículos (`Linea.Articulo.Campo.clave`)
-y facturas (`Campo.clave`).
+Los campos de cada documento están en `CamposDeImpreso` (documento, comercial y transporte, pago, importes, cliente o proveedor, entrega, empresa, líneas, artículo de la línea,
+vencimientos y cuadro de impuestos). A ellos se suman los **campos personalizados** de clientes (`Cliente.Campo.clave`), proveedores (`Proveedor.Campo.clave`), artículos
+(`Linea.Articulo.Campo.clave`) y facturas (`Campo.clave`).
 
 Las fórmulas (`Nucleo/Formulas`) se escriben como en una hoja de cálculo en español, con `;` entre los datos:
 
@@ -53,7 +53,7 @@ Las fórmulas (`Nucleo/Formulas`) se escriben como en una hoja de cálculo en es
 
 ## Idiomas
 
-El documento sale en el idioma del cliente. Los textos del estándar ya están traducidos; los propios se traducen en el diseño (`Traducciones`, por idioma) y, sin traducción, salen
+El documento sale en el idioma del cliente o del proveedor. Los textos del estándar ya están traducidos; los propios se traducen en el diseño (`Traducciones`, por idioma) y, sin traducción, salen
 como están escritos.
 
 ## Revisión
@@ -81,12 +81,12 @@ Cada empresa da de alta los suyos: a partir del estándar, copiando otro o impor
 
 `organizacion.asignacion_diseno` dice con qué diseño se imprime cada tipo de documento. Se aplica el primero que haya:
 
-1. El del **cliente** del documento (en una factura, quien la paga; en los demás, quien recibe).
+1. El del **cliente** del documento (en una factura, quien la paga; en los demás, quien recibe) o, en los de compra, el del **proveedor**.
 2. El de su **serie**. Las rectificativas y los tickets impresos en A4 usan diseños de factura, y sus series pueden tener uno distinto.
 3. El de la **empresa**.
 4. El **estándar**.
 
-Una serie o un cliente pueden quedar fijados al estándar aunque la empresa tenga otro. Al imprimir se puede pedir otro solo por esa vez: `?diseno=<id>` o `?diseno=estandar` en
+Una serie, un cliente o un proveedor pueden quedar fijados al estándar aunque la empresa tenga otro. Al imprimir se puede pedir otro solo por esa vez: `?diseno=<id>` o `?diseno=estandar` en
 los PDF, y `diseno` en las impresiones de varios. El correo y el portal usan el asignado.
 
 `SelectorDeDisenos` lo resuelve y lee solo las fichas que nombra el diseño, una vez por petición, para imprimir cientos de documentos sin repetir consultas. Un campo
@@ -106,7 +106,7 @@ personalizado que se ha dado de baja después sale vacío.
 - **Teclado**: Ctrl S guarda, Ctrl Z y Ctrl Y deshacen y rehacen, Ctrl D duplica, Supr quita y Alt con las flechas sube y baja el elemento seleccionado.
 - **Más acciones**: asignación, versiones, traducciones (con la estándar a la vista), guardar con una nota o como otro diseño, exportar, volver al estándar y eliminar.
 
-El diseño de una serie y el de cada cliente se eligen también en su ficha, y «Imprimir con otro diseño», junto a *Imprimir* en los cinco documentos y en las impresiones en bloque,
+El diseño de una serie, el de cada cliente y el de cada proveedor se eligen también en su ficha, y «Imprimir con otro diseño», junto a *Imprimir* en los documentos y en las impresiones en bloque,
 usa otro por esa vez. Mientras la empresa no tiene diseños propios, nada de esto aparece.
 
 En el código: `lib/disenosImpresos.ts` (el modelo y todos los cambios, sin pantalla), `lib/historialDiseno.ts` (deshacer), `lib/soltarEnPagina.ts` (dónde cae lo que se arrastra),
@@ -114,14 +114,14 @@ En el código: `lib/disenosImpresos.ts` (el modelo y todos los cambios, sin pant
 
 ### API
 
-Bajo `/disenos-impresos`. Ver la lista, las asignaciones e imprimir requiere `factura.leer`; todo lo demás, el permiso `impreso.disenar` («Diseñar impresos»).
+Bajo `/disenos-impresos`. Ver la lista y las asignaciones requiere `factura.leer` o `compra.leer`; todo lo demás, el permiso `impreso.disenar` («Diseñar impresos»).
 
 | Ruta | Qué hace |
 |---|---|
 | `GET /` · `GET /{id}` · `POST /` · `PUT /{id}` · `DELETE /{id}` | Lista, ficha con reparos y versiones, alta (`copiaDe` o `contenido`), cambios y baja |
 | `GET /{id}/versiones/{n}` · `POST /{id}/versiones/{n}/recuperar` | Contenido de una versión, y recuperarla |
 | `GET /{id}/exportar` · `POST /importar` | Fichero con sus imágenes (16 MB como máximo) |
-| `GET /asignaciones?clienteId=` · `PUT /asignaciones` | Asignar (`disenoId` null = estándar) o retirar la asignación (`quitar`) |
+| `GET /asignaciones?clienteId=&proveedorId=` · `PUT /asignaciones` | Asignar (`disenoId` null = estándar) o retirar la asignación (`quitar`) |
 | `GET·POST /imagenes` · `GET·PUT·DELETE /imagenes/{id}` | Imágenes |
 | `GET /definicion/{tipo}` | Elementos, campos, tablas, funciones, textos ya traducidos y diseño estándar de un documento |
 | `POST /vista-previa` · `POST /pdf` | Páginas en SVG con el sitio de cada elemento, o el PDF, de un diseño sin guardar, con un documento real o con uno ficticio |
@@ -137,8 +137,8 @@ quita.
 ## Pruebas
 
 - `FormulasTests`: lectura, cálculo, formatos y errores con su posición.
-- `ImpresosTests`: los cinco estándar, todos los campos y todos los elementos impresos, cada reparo del revisor, lo obligatorio de una factura, el diseño que no cabe y los idiomas.
+- `ImpresosTests`: los seis estándar, todos los campos y todos los elementos impresos, cada reparo del revisor, lo obligatorio de una factura, el diseño que no cabe y los idiomas.
 - `FacturaImpresaLegalTests`: el texto del PDF real.
 - `DisenoImpresoTests` y `SelectorDeDisenosTests`: versiones, asignaciones, imágenes y qué diseño corresponde a cada documento.
 - `disenosImpresos.test.ts` y `disenos-impresos.test.tsx`: los cambios de un diseño, deshacer, soltar en la página, el dibujo, y la pantalla entera.
-- `DisenosImpresosTests`: la API entera, leyendo el PDF que sale: cliente, serie y empresa, correo, varios a la vez, campos personalizados, dos personas guardando, otra empresa y permisos.
+- `DisenosImpresosTests`: la API entera, leyendo el PDF que sale: cliente, serie y empresa, correo, varios a la vez, campos personalizados, dos personas guardando, otra empresa y permisos. Los de compra, en `ImpresoPedidoCompraTests`.

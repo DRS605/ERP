@@ -9,8 +9,8 @@ using QuestPDF.Fluent;
 
 namespace AlxorCore.Documentos.Infraestructura.Impresos;
 
-/// <summary>Imprime los documentos de venta, cada uno con su diseño o, si no tiene, con el estándar.</summary>
-internal sealed class ImpresorDeVenta(IReloj reloj, IAvisosPeticion avisos)
+/// <summary>Imprime los documentos de venta y de compra, cada uno con su diseño o, si no tiene, con el estándar.</summary>
+internal sealed class ImpresorDeDocumentos(IReloj reloj, IAvisosPeticion avisos)
 {
     /// <summary>Un solo PDF con esos documentos, uno detrás de otro. Cada uno numera sus propias páginas.</summary>
     public byte[] Pdf(IReadOnlyList<(DocumentoVisto Documento, AjusteImpreso? Ajuste)> documentos)
@@ -67,25 +67,31 @@ internal sealed class ImpresorDeVenta(IReloj reloj, IAvisosPeticion avisos)
 }
 
 /// <summary>Los presupuestos, con sus precios, sus impuestos y hasta cuándo valen.</summary>
-internal sealed class GeneradorPdfPresupuestoQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfPresupuesto
+internal sealed class GeneradorPdfPresupuestoQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfPresupuesto
 {
-    public byte[] Generar(IReadOnlyList<PresupuestoImpreso> presupuestos, EmpresaDto emisor) => impresor.Pdf(presupuestos.Select(p => (VistasDeVenta.De(p, emisor), p.Ajuste)).ToList());
+    public byte[] Generar(IReadOnlyList<PresupuestoImpreso> presupuestos, EmpresaDto emisor) => impresor.Pdf(presupuestos.Select(p => (VistasDeDocumentos.De(p, emisor), p.Ajuste)).ToList());
 }
 
 /// <summary>Los pedidos de venta: la confirmación que recibe el cliente.</summary>
-internal sealed class GeneradorPdfPedidoVentaQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfPedidoVenta
+internal sealed class GeneradorPdfPedidoVentaQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfPedidoVenta
 {
-    public byte[] Generar(IReadOnlyList<PedidoImpreso> pedidos, EmpresaDto emisor) => impresor.Pdf(pedidos.Select(p => (VistasDeVenta.De(p, emisor), p.Ajuste)).ToList());
+    public byte[] Generar(IReadOnlyList<PedidoImpreso> pedidos, EmpresaDto emisor) => impresor.Pdf(pedidos.Select(p => (VistasDeDocumentos.De(p, emisor), p.Ajuste)).ToList());
 }
 
 /// <summary>Los albaranes: lo entregado con sus lotes y el transporte. Sin importes o, si se piden valorados, con los precios y los totales con IVA.</summary>
-internal sealed class GeneradorPdfAlbaranVentaQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfAlbaranVenta
+internal sealed class GeneradorPdfAlbaranVentaQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfAlbaranVenta
 {
-    public byte[] Generar(IReadOnlyList<AlbaranImpreso> albaranes, EmpresaDto emisor) => impresor.Pdf(albaranes.Select(a => (VistasDeVenta.De(a, emisor), a.Ajuste)).ToList());
+    public byte[] Generar(IReadOnlyList<AlbaranImpreso> albaranes, EmpresaDto emisor) => impresor.Pdf(albaranes.Select(a => (VistasDeDocumentos.De(a, emisor), a.Ajuste)).ToList());
+}
+
+/// <summary>Los pedidos de compra: lo que se le pide al proveedor, con sus referencias y dónde y cuándo se entrega.</summary>
+internal sealed class GeneradorPdfPedidoCompraQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfPedidoCompra
+{
+    public byte[] Generar(IReadOnlyList<PedidoCompraImpreso> pedidos, EmpresaDto emisor) => impresor.Pdf(pedidos.Select(p => (VistasDeDocumentos.De(p, emisor), p.Ajuste)).ToList());
 }
 
 /// <summary>El justificante de una devolución: lo que vuelve y por qué. No lleva importes.</summary>
-internal sealed class GeneradorPdfDevolucionVentaQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfDevolucionVenta
+internal sealed class GeneradorPdfDevolucionVentaQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfDevolucionVenta
 {
-    public byte[] Generar(DevolucionImpresa devolucion, EmpresaDto emisor) => impresor.Pdf([(VistasDeVenta.De(devolucion, emisor), devolucion.Ajuste)]);
+    public byte[] Generar(DevolucionImpresa devolucion, EmpresaDto emisor) => impresor.Pdf([(VistasDeDocumentos.De(devolucion, emisor), devolucion.Ajuste)]);
 }

@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/cliente";
-import { ESTANDAR, IMPRESOS, useDisenos, type AsignacionDiseno, type TipoImpreso } from "../lib/disenosImpresos";
+import { ESTANDAR, IMPRESOS, terceroDe, useDisenos, type AsignacionDiseno, type TipoImpreso } from "../lib/disenosImpresos";
 import { sesion } from "../lib/sesion";
 import { SelectorDiseno } from "./AsignacionDisenos";
 import { Campo } from "./Ficha";
 
 type Elegidos = Partial<Record<TipoImpreso, string>>;
+type Titular = "Cliente" | "Proveedor" | "Serie";
+const deQuien = { Cliente: (a: AsignacionDiseno) => a.clienteId, Proveedor: (a: AsignacionDiseno) => a.proveedorId, Serie: (a: AsignacionDiseno) => a.serieId };
 
-/** Con qué diseño se imprimen los documentos de un cliente, o de una serie, en la empresa activa. Se guarda con su ficha. */
-export function useDisenosAsignados(ambito: "Cliente" | "Serie", id: string | null | undefined) {
+/** Con qué diseño se imprimen los documentos de un cliente, de un proveedor o de una serie, en la empresa activa. Se guarda con su ficha. */
+export function useDisenosAsignados(ambito: Titular, id: string | null | undefined) {
   const { disenos } = useDisenos();
   const [form, setForm] = useState<Elegidos>({});
   const guardados = useRef<Elegidos>({});
@@ -21,9 +23,9 @@ export function useDisenosAsignados(ambito: "Cliente" | "Serie", id: string | nu
     setForm({});
     if (!id) return;
     let vigente = true;
-    api.get<AsignacionDiseno[]>(`/disenos-impresos/asignaciones${ambito === "Cliente" ? `?clienteId=${id}` : ""}`).then((l) => {
+    api.get<AsignacionDiseno[]>(`/disenos-impresos/asignaciones${ambito === "Cliente" ? `?clienteId=${id}` : ambito === "Proveedor" ? `?proveedorId=${id}` : ""}`).then((l) => {
       if (!vigente) return;
-      const suyos = (Array.isArray(l) ? l : []).filter((a) => a.ambito === ambito && (ambito === "Cliente" ? a.clienteId : a.serieId) === id);
+      const suyos = (Array.isArray(l) ? l : []).filter((a) => a.ambito === ambito && deQuien[ambito](a) === id);
       guardados.current = Object.fromEntries(suyos.map((a) => [a.tipo, a.disenoId ?? ESTANDAR])) as Elegidos;
       if (!editado.current) setForm(guardados.current);
     }).catch(() => undefined);
@@ -35,21 +37,21 @@ export function useDisenosAsignados(ambito: "Cliente" | "Serie", id: string | nu
     setForm((f) => ({ ...f, [tipo]: valor }));
   };
 
-  /** Guarda los que hayan cambiado, con el cliente o la serie ya guardados. */
+  /** Guarda los que hayan cambiado, con su titular ya guardado. */
   async function guardar(suId: string) {
     if (!puede) return;
     for (const { tipo } of IMPRESOS) {
       const quiere = form[tipo] ?? "";
       if ((guardados.current[tipo] ?? "") === quiere) continue;
       await api.put("/disenos-impresos/asignaciones", {
-        tipo, serieId: ambito === "Serie" ? suId : null, clienteId: ambito === "Cliente" ? suId : null, disenoId: !quiere || quiere === ESTANDAR ? null : quiere, quitar: !quiere,
+        tipo, serieId: ambito === "Serie" ? suId : null, clienteId: ambito === "Cliente" ? suId : null, proveedorId: ambito === "Proveedor" ? suId : null, disenoId: !quiere || quiere === ESTANDAR ? null : quiere, quitar: !quiere,
       });
       guardados.current = { ...guardados.current, [tipo]: quiere };
     }
     editado.current = false;
   }
 
-  return { disenos: disenos ?? [], form, puede, poner, guardar };
+  return { ambito, disenos: disenos ?? [], form, puede, poner, guardar };
 }
 export type EstadoDisenosAsignados = ReturnType<typeof useDisenosAsignados>;
 
@@ -64,10 +66,10 @@ export function CampoDisenoSerie({ estado, documento, id }: { estado: EstadoDise
   );
 }
 
-/** Los diseños de los documentos de un cliente. Sin diseños propios en la empresa no hay nada que elegir. */
-export function SeccionDisenosCliente({ estado, prefijo }: { estado: EstadoDisenosAsignados; prefijo: string }) {
-  const { disenos, form, puede, poner } = estado;
-  const tipos = IMPRESOS.filter((i) => form[i.tipo] || disenos.some((d) => d.tipo === i.tipo));
+/** Los diseños de los documentos de un cliente o de un proveedor. Sin diseños propios en la empresa no hay nada que elegir. */
+export function SeccionDisenos({ estado, prefijo }: { estado: EstadoDisenosAsignados; prefijo: string }) {
+  const { ambito, disenos, form, puede, poner } = estado;
+  const tipos = IMPRESOS.filter((i) => terceroDe(i.tipo) === ambito).filter((i) => form[i.tipo] || disenos.some((d) => d.tipo === i.tipo));
   if (tipos.length === 0) return null;
   return (
     <>

@@ -13,7 +13,7 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
-import { SeccionDisenosCliente, useDisenosAsignados } from "../components/DisenosAsignados";
+import { SeccionDisenos, useDisenosAsignados } from "../components/DisenosAsignados";
 import { CamposConcurso, concursoEscrito, cuerpoConcurso, revisarConcurso, type ConcursoEscrito } from "../components/ConcursoCliente";
 import { FacturadosAEl, SeFacturaA, useFacturadosA } from "../components/SeFacturaA";
 import { PreciosEspeciales } from "../components/PreciosEspeciales";
@@ -708,7 +708,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
             tarifas={maestros.tarifas}
             tarifaFichaId={form.tarifaId}
           />
-          <SeccionDisenosCliente estado={impresos} prefijo="c_emp" />
+          <SeccionDisenos estado={impresos} prefijo="c_emp" />
         </>
       ),
     },

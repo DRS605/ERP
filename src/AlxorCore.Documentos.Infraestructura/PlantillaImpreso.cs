@@ -286,12 +286,15 @@ internal static class PlantillaImpreso
 
     /// <summary>El cliente y, si no es él, a quién se le factura, quién lo recibe y adónde se envía.</summary>
     /// <param name="facturarA">En un pedido, un albarán o un presupuesto, el cliente al que se factura.</param>
-    /// <param name="recibe">En una factura, el nombre del cliente al que se ha entregado.</param>
-    public static void EscribirCliente(ColumnDescriptor col, TextosImpreso t, DestinatarioImpreso cliente, string? envio, DestinatarioImpreso? facturarA = null, string? recibe = null) =>
+    /// <param name="recibe">En una factura, el nombre del cliente al que se ha entregado; en un pedido de compra, el del almacén.</param>
+    /// <param name="rotulo">Quién es. Null = el cliente.</param>
+    /// <param name="rotuloEnvio">Null = «Se envía a» o, con el nombre de quien lo recibe, «Entregado a».</param>
+    public static void EscribirCliente(ColumnDescriptor col, TextosImpreso t, DestinatarioImpreso cliente, string? envio, DestinatarioImpreso? facturarA = null, string? recibe = null, string? rotulo = null,
+        string? rotuloEnvio = null) =>
         col.Item().Row(fila =>
         {
             fila.Spacing(20);
-            fila.RelativeItem().Element(c => EscribirDestinatario(c, t, t["Cliente"], cliente));
+            fila.RelativeItem().Element(c => EscribirDestinatario(c, t, rotulo ?? t["Cliente"], cliente));
             if (facturarA is not null)
             {
                 fila.RelativeItem().Element(c => EscribirDestinatario(c, t, t["Se factura a"], facturarA));
@@ -299,7 +302,7 @@ internal static class PlantillaImpreso
 
             if (!string.IsNullOrWhiteSpace(envio) || recibe is not null)
             {
-                fila.RelativeItem().Element(c => EscribirParte(c, t[recibe is null ? "Se envía a" : "Entregado a"], recibe, t.Domicilio(envio)));
+                fila.RelativeItem().Element(c => EscribirParte(c, rotuloEnvio ?? t[recibe is null ? "Se envía a" : "Entregado a"], recibe, t.Domicilio(envio)));
             }
             else if (facturarA is null)
             {

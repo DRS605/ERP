@@ -37,12 +37,12 @@ En la API, `nombreEnIdiomas` es un objeto por código: `{ "en": "Navel orange", 
   (`Factura.Idioma`, `Factura.Glosario`): una copia dice lo mismo aunque después cambien el catálogo o la ficha. La **rectificativa**, en el que tenga el cliente entonces.
 - **Una copia en español** para la empresa: botón «Imprimir en español» de cada ficha, o `?idioma=es`. Con `?idioma=` se saca en cualquiera de los seis:
   - `GET /presupuestos/{id}/pdf`, `GET /pedidos-venta/{id}/pdf`, `GET /albaranes-venta/{id}/pdf`, `GET /facturas/{id}/pdf`
+- **Pedido de compra**: en el del **proveedor**, el que tenga al imprimirlo (`GET /compras/pedidos/{id}/pdf`, también con `?idioma=`).
 - Al imprimir varios albaranes o facturas de una vez, cada uno va en el suyo.
 - En el **portal**, el cliente descarga los suyos en su idioma.
 
 ## Qué sigue en español
 
-El ticket, la carta de porte y el DeCA, las listas de precios y el catálogo, los listados y las pantallas del portal. Los documentos de compra, cuando se haga el
-idioma del proveedor. Las observaciones y lo que escribe la empresa salen como estén escritos.
+El ticket, la carta de porte y el DeCA, las listas de precios y el catálogo, los listados y las pantallas del portal. Las observaciones y lo que escribe la empresa salen como estén escritos.
 
 Migraciones: `IdiomaDelCliente` (Terceros), `NombreDelArticuloEnIdiomas` (Catálogo), `FormaPagoEnIdiomas` (Organización) e `IdiomaDeLosDocumentos` (Facturación).

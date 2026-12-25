@@ -761,7 +761,7 @@ describe("Ficha de proveedor con pestañas", () => {
     expect(ruta).toBe("/proveedores/p1");
     expect(cuerpo).toMatchObject({ esAcreedor: true, formaPago: "Confirming", nifFiscal: "A58818501" });
     expect(cuerpo).not.toHaveProperty("iban");
-    expect(Object.keys(cuerpo)).toHaveLength(32);
+    expect(Object.keys(cuerpo)).toHaveLength(34);
   });
 
   it("guarda las condiciones de compra, las notas y la parte fiscal", async () => {

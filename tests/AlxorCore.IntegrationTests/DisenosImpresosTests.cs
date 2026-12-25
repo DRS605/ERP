@@ -331,6 +331,15 @@ public sealed class DisenosImpresosTests : IClassFixture<FabricaApiPruebas>
         var email = Ayudas.EmailUnico();
         var invitado = await JsonAsync(c.PostAsJsonAsync("/usuarios/invitar", new { Email = email, Nombre = "Lee", Rol = "solo_lectura" }));
         var lee = await EntrarAsync(email, invitado, empresa);
+
+        // A quien solo lleva las compras le hace falta la lista para elegir el de sus pedidos.
+        email = Ayudas.EmailUnico();
+        var rol = await CrearAsync(c, "/roles", new { Nombre = "Compras", Permisos = new[] { "compra.leer" } });
+        var compra = await EntrarAsync(email, await JsonAsync(c.PostAsJsonAsync("/usuarios/invitar", new { Email = email, Nombre = "Compra", Rol = rol.GetProperty("codigo").GetString() })), empresa);
+        (await LeerAsync(compra, "/disenos-impresos")).EnumerateArray().Should().ContainSingle();
+        (await LeerAsync(compra, "/disenos-impresos/asignaciones")).EnumerateArray().Should().BeEmpty();
+        (await compra.GetAsync($"/facturas/{factura}/pdf")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         (await LeerAsync(lee, "/disenos-impresos")).EnumerateArray().Should().ContainSingle();
         (await PdfAsync(lee, $"/facturas/{factura}/pdf?diseno={diseno}")).Should().Contain("Diseñopropio");
         foreach (var peticion in new[]

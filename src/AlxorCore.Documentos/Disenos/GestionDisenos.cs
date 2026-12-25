@@ -11,9 +11,15 @@ using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Documentos.Disenos;
 
-/// <summary>Qué documentos se imprimen con un diseño. Sin serie ni cliente, los de la empresa.</summary>
+/// <summary>Qué documentos se imprimen con un diseño. Sin serie, cliente ni proveedor, los de la empresa.</summary>
 /// <param name="DisenoId">Null = el estándar.</param>
-public sealed record AsignacionDisenoDto(Guid Id, TipoImpreso Tipo, AmbitoDiseno Ambito, Guid? SerieId, string? Serie, Guid? ClienteId, string? Cliente, Guid? DisenoId, string? Diseno);
+public sealed record AsignacionDisenoDto(Guid Id, TipoImpreso Tipo, AmbitoDiseno Ambito, Guid? SerieId, string? Serie, Guid? ClienteId, string? Cliente, Guid? DisenoId, string? Diseno)
+{
+    /// <summary>En los documentos de compra.</summary>
+    public Guid? ProveedorId { get; init; }
+
+    public string? Proveedor { get; init; }
+}
 
 public sealed record DisenoDto(Guid Id, TipoImpreso Tipo, string Nombre, bool Correcto, int Version, string? CambiadoPor, DateTimeOffset ActualizadoEn, IReadOnlyList<AsignacionDisenoDto> Asignaciones);
 
@@ -33,7 +39,11 @@ public sealed record GuardarDisenoComando(string? Nombre, Diseno Contenido, int 
 /// <param name="ClienteId">Los de un cliente.</param>
 /// <param name="DisenoId">Null = el estándar.</param>
 /// <param name="Quitar">Sin asignación propia: el que corresponda por la serie o por la empresa.</param>
-public sealed record AsignarDisenoComando(TipoImpreso Tipo, Guid? SerieId, Guid? ClienteId, Guid? DisenoId, bool Quitar = false);
+public sealed record AsignarDisenoComando(TipoImpreso Tipo, Guid? SerieId, Guid? ClienteId, Guid? DisenoId, bool Quitar = false)
+{
+    /// <summary>Los de un proveedor, en los documentos de compra.</summary>
+    public Guid? ProveedorId { get; init; }
+}
 
 /// <summary>Un diseño para llevarlo a otra empresa o a otra instalación, con sus imágenes.</summary>
 /// <param name="Formato">Siempre <see cref="Marca"/>.</param>
@@ -48,8 +58,8 @@ public sealed record FicheroDiseno(string Formato, TipoImpreso Tipo, string Nomb
 public sealed record ImagenDeFichero(Guid Id, string Nombre, byte[] Contenido);
 
 /// <summary>Los diseños de impresos de una empresa: alta, cambios, versiones, a qué documentos se aplican, imágenes, y exportarlos e importarlos.</summary>
-public sealed class GestionDisenos(IRepositorioDisenos disenos, IRepositorioSeries series, IConsultaClientes clientes, ICamposPropios campos, SelectorDeDisenos selector, IMotorImpresos motor,
-    IUnidadDeTrabajoOrganizacion unidad, IPermisosUsuario usuario, IReloj reloj)
+public sealed class GestionDisenos(IRepositorioDisenos disenos, IRepositorioSeries series, IConsultaClientes clientes, IConsultaProveedores proveedores, ICamposPropios campos, SelectorDeDisenos selector,
+    IMotorImpresos motor, IUnidadDeTrabajoOrganizacion unidad, IPermisosUsuario usuario, IReloj reloj)
 {
     // --- Consultas
 
@@ -77,9 +87,11 @@ public sealed class GestionDisenos(IRepositorioDisenos disenos, IRepositorioSeri
 
     /// <summary>A qué documentos se aplica cada diseño.</summary>
     /// <param name="clienteId">Solo las de ese cliente.</param>
-    public async Task<IReadOnlyList<AsignacionDisenoDto>> AsignacionesAsync(Guid empresaId, Guid? clienteId = null, CancellationToken ct = default)
+    /// <param name="proveedorId">Solo las de ese proveedor.</param>
+    public async Task<IReadOnlyList<AsignacionDisenoDto>> AsignacionesAsync(Guid empresaId, Guid? clienteId = null, Guid? proveedorId = null, CancellationToken ct = default)
     {
-        var todas = (await disenos.AsignacionesAsync(empresaId, ct: ct).ConfigureAwait(false)).Where(a => clienteId is null || a.ClienteId == clienteId).ToList();
+        var todas = (await disenos.AsignacionesAsync(empresaId, ct: ct).ConfigureAwait(false))
+            .Where(a => (clienteId is null || a.ClienteId == clienteId) && (proveedorId is null || a.ProveedorId == proveedorId)).ToList();
         if (todas.Count == 0)
         {
             return [];
@@ -88,9 +100,13 @@ public sealed class GestionDisenos(IRepositorioDisenos disenos, IRepositorioSeri
         var nombres = (await disenos.ListarAsync(empresaId, ct).ConfigureAwait(false)).ToDictionary(d => d.Id, d => d.Nombre);
         var deSerie = todas.Exists(a => a.SerieId is not null) ? (await series.ListarAsync(empresaId, ct).ConfigureAwait(false)).ToDictionary(s => s.Id, s => s.Prefijo) : [];
         var deCliente = await clientes.NombresAsync(todas.Select(a => a.ClienteId).OfType<Guid>().ToList(), ct).ConfigureAwait(false);
+        var deProveedor = await proveedores.NombresAsync(todas.Select(a => a.ProveedorId).OfType<Guid>().ToList(), ct).ConfigureAwait(false);
         return todas.Select(a => new AsignacionDisenoDto(a.Id, a.Documento.EnImpresos(), a.Ambito, a.SerieId, a.SerieId is { } s ? deSerie.GetValueOrDefault(s) : null,
-                a.ClienteId, a.ClienteId is { } c ? deCliente.GetValueOrDefault(c) : null, a.DisenoId, a.DisenoId is { } d ? nombres.GetValueOrDefault(d) : null))
-            .OrderBy(a => a.Tipo).ThenBy(a => a.Ambito).ThenBy(a => a.Serie ?? a.Cliente, StringComparer.CurrentCultureIgnoreCase).ToList();
+                a.ClienteId, a.ClienteId is { } c ? deCliente.GetValueOrDefault(c) : null, a.DisenoId, a.DisenoId is { } d ? nombres.GetValueOrDefault(d) : null)
+            {
+                ProveedorId = a.ProveedorId, Proveedor = a.ProveedorId is { } p ? deProveedor.GetValueOrDefault(p) : null,
+            })
+            .OrderBy(a => a.Tipo).ThenBy(a => a.Ambito).ThenBy(a => a.Serie ?? a.Cliente ?? a.Proveedor, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
     // --- Alta, cambios y baja
@@ -162,7 +178,7 @@ public sealed class GestionDisenos(IRepositorioDisenos disenos, IRepositorioSeri
 
     // --- A qué documentos se aplica
 
-    /// <summary>Con qué diseño se imprimen los documentos de la empresa, de una serie o de un cliente.</summary>
+    /// <summary>Con qué diseño se imprimen los documentos de la empresa, de una serie, de un cliente o de un proveedor.</summary>
     /// <returns>Null = se ha quitado la asignación.</returns>
     public async Task<Resultado<AsignacionDisenoDto?>> AsignarAsync(Guid empresaId, AsignarDisenoComando comando, CancellationToken ct = default)
     {
@@ -172,12 +188,19 @@ public sealed class GestionDisenos(IRepositorioDisenos disenos, IRepositorioSeri
             return No(Error.Validacion("diseno.documento", "El documento no admite diseños propios."));
         }
 
-        await TurnoAsync(empresaId, ct).ConfigureAwait(false);
         var documento = comando.Tipo.EnSeries();
-        var tenia = (await disenos.AsignacionesAsync(empresaId, documento, ct).ConfigureAwait(false)).FirstOrDefault(a => a.SerieId == comando.SerieId && a.ClienteId == comando.ClienteId);
+        var deCompra = DocumentosDeSerie.De(documento).DeCompra;
+        if ((deCompra ? comando.ClienteId : comando.ProveedorId) is not null)
+        {
+            return No(Error.Validacion("diseno.asignacion", $"El diseño de {DocumentosDeSerie.De(documento).EnPlural} se asigna por {(deCompra ? "proveedor" : "cliente")}."));
+        }
+
+        await TurnoAsync(empresaId, ct).ConfigureAwait(false);
+        var tenia = (await disenos.AsignacionesAsync(empresaId, documento, ct).ConfigureAwait(false))
+            .FirstOrDefault(a => a.SerieId == comando.SerieId && a.ClienteId == comando.ClienteId && a.ProveedorId == comando.ProveedorId);
 
         // Para la empresa, imprimir con el estándar es lo mismo que no tener ninguno.
-        if (comando.Quitar || comando is { DisenoId: null, SerieId: null, ClienteId: null })
+        if (comando.Quitar || comando is { DisenoId: null, SerieId: null, ClienteId: null, ProveedorId: null })
         {
             if (tenia is not null)
             {
@@ -225,7 +248,12 @@ public sealed class GestionDisenos(IRepositorioDisenos disenos, IRepositorioSeri
                 return No(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
             }
 
-            var nueva = AsignacionDiseno.Crear(empresaId, documento, serie, comando.ClienteId, diseno, reloj);
+            if (comando.ProveedorId is { } proveedorId && await proveedores.ObtenerAsync(proveedorId, ct).ConfigureAwait(false) is null)
+            {
+                return No(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
+            }
+
+            var nueva = AsignacionDiseno.Crear(empresaId, documento, serie, comando.ClienteId ?? comando.ProveedorId, diseno, reloj);
             if (nueva.EsFallo)
             {
                 return No(nueva.Error);

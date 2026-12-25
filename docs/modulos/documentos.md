@@ -115,12 +115,13 @@ después, mientras quede algo por facturar, junto con los bultos, el peso y las 
 
 - **Con `{ "email": "..." }`:** se envía a lo escrito, uno o varios separados por comas, después de
   validarlos.
-- **Sin email (o sin cuerpo):** se envía a los emails que la ficha del cliente recomienda para ese
+- **Sin email (o sin cuerpo):** se envía a los emails que la ficha del cliente (o la del proveedor) recomienda para ese
   documento. `GET /…/destinatarios` los lista (ver *Contacto del tercero* en `terceros.md`).
 
 El envío es **real por
 SMTP** cuando hay configuración (sección `Correo`); si no la hay, se usa un **stub** que registra en el
-log. Ambos comparten el puerto `IServicioCorreo`, así que el resto del sistema no cambia.
+log. Ambos comparten el puerto `IServicioCorreo`, así que el resto del sistema no cambia. Si el servidor de correo rechaza el
+envío o no contesta, la respuesta es **502** `correo.no_enviado` con lo que ha dicho, y el documento no queda como enviado.
 
 Configuración (sección `Correo`, p. ej. en `appsettings`/variables de entorno):
 
@@ -143,6 +144,7 @@ Implementado con `System.Net.Mail` (sin dependencias externas).
 | `GET` | `/presupuestos/{id}/pdf` · `POST /…/enviar` | `factura.leer` | PDF / correo del presupuesto. |
 | `GET` | `/pedidos-venta/{id}/pdf` · `POST /…/enviar` | `factura.leer` | PDF / correo del pedido de venta. |
 | `GET` | `/albaranes-venta/{id}/pdf?valorado=` · `POST /…/enviar` | `factura.leer` | PDF / correo del albarán, con precios o sin ellos según su cliente o lo que se pida. |
+| `GET` | `/compras/pedidos/{id}/pdf` · `POST /…/enviar` | `compra.leer` · `compra.gestionar` | PDF / correo del pedido de compra: ver `compras.md`. |
 | `PUT` | `/empresas/actual/plantilla` | permiso `empresa.ajustes` | Configura la plantilla (logo, color, contacto, pie). |
 
 ## Puertos

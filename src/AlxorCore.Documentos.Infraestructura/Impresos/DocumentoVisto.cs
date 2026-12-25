@@ -36,13 +36,20 @@ internal sealed class DocumentoVisto : IDatosFormula
 
     public TituloImpreso Titulo { get; }
 
+    /// <summary>A quién se dirige: el cliente o, en un documento de compra, el proveedor.</summary>
     public DestinatarioImpreso Cliente { get; }
+
+    /// <summary>El rótulo de a quién se dirige. Null = «Cliente».</summary>
+    public string? EtiquetaCliente { get; init; }
+
+    /// <summary>El rótulo de dónde se entrega. Null = «Se envía a» o «Entregado a».</summary>
+    public string? EtiquetaEnvio { get; init; }
 
     public DestinatarioImpreso? FacturarA { get; init; }
 
     public string? Envio { get; init; }
 
-    /// <summary>En una factura, el nombre del cliente al que se ha entregado.</summary>
+    /// <summary>En una factura, el nombre del cliente al que se ha entregado; en un pedido de compra, el del almacén.</summary>
     public string? Recibe { get; init; }
 
     public QrImpreso? Qr { get; init; }

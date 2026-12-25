@@ -1,3 +1,4 @@
+using AlxorCore.Documentos.Aplicacion;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -6,7 +7,7 @@ namespace AlxorCore.Api.Comun;
 
 /// <summary>
 /// Convierte lo que nadie ha previsto en una respuesta que se entiende: lo que dos personas han guardado a la vez (409), que la base de datos
-/// no contesta (503) y lo demás (500), con la referencia con la que se encuentra en el registro.
+/// no contesta (503), que el correo no ha salido (502) y lo demás (500), con la referencia con la que se encuentra en el registro.
 /// </summary>
 public sealed class MiddlewareErrores
 {
@@ -69,6 +70,8 @@ public sealed class MiddlewareErrores
                 case NpgsqlException and not PostgresException:
                 case PostgresException { SqlState: PostgresErrorCodes.TooManyConnections or PostgresErrorCodes.AdminShutdown or PostgresErrorCodes.CannotConnectNow }:
                     return (StatusCodes.Status503ServiceUnavailable, "servidor.ocupado", "La base de datos no contesta. Espera un momento y vuelve a intentarlo.");
+                case System.Net.Mail.SmtpException:
+                    return (StatusCodes.Status502BadGateway, CompositorCorreo.NoEnviado.Codigo, CompositorCorreo.NoEnviado.Mensaje);
                 default:
                     break;
             }

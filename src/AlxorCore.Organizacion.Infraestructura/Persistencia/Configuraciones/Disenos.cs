@@ -57,6 +57,7 @@ internal sealed class ConfiguracionAsignacionDiseno : IEntityTypeConfiguration<A
         builder.Property(a => a.Ambito).HasColumnName("ambito").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(a => a.SerieId).HasColumnName("serie_id");
         builder.Property(a => a.ClienteId).HasColumnName("cliente_id");
+        builder.Property(a => a.ProveedorId).HasColumnName("proveedor_id");
         builder.Property(a => a.DisenoId).HasColumnName("diseno_id");
         builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
 
@@ -68,6 +69,7 @@ internal sealed class ConfiguracionAsignacionDiseno : IEntityTypeConfiguration<A
         builder.HasIndex(a => new { a.EmpresaId, a.Documento }).IsUnique().HasFilter("ambito = 'Empresa'").HasDatabaseName("ux_asignacion_diseno_empresa");
         builder.HasIndex(a => new { a.EmpresaId, a.Documento, a.SerieId }).IsUnique().HasFilter("serie_id IS NOT NULL").HasDatabaseName("ux_asignacion_diseno_serie");
         builder.HasIndex(a => new { a.EmpresaId, a.Documento, a.ClienteId }).IsUnique().HasFilter("cliente_id IS NOT NULL").HasDatabaseName("ux_asignacion_diseno_cliente");
+        builder.HasIndex(a => new { a.EmpresaId, a.Documento, a.ProveedorId }).IsUnique().HasFilter("proveedor_id IS NOT NULL").HasDatabaseName("ux_asignacion_diseno_proveedor");
         builder.Ignore(a => a.EventosDominio);
     }
 }

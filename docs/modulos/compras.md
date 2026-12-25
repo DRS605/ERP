@@ -114,6 +114,14 @@ esperando sus artículos, no sus servicios.
 **Envío.** `/marcar-enviado` anota cuándo, por dónde (`Email`, `Telefono`, `WhatsApp`, `Web`, `Comercial`, `Otra`) y a quién. Si después cambia algo
 que ve el proveedor, `CambiadoTrasEnviar` lo dice y el pedido vuelve a la lista de los pendientes de enviar.
 
+**Impreso.** Sale en el idioma del proveedor, con sus referencias de los artículos, la unidad en la que se pide, los dos descuentos, los impuestos, cuándo y dónde se
+entrega (si las líneas van a varios almacenes, agrupadas por el suyo, con su domicilio) y el ruego de que indique el número en su albarán y en su factura. Las notas
+internas no salen. Uno en borrador, pendiente de aprobación o cancelado lo dice arriba, y uno cambiado después de enviarlo dice a cuál sustituye. El diseño se puede
+cambiar y asignar a un proveedor: ver [`disenos-impresos.md`](disenos-impresos.md).
+
+**Correo.** Solo de uno confirmado (`pedido.sin_confirmar`), a los emails de pedidos de la ficha del proveedor o a los que se escriban, y queda anotado como enviado. Si
+alguien lo cambia mientras se manda, sigue saliendo como cambiado. En una lista de hasta 100, el que falla no detiene a los demás y la respuesta dice por qué.
+
 **Divisa.** La de la ficha del proveedor, con el cambio del día o el acordado (`cambioPactado`). El almacén, la contabilidad, la factura, la aprobación y los
 listados van en euros. Los precios de compra nuevos solo pasan a las condiciones del proveedor si están en la misma divisa que el pedido.
 
@@ -176,6 +184,11 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `POST` | `/compras/pedidos/{id}/cerrar-pendiente` | `compra.gestionar` | Cierra lo que no se va a recibir (`lineaIds`, `motivo`). |
 | `POST` | `/compras/pedidos/{id}/reabrir` | `compra.gestionar` | Vuelve a esperar lo cerrado (`lineaIds`). |
 | `POST` `DELETE` | `/compras/pedidos/{id}/marcar-enviado` | `compra.gestionar` | Anota o quita el envío al proveedor (`via`, `destinatario`). |
+| `GET` | `/compras/pedidos/{id}/pdf` | `compra.leer` | El impreso (`idioma`, `diseno`). |
+| `POST` | `/compras/pedidos/impresion` | `compra.leer` | Varios en un PDF (`ids`, hasta 300; `diseno`). |
+| `GET` | `/compras/pedidos/{id}/destinatarios` | `compra.leer` | A quién se enviaría. |
+| `POST` | `/compras/pedidos/{id}/enviar` | `compra.gestionar` | Lo manda por correo y lo anota (`email` opcional). |
+| `POST` | `/compras/pedidos/enviar` | `compra.gestionar` | Manda varios (`ids`, hasta 100): a quién ha ido cada uno o por qué no. |
 | `GET` | `/compras/pedidos/{id}/albaranes` | `compra.leer` | Albaranes del pedido. |
 | `GET` | `/compras/precio` | `compra.leer` | A cuánto se pide un artículo: `productoId` y, opcionales, `proveedorId`, `unidad`, `cantidad`, `fecha`, `divisa` y `cambio`. |
 | `POST` | `/compras/pedidos` | `compra.gestionar` | Crea un pedido (opcional `solicitudOrigenId`) y, con `confirmar`, lo confirma. **201** |
@@ -276,6 +289,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   almacén, que cae en la ubicación por defecto del proveedor (no en la general).
   `PedidoCompraCompletoEndpointsTests` (C1) recorre el pedido entero: propuesta del proveedor, IVA por línea, cambios, cierre, varios
   almacenes, dólares, envío, lista y aprobación.
+  `ImpresoPedidoCompraTests` (C1) lee el PDF real y el correo: idioma, varios almacenes, varios a la vez, el servidor que falla y el diseño de un proveedor.
   `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
   gasto deja el pedido otra vez pendiente de facturar.
 

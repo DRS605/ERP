@@ -16,6 +16,7 @@ public sealed class ImpresosTests
     private static readonly IReadOnlyList<CampoPropio> Propios =
     [
         new("cliente", "num_socio", "Número de socio", FormatoValor.Texto), new("articulo", "alta", "Alta en catálogo", FormatoValor.Fecha), new("factura", "obra", "Obra", FormatoValor.Texto),
+        new("proveedor", "zona", "Zona de compra", FormatoValor.Texto),
     ];
 
     private readonly Avisos _avisos = new();
@@ -24,7 +25,7 @@ public sealed class ImpresosTests
 
     public static TheoryData<TipoImpreso> Tipos => new(Enum.GetValues<TipoImpreso>());
 
-    private MotorImpresos Motor => new(new ImpresorDeVenta(new RelojFijo(), _avisos), new RelojFijo());
+    private MotorImpresos Motor => new(new ImpresorDeDocumentos(new RelojFijo(), _avisos), new RelojFijo());
 
     private static AjusteImpreso Con(Diseno diseno, IReadOnlyDictionary<Guid, byte[]>? imagenes = null) => new("Propio", diseno, imagenes ?? SinImagenes, DatosDeApoyo.Ninguno with { CamposPropios = Propios });
 
@@ -261,6 +262,41 @@ public sealed class ImpresosTests
         Linea("{Linea.Articulo.Campo.alta}").Should().Be("10/03/2026 /  / 10/03/2026 / 10/03/2026 / ");
         lector.Cumple("Total > 500").Should().BeTrue();
         lector.Cumple("Total > 5000").Should().BeFalse();
+    }
+
+    [Fact]
+    public void Un_pedido_de_compra_se_dirige_al_proveedor_y_dice_donde_se_entrega_cada_linea()
+    {
+        var motor = Motor;
+        var visto = MotorImpresos.Ver(motor.Ejemplo(TipoImpreso.PedidoCompra, EjemplosDeImpreso.Empresa), Con(motor.Estandar(TipoImpreso.PedidoCompra)));
+        var lector = new LectorDeDiseno(visto, Propios, new Dictionary<string, IReadOnlyDictionary<string, string>>(), new DateOnly(2026, 3, 12));
+        List<string> Lineas(string texto) => visto.FilasDe("Linea").Select(f => lector.Escribir(texto, f, "Linea")).ToList();
+
+        (visto.EtiquetaCliente, visto.EtiquetaEnvio, visto.Recibe).Should().Be(("Proveedor", "Entregar en", "Almacén central"));
+        lector.Escribir("{Proveedor.Nombre} · {Proveedor.Codigo} · {Proveedor.Campo.zona} · {Comprador}").Should().Be("Cooperativa Ejemplo · 400012 · Zona de compra · Marta Sanz");
+        Lineas("{UNIR(\" \"; Linea.Cantidad; Linea.Unidad)}").Should().Equal("20 caja", "120 ud", "12 ud");
+        Lineas("{UNIR(\" + \"; Linea.Descuento; Linea.Descuento2)}").Should().Equal("10% + 5%", "", "");
+        Lineas("{Linea.PrecioNeto}")[0].Should().Be("82,08");
+        Lineas("{Linea.Detalle}").Should().Equal("", "Entregar el 17/03/2026", "Cantidad pedida: 15. Cantidad cancelada: 3.");
+        Lineas("{Linea.LugarEntrega}").Should().Equal("Entregar en: Almacén central · Polígono Industrial Norte, nave 7 · 44002 Teruel", "Entregar en: Almacén central · Polígono Industrial Norte, nave 7 · 44002 Teruel",
+            "Entregar en: Almacén de Valencia · Calle del Puerto 8 · 46024 Valencia");
+        visto.Total.Should().Be(2534.9m);
+        motor.Campos(TipoImpreso.PedidoCompra, Propios).Select(c => c.Campo.Clave).Should().Contain("Proveedor.Campo.zona").And.NotContain(c => c.StartsWith("Cliente."));
+        motor.Campos(TipoImpreso.PedidoVenta, Propios).Select(c => c.Campo.Clave).Should().Contain("Cliente.Campo.num_socio").And.NotContain(c => c.StartsWith("Proveedor."));
+    }
+
+    [Theory]
+    [InlineData("Borrador", null, "Borrador, sin confirmar")]
+    [InlineData("PendienteAprobacion", null, "Pendiente de aprobación")]
+    [InlineData("Cancelado", "Cancelado", null)]
+    [InlineData("Confirmado", null, "Sustituye al enviado el 04/03/2026")]
+    public void Un_pedido_de_compra_dice_si_no_esta_en_firme_o_si_sustituye_a_otro(string estado, string? sello, string? nota)
+    {
+        var ejemplo = Motor.Ejemplo(TipoImpreso.PedidoCompra, EjemplosDeImpreso.Empresa);
+        var impreso = (PedidoCompraImpreso)ejemplo.Documento;
+        var titulo = MotorImpresos.Ver(DocumentoParaVer.De(impreso with { Pedido = impreso.Pedido with { Estado = estado }, SustituyeAlDel = new DateOnly(2026, 3, 4) }, ejemplo.Emisor), null).Titulo;
+        titulo.Anulado.Should().Be(sello);
+        titulo.Notas.Should().Equal(nota is null ? [] : [nota]);
     }
 
     private static Diseno Cambiar(Diseno diseno, string id, Func<Elemento, Elemento?> como)

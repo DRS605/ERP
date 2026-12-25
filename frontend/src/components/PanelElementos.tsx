@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { porGrupos, useContextoDiseno } from "../lib/contextoDiseno";
-import { ELEMENTOS, PARTES, nombreDeElemento, type Diseno, type Parte, type Reparo, type TipoElemento } from "../lib/disenosImpresos";
+import { ELEMENTOS, PARTES, nombreDeElemento, nombreDeTipo, type Diseno, type Parte, type Reparo, type TipoElemento } from "../lib/disenosImpresos";
 import type { Arrastrado } from "../lib/soltarEnPagina";
 import { normalizar } from "../lib/tabla";
 
@@ -15,14 +15,14 @@ export function CatalogoElementos({ onArrastrar, onAnadir }: PropsCatalogo) {
       onDragStart={(e) => { e.dataTransfer.effectAllowed = "copy"; e.dataTransfer.setData("text/plain", nombre); onArrastrar(que); }} onDragEnd={() => onArrastrar(null)}>{nombre}</button>
   );
   const busca = normalizar(filtro);
-  const elementos = porGrupos(definicion.elementos.filter((t) => ELEMENTOS[t] && (!busca || normalizar(ELEMENTOS[t].nombre).includes(busca))), (t) => ELEMENTOS[t].grupo);
+  const elementos = porGrupos(definicion.elementos.filter((t) => ELEMENTOS[t] && (!busca || normalizar(nombreDeTipo(t, definicion.tipo)).includes(busca))), (t) => ELEMENTOS[t].grupo);
   const campos = porGrupos(definicion.campos.filter((c) => !c.campo.fila && (!busca || [c.campo.nombre, c.campo.clave, c.grupo].some((x) => normalizar(x).includes(busca)))), (c) => c.grupo);
   const ORDEN = ["Contenido", "Documento", "Composición"];
   return (
     <div className="catalogo-elementos">
       <input type="search" aria-label="Buscar un elemento o un campo" placeholder="Buscar" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
       {elementos.sort(([a], [b]) => ORDEN.indexOf(a) - ORDEN.indexOf(b)).map(([grupo, tipos]) => (
-        <section key={grupo} aria-label={grupo}><h4>{grupo}</h4>{tipos.map((t: TipoElemento) => pieza(t, ELEMENTOS[t].nombre, { que: "nuevo", tipo: t }))}</section>
+        <section key={grupo} aria-label={grupo}><h4>{grupo}</h4>{tipos.map((t: TipoElemento) => pieza(t, nombreDeTipo(t, definicion.tipo), { que: "nuevo", tipo: t }))}</section>
       ))}
       {campos.length > 0 && <h3 className="seccion-ficha">Campos</h3>}
       {campos.map(([grupo, suyos]) => (

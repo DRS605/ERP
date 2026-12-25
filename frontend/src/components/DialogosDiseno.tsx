@@ -14,13 +14,14 @@ const mensaje = (e: unknown) => (e instanceof Error ? e.message : "No se ha podi
 
 // ---------------------------------------------------------------------------- El documento de muestra
 
-interface DocumentoEnLista { id: string; numeroCompleto: string; clienteNombre: string; fecha?: string; fechaEmision?: string }
+interface DocumentoEnLista { id: string; numeroCompleto: string; clienteNombre?: string; proveedorNombre?: string; fecha?: string; fechaEmision?: string }
 const LISTAS: Record<TipoImpreso, { ruta: string; en: string }> = {
   Presupuesto: { ruta: "/presupuestos/lista", en: "presupuestos" },
   PedidoVenta: { ruta: "/pedidos-venta/lista", en: "pedidos" },
   AlbaranVenta: { ruta: "/albaranes-venta", en: "albaranes" },
   Factura: { ruta: "/facturas/lista", en: "facturas" },
   DevolucionVenta: { ruta: "/devoluciones-venta", en: "devoluciones" },
+  PedidoCompra: { ruta: "/compras/pedidos/lista", en: "pedidos" },
 };
 
 /** Con qué documento de la empresa se ve el diseño: los últimos, o los que coincidan con lo que se busca. */
@@ -44,8 +45,8 @@ export function ElegirMuestra({ tipo, onElegir, onCerrar }: { tipo: TipoImpreso;
       <div className="elegir-muestra" role="group" aria-label={impreso(tipo).nombre}>
         <button type="button" onClick={() => onElegir(DE_EJEMPLO)}><strong>{DE_EJEMPLO.nombre}</strong></button>
         {lista?.map((d) => (
-          <button key={d.id} type="button" onClick={() => onElegir({ documentoId: d.id, nombre: `${d.numeroCompleto} · ${d.clienteNombre}` })}>
-            <strong className="mono">{d.numeroCompleto}</strong><span>{d.clienteNombre}</span><span className="dato-menor">{fecha(d.fechaEmision ?? d.fecha)}</span>
+          <button key={d.id} type="button" onClick={() => onElegir({ documentoId: d.id, nombre: `${d.numeroCompleto} · ${d.clienteNombre ?? d.proveedorNombre}` })}>
+            <strong className="mono">{d.numeroCompleto}</strong><span>{d.clienteNombre ?? d.proveedorNombre}</span><span className="dato-menor">{fecha(d.fechaEmision ?? d.fecha)}</span>
           </button>
         ))}
         {lista?.length === 0 && <p className="vacio-ficha">Sin documentos.</p>}

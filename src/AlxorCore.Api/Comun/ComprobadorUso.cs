@@ -53,6 +53,7 @@ public static class ReferenciasRegistros
                 ("gastos.gasto.proveedor_id", "facturas de gasto"),
                 ("recepcion.factura_recibida.proveedor_id", "facturas recibidas"),
                 ("compras.pedido_compra.proveedor_id", "pedidos de compra"),
+                ("organizacion.asignacion_diseno.proveedor_id", "un diseño de impreso asignado"),
                 ("facturacion.linea_factura.acreedor_id", "conceptos de facturas de los que es acreedor"),
                 ("facturacion.suplido_factura.acreedor_id", "suplidos de facturas de los que es acreedor"),
                 ("facturacion.linea_cargo_albaran_venta.acreedor_id", "conceptos de albaranes de venta de los que es acreedor"),

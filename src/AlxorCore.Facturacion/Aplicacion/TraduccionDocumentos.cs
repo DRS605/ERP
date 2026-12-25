@@ -79,6 +79,10 @@ public sealed class TraduccionDocumentos
         return g.EstaVacio ? documento : documento with { Lineas = documento.Lineas.Select(l => l with { Descripcion = g.Descripcion(l.ProductoId, l.Descripcion) }).ToList() };
     }
 
+    /// <summary>Para un documento de otro módulo: cómo se llaman en ese idioma sus artículos y sus demás textos, como la forma de pago.</summary>
+    public Task<GlosarioDocumento> GlosarioAsync(Guid empresaId, string? idioma, IEnumerable<Guid?> articulos, IEnumerable<string?> textos, CancellationToken ct = default) =>
+        GlosarioAsync(empresaId, idioma, articulos.Select(a => (a, (KitDeLinea?)null)), textos, ct);
+
     /// <summary>La factura en un idioma: si es el suyo, con los nombres que llevaba al emitirse; si no, con los que hay ahora en el catálogo.</summary>
     public async Task<FacturaDto> EnAsync(Guid empresaId, FacturaDto documento, string? idioma, CancellationToken ct = default)
     {

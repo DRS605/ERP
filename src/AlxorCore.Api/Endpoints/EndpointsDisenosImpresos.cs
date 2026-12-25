@@ -24,7 +24,7 @@ public static class EndpointsDisenosImpresos
 
         disenos.MapGet("", async (IContextoEmpresa c, GestionDisenos caso, CancellationToken ct) =>
                 c.EmpresaId is { } e ? Results.Ok(await caso.ListarAsync(e, ct).ConfigureAwait(false)) : SinEmpresa())
-            .WithSummary("Los diseños de la empresa y a qué documentos se aplica cada uno.").RequierePermiso(Permisos.FacturaLeer);
+            .WithSummary("Los diseños de la empresa y a qué documentos se aplica cada uno.").RequiereAlgunPermiso(Permisos.FacturaLeer, Permisos.CompraLeer);
         disenos.MapGet("/definicion/{tipo}", async (TipoImpreso tipo, IContextoEmpresa c, VistaPreviaDeDisenos caso, CancellationToken ct) =>
                 c.EmpresaId is { } e ? Results.Ok(await caso.DefinirAsync(e, tipo, ct).ConfigureAwait(false)) : SinEmpresa())
             .WithSummary("Con qué se diseña un documento: elementos, campos, tablas, funciones y el diseño estándar.").RequierePermiso(Permisos.ImpresoDisenar);
@@ -71,9 +71,9 @@ public static class EndpointsDisenosImpresos
             })
             .WithSummary("Da de alta el diseño de un fichero exportado.").RequierePermiso(Permisos.ImpresoDisenar);
 
-        disenos.MapGet("/asignaciones", async (Guid? clienteId, IContextoEmpresa c, GestionDisenos caso, CancellationToken ct) =>
-                c.EmpresaId is { } e ? Results.Ok(await caso.AsignacionesAsync(e, clienteId, ct).ConfigureAwait(false)) : SinEmpresa())
-            .WithSummary("Con qué diseño se imprimen los documentos de la empresa, de cada serie y de cada cliente.").RequierePermiso(Permisos.FacturaLeer);
+        disenos.MapGet("/asignaciones", async (Guid? clienteId, Guid? proveedorId, IContextoEmpresa c, GestionDisenos caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? Results.Ok(await caso.AsignacionesAsync(e, clienteId, proveedorId, ct).ConfigureAwait(false)) : SinEmpresa())
+            .WithSummary("Con qué diseño se imprimen los documentos de la empresa, de cada serie, de cada cliente y de cada proveedor.").RequiereAlgunPermiso(Permisos.FacturaLeer, Permisos.CompraLeer);
         disenos.MapPut("/asignaciones", async (AsignarDisenoComando d, IContextoEmpresa c, GestionDisenos caso, CancellationToken ct) =>
             {
                 if (c.EmpresaId is not { } e)
@@ -84,7 +84,7 @@ public static class EndpointsDisenosImpresos
                 var asignada = await caso.AsignarAsync(e, d, ct).ConfigureAwait(false);
                 return asignada.EsFallo ? ResultadosHttp.AProblema(asignada.Error) : asignada.Valor is { } suya ? Results.Ok(suya) : Results.NoContent();
             })
-            .WithSummary("Asigna un diseño a los documentos de la empresa, de una serie o de un cliente, o retira la asignación (204).").RequierePermiso(Permisos.ImpresoDisenar);
+            .WithSummary("Asigna un diseño a los documentos de la empresa, de una serie, de un cliente o de un proveedor, o retira la asignación (204).").RequierePermiso(Permisos.ImpresoDisenar);
 
         disenos.MapGet("/imagenes", async (IContextoEmpresa c, GestionDisenos caso, CancellationToken ct) =>
                 c.EmpresaId is { } e ? Results.Ok(await caso.ImagenesAsync(e, ct).ConfigureAwait(false)) : SinEmpresa())

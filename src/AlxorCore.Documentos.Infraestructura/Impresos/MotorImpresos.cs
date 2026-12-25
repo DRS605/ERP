@@ -12,7 +12,7 @@ using QuestPDF.Infrastructure;
 namespace AlxorCore.Documentos.Infraestructura.Impresos;
 
 /// <summary>El motor de impresos sobre QuestPDF.</summary>
-internal sealed class MotorImpresos(ImpresorDeVenta impresor, IReloj reloj) : IMotorImpresos
+internal sealed class MotorImpresos(ImpresorDeDocumentos impresor, IReloj reloj) : IMotorImpresos
 {
     public Diseno Estandar(TipoImpreso tipo) => DisenosEstandar.De(tipo);
 
@@ -126,11 +126,12 @@ internal sealed class MotorImpresos(ImpresorDeVenta impresor, IReloj reloj) : IM
         ajuste = d.EsEjemplo && ajuste is not null ? ajuste with { Apoyo = EjemplosDeImpreso.Fichas(ajuste.Apoyo.CamposPropios) } : ajuste;
         return d.Documento switch
         {
-            PresupuestoImpreso presupuesto => VistasDeVenta.De(presupuesto with { Ajuste = ajuste }, d.Emisor),
-            PedidoImpreso pedido => VistasDeVenta.De(pedido with { Ajuste = ajuste }, d.Emisor),
-            AlbaranImpreso albaran => VistasDeVenta.De(albaran with { Ajuste = ajuste }, d.Emisor),
-            FacturaDto factura => VistasDeVenta.De(factura, d.Emisor, ajuste),
-            DevolucionImpresa devolucion => VistasDeVenta.De(devolucion with { Ajuste = ajuste }, d.Emisor),
+            PresupuestoImpreso presupuesto => VistasDeDocumentos.De(presupuesto with { Ajuste = ajuste }, d.Emisor),
+            PedidoImpreso pedido => VistasDeDocumentos.De(pedido with { Ajuste = ajuste }, d.Emisor),
+            AlbaranImpreso albaran => VistasDeDocumentos.De(albaran with { Ajuste = ajuste }, d.Emisor),
+            FacturaDto factura => VistasDeDocumentos.De(factura, d.Emisor, ajuste),
+            DevolucionImpresa devolucion => VistasDeDocumentos.De(devolucion with { Ajuste = ajuste }, d.Emisor),
+            PedidoCompraImpreso compra => VistasDeDocumentos.De(compra with { Ajuste = ajuste }, d.Emisor),
             _ => throw new ArgumentOutOfRangeException(nameof(d), d.Tipo, null),
         };
     }

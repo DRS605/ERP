@@ -169,8 +169,12 @@ export interface Proveedor {
   transportistaHabitualId?: string | null;
   /** Días que tarda en servir desde el pedido. */
   plazoEntregaDias?: number | null;
-  /** Importe mínimo que admite por pedido (null = sin mínimo). */
+  /** Importe mínimo que admite por pedido, en su divisa (null = sin mínimo). */
   pedidoMinimo?: number | null;
+  /** En la que factura (null = euros). */
+  divisa?: string | null;
+  /** El de los documentos que se le envían (null = español). */
+  idioma?: string | null;
   /** Texto que se propone en las observaciones de los pedidos que se le hacen. */
   observacionesDocumentos?: string | null;
   /** Notas internas de la ficha. */

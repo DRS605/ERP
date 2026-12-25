@@ -122,6 +122,9 @@ public static class ComposicionCorreo
 /// </summary>
 public sealed class CompositorCorreo
 {
+    /// <summary>El servidor de correo no lo ha admitido.</summary>
+    public static readonly Error NoEnviado = Error.Conflicto("correo.no_enviado", "El servidor de correo no ha admitido el envío. Comprueba la dirección y la configuración del correo saliente.");
+
     private readonly IServicioCorreo _correo;
     private readonly AlxorCore.Nucleo.Aplicacion.IAjustes _ajustes;
     private readonly IConsultaEmpresas _empresas;

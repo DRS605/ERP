@@ -256,13 +256,29 @@ describe("diseño de impresos", () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Asignación" }));
     fireEvent.change(await screen.findByLabelText("Facturas"), { target: { value: ID } });
-    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/disenos-impresos/asignaciones", { tipo: "Factura", serieId: null, clienteId: null, disenoId: ID, quitar: false }));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/disenos-impresos/asignaciones", { tipo: "Factura", serieId: null, clienteId: null, proveedorId: null, disenoId: ID, quitar: false }));
     fireEvent.change(screen.getByLabelText("Diseño"), { target: { value: "estandar" } });
     expect(within(screen.getByLabelText("Serie")).getAllByRole("option").map((o) => o.textContent)).toHaveLength(2);
     fireEvent.change(screen.getByLabelText("Serie"), { target: { value: "s1" } });
-    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/disenos-impresos/asignaciones", { tipo: "Factura", serieId: "s1", clienteId: null, disenoId: null, quitar: false }));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/disenos-impresos/asignaciones", { tipo: "Factura", serieId: "s1", clienteId: null, proveedorId: null, disenoId: null, quitar: false }));
     fireEvent.click(screen.getByRole("button", { name: "Quitar la asignación de Bar La Plaza" }));
-    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/disenos-impresos/asignaciones", { tipo: "Factura", serieId: null, clienteId: "c1", disenoId: null, quitar: true }));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/disenos-impresos/asignaciones", { tipo: "Factura", serieId: null, clienteId: "c1", proveedorId: null, disenoId: null, quitar: true }));
+  });
+
+  it("los de compra se asignan por proveedor", async () => {
+    disenos = [resumen({ tipo: "PedidoCompra", nombre: "Sin precios" })];
+    get.mockImplementation((r: string) => Promise.resolve(r === "/disenos-impresos" ? disenos : r.startsWith("/proveedores/buscar") ? { elementos: [{ id: "p1", codigo: "400012", nombre: "Semillas del Sur" }] }
+      : r === "/disenos-impresos/asignaciones" ? [{ ...asignada("Empresa"), id: "as-p", tipo: "PedidoCompra", ambito: "Proveedor", proveedorId: "p2", proveedor: "Plásticos Marín", disenoId: null }] : []));
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Asignación" }));
+    expect(await screen.findByRole("button", { name: "Plásticos Marín" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Documento"), { target: { value: "PedidoCompra" } });
+    fireEvent.change(screen.getByLabelText("Diseño"), { target: { value: ID } });
+    expect(within(screen.getByLabelText("Ámbito")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Serie", "Proveedor"]);
+    fireEvent.change(screen.getByLabelText("Ámbito"), { target: { value: "Proveedor" } });
+    fireEvent.change(screen.getByLabelText("Proveedor"), { target: { value: "semi" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: "400012 Semillas del Sur" }));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/disenos-impresos/asignaciones", { tipo: "PedidoCompra", serieId: null, clienteId: null, proveedorId: "p1", disenoId: ID, quitar: false }));
   });
 
   it("sin permiso solo se ve la lista", async () => {

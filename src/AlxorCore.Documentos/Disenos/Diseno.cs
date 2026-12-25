@@ -15,6 +15,8 @@ public enum TipoImpreso
     Factura = 4,
 
     DevolucionVenta = 5,
+
+    PedidoCompra = 6,
 }
 
 public enum TamanoHoja

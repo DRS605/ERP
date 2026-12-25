@@ -6,10 +6,10 @@ using AlxorCore.Personalizacion.Dominio;
 
 namespace AlxorCore.Api.Comun;
 
-/// <summary>Los campos personalizados de la empresa que se pueden imprimir: los de la factura, los de su cliente y los de sus artículos.</summary>
+/// <summary>Los campos personalizados de la empresa que se pueden imprimir: los de la factura, los de su cliente o su proveedor y los de sus artículos.</summary>
 internal sealed class CamposPropiosDeImpresos(IRepositorioPersonalizacion personalizacion) : ICamposPropios
 {
-    private static readonly string[] Entidades = ["factura", "cliente", "articulo"];
+    private static readonly string[] Entidades = ["factura", "cliente", "proveedor", "articulo"];
 
     public async Task<IReadOnlyList<CampoPropio>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
         (await personalizacion.ListarCamposAsync(empresaId, null, soloActivos: true, ct).ConfigureAwait(false)).Where(c => Entidades.Contains(c.Entidad))

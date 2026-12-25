@@ -5,7 +5,7 @@ using AlxorCore.Nucleo.Tiempo;
 namespace AlxorCore.Organizacion.Dominio;
 
 /// <summary>
-/// Un diseño propio de la empresa para imprimir un documento de venta. Lo que se dibuja va en <see cref="Contenido"/>; el módulo de documentos lo lee, lo comprueba y
+/// Un diseño propio de la empresa para imprimir un documento. Lo que se dibuja va en <see cref="Contenido"/>; el módulo de documentos lo lee, lo comprueba y
 /// lo imprime. Cada vez que se guarda queda una versión (<see cref="VersionDiseno"/>) a la que se puede volver.
 /// </summary>
 public sealed class DisenoImpreso : RaizAgregadoEmpresa<Guid>
@@ -16,7 +16,7 @@ public sealed class DisenoImpreso : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Los documentos que tienen diseño. El de las facturas vale también para rectificativas y tickets en papel A4.</summary>
     public static IReadOnlyList<TipoDocumento> Documentos { get; } =
-        [TipoDocumento.Presupuesto, TipoDocumento.PedidoVenta, TipoDocumento.AlbaranVenta, TipoDocumento.Factura, TipoDocumento.DevolucionVenta];
+        [TipoDocumento.Presupuesto, TipoDocumento.PedidoVenta, TipoDocumento.AlbaranVenta, TipoDocumento.Factura, TipoDocumento.DevolucionVenta, TipoDocumento.PedidoCompra];
 
     private DisenoImpreso(Guid id)
         : base(id, Guid.Empty)
@@ -148,15 +148,18 @@ public sealed class VersionDiseno : RaizAgregadoEmpresa<Guid>
     }
 }
 
-/// <summary>Para qué documentos se usa un diseño, de menos a más preciso: manda el del cliente, luego el de la serie y luego el de la empresa.</summary>
+/// <summary>Para qué documentos se usa un diseño, de menos a más preciso: manda el del cliente o el del proveedor, luego el de la serie y luego el de la empresa.</summary>
 public enum AmbitoDiseno
 {
     Empresa = 1,
     Serie = 2,
     Cliente = 3,
+
+    /// <summary>En los documentos de compra.</summary>
+    Proveedor = 4,
 }
 
-/// <summary>Con qué diseño se imprimen los documentos de la empresa, los de una serie o los de un cliente.</summary>
+/// <summary>Con qué diseño se imprimen los documentos de la empresa, los de una serie, los de un cliente o los de un proveedor.</summary>
 public sealed class AsignacionDiseno : RaizAgregadoEmpresa<Guid>
 {
     private AsignacionDiseno(Guid id)
@@ -164,10 +167,11 @@ public sealed class AsignacionDiseno : RaizAgregadoEmpresa<Guid>
     {
     }
 
-    private AsignacionDiseno(Guid id, Guid empresaId, TipoDocumento documento, AmbitoDiseno ambito, Guid? serieId, Guid? clienteId, Guid? disenoId, DateTimeOffset ahora)
+    private AsignacionDiseno(Guid id, Guid empresaId, TipoDocumento documento, AmbitoDiseno ambito, Guid? serieId, Guid? terceroId, Guid? disenoId, DateTimeOffset ahora)
         : base(id, empresaId)
     {
-        (Documento, Ambito, SerieId, ClienteId, DisenoId, CreadoEn) = (documento, ambito, serieId, clienteId, disenoId, ahora);
+        (Documento, Ambito, SerieId, DisenoId, CreadoEn) = (documento, ambito, serieId, disenoId, ahora);
+        (ClienteId, ProveedorId) = ambito == AmbitoDiseno.Proveedor ? ((Guid?)null, terceroId) : (terceroId, null);
     }
 
     public TipoDocumento Documento { get; private set; }
@@ -178,15 +182,17 @@ public sealed class AsignacionDiseno : RaizAgregadoEmpresa<Guid>
 
     public Guid? ClienteId { get; private set; }
 
+    public Guid? ProveedorId { get; private set; }
+
     /// <summary>Null = el estándar del programa, aunque la serie o la empresa tengan otro.</summary>
     public Guid? DisenoId { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
     /// <param name="serie">Los documentos de esa serie. Null = los de cualquiera.</param>
-    /// <param name="clienteId">Los de ese cliente. Null = los de cualquiera.</param>
+    /// <param name="terceroId">Los de ese cliente o, en los documentos de compra, los de ese proveedor. Null = los de cualquiera.</param>
     /// <param name="diseno">Null = el estándar.</param>
-    public static Resultado<AsignacionDiseno> Crear(Guid empresaId, TipoDocumento documento, SerieNumeracion? serie, Guid? clienteId, DisenoImpreso? diseno, IReloj reloj)
+    public static Resultado<AsignacionDiseno> Crear(Guid empresaId, TipoDocumento documento, SerieNumeracion? serie, Guid? terceroId, DisenoImpreso? diseno, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         if (!DisenoImpreso.Documentos.Contains(documento))
@@ -194,9 +200,10 @@ public sealed class AsignacionDiseno : RaizAgregadoEmpresa<Guid>
             return No(Error.Validacion("diseno.documento", "El documento no admite diseños propios."));
         }
 
-        if (serie is not null && clienteId is not null)
+        var suyo = DocumentosDeSerie.De(documento).DeCompra ? AmbitoDiseno.Proveedor : AmbitoDiseno.Cliente;
+        if (serie is not null && terceroId is not null)
         {
-            return No(Error.Validacion("diseno.asignacion", "La asignación corresponde a una serie o a un cliente, no a ambos."));
+            return No(Error.Validacion("diseno.asignacion", $"La asignación corresponde a una serie o a un {(suyo == AmbitoDiseno.Proveedor ? "proveedor" : "cliente")}, no a ambos."));
         }
 
         if (serie is not null && (serie.EmpresaId != empresaId || DocumentosDeSerie.De(serie.TipoDocumento).Contador != documento))
@@ -209,10 +216,10 @@ public sealed class AsignacionDiseno : RaizAgregadoEmpresa<Guid>
             return No(error);
         }
 
-        var ambito = serie is not null ? AmbitoDiseno.Serie : clienteId is not null ? AmbitoDiseno.Cliente : AmbitoDiseno.Empresa;
+        var ambito = serie is not null ? AmbitoDiseno.Serie : terceroId is not null ? suyo : AmbitoDiseno.Empresa;
         return ambito == AmbitoDiseno.Empresa && diseno is null
             ? No(Error.Validacion("diseno.asignacion", "Sin diseño propio, la empresa ya imprime con el estándar."))
-            : Resultado.Ok(new AsignacionDiseno(Guid.NewGuid(), empresaId, documento, ambito, serie?.Id, clienteId, diseno?.Id, reloj.AhoraUtc));
+            : Resultado.Ok(new AsignacionDiseno(Guid.NewGuid(), empresaId, documento, ambito, serie?.Id, terceroId, diseno?.Id, reloj.AhoraUtc));
 
         static Resultado<AsignacionDiseno> No(Error e) => Resultado.Fallo<AsignacionDiseno>(e);
     }

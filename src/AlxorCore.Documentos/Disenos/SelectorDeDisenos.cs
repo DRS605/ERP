@@ -39,7 +39,11 @@ public readonly record struct DisenoPedido
 /// <summary>Lo que hace falta saber de un documento para darle su diseño y los datos que ese diseño use.</summary>
 /// <param name="ClienteId">El de la cabecera del documento: en una factura, el que la paga; en lo demás, el que recibe.</param>
 /// <param name="Articulos">Los de sus líneas.</param>
-public sealed record DocumentoAImprimir(TipoImpreso Tipo, Guid Id, string NumeroCompleto, Guid? ClienteId, IEnumerable<Guid?> Articulos);
+public sealed record DocumentoAImprimir(TipoImpreso Tipo, Guid Id, string NumeroCompleto, Guid? ClienteId, IEnumerable<Guid?> Articulos)
+{
+    /// <summary>El de un documento de compra.</summary>
+    public Guid? ProveedorId { get; init; }
+}
 
 /// <summary>De cada documento, lo que hace falta para darle su diseño.</summary>
 public static class DocumentosAImprimir
@@ -56,16 +60,23 @@ public static class DocumentosAImprimir
 
     public static DocumentoAImprimir AImprimir(this DevolucionImpresa d) => new(TipoImpreso.DevolucionVenta, d.Devolucion.Id, d.Devolucion.NumeroCompleto, d.Devolucion.ClienteId,
         d.Devolucion.Lineas.Select(l => l.ProductoId));
+
+    public static DocumentoAImprimir AImprimir(this PedidoCompraImpreso p) => new(TipoImpreso.PedidoCompra, p.Pedido.Id, p.Pedido.NumeroCompleto, null, p.Pedido.Lineas.Select(l => l.ProductoId))
+    {
+        ProveedorId = p.Pedido.ProveedorId,
+    };
 }
 
 /// <summary>
-/// Da a cada documento el diseño con el que se imprime: el del cliente; si no tiene, el de su serie; si tampoco, el de la empresa, y si no hay ninguno, el estándar. Lo que lee lo
+/// Da a cada documento el diseño con el que se imprime: el del cliente o el del proveedor; si no tiene, el de su serie; si tampoco, el de la empresa, y si no hay ninguno, el estándar. Lo que lee lo
 /// guarda mientras dura la petición, para imprimir muchos de una vez sin repetir consultas.
 /// </summary>
-public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepositorioSeries series, IConsultaClientes clientes, IConsultaProductos articulos, ICamposPropios campos)
+public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepositorioSeries series, IConsultaClientes clientes, IConsultaProveedores proveedores, IConsultaProductos articulos,
+    ICamposPropios campos)
 {
     private readonly Dictionary<Guid, Preparado?> _preparados = [];
     private readonly Dictionary<Guid, ClienteDto?> _clientes = [];
+    private readonly Dictionary<Guid, ProveedorDto?> _proveedores = [];
     private readonly Dictionary<Guid, ProductoDto> _articulos = [];
     private readonly Dictionary<Guid, IReadOnlyDictionary<string, object?>> _valores = [];
     private readonly HashSet<Guid> _valoresLeidos = [];
@@ -78,7 +89,7 @@ public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepo
     private sealed record Preparado(TipoImpreso Tipo, string Nombre, bool Correcto, Diseno Diseno, IReadOnlyDictionary<Guid, byte[]> Imagenes, Necesita Necesita);
 
     /// <summary>De qué fichas saca datos un diseño, para no leer las que no usa.</summary>
-    private sealed record Necesita(bool Cliente, bool Articulos, bool Campos, IReadOnlyList<CampoPropio> CamposPropios);
+    private sealed record Necesita(bool Tercero, bool Articulos, bool Campos, IReadOnlyList<CampoPropio> CamposPropios);
 
     /// <summary>Con qué se imprime el documento. Null dentro del resultado = con el diseño estándar.</summary>
     public async Task<Resultado<AjusteImpreso?>> ParaAsync(Guid empresaId, DocumentoAImprimir documento, DisenoPedido pedido = default, CancellationToken ct = default)
@@ -136,6 +147,7 @@ public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepo
         _empresa = empresaId;
         _preparados.Clear();
         _clientes.Clear();
+        _proveedores.Clear();
         _articulos.Clear();
         _valores.Clear();
         _valoresLeidos.Clear();
@@ -154,6 +166,11 @@ public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepo
         if (documento.ClienteId is { } cliente && suyas.Find(a => a.ClienteId == cliente) is { } delCliente)
         {
             return delCliente.DisenoId;
+        }
+
+        if (documento.ProveedorId is { } proveedor && suyas.Find(a => a.ProveedorId == proveedor) is { } delProveedor)
+        {
+            return delProveedor.DisenoId;
         }
 
         if (suyas.Exists(a => a.Ambito == AmbitoDiseno.Serie))
@@ -185,14 +202,14 @@ public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepo
     {
         // Se mira en el texto del diseño: que un rótulo se llame igual que un campo solo cuesta una lectura de más.
         var texto = diseno.EnJson();
-        var (conCliente, conArticulos, conCampos) = (Nombra("Cliente."), Nombra("Articulo.") || Nombra("Artículo."), Nombra("Campo."));
+        var (conTercero, conArticulos, conCampos) = (Nombra("Cliente.") || Nombra("Proveedor."), Nombra("Articulo.") || Nombra("Artículo."), Nombra("Campo."));
         if (!conCampos)
         {
-            return new Necesita(conCliente, conArticulos, false, []);
+            return new Necesita(conTercero, conArticulos, false, []);
         }
 
         _campos ??= await campos.ListarAsync(empresaId, ct).ConfigureAwait(false);
-        return new Necesita(conCliente, conArticulos, true, ConLosRetirados(texto, _campos));
+        return new Necesita(conTercero, conArticulos, true, ConLosRetirados(texto, _campos));
 
         bool Nombra(string campo) => texto.Contains(campo, StringComparison.OrdinalIgnoreCase);
     }
@@ -207,7 +224,7 @@ public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepo
         foreach (Match usado in CampoUsado().Matches(texto))
         {
             var (de, clave) = (usado.Groups["de"].Value, usado.Groups["clave"].Value);
-            var entidad = de.Length == 0 ? "factura" : TextoPlano.SinAcentos(de).StartsWith("cliente", StringComparison.OrdinalIgnoreCase) ? "cliente" : "articulo";
+            var entidad = de.Length == 0 ? "factura" : TextoPlano.SinAcentos(de).TrimEnd('.').ToLowerInvariant();
             if (!todos.Exists(c => c.Entidad == entidad && c.Clave.Equals(clave, StringComparison.OrdinalIgnoreCase)))
             {
                 todos.Add(new CampoPropio(entidad, clave, clave, FormatoValor.Texto));
@@ -217,15 +234,21 @@ public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepo
         return todos;
     }
 
-    [GeneratedRegex(@"(?<de>Cliente\.|Art[ií]culo\.)?Campo\.(?<clave>[\p{L}\p{N}_]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<de>Cliente\.|Proveedor\.|Art[ií]culo\.)?Campo\.(?<clave>[\p{L}\p{N}_]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CampoUsado();
 
     private async Task<DatosDeApoyo> ApoyoAsync(Guid empresaId, Necesita necesita, DocumentoAImprimir documento, CancellationToken ct)
     {
         ClienteDto? cliente = null;
-        if (necesita.Cliente && documento.ClienteId is { } clienteId && !_clientes.TryGetValue(clienteId, out cliente))
+        if (necesita.Tercero && documento.ClienteId is { } clienteId && !_clientes.TryGetValue(clienteId, out cliente))
         {
             _clientes[clienteId] = cliente = await clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false);
+        }
+
+        ProveedorDto? proveedor = null;
+        if (necesita.Tercero && documento.ProveedorId is { } proveedorId && !_proveedores.TryGetValue(proveedorId, out proveedor))
+        {
+            _proveedores[proveedorId] = proveedor = await proveedores.ObtenerAsync(proveedorId, ct).ConfigureAwait(false);
         }
 
         var suyos = necesita.Articulos ? documento.Articulos.OfType<Guid>().Distinct().ToList() : [];
@@ -239,8 +262,7 @@ public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepo
 
         if (necesita.Campos)
         {
-            var fichas = suyos.Append(documento.Id);
-            var porLeer = (cliente is null ? fichas : fichas.Append(cliente.Id)).Where(_valoresLeidos.Add).ToList();
+            var porLeer = suyos.Append(documento.Id).Concat(new[] { cliente?.Id, proveedor?.Id }.OfType<Guid>()).Where(_valoresLeidos.Add).ToList();
             foreach (var (id, valores) in porLeer.Count == 0 ? new Dictionary<Guid, IReadOnlyDictionary<string, object?>>() : await campos.ValoresAsync(empresaId, porLeer, ct).ConfigureAwait(false))
             {
                 _valores[id] = valores;
@@ -250,6 +272,7 @@ public sealed partial class SelectorDeDisenos(IRepositorioDisenos disenos, IRepo
         return new DatosDeApoyo
         {
             Cliente = cliente,
+            Proveedor = proveedor,
             Articulos = suyos.Where(_articulos.ContainsKey).ToDictionary(a => a, a => _articulos[a]),
             CamposPropios = necesita.CamposPropios,
             Valores = _valores,
@@ -267,6 +290,7 @@ public static class TiposImpreso
         TipoImpreso.AlbaranVenta => TipoDocumento.AlbaranVenta,
         TipoImpreso.Factura => TipoDocumento.Factura,
         TipoImpreso.DevolucionVenta => TipoDocumento.DevolucionVenta,
+        TipoImpreso.PedidoCompra => TipoDocumento.PedidoCompra,
         _ => throw new ArgumentOutOfRangeException(nameof(tipo), tipo, null),
     };
 
@@ -277,6 +301,7 @@ public static class TiposImpreso
         TipoDocumento.AlbaranVenta => TipoImpreso.AlbaranVenta,
         TipoDocumento.Factura => TipoImpreso.Factura,
         TipoDocumento.DevolucionVenta => TipoImpreso.DevolucionVenta,
+        TipoDocumento.PedidoCompra => TipoImpreso.PedidoCompra,
         _ => throw new ArgumentOutOfRangeException(nameof(tipo), tipo, null),
     };
 }

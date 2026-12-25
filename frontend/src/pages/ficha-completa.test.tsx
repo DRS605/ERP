@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 // T5c: la ficha React lleva todo lo que guardaba la clásica: subcuenta contable, campos personalizados y
 // los campos de serie que la empresa exige.
@@ -224,6 +224,38 @@ describe("Ficha: subcuenta contable", () => {
 
     await waitFor(() => expect(guardado).toHaveBeenCalledWith(expect.anything(), "Acreedor guardado."));
     expect(llamadas(put, "/contabilidad/subcuenta")).toEqual([{ tipo: "Acreedor", terceroId: "p1", nombre: "Talleres Turia SL", cuentaPreferida: "41000002" }]);
+  });
+});
+
+describe("Ficha del proveedor: sus documentos", () => {
+  it("guarda la divisa, el idioma y el diseño de sus pedidos", async () => {
+    permisos.lista = [...permisos.lista, "impreso.disenar"];
+    get.mockImplementation((ruta: string) => ruta === "/disenos-impresos" ? Promise.resolve([{ id: "d1", tipo: "PedidoCompra", nombre: "Sin precios", correcto: true, asignaciones: [] }])
+      : ruta === "/divisas/cambios" ? Promise.resolve([{ codigo: "EUR", nombre: "Euro" }, { codigo: "USD", nombre: "Dólar estadounidense" }]) : respuesta(ruta));
+    const guardado = vi.fn();
+    render(<FichaProveedor proveedor={{ ...PROVEEDOR, divisa: "USD", idioma: "en", pedidoMinimo: 300 }} onCerrar={vi.fn()} onGuardado={guardado} onCambio={vi.fn()} />);
+    fireEvent.click(pestana("Compra y pago"));
+    expect(screen.getByLabelText("Divisa")).toHaveValue("USD");
+    expect(screen.getByLabelText("Pedido mínimo (USD)")).toHaveValue("300");
+    expect(screen.getByLabelText("Idioma de los documentos")).toHaveValue("en");
+    cambiar("Idioma de los documentos", "fr");
+    fireEvent.click(pestana("Empresa"));
+    fireEvent.change(within(await screen.findByRole("table", { name: "Diseño de los impresos" })).getByLabelText("Pedidos de compra"), { target: { value: "d1" } });
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(guardado).toHaveBeenCalled());
+    expect(llamadas(put, "/proveedores/p1")[0]).toMatchObject({ divisa: "USD", idioma: "fr", pedidoMinimo: 300 });
+    expect(llamadas(put, "/disenos-impresos/asignaciones")).toEqual([{ tipo: "PedidoCompra", serieId: null, clienteId: null, proveedorId: "p1", disenoId: "d1", quitar: false }]);
+  });
+
+  it("en euros y en español se guarda sin indicar", async () => {
+    const guardado = vi.fn();
+    render(<FichaProveedor proveedor={{ ...PROVEEDOR, divisa: "USD", idioma: "en" }} onCerrar={vi.fn()} onGuardado={guardado} onCambio={vi.fn()} />);
+    fireEvent.click(pestana("Compra y pago"));
+    cambiar("Idioma de los documentos", "es");
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(guardado).toHaveBeenCalled());
+    expect(llamadas(put, "/proveedores/p1")[0]).toMatchObject({ divisa: "USD", idioma: null });
   });
 });
 

@@ -1,6 +1,6 @@
 namespace AlxorCore.Documentos.Aplicacion;
 
-/// <summary>Los textos de los documentos de venta en cada idioma: español, inglés, francés, alemán, italiano y portugués.</summary>
+/// <summary>Los textos de los documentos en cada idioma: español, inglés, francés, alemán, italiano y portugués.</summary>
 internal static class TablasDeTextos
 {
     public const string Impresos = """
@@ -10,6 +10,7 @@ internal static class TablasDeTextos
         Presupuesto | Quotation | Devis | Angebot | Preventivo | Orçamento
         Pedido | Order | Commande | Auftrag | Ordine | Encomenda
         Pedidos | Orders | Commandes | Aufträge | Ordini | Encomendas
+        Pedido de compra | Purchase order | Bon de commande | Bestellung | Ordine di acquisto | Nota de encomenda
         Albarán | Delivery note | Bon de livraison | Lieferschein | Bolla di consegna | Nota de entrega
         Albaranes | Delivery notes | Bons de livraison | Lieferscheine | Bolle di consegna | Notas de entrega
         Facturas | Invoices | Factures | Rechnungen | Fatture | Faturas
@@ -21,6 +22,14 @@ internal static class TablasDeTextos
         Borrador, sin confirmar | Draft, not confirmed | Brouillon, non confirmé | Entwurf, nicht bestätigt | Bozza, non confermato | Rascunho, por confirmar
         Válido hasta el {0} | Valid until {0} | Valable jusqu'au {0} | Gültig bis {0} | Valido fino al {0} | Válido até {0}
         Cliente | Customer | Client | Kunde | Cliente | Cliente
+        Proveedor | Supplier | Fournisseur | Lieferant | Fornitore | Fornecedor
+        Entregar en | Deliver to | Livrer à | Lieferadresse | Consegnare a | Entregar em
+        Entregar en: {0} | Deliver to: {0} | Livrer à : {0} | Lieferadresse: {0} | Consegnare a: {0} | Entregar em: {0}
+        Entregar el {0} | Deliver on {0} | Livrer le {0} | Lieferung am {0} | Consegnare il {0} | Entregar em {0}
+        Comprador | Buyer | Acheteur | Einkäufer | Referente acquisti | Comprador
+        Fecha de entrega | Delivery date | Date de livraison | Liefertermin | Data di consegna | Data de entrega
+        Pendiente de aprobación | Pending approval | En attente d'approbation | Genehmigung ausstehend | In attesa di approvazione | Pendente de aprovação
+        Sustituye al enviado el {0} | Replaces the one sent on {0} | Remplace celui envoyé le {0} | Ersetzt die Bestellung vom {0} | Sostituisce quello inviato il {0} | Substitui a enviada em {0}
         Se factura a | Invoice to | Facturé à | Rechnung an | Fatturare a | Faturar a
         Se envía a | Ship to | Livré à | Lieferung an | Spedire a | Enviar para
         Entregado a | Delivered to | Livré à | Geliefert an | Consegnato a | Entregue a
@@ -33,6 +42,7 @@ internal static class TablasDeTextos
         Vencimientos | Due dates | Échéances | Fälligkeiten | Scadenze | Vencimentos
         Forma de pago | Payment terms | Conditions de paiement | Zahlungsbedingungen | Condizioni di pagamento | Condições de pagamento
         Pronto pago | Early payment discount | Escompte pour paiement anticipé | Skonto | Sconto per pagamento anticipato | Desconto de pronto pagamento
+        Referencia | Reference | Référence | Referenz | Riferimento | Referência
         Su referencia | Your reference | Votre référence | Ihre Referenz | Vostro riferimento | Vossa referência
         Su ref.: {0} | Your ref.: {0} | Votre réf. : {0} | Ihre Ref.: {0} | Vs. rif.: {0} | V. ref.: {0}
         Comercial | Sales contact | Contact commercial | Ansprechpartner | Referente commerciale | Comercial
@@ -161,6 +171,10 @@ internal static class TablasDeTextos
         Factura {0} del {1} | Invoice {0} of {1} | Facture {0} du {1} | Rechnung {0} vom {1} | Fattura {0} del {1} | Fatura {0} de {1}
         Lote {0} | Batch {0} | Lot {0} | Charge {0} | Lotto {0} | Lote {0}
         Lote {0}: {1} | Batch {0}: {1} | Lot {0} : {1} | Charge {0}: {1} | Lotto {0}: {1} | Lote {0}: {1}
+        Pedido de compra {0} | Purchase order {0} | Bon de commande {0} | Bestellung {0} | Ordine di acquisto {0} | Nota de encomenda {0}
+        Rogamos indiquen el número de este pedido en su albarán y en su factura. | Please quote this order number on your delivery note and invoice. | Merci d'indiquer le numéro de cette commande sur votre bon de livraison et votre facture. | Bitte geben Sie diese Bestellnummer auf Ihrem Lieferschein und Ihrer Rechnung an. | Si prega di indicare il numero di questo ordine sulla bolla di consegna e sulla fattura. | Agradecemos que indiquem o número desta encomenda na nota de entrega e na fatura.
+        Adjuntamos nuestro pedido. Rogamos confirmen su recepción y la fecha de entrega. | Please find our purchase order attached. Kindly confirm receipt and the delivery date. | Veuillez trouver ci-joint notre bon de commande. Merci d'en confirmer la réception et la date de livraison. | Anbei erhalten Sie unsere Bestellung. Bitte bestätigen Sie den Eingang und den Liefertermin. | In allegato il nostro ordine di acquisto. Si prega di confermare la ricezione e la data di consegna. | Segue em anexo a nossa nota de encomenda. Agradecemos a confirmação da receção e da data de entrega.
+        Adjuntamos nuestro pedido modificado, que sustituye al enviado el {0}. Rogamos confirmen su recepción y la fecha de entrega. | Please find attached our revised purchase order, which replaces the one sent on {0}. Kindly confirm receipt and the delivery date. | Veuillez trouver ci-joint notre bon de commande modifié, qui remplace celui envoyé le {0}. Merci d'en confirmer la réception et la date de livraison. | Anbei erhalten Sie unsere geänderte Bestellung, die die Bestellung vom {0} ersetzt. Bitte bestätigen Sie den Eingang und den Liefertermin. | In allegato il nostro ordine di acquisto modificato, che sostituisce quello inviato il {0}. Si prega di confermare la ricezione e la data di consegna. | Segue em anexo a nossa nota de encomenda alterada, que substitui a enviada em {0}. Agradecemos a confirmação da receção e da data de entrega.
         Cantidad pedida: {0}. Cantidad cancelada: {1}. | Of {0} ordered, {1} will no longer be delivered. | Sur {0} commandés, {1} ne seront plus livrés. | Von {0} bestellten werden {1} nicht mehr geliefert. | Di {0} ordinati, {1} non saranno più consegnati. | De {0} encomendados, {1} já não serão entregues.
         Presupuesto sustituido por una versión posterior. | This quotation is no longer valid: there is a newer version. | Ce devis n'est plus valable : il existe une version plus récente. | Dieses Angebot ist nicht mehr gültig: Es gibt eine neuere Version. | Questo preventivo non è più valido: esiste una versione più recente. | Este orçamento já não é válido: existe uma versão mais recente.
         Este documento es un presupuesto (oferta) y no tiene carácter de factura. Los importes son válidos hasta la fecha indicada. | This document is a quotation (offer) and is not an invoice. The amounts are valid until the date shown. | Ce document est un devis (offre) et ne constitue pas une facture. Les montants sont valables jusqu'à la date indiquée. | Dieses Dokument ist ein Angebot und keine Rechnung. Die Beträge gelten bis zum angegebenen Datum. | Il presente documento è un preventivo (offerta) e non ha valore di fattura. Gli importi sono validi fino alla data indicata. | Este documento é um orçamento (proposta) e não tem valor de fatura. Os valores são válidos até à data indicada.

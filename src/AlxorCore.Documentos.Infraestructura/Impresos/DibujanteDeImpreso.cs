@@ -182,7 +182,7 @@ internal sealed partial class DibujanteDeImpreso
             TipoElemento.Emisor => Emisor(e),
             TipoElemento.Titulo => c => c.Column(col => PlantillaImpreso.EscribirTitulo(col, _documento.Titulo, _marca, x => Alinear(x, e.Estilo.Alineacion))),
             TipoElemento.Cliente => c => c.Column(col => PlantillaImpreso.EscribirCliente(col, _t, _documento.Cliente, e.ConEntrega ? _documento.Envio : null, e.ConEntrega ? _documento.FacturarA : null,
-                e.ConEntrega ? _documento.Recibe : null)),
+                e.ConEntrega ? _documento.Recibe : null, _documento.EtiquetaCliente, _documento.EtiquetaEnvio)),
             TipoElemento.Tabla => Tabla(e, dentro),
             TipoElemento.Impuestos => _documento.Cuadro.Count == 0 ? null : c => PlantillaImpreso.EscribirImpuestos(c, _t, _documento.Cuadro),
             TipoElemento.Totales => _documento.Total is not { } total ? null : c => PlantillaImpreso.EscribirTotales(c, _marca, _documento.Sumas, _documento.EtiquetaTotal, total, _documento.Divisa, _t),
