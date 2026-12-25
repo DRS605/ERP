@@ -29,7 +29,11 @@ public sealed class ReversionDocumento : IReversionContable
     public async Task<bool> TieneAsientoAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) =>
         await _pendientes.ObtenerPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false) is { Estado: EstadoContabilizacion.Contabilizado };
 
-    public async Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default)
+    public Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) => RevertirAsync(empresaId, origenTipo, origenId, enSuFecha: false, ct);
+
+    public Task RevertirEnSuFechaAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) => RevertirAsync(empresaId, origenTipo, origenId, enSuFecha: true, ct);
+
+    private async Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, bool enSuFecha, CancellationToken ct)
     {
         var doc = await _pendientes.ObtenerPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false);
         if (doc is null || doc.Estado == EstadoContabilizacion.Anulado)
@@ -46,8 +50,9 @@ public sealed class ReversionDocumento : IReversionContable
                 var lineas = original.Apuntes
                     .Select(a => new LineaAsiento(a.CuentaCodigo, a.Haber, a.Debe, a.Concepto))
                     .ToList();
-                var hoy = _reloj.Hoy;
-                var ejercicio = hoy.Year;
+                // En un ejercicio ya cerrado no se añaden asientos.
+                var fecha = enSuFecha && !await _asientos.TieneCierreAsync(empresaId, original.Ejercicio, ct).ConfigureAwait(false) ? original.Fecha : _reloj.Hoy;
+                var ejercicio = fecha.Year;
                 var numero = await _asientos.SiguienteNumeroAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
                 var concepto = "Anulación · " + original.Concepto;
                 if (concepto.Length > Asiento.LongitudMaximaConcepto)
@@ -55,7 +60,7 @@ public sealed class ReversionDocumento : IReversionContable
                     concepto = concepto[..Asiento.LongitudMaximaConcepto];
                 }
 
-                var contra = Asiento.Crear(empresaId, ejercicio, numero, hoy, concepto, "Anulacion", lineas, _reloj);
+                var contra = Asiento.Crear(empresaId, ejercicio, numero, fecha, concepto, "Anulacion", lineas, _reloj);
                 if (contra.EsCorrecto)
                 {
                     _asientos.Agregar(contra.Valor);

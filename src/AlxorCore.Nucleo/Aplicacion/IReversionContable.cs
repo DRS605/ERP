@@ -10,6 +10,9 @@ public interface IReversionContable
 {
     Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
 
+    /// <summary>Igual, pero el contrasiento lleva la fecha del asiento que deshace: para corregir un documento dentro de su periodo, que ha de estar abierto.</summary>
+    Task RevertirEnSuFechaAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
+
     /// <summary>¿Tiene ya su asiento, y sigue en vigor? Falso si está pendiente, si se anuló o si no se contabiliza.</summary>
     Task<bool> TieneAsientoAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
 }

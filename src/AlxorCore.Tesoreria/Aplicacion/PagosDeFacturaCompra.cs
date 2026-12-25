@@ -1,0 +1,60 @@
+using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Tesoreria.Dominio;
+
+namespace AlxorCore.Tesoreria.Aplicacion;
+
+/// <summary>Lo que falta por pagar de un vencimiento.</summary>
+/// <param name="Vencido">Ha pasado su día y le falta algo.</param>
+/// <param name="RemesaNumero">La remesa de transferencias en la que va, si va en una.</param>
+/// <param name="RemesaPagada">El banco ya ha hecho su transferencia.</param>
+public sealed record PagoVencimientoDto(int Numero, DateOnly Fecha, decimal Importe, decimal Pendiente, bool Vencido, Guid? RemesaId, int? RemesaNumero, bool RemesaPagada);
+
+/// <summary>Un pago que se ha hecho de la factura. En negativo, dinero que ha devuelto el proveedor.</summary>
+public sealed record PagoHechoDto(Guid Id, DateOnly Fecha, decimal Importe, string? Metodo, int? RemesaNumero)
+{
+    /// <summary>El turno de la caja de la que salió. Null si no fue de una caja.</summary>
+    public Guid? TurnoCajaId { get; init; }
+}
+
+/// <summary>Cómo va el pago de una factura de compra, en euros.</summary>
+/// <param name="Pendiente">Lo que falta por pagar. En negativo, lo que la empresa tiene a favor.</param>
+public sealed record PagoFacturaCompraDto(decimal Total, decimal Pagado, decimal Pendiente, SituacionFacturaCompra Situacion, IReadOnlyList<PagoVencimientoDto> Vencimientos, IReadOnlyList<PagoHechoDto> Pagos);
+
+/// <summary>Los vencimientos de una factura de compra con lo que falta de cada uno, y los pagos hechos.</summary>
+public sealed class PagosDeFacturaCompra
+{
+    private readonly IConsultaGastos _gastos;
+    private readonly IRepositorioMovimientos _movimientos;
+    private readonly IRepositorioRemesas _remesas;
+    private readonly IReloj _reloj;
+
+    public PagosDeFacturaCompra(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IReloj reloj) => (_gastos, _movimientos, _remesas, _reloj) = (gastos, movimientos, remesas, reloj);
+
+    public async Task<Resultado<PagoFacturaCompraDto>> EjecutarAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default)
+    {
+        if (await _gastos.ObtenerAsync(facturaId, ct).ConfigureAwait(false) is not { } factura)
+        {
+            return Resultado.Fallo<PagoFacturaCompraDto>(Error.NoEncontrado("gasto.no_encontrado", "La factura de compra no existe."));
+        }
+
+        var pagos = await _movimientos.ListarAsync(TipoDocumentoTesoreria.Gasto, facturaId, ct).ConfigureAwait(false);
+        var remesados = (await _remesas.LineasVivasAsync(empresaId, [facturaId], ct).ConfigureAwait(false)).Where(l => l.Tipo == TipoDocumentoTesoreria.Gasto && l.EstadoRemesa != EstadoRemesa.Anulada).ToList();
+        var pagado = Redondeo.Dos(pagos.Sum(m => m.Importe));
+
+        // Lo que no vale, o no se ha aprobado, no se espera pagar.
+        var vale = factura.Estado == nameof(EstadoGasto.Registrado);
+        var vencimientos = factura.PendientePorVencimiento(pagado).Select(p =>
+        {
+            var remesa = remesados.Where(l => l.NumeroVencimiento == p.Numero).OrderByDescending(l => l.RemesaNumero).FirstOrDefault();
+            var pendiente = vale ? p.Pendiente : 0m;
+            return new PagoVencimientoDto(p.Numero, p.Fecha, p.Importe, pendiente, pendiente > 0m && p.Fecha < _reloj.Hoy, remesa?.RemesaId, remesa?.RemesaNumero, remesa?.MovimientoId is not null);
+        }).ToList();
+        var falta = factura.Estado == nameof(EstadoGasto.Anulado) ? 0m : Redondeo.Dos(factura.Total - pagado);
+        return Resultado.Ok(new PagoFacturaCompraDto(factura.Total, pagado, falta, PagoDeFactura.Situacion(factura.Estado, falta, vencimientos.Exists(v => v.Vencido)), vencimientos,
+            pagos.OrderBy(m => m.Fecha).Select(m => new PagoHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, remesados.Find(l => l.MovimientoId == m.Id)?.RemesaNumero) { TurnoCajaId = m.TurnoCajaId }).ToList()));
+    }
+}

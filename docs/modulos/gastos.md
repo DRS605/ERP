@@ -42,6 +42,34 @@ ProveedorNif, ClaveRetencion, FormaPagoId, FechaVencimiento, Vencimientos[], Not
 - **Periodo cerrado.** Con las facturas de compra cerradas hasta un día (Ajustes › Cierre de periodos) no se registra, anula ni
   cambia de fecha o proveedor nada de ese periodo (`gasto.periodo_bloqueado`); completar los demás datos sigue siendo posible.
 
+### Factura de varios albaranes y pedidos (C4b)
+
+- **De dónde vienen sus líneas.** Cada una puede venir de una línea de albarán, de una de pedido o de un concepto adicional de
+  cualquiera de los dos, o ser suelta. Todos los documentos son del mismo proveedor (`gasto.varios_proveedores`) y, si se
+  proponen juntos, de la misma moneda. El precio y el IVA son los de la factura, aunque no coincidan con los del albarán.
+- **Cantidades.** Se puede facturar una parte; entre todas las facturas, no más de lo recibido o pedido
+  (`gasto.cantidad_superada`). Lo recibido se factura desde su albarán antes que lo pendiente de recibir del pedido
+  (`pedido.recibido_sin_facturar`). Un albarán sin precio se valora antes de facturarlo (`albaran.sin_valorar`).
+- **Conceptos adicionales.** Los de importe fijo, con la primera factura; los demás, con la mercancía sobre la que se calculan.
+- **Cabecera.** Forma de pago y centro de coste de los documentos cuando coinciden; si no, los del proveedor.
+- **Asiento.** Lo contabilizado al recibir (4009) se salda entero con lo que se factura, también si la factura viene más barata, y
+  sin que quede un céntimo al facturar por partes.
+
+### Corrección, anulación y adjuntos (C4b)
+
+- **Corregir** (`PUT /compras/facturas/{id}`) cambia cualquier dato de una factura registrada, líneas incluidas. Conserva su nº de
+  registro; sus albaranes y pedidos quedan al día; el asiento anterior se deshace **en su misma fecha** y se hace el nuevo. Si el
+  ejercicio de aquel ya está cerrado, el contraasiento va con fecha de hoy.
+- **Lo que no admite**: importes, fecha o proveedor de un periodo cerrado (`gasto.periodo_bloqueado`; las notas y demás datos, sí);
+  un total menor que lo pagado, ni otro proveedor o moneda, si tiene pagos (`gasto.con_pagos`); nº, proveedor y fecha de un recibo
+  de compensación o autofactura expedidos (`gasto.documento_expedido_fijo`); la cantidad de lo que se facturó antes de recibirse, si
+  ya se ha recibido (`gasto.mercancia_recibida`).
+- **Aprobación.** Si al corregirla supera el límite, vuelve a quedar pendiente de aprobación y su asiento se deshace; si baja de él, la
+  solicitud pendiente queda anulada. Rechazarla, anularla o eliminarla deja sus documentos por facturar.
+- **Anular** pide el motivo y guarda quién y cuándo.
+- **Adjuntos** (`adjunto_gasto`): el documento original y los que lo acompañan, en PDF, foto (JPEG, PNG o WebP) o XML, hasta 10 MB cada uno y 10 por
+  factura. El tipo se comprueba por su contenido. Se admiten también en anuladas y de periodos cerrados.
+
 ### Factura del proveedor
 
 Un gasto es la factura que expidió el proveedor, así que guarda cómo la identificó él:
@@ -196,14 +224,25 @@ el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fec
 | `PUT` | `/gastos/{id}` | permiso `gasto.gestionar` | Modifica datos **no contables** (concepto, fecha, proveedor, nº y NIF de la factura, clave de retención, forma de pago). **Parcial**: lo que no se envía se conserva. Los importes no se editan. Recalcula los plazos si cambian la fecha, el proveedor o la forma. |
 | `POST` | `/gastos/{id}/anular` | permiso `gasto.gestionar` | Anula el gasto y **revierte su contabilización**. **409** si tiene pagos. |
 | `DELETE` | `/gastos/{id}` | permiso `gasto.gestionar` | Elimina un gasto anulado o pendiente de aprobación (sin pagos). **204** |
+| `GET` | `/compras/facturas` | permiso `gasto.leer` | Lista: `desde`, `hasta`, `proveedorId`, `situacion` (`PendienteAprobacion`, `PorPagar`, `Vencida`, `Pagada`, `AFavor`, `Anulada`), `documento`, `sinFirmar`, `sinAdjunto` y `texto` (nº, nº del proveedor, proveedor, NIF, concepto, líneas y albaranes). Hasta 1.000, con `hayMas`. |
+| `GET` | `/compras/facturas/nueva` | permiso `gasto.leer` | Con lo que empieza una factura del proveedor `proveedorId` en `fecha`: condiciones, albaranes y pedidos por facturar. |
+| `POST` | `/compras/facturas/lineas` | permiso `gasto.leer` | Las líneas que salen de los `Albaranes`, `Pedidos` o `Lineas` indicados, con sus conceptos adicionales, forma de pago y centro de coste. |
+| `POST` | `/compras/facturas/calcular` | permiso `gasto.leer` | La `Factura` calculada sin registrarla, con sus avisos (total que no cuadra, duplicada, periodo cerrado). `FacturaId` si es la corrección de una. |
+| `POST` | `/compras/facturas` | permiso `gasto.gestionar` | La registra; es la misma operación que `POST /gastos`. **201** |
+| `GET` | `/compras/facturas/{id}` | permiso `gasto.leer` | La factura, su forma de pago, sus albaranes, sus pedidos y sus adjuntos. |
+| `PUT` | `/compras/facturas/{id}` | permiso `gasto.gestionar` | La corrige entera, importes incluidos. |
+| `POST` | `/compras/facturas/{id}/anular` | permiso `gasto.gestionar` | La anula con su `Motivo` (obligatorio). |
+| `GET` | `/compras/facturas/{id}/pagos` | permiso `gasto.leer` | Pagado y pendiente, por vencimiento, y los pagos hechos. |
+| `GET` | `/compras/facturas/{id}/asiento` | permiso `gasto.leer` | Su asiento vigente, o por qué no lo tiene. |
+| `POST` `GET` `DELETE` | `/compras/facturas/{id}/adjuntos[/{adjuntoId}]` | permiso `gasto.gestionar` (ver: `gasto.leer`) | Añade (`Nombre`, `Contenido` en base64), descarga y quita documentos adjuntos. |
 | `GET` | `/gastos/{id}/pdf` | permiso `gasto.leer` | Recibo de compensación o autofactura (original y duplicado). **409** `gasto.sin_documento` si no tiene. |
 | `POST` | `/gastos/{id}/firma` | permiso `gasto.gestionar` | Anota la firma del titular (o la conformidad del proveedor) con `{ "fecha": … }`; sin fecha, hoy. |
 | `DELETE` | `/gastos/{id}/firma` | permiso `gasto.gestionar` | Quita la firma anotada por error. |
 
 ### Ciclo de vida y reversión contable
 
-- **Modificar** solo cambia datos sin efecto contable; para cambiar importes se anula y se vuelve a
-  registrar (así la contabilización no queda descuadrada).
+- **Modificar** (`PUT /gastos/{id}`) solo cambia datos sin efecto contable; los importes se corrigen en
+  `PUT /compras/facturas/{id}`, que rehace el asiento.
 - **Anular** marca el gasto `Anulado` y, a través del puerto de núcleo `IReversionContable` (lo
   implementa Contabilidad), revierte su contabilización: si el documento solo estaba pendiente lo
   cancela, y si ya tenía asiento le genera un **contrasiento** (mismos apuntes con el debe y el haber
@@ -224,7 +263,8 @@ Esquema **`gastos`**, tabla `gasto` (RLS por empresa) con `forma_pago_id`, `fech
 `DocumentoExpedidoEnGasto` (T7d3a), `documento_expedido` (`ReciboCompensacion`/`Autofactura`), `lugar_operacion` y
 `firmado_en`, y
 tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gasto` (`gasto_id` con borrado en cascada e
-índice). Esa migración da a cada gasto anterior su línea y su nº de registro, por orden de fecha dentro de cada año. Repositorio con escritura
+índice). Esa migración da a cada gasto anterior su línea y su nº de registro, por orden de fecha dentro de cada año. `CorreccionYAdjuntosDeFactura`
+(C4b) añade quién, cuándo y por qué se anuló, y la tabla `adjunto_gasto` (RLS). Repositorio con escritura
 (`IRepositorioGastos`) y consultas (`IConsultaGastos`), que usan Tesorería e Informes. Las vistas
 (`GastoDto`) llevan `formaPagoId`, `fechaVencimiento` y `vencimientos`.
 
@@ -234,6 +274,10 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
   ajuste de cuotas, divisa, vencimientos y numeración), `ComprasMultiIvaTests` en Informes y, de integración,
   `FacturaCompraLineasEndpointsTests` (asiento, libro, 303 y SII, moneda, duplicados, numeración, cierre de periodo y empresa en
   recargo de equivalencia).
+- **Varios albaranes, corrección y adjuntos (C4b)**: `FacturaDeAlbaranesEndpointsTests` (factura conjunta y su anulación, por partes,
+  lo que se rechaza, corrección con su asiento, mercancía recibida después, aprobación, conceptos adicionales, adjuntos, lista por
+  situación y aislamiento por empresa); unitarios `FicheroRecibidoTests`, `SituacionFacturaCompraTests`, los de `AlbaranCompraTests` y los de
+  `ReversionDocumento` en su fecha.
 - **Unitarios**: cálculo de IVA soportado y retención, validaciones, anulación; modificación de datos
   no contables (y guarda de que no se modifica un anulado); contrasiento con debe/haber invertidos
   (en Contabilidad). `GastoFacturaProveedorTests`: nº y NIF normalizados, longitudes, clave G01 por

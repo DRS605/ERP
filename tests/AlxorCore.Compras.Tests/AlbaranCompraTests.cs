@@ -36,6 +36,25 @@ public sealed class AlbaranCompraTests
     }
 
     [Fact]
+    public void Lo_contabilizado_al_recibir_se_salda_entero_aunque_se_facture_por_partes()
+    {
+        var a = Nuevo(Linea("Film", 7m, 0.333m));
+        var partes = new List<decimal>();
+        foreach (var cantidad in new[] { 2m, 2m, 3m })
+        {
+            partes.Add(a.Reconocido(a.Lineas[0], cantidad));
+            a.Facturar(Guid.NewGuid(), [De(a, 0, cantidad)], []).EsCorrecto.Should().BeTrue();
+        }
+
+        partes.Should().Equal(0.67m, 0.66m, 1.00m);
+        partes.Sum().Should().Be(a.NetoLineas);
+
+        // En una misma factura, la línea del albarán puede venir partida en dos.
+        var b = Nuevo(Linea("Film", 7m, 0.333m));
+        (b.Reconocido(b.Lineas[0], 2m) + b.Reconocido(b.Lineas[0], 5m, antes: 2m)).Should().Be(b.NetoLineas);
+    }
+
+    [Fact]
     public void Sin_proveedor_o_sin_lineas_no_se_crea()
     {
         AlbaranCompra.Crear(Empresa, new ProveedorDelAlbaran(null, " "), Dia, 1, MonedaDocumento.Euro, [Linea("Film", 1m, 1m)], Reloj).Error.Codigo.Should().Be("albaran.proveedor_vacio");

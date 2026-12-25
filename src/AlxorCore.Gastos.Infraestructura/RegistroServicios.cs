@@ -33,6 +33,8 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioGastos>(sp => sp.GetRequiredService<RepositorioGastos>());
         servicios.AddScoped<IConsultaGastos>(sp => sp.GetRequiredService<RepositorioGastos>());
         servicios.AddScoped<IConsultaFechasGasto>(sp => sp.GetRequiredService<RepositorioGastos>());
+        servicios.AddScoped<IRepositorioAdjuntosGasto, RepositorioAdjuntosGasto>();
+        servicios.AddScoped<IConsultaFacturasCompra, ConsultaFacturasCompra>();
 
         // Bandeja de salida (outbox transaccional): atomicidad entre registrar gasto y encolar su
         // contabilización, con despacho y reintento.
@@ -50,6 +52,10 @@ public static class RegistroServicios
         servicios.AddScoped<AnularGasto>();
         servicios.AddScoped<EliminarGasto>();
         servicios.AddScoped<ModificarGasto>();
+        servicios.AddScoped<ContabilidadDeGastos>();
+        servicios.AddScoped<CorregirGasto>();
+        servicios.AddScoped<CalcularGasto>();
+        servicios.AddScoped<AdjuntosDeGasto>();
         servicios.AddScoped<FirmaDocumentoGasto>();
 
         return servicios;

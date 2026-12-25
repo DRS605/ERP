@@ -182,6 +182,10 @@ internal sealed class RepositorioAlbaranes : IRepositorioAlbaranes
         await _contexto.Albaranes.Where(a => a.EmpresaId == empresaId && a.Estado != EstadoAlbaranCompra.Anulado && a.Lineas.Any(l => l.PedidoId != null && pedidoIds.Contains(l.PedidoId.Value)))
             .OrderBy(a => a.Fecha).ThenBy(a => a.CreadoEn).ThenBy(a => a.Numero).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<AlbaranCompra>> DeLineasAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, IReadOnlyCollection<Guid> conceptoIds, CancellationToken ct = default) =>
+        await _contexto.Albaranes.Where(a => a.EmpresaId == empresaId && (a.Lineas.Any(l => lineaIds.Contains(l.Id)) || a.Conceptos.Any(c => conceptoIds.Contains(c.Id)))).OrderBy(a => a.Fecha).ThenBy(a => a.Numero)
+            .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<AlbaranCompra>> ListarPorGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) =>
         await _contexto.Albaranes.Where(a => a.EmpresaId == empresaId && a.Facturaciones.Any(f => f.GastoId == gastoId)).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 

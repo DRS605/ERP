@@ -24,6 +24,8 @@ public sealed class GastosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoGast
 
     public DbSet<Gasto> Gastos => Set<Gasto>();
 
+    public DbSet<AdjuntoGasto> Adjuntos => Set<AdjuntoGasto>();
+
     public DbSet<MensajeSalida> MensajesSalida => Set<MensajeSalida>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -64,6 +66,9 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.ContableId).HasColumnName("contable_id").IsRequired();
         builder.Property(g => g.NotasInternas).HasColumnName("notas_internas").HasMaxLength(Gasto.LongitudMaximaNotas);
         builder.Property(g => g.RegistradoPor).HasColumnName("registrado_por").HasMaxLength(200);
+        builder.Property(g => g.MotivoAnulacion).HasColumnName("motivo_anulacion").HasMaxLength(Gasto.LongitudMaximaMotivo);
+        builder.Property(g => g.AnuladoPor).HasColumnName("anulado_por").HasMaxLength(Autor.LongitudMaximaNombre);
+        builder.Property(g => g.AnuladoEn).HasColumnName("anulado_en");
         builder.Property(g => g.Desglose).HasColumnName("desglose").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(ConversionJson.Lista<DesgloseGasto>(), ConversionJson.ComparadorLista<DesgloseGasto>());
         builder.Property(g => g.FormaPagoId).HasColumnName("forma_pago_id");

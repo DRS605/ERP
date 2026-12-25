@@ -406,32 +406,8 @@ public sealed class GestionReclamaciones
     /// <summary>El contenido de un fichero que llega en Base64. Reconoce el tipo por lo que lleva, no por lo que diga quien lo envía.</summary>
     internal static Resultado<byte[]> Decodificar(string? base64)
     {
-        static Resultado<byte[]> NoVale(string codigo, string mensaje) => Resultado.Fallo<byte[]>(Error.Validacion($"reclamacion.{codigo}", mensaje));
-        if (string.IsNullOrWhiteSpace(base64))
-        {
-            return NoVale("adjunto_vacio", "El fichero está vacío.");
-        }
-
-        var limpio = base64.AsSpan().Trim();
-        if (limpio.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && limpio.IndexOf(',') is > 0 and var coma)
-        {
-            limpio = limpio[(coma + 1)..];
-        }
-
-        if (limpio.Length > (AdjuntoReclamacion.TamanoMaximo / 3 * 4) + 8)
-        {
-            return NoVale("adjunto_grande", "El fichero ocupa más de 5 MB: redúcelo antes de subirlo.");
-        }
-
-        var buffer = new byte[(limpio.Length * 3 / 4) + 3];
-        if (!Convert.TryFromBase64Chars(limpio, buffer, out var escritos) || escritos == 0)
-        {
-            return NoVale("adjunto_invalido", "El fichero no se ha recibido correctamente: vuelve a subirlo.");
-        }
-
-        return escritos > AdjuntoReclamacion.TamanoMaximo ? NoVale("adjunto_grande", "El fichero ocupa más de 5 MB: redúcelo antes de subirlo.")
-            : AdjuntoReclamacion.TipoDe(buffer.AsSpan(0, escritos)) is null ? NoVale("adjunto_formato", "Solo se pueden adjuntar fotos (JPEG, PNG o WebP) y documentos PDF.")
-            : Resultado.Ok(buffer[..escritos]);
+        var fichero = FicheroRecibido.Leer(base64, "reclamacion", AdjuntoReclamacion.TamanoMaximo);
+        return fichero.EsFallo ? Resultado.Fallo<byte[]>(fichero.Error) : Resultado.Ok(fichero.Valor.Contenido);
     }
 
     // ------------------------------------------------------------------------- Lo que reclama

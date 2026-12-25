@@ -23,6 +23,59 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlxorCore.Gastos.Dominio.AdjuntoGasto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Contenido")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("contenido");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid>("GastoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("gasto_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("nombre");
+
+                    b.Property<int>("Tamano")
+                        .HasColumnType("integer")
+                        .HasColumnName("tamano");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("tipo");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("usuario");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GastoId")
+                        .HasDatabaseName("ix_adjunto_gasto_gasto");
+
+                    b.ToTable("adjunto_gasto", "gastos");
+                });
+
             modelBuilder.Entity("AlxorCore.Gastos.Dominio.Gasto", b =>
                 {
                     b.Property<Guid>("Id")
@@ -37,6 +90,15 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset>("ActualizadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset?>("AnuladoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anulado_en");
+
+                    b.Property<string>("AnuladoPor")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("anulado_por");
 
                     b.Property<decimal>("BaseImponible")
                         .HasColumnType("numeric(14,2)")
@@ -180,6 +242,11 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("lugar_operacion");
+
+                    b.Property<string>("MotivoAnulacion")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("motivo_anulacion");
 
                     b.Property<decimal>("NoDeducible")
                         .ValueGeneratedOnAdd()
@@ -478,6 +545,15 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_mensaje_salida_empresa_procesado");
 
                     b.ToTable("mensaje_salida", "gastos");
+                });
+
+            modelBuilder.Entity("AlxorCore.Gastos.Dominio.AdjuntoGasto", b =>
+                {
+                    b.HasOne("AlxorCore.Gastos.Dominio.Gasto", null)
+                        .WithMany()
+                        .HasForeignKey("GastoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AlxorCore.Gastos.Dominio.Gasto", b =>

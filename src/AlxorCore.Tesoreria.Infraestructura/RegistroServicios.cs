@@ -74,6 +74,7 @@ public static class RegistroServicios
         servicios.AddScoped<CalculoRiesgoClientes>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaRiesgo, ConsultaRiesgo>();
         servicios.AddScoped<ConsultarSaldo>();
+        servicios.AddScoped<PagosDeFacturaCompra>();
         servicios.AddScoped<CrearPrevision>();
         servicios.AddScoped<ListarPrevisiones>();
         servicios.AddScoped<EliminarPrevision>();

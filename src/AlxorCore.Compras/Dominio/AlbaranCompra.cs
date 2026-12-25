@@ -559,6 +559,29 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
         return anterior;
     }
 
+    /// <summary>
+    /// En euros: lo que se contabilizó al recibir de la cantidad que ahora se factura de una línea. En varias facturas, entre todas suman lo mismo que la línea entera.
+    /// </summary>
+    /// <param name="antes">Lo que otra línea de la misma factura ya factura de ella.</param>
+    internal decimal Reconocido(LineaAlbaran linea, decimal cantidad, decimal antes = 0m)
+    {
+        var ya = linea.CantidadFacturada - Anticipado(linea) + antes;
+        return Moneda.AEuros(linea.ImporteDe(ya + cantidad)) - Moneda.AEuros(linea.ImporteDe(ya));
+    }
+
+    /// <summary>
+    /// Sus conceptos adicionales que van aparte y le tocan a una factura con esas líneas: los que dependen de la mercancía, calculados sobre ella; los de importe fijo, una sola
+    /// vez. Los de sus pedidos son de ellos.
+    /// </summary>
+    public IReadOnlyList<ConceptoAFacturarCompra> ConceptosAFacturar(IReadOnlyList<LineaDeAlbaranAFacturar> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        var suyos = Conceptos;
+        return lineas.Count == 0 ? []
+            : CalculoCargos.Aparte(suyos.Select(c => c.Datos()).ToList(), lineas.Select(l => l.Linea.ParaConceptos(l.Cantidad)).ToList(), i => !ConceptoFacturado(suyos[i].Id))
+                .Select(c => new ConceptoAFacturarCompra(suyos[c.Orden - 1], c)).Where(c => c.Importe != 0m).ToList();
+    }
+
     /// <summary>Lo que ya llevaba una factura anterior a la recepción de una línea.</summary>
     internal decimal Anticipado(LineaAlbaran linea) => _facturaciones.Where(f => f.Anticipada && f.LineaId == linea.Id).Sum(f => f.Cantidad);
 

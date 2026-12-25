@@ -85,6 +85,13 @@ public static class RegistroServicios
         servicios.AddScoped<IvaDePedido>();
         servicios.AddScoped<ProponerFacturaPedido>();
         servicios.AddScoped<FacturarPedido>();
+        servicios.AddScoped<OrigenesDeFacturaCompra>();
+        servicios.AddScoped<RegistrarFacturaCompra>();
+        servicios.AddScoped<CorregirFacturaCompra>();
+        servicios.AddScoped<PreverFacturaCompra>();
+        servicios.AddScoped<ObtenerFacturaCompra>();
+        servicios.AddScoped<PrepararLineasDeFactura>();
+        servicios.AddScoped<EmpezarFacturaCompra>();
         servicios.AddScoped<ConsultarPendienteCompras>();
 
         return servicios;

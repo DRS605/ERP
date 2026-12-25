@@ -76,6 +76,9 @@ public interface IRepositorioPedidos
     /// <summary>Con seguimiento: los pedidos de la empresa a los que pertenecen esas líneas.</summary>
     Task<IReadOnlyList<PedidoCompra>> DeLineasAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, CancellationToken ct = default);
 
+    /// <summary>Con seguimiento: los pedidos de la empresa a los que pertenecen esas líneas o esos conceptos adicionales.</summary>
+    Task<IReadOnlyList<PedidoCompra>> DeLineasYConceptosAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, IReadOnlyCollection<Guid> conceptoIds, CancellationToken ct = default);
+
     /// <summary>Los pedidos de un proveedor con algo por recibir, el más antiguo primero. También los facturados antes de llegar la mercancía.</summary>
     Task<IReadOnlyList<PedidoCompra>> PorRecibirAsync(Guid empresaId, Guid proveedorId, CancellationToken ct = default);
 
@@ -421,7 +424,7 @@ public sealed class FacturarPedido
         var factura = await _facturas.EjecutarAsync(empresaId, new RegistrarGastoComando($"Compra a {pedido.ProveedorTexto}", 0m, pedido.ProveedorId, pedido.ProveedorTexto, PorcentajeIrpf: comando.PorcentajeIrpf,
             Fecha: comando.FechaRegistro ?? fecha, CentroCosteId: pedido.CentroCosteId, NumeroFacturaProveedor: comando.NumeroFacturaProveedor)
         {
-            FechaFactura = fecha,
+            FechaFactura = fecha, FormaPagoHabitual = pedido.FormaPagoId,
             Lineas = [.. lineas.Valor.SelectMany(l => LineasDeFactura.De(pedido, l, ivaDe[l.Linea.Id], albaranes)), .. conceptos.Select(c => LineasDeFactura.De(pedido, c, ivaDe[c.Concepto.Id]))],
         }, Guid.Empty, [pedido], ct).ConfigureAwait(false);
         if (factura.EsFallo)

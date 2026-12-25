@@ -112,7 +112,10 @@ public sealed class PreparacionFacturaCompra
             return Fallo(moneda.Error);
         }
 
-        var datos = new DatosFacturaCompra(comando.Concepto, fecha, lineas.Valor)
+        // Si no se le pone un concepto, el de su única línea o a quién se compra.
+        var concepto = !string.IsNullOrWhiteSpace(comando.Concepto) || comando.Lineas is not { Count: > 0 } ? comando.Concepto
+            : actual?.Concepto ?? (lineas.Valor is [{ Descripcion: { Length: > 0 } unica }] ? unica : $"Compra a {ficha?.Nombre ?? comando.ProveedorTexto}");
+        var datos = new DatosFacturaCompra(concepto, fecha, lineas.Valor)
         {
             ProveedorId = ficha?.Id, ProveedorTexto = ficha?.Nombre ?? comando.ProveedorTexto, FechaFactura = factura, FechaOperacion = comando.FechaOperacion,
             PorcentajeIrpf = comando.PorcentajeIrpf ?? ficha?.PorcentajeIrpfDefecto ?? 0m, Moneda = moneda.Valor, Cuotas = comando.Cuotas ?? [], NotasInternas = comando.NotasInternas,
@@ -126,7 +129,7 @@ public sealed class PreparacionFacturaCompra
     private async Task<Resultado<FormaPagoDto?>> FormaPagoAsync(RegistrarGastoComando comando, ProveedorDto? ficha, CondicionesTerceroEnEmpresa? condiciones, Gasto? actual, CancellationToken ct)
     {
         var indicada = comando.FormaPagoId is { } f && f != Guid.Empty ? f : (Guid?)null;
-        if ((indicada ?? condiciones?.FormaPagoId ?? ficha?.FormaPagoDefectoId) is not { } id)
+        if ((indicada ?? comando.FormaPagoHabitual ?? condiciones?.FormaPagoId ?? ficha?.FormaPagoDefectoId) is not { } id)
         {
             return Resultado.Ok<FormaPagoDto?>(null);
         }

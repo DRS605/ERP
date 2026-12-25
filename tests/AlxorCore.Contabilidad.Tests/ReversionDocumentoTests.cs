@@ -40,6 +40,24 @@ public sealed class ReversionDocumentoTests
         contra.Apuntes.Single(a => a.CuentaCodigo == "400").Debe.Should().Be(100m);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Al_corregirlo_el_contrasiento_va_en_su_fecha_salvo_que_su_ejercicio_este_cerrado(bool cerrado)
+    {
+        var doc = DocumentoPendiente.Crear(Empresa, DocCompra(Guid.NewGuid()), Reloj.AhoraUtc);
+        var dia = Reloj.Hoy.AddYears(-1);
+        var original = Asiento.Crear(Empresa, dia.Year, 1, dia, "Gasto X", "Compra", new[] { new LineaAsiento("600", 100m, 0m), new LineaAsiento("400", 0m, 100m) }, Reloj).Valor;
+        doc.MarcarContabilizado(original.Id);
+        var asientos = new FakeAsientos(original) { Cerrado = cerrado };
+
+        await new ReversionDocumento(new FakePendientes(doc), asientos, new FakeUoW(), Reloj).RevertirEnSuFechaAsync(Empresa, "Gasto", doc.OrigenId);
+
+        var contra = asientos.Agregados.Single();
+        contra.Fecha.Should().Be(cerrado ? Reloj.Hoy : dia);
+        contra.Ejercicio.Should().Be(contra.Fecha.Year);
+    }
+
     [Fact]
     public async Task Revertir_un_documento_solo_pendiente_lo_anula_sin_contrasiento()
     {
@@ -92,7 +110,8 @@ public sealed class ReversionDocumentoTests
         public Task<IReadOnlyList<AsientoDto>> TodosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<SaldoCuentaAgregado>> SaldosAgregadosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<SaldoCuentaAgregado>> SaldosAFechaAsync(Guid empresaId, DateOnly fecha, string prefijo, CancellationToken ct = default) => throw new NotImplementedException();
-        public Task<bool> TieneCierreAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotImplementedException();
+        public bool Cerrado { get; init; }
+        public Task<bool> TieneCierreAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => Task.FromResult(Cerrado);
         public Task<IReadOnlyList<Asiento>> ConApuntesAsync(Guid empresaId, IReadOnlyCollection<Guid> apunteIds, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<int>> NumerosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotImplementedException();
     }

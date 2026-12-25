@@ -308,12 +308,7 @@ public sealed class AdjuntoReclamacion : RaizAgregadoEmpresa<Guid>
     public DateTimeOffset CreadoEn { get; private set; }
 
     /// <summary>De qué tipo es un fichero, por lo que lleva y no por su nombre. Null si no es de los que valen.</summary>
-    public static string? TipoDe(ReadOnlySpan<byte> contenido) =>
-        contenido.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? "image/jpeg"
-        : contenido.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47]) ? "image/png"
-        : contenido.StartsWith("RIFF"u8) && contenido.Length > 12 && contenido[8..].StartsWith("WEBP"u8) ? "image/webp"
-        : contenido.StartsWith("%PDF-"u8) ? "application/pdf"
-        : null;
+    public static string? TipoDe(ReadOnlySpan<byte> contenido) => FicheroRecibido.TipoDe(contenido) is { } tipo and not "application/xml" ? tipo : null;
 }
 
 /// <summary>

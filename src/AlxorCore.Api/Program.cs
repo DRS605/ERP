@@ -360,6 +360,7 @@ app.MapearImpuestoPlastico();
 app.MapearInmovilizado();
 app.MapearCompras();
 app.MapearAlbaranesCompra();
+app.MapearFacturasCompra();
 app.MapearImpresosCompra();
 app.MapearInventario();
 app.MapearAlmacenes();

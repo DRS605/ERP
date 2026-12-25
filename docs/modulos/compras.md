@@ -181,7 +181,7 @@ sale con las condiciones del proveedor, como la de un pedido.
 - **Cambios** mientras no esté facturado ni cerrado: datos, precios, cantidades, lotes y líneas. Al cambiar la mercancía se rehacen su entrada y lo recibido en los pedidos;
   al cambiar el precio, el coste de la entrada. Si parte ya ha salido del almacén, la cantidad no se puede bajar.
 - **Anular** (con motivo) saca la mercancía del almacén, la devuelve a lo pendiente de recibir y deshace el asiento. El número no se reutiliza.
-- **Factura.** Lo de un pedido se factura desde el pedido, al precio del albarán (`facturacion_albaran_compra` guarda cuánto y con qué gasto). Si la factura llegó antes
+- **Factura.** Una factura reúne líneas de varios albaranes y pedidos (`/compras/facturas`, ver [Gastos](gastos.md)). «Facturar» en el pedido registra la suya de una vez, al precio del albarán (`facturacion_albaran_compra` guarda cuánto y con qué gasto). Si la factura llegó antes
   que la mercancía, el albarán nace facturado (`anticipada`). Al anular el gasto queda otra vez pendiente.
 - **Asiento.** Con «contabilizar albaranes», la provisión de lo recibido sin facturar (4009): se rehace al cambiarlo y se cancela al facturarlo, cerrarlo o anularlo.
 - **Conceptos adicionales.** Los de sus pedidos que afectan al precio o al coste vienen con la línea; el albarán puede añadir los suyos, por línea o del documento.
@@ -384,4 +384,4 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
 
 ## Futuro (documentado)
 
-Factura de compra con líneas (C4): elegir qué albaranes cubre cada factura del proveedor, aunque no sean de un pedido, y cuadrar las diferencias de precio.
+La diferencia de precio entre el albarán y su factura aún no corrige el coste de entrada de la mercancía en el almacén (C4d).

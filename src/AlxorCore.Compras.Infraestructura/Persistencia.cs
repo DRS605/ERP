@@ -196,6 +196,10 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
     public async Task<IReadOnlyList<PedidoCompra>> DeLineasAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, CancellationToken ct = default) =>
         await _contexto.Pedidos.Where(p => p.EmpresaId == empresaId && p.Lineas.Any(l => lineaIds.Contains(l.Id))).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<PedidoCompra>> DeLineasYConceptosAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, IReadOnlyCollection<Guid> conceptoIds, CancellationToken ct = default) =>
+        await _contexto.Pedidos.Where(p => p.EmpresaId == empresaId && (p.Lineas.Any(l => lineaIds.Contains(l.Id)) || p.Conceptos.Any(c => conceptoIds.Contains(c.Id)))).OrderBy(p => p.Fecha).ThenBy(p => p.Numero)
+            .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<PedidoCompra>> PorRecibirAsync(Guid empresaId, Guid proveedorId, CancellationToken ct = default) =>
         await DeRecibir(_contexto.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.ProveedorId == proveedorId))
             .OrderBy(p => p.Fecha).ThenBy(p => p.Numero).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);

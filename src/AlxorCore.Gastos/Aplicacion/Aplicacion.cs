@@ -41,6 +41,10 @@ public sealed record GastoDto(
     /// <summary>Su número de registro en la empresa.</summary>
     public string? NumeroCompleto { get; init; }
 
+    /// <summary>Con el que está en la contabilidad: cambia al rehacer su asiento.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid ContableId { get; init; }
+
     /// <summary>La de expedición de la factura del proveedor. Null = la de registro.</summary>
     public DateOnly? FechaFactura { get; init; }
 
@@ -82,6 +86,13 @@ public sealed record GastoDto(
 
     public DateTimeOffset? CreadoEn { get; init; }
 
+    /// <summary>Por qué se anuló o se rechazó.</summary>
+    public string? MotivoAnulacion { get; init; }
+
+    public string? AnuladoPor { get; init; }
+
+    public DateTimeOffset? AnuladoEn { get; init; }
+
     /// <summary>Lo que cuesta: la base y los impuestos que no se deducen.</summary>
     public decimal Coste => BaseImponible + NoDeducible;
 
@@ -108,10 +119,10 @@ public sealed record GastoDto(
         DocumentoExpedido: g.DocumentoExpedido?.ToString(), LugarOperacion: g.LugarOperacion, FirmadoEn: g.FirmadoEn,
         CentrosCoste: RepartoCentros.Partes(g.CentroCosteId, g.RepartoCentros, g.BaseImponible + g.NoDeducible))
     {
-        NumeroCompleto = g.Numero == 0 ? null : g.NumeroCompleto, FechaFactura = g.FechaFactura, FechaOperacion = g.FechaOperacion,
+        NumeroCompleto = g.Numero == 0 ? null : g.NumeroCompleto, ContableId = g.ContableId, FechaFactura = g.FechaFactura, FechaOperacion = g.FechaOperacion,
         Lineas = g.Lineas.Select(LineaGastoDto.Desde).ToList(), Desglose = g.Desglose, CuotaAutoliquidada = g.CuotaAutoliquidada, CuotaRecargo = g.CuotaRecargo, NoDeducible = g.NoDeducible,
         Suplidos = g.Suplidos, Divisa = g.Divisa, Cambio = g.Moneda.PorEuro, CambioPactado = g.CambioPactado, TotalDivisa = g.TotalDivisa, NotasInternas = g.NotasInternas, Igic = g.Igic,
-        RegistradoPor = g.RegistradoPor, CreadoEn = g.CreadoEn,
+        RegistradoPor = g.RegistradoPor, CreadoEn = g.CreadoEn, MotivoAnulacion = g.MotivoAnulacion, AnuladoPor = g.AnuladoPor, AnuladoEn = g.AnuladoEn,
     };
 
     /// <summary>
@@ -274,6 +285,10 @@ public sealed record RegistrarGastoComando(
     public IReadOnlyList<VencimientoFacturaCompraComando>? Vencimientos { get; init; }
 
     public string? NotasInternas { get; init; }
+
+    /// <summary>La de los pedidos de los que viene, si no se indica otra. Null = la del proveedor. La pone el módulo de Compras.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? FormaPagoHabitual { get; init; }
 }
 
 /// <summary>
@@ -684,6 +699,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
     private readonly IConsultaProveedores _proveedores;
     private readonly IReloj _reloj;
     private readonly ICondicionesTerceros? _condiciones;
+    private readonly IEnumerable<IOrigenGasto> _origenes;
 
     public AplicadorResolucionGastos(
         IRepositorioGastos gastos,
@@ -692,8 +708,10 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
         DespacharSalidaGastos despacharSalida,
         IConsultaProveedores proveedores,
         IReloj reloj,
-        ICondicionesTerceros? condiciones = null)
+        ICondicionesTerceros? condiciones = null,
+        IEnumerable<IOrigenGasto>? origenes = null)
     {
+        _origenes = origenes ?? [];
         _gastos = gastos;
         _unidadDeTrabajo = unidadDeTrabajo;
         _encolarSalida = encolarSalida;
@@ -720,6 +738,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
         {
             gasto.RechazarAprobacion(_reloj);
             await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            await AnularGasto.LiberarAsync(_origenes, empresaId, gasto.Id, ct).ConfigureAwait(false);
             return;
         }
 
@@ -769,14 +788,18 @@ public sealed class AnularGasto
     private readonly IConsultaPagosDocumento _pagos;
     private readonly IEnumerable<IOrigenGasto> _origenes;
     private readonly IControlBloqueoDocumentos _periodos;
+    private readonly IFlujoAprobaciones _aprobaciones;
+    private readonly IUsuariosDeEmpresa _usuarios;
     private readonly IReloj _reloj;
 
     /// <summary>Tipo de documento de origen usado al contabilizar un gasto (para revertirlo).</summary>
     public const string TipoDocumentoContable = "Gasto";
 
     public AnularGasto(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, IReversionContable reversion, IConsultaPagosDocumento pagos,
-        IEnumerable<IOrigenGasto> origenes, IControlBloqueoDocumentos periodos, IReloj reloj)
+        IEnumerable<IOrigenGasto> origenes, IControlBloqueoDocumentos periodos, IFlujoAprobaciones aprobaciones, IUsuariosDeEmpresa usuarios, IReloj reloj)
     {
+        _aprobaciones = aprobaciones;
+        _usuarios = usuarios;
         _gastos = gastos;
         _unidad = unidad;
         _reversion = reversion;
@@ -786,12 +809,14 @@ public sealed class AnularGasto
         _reloj = reloj;
     }
 
-    public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default)
+    public Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) => EjecutarAsync(empresaId, gastoId, null, ct);
+
+    public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, Guid gastoId, string? motivo, CancellationToken ct = default)
     {
         var gasto = await _gastos.ObtenerPorIdAsync(gastoId, ct).ConfigureAwait(false);
-        if (gasto is null)
+        if (gasto is null || gasto.EmpresaId != empresaId)
         {
-            return Resultado.Fallo<GastoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
+            return Resultado.Fallo<GastoDto>(CorregirGasto.NoExiste);
         }
 
         if (gasto.Estado == EstadoGasto.Anulado)
@@ -811,19 +836,32 @@ public sealed class AnularGasto
             return Resultado.Fallo<GastoDto>(cerrado);
         }
 
-        gasto.Anular(_reloj);
+        var estabaPendiente = gasto.Estado == EstadoGasto.PendienteAprobacion;
+        if (gasto.Anular(_reloj, motivo, (await _usuarios.ActualAsync(ct).ConfigureAwait(false)).Nombre) is { EsFallo: true } noVale)
+        {
+            return Resultado.Fallo<GastoDto>(noVale.Error);
+        }
+
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        if (estabaPendiente)
+        {
+            await _aprobaciones.AnularSolicitudAsync(empresaId, RegistrarGasto.TipoDocumentoAprobacion, gastoId, ct).ConfigureAwait(false);
+        }
 
         // Revierte la contabilización (si la hubo): contrasiento o cancelación del pendiente.
         await _reversion.RevertirAsync(empresaId, TipoDocumentoContable, gasto.ContableId, ct).ConfigureAwait(false);
 
-        // El documento que generó el gasto (pedido de compra facturado) vuelve a tener pendiente lo que facturó.
-        foreach (var origen in _origenes)
+        await LiberarAsync(_origenes, empresaId, gastoId, ct).ConfigureAwait(false);
+        return Resultado.Ok(GastoDto.Desde(gasto));
+    }
+
+    /// <summary>Los documentos que facturaba (albaranes y pedidos de compra, liquidaciones de comisiones) vuelven a tener pendiente lo que facturó.</summary>
+    internal static async Task LiberarAsync(IEnumerable<IOrigenGasto> origenes, Guid empresaId, Guid gastoId, CancellationToken ct)
+    {
+        foreach (var origen in origenes)
         {
             await origen.LiberarGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
         }
-
-        return Resultado.Ok(GastoDto.Desde(gasto));
     }
 
     /// <summary>Si la factura es de un periodo cerrado, por qué no se puede tocar.</summary>
@@ -840,9 +878,13 @@ public sealed class EliminarGasto
     private readonly IRepositorioGastos _gastos;
     private readonly IUnidadDeTrabajoGastos _unidad;
     private readonly IConsultaPagosDocumento _pagos;
+    private readonly IEnumerable<IOrigenGasto> _origenes;
+    private readonly IFlujoAprobaciones _aprobaciones;
 
-    public EliminarGasto(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, IConsultaPagosDocumento pagos)
+    public EliminarGasto(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, IConsultaPagosDocumento pagos, IEnumerable<IOrigenGasto> origenes, IFlujoAprobaciones aprobaciones)
     {
+        _origenes = origenes;
+        _aprobaciones = aprobaciones;
         _gastos = gastos;
         _unidad = unidad;
         _pagos = pagos;
@@ -851,9 +893,9 @@ public sealed class EliminarGasto
     public async Task<Resultado> EjecutarAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default)
     {
         var gasto = await _gastos.ObtenerPorIdAsync(gastoId, ct).ConfigureAwait(false);
-        if (gasto is null)
+        if (gasto is null || gasto.EmpresaId != empresaId)
         {
-            return Resultado.Fallo(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
+            return Resultado.Fallo(CorregirGasto.NoExiste);
         }
 
         if (gasto.Estado == EstadoGasto.Registrado)
@@ -882,6 +924,14 @@ public sealed class EliminarGasto
 
         _gastos.Eliminar(gasto);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+
+        // Lo que facturaba uno anulado ya quedó pendiente al anularlo.
+        if (gasto.Estado == EstadoGasto.PendienteAprobacion)
+        {
+            await _aprobaciones.AnularSolicitudAsync(empresaId, RegistrarGasto.TipoDocumentoAprobacion, gastoId, ct).ConfigureAwait(false);
+            await AnularGasto.LiberarAsync(_origenes, empresaId, gastoId, ct).ConfigureAwait(false);
+        }
+
         return Resultado.Ok();
     }
 }

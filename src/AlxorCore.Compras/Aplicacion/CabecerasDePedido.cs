@@ -89,6 +89,10 @@ public sealed class CabecerasDePedido
             ? new DeMaestro(forma.Id, forma.Nombre) : DeMaestro.Ninguno;
     }
 
+    /// <summary>Una forma de pago con su nombre, aunque esté de baja.</summary>
+    internal async Task<DeMaestro> NombreFormaPagoAsync(Guid? id, CancellationToken ct) =>
+        id is { } suya && await _formasPago.ObtenerAsync(suya, ct).ConfigureAwait(false) is { } forma ? new DeMaestro(forma.Id, forma.Nombre) : DeMaestro.Ninguno;
+
     /// <summary>La cabecera de un pedido nuevo: lo que el comando deja sin decir (null) lo pone la ficha del proveedor, y lo que manda vacío se queda sin ello.</summary>
     /// <param name="plazoDias">Lo que tarda el artículo que más tarda. Cero = no se sabe.</param>
     internal async Task<Resultado<CabeceraPedido>> NuevaAsync(Guid empresaId, CrearPedidoComando c, ProveedorDto? proveedor, DateOnly fecha, int plazoDias, CancellationToken ct)

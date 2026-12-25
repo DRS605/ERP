@@ -32,7 +32,7 @@ public static class EndpointsGastos
             .WithSummary("Obtiene un gasto.")
             .RequierePermiso(Permisos.GastoLeer);
 
-        gastos.MapPost("", RegistrarAsync)
+        gastos.MapPost("", EndpointsFacturasCompra.RegistrarAsync)
             .WithSummary("Registra un gasto.")
             .RequierePermiso(Permisos.GastoGestionar);
 
@@ -163,27 +163,4 @@ public static class EndpointsGastos
 
     private static async Task<IResult> ObtenerAsync(Guid id, ObtenerGasto caso, CancellationToken ct) =>
         (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
-
-    private static async Task<IResult> RegistrarAsync(RegistrarGastoComando comando, IContextoEmpresa contexto, System.Security.Claims.ClaimsPrincipal usuario,
-        AlxorCore.Organizacion.Aplicacion.CasosDeUso.IConsultaVisibilidad visibilidad, RegistrarGasto caso, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(comando);
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        // Si se elige explícitamente una actividad, el usuario debe tener acceso a ella (área Compras).
-        var acceso = await AccesoActividad.ValidarAsync(usuario, visibilidad, AlxorCore.Organizacion.Dominio.AreaVisibilidad.Compras, comando.ActividadNegocioId, ct).ConfigureAwait(false);
-        if (acceso is not null)
-        {
-            return ResultadosHttp.AProblema(acceso);
-        }
-
-        // El usuario que registra es el solicitante: si el gasto supera el umbral, quedará pendiente de
-        // aprobación y no podrá aprobárselo él mismo (segregación de funciones).
-        var solicitante = usuario.ObtenerUsuarioId() ?? Guid.Empty;
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, solicitante, ct).ConfigureAwait(false);
-        return resultado.EsCorrecto ? resultado.ACreado($"/gastos/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
-    }
 }

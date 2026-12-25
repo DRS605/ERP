@@ -1,0 +1,94 @@
+using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
+using AlxorCore.Nucleo.Comun;
+using Microsoft.EntityFrameworkCore;
+
+namespace AlxorCore.Gastos.Infraestructura;
+
+/// <summary>
+/// La lista de facturas de compra. Lo pagado se lee de los movimientos de Tesorería en la misma consulta, que es la única forma de filtrar en la base de datos por lo que falta por
+/// pagar: solo lectura, y con la misma separación por empresa que sus tablas.
+/// </summary>
+internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
+{
+    private readonly GastosDbContext _contexto;
+
+    public ConsultaFacturasCompra(GastosDbContext contexto) => _contexto = contexto;
+
+    private sealed record PagoApuntado(Guid GastoId, decimal Importe);
+
+    public async Task<ListaFacturasCompraDto> ListarAsync(Guid empresaId, FiltroFacturasCompra filtro, DateOnly hoy, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        DocumentoExpedido? documento = Enum.TryParse<DocumentoExpedido>(filtro.Documento, ignoreCase: true, out var suyo) ? suyo : null;
+        var expedido = string.Equals(filtro.Documento, "Expedido", StringComparison.OrdinalIgnoreCase);
+        var facturas = _contexto.Gastos.AsNoTracking().Where(g => g.EmpresaId == empresaId
+            && (filtro.Desde == null || g.Fecha >= filtro.Desde)
+            && (filtro.Hasta == null || g.Fecha <= filtro.Hasta)
+            && (filtro.ProveedorId == null || g.ProveedorId == filtro.ProveedorId)
+            && (documento == null || g.DocumentoExpedido == documento)
+            && (!expedido || g.DocumentoExpedido != null)
+            && (!filtro.SinFirmar || (g.DocumentoExpedido != null && g.FirmadoEn == null && g.Estado != EstadoGasto.Anulado))
+            && (!filtro.SinAdjunto || (g.DocumentoExpedido == null && g.Estado != EstadoGasto.Anulado && !_contexto.Adjuntos.Any(a => a.GastoId == g.Id))));
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var patron = $"%{filtro.Texto.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal)}%";
+            facturas = facturas.Where(g => EF.Functions.ILike(g.Serie + g.Ejercicio.ToString() + "/" + g.Numero.ToString().PadLeft(5, '0'), patron, "\\")
+                || EF.Functions.ILike(g.Concepto, patron, "\\")
+                || (g.ProveedorTexto != null && EF.Functions.ILike(g.ProveedorTexto, patron, "\\"))
+                || (g.NumeroFacturaProveedor != null && EF.Functions.ILike(g.NumeroFacturaProveedor, patron, "\\"))
+                || (g.ProveedorNif != null && EF.Functions.ILike(g.ProveedorNif, patron, "\\"))
+                || g.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\") || (l.ReferenciaProveedor != null && EF.Functions.ILike(l.ReferenciaProveedor, patron, "\\"))
+                    || (l.OrigenDocumento != null && EF.Functions.ILike(l.OrigenDocumento, patron, "\\"))));
+        }
+
+        var pagos = _contexto.Database.SqlQuery<PagoApuntado>($"""
+            SELECT documento_id AS "GastoId", importe AS "Importe" FROM tesoreria.movimiento WHERE empresa_id = {empresaId} AND tipo_documento = 'Gasto'
+            """);
+        var filas = facturas.Select(g => new
+        {
+            Factura = g,
+            Pagado = pagos.Where(p => p.GastoId == g.Id).Sum(p => (decimal?)p.Importe) ?? 0m,
+            // Una de antes de que tuvieran plazos vence de una vez.
+            Vencido = g.Vencimientos.Any() ? g.Vencimientos.Where(v => v.Fecha < hoy).Sum(v => (decimal?)v.Importe) ?? 0m : g.FechaVencimiento < hoy ? g.Total : 0m,
+        });
+        filas = filtro.Situacion switch
+        {
+            SituacionFacturaCompra.PendienteAprobacion => filas.Where(x => x.Factura.Estado == EstadoGasto.PendienteAprobacion),
+            SituacionFacturaCompra.Anulada => filas.Where(x => x.Factura.Estado == EstadoGasto.Anulado),
+            SituacionFacturaCompra.PorPagar => filas.Where(x => x.Factura.Estado == EstadoGasto.Registrado && x.Factura.Total > x.Pagado),
+            SituacionFacturaCompra.Vencida => filas.Where(x => x.Factura.Estado == EstadoGasto.Registrado && x.Factura.Total > x.Pagado && x.Vencido > x.Pagado),
+            SituacionFacturaCompra.Pagada => filas.Where(x => x.Factura.Estado == EstadoGasto.Registrado && x.Factura.Total == x.Pagado),
+            SituacionFacturaCompra.AFavor => filas.Where(x => x.Factura.Estado == EstadoGasto.Registrado && x.Factura.Total < x.Pagado),
+            _ => filas,
+        };
+
+        var elegidas = await filas.OrderByDescending(x => x.Factura.Fecha).ThenByDescending(x => x.Factura.CreadoEn).ThenBy(x => x.Factura.Id).Take(FiltroFacturasCompra.Maximo + 1)
+            .Select(x => new
+            {
+                x.Factura.Id, x.Factura.Serie, x.Factura.Ejercicio, x.Factura.Numero, x.Factura.NumeroFacturaProveedor, x.Factura.Fecha, x.Factura.FechaFactura, x.Factura.FechaVencimiento, x.Factura.ProveedorId,
+                x.Factura.ProveedorTexto, x.Factura.ProveedorNif, x.Factura.Concepto, x.Factura.Estado, x.Factura.BaseImponible, x.Factura.Total, x.Factura.Divisa, x.Factura.TotalDivisa,
+                x.Factura.DocumentoExpedido, x.Factura.FirmadoEn, x.Pagado,
+                Plazos = x.Factura.Vencimientos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero).Select(v => new { v.Fecha, v.Importe }).ToList(),
+                Documentos = x.Factura.Lineas.Where(l => l.OrigenDocumento != null).OrderBy(l => l.Orden).Select(l => l.OrigenDocumento!).ToList(),
+                Adjuntos = _contexto.Adjuntos.Count(a => a.GastoId == x.Factura.Id),
+            })
+            .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+
+        return new ListaFacturasCompraDto(elegidas.Take(FiltroFacturasCompra.Maximo).Select(g =>
+        {
+            var pendiente = g.Estado == EstadoGasto.Anulado ? 0m : g.Total - g.Pagado;
+            DateOnly? proximo = null;
+            if (pendiente > 0m)
+            {
+                // Lo pagado salda antes lo que vence antes.
+                var (acumulado, plazos) = (0m, g.Plazos.Count > 0 ? g.Plazos.Select(p => (p.Fecha, p.Importe)) : [(g.FechaVencimiento, g.Total)]);
+                proximo = plazos.Where(p => (acumulado += p.Importe) > g.Pagado).Select(p => (DateOnly?)p.Fecha).FirstOrDefault();
+            }
+
+            return new FacturaCompraEnLista(g.Id, Gasto.NumeroDe(g.Serie, g.Ejercicio, g.Numero), g.NumeroFacturaProveedor, g.Fecha, g.FechaFactura, g.ProveedorId, g.ProveedorTexto, g.ProveedorNif, g.Concepto,
+                PagoDeFactura.Situacion(g.Estado.ToString(), pendiente, proximo < hoy), g.BaseImponible, g.Total, g.Pagado, pendiente, proximo, g.Divisa, g.TotalDivisa, g.DocumentoExpedido?.ToString(), g.FirmadoEn,
+                g.Documentos.Distinct(StringComparer.Ordinal).ToList(), g.Adjuntos);
+        }).ToList(), elegidas.Count > FiltroFacturasCompra.Maximo);
+    }
+}

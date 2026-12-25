@@ -48,6 +48,15 @@ public sealed record LineaFacturaCompraComando(string? Descripcion, decimal Cant
 
     public bool Suplido { get; init; }
 
+    /// <summary>La línea del albarán de compra que factura: el artículo y la unidad son los de ella.</summary>
+    public Guid? LineaAlbaranId { get; init; }
+
+    /// <summary>La línea del pedido de compra que factura, de lo que no se ha recibido.</summary>
+    public Guid? LineaPedidoId { get; init; }
+
+    /// <summary>El concepto adicional de un albarán o de un pedido de compra que factura.</summary>
+    public Guid? ConceptoId { get; init; }
+
     /// <summary>De qué línea de un albarán o de un pedido viene. Lo pone el módulo de Compras.</summary>
     [JsonIgnore]
     public OrigenLineaGasto? Origen { get; init; }

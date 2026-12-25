@@ -373,7 +373,7 @@ public sealed class PosterDocumento
         }
 
         // Un documento que solo tiene descuentos (la rectificativa que cambia el pronto pago) va a la cuenta de su artículo.
-        var propias = lineas.Where(l => !l.Descuento && l.Base != 0m).ToList();
+        var propias = lineas.Where(l => !l.Descuento && (l.Base != 0m || SuyaReconocida(l) != 0m)).ToList();
         if (propias.Count == 0)
         {
             propias = [new LineaContabilizable(doc.ProductoId, lineas.Sum(l => l.Base))];
@@ -404,10 +404,10 @@ public sealed class PosterDocumento
         Mayor(partes).Importe += baseImponible - reconocidaPropia + noDeducible - partes.Sum(p => p.Importe);
         return ([.. partes, .. partesImpuesto], reconocida);
 
-        // De una compra se puede haber recibido más de lo que se factura. De una venta en otra moneda, lo entregado se contó al cambio de ese día: se
-        // regulariza entero y la diferencia ajusta el ingreso, que queda en la base de la factura.
+        // Lo que se contabilizó con el albarán se regulariza entero. Si la factura trae otro precio o se contó a otro cambio, la diferencia ajusta el ingreso o el
+        // gasto, que queda en la base de la factura.
         decimal SuyaReconocida(LineaContabilizable l) =>
-            l.Base <= 0m ? 0m : doc.Sentido == SentidoContable.Venta ? Math.Max(0m, l.BaseReconocida) : Math.Clamp(l.BaseReconocida, 0m, l.Base);
+            l.Base < 0m || (l.Base == 0m && doc.Sentido == SentidoContable.Venta) ? 0m : Math.Max(0m, l.BaseReconocida);
     }
 
     private static Parte Mayor(List<Parte> partes) => partes.OrderByDescending(p => Math.Abs(p.Base)).First();

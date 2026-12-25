@@ -257,6 +257,9 @@ public interface IRepositorioAlbaranes
     /// <summary>Con seguimiento: los de esos pedidos que no están anulados, el más antiguo primero.</summary>
     Task<IReadOnlyList<AlbaranCompra>> DePedidosAsync(Guid empresaId, IReadOnlyCollection<Guid> pedidoIds, CancellationToken ct = default);
 
+    /// <summary>Con seguimiento: a los que pertenecen esas líneas o esos conceptos adicionales.</summary>
+    Task<IReadOnlyList<AlbaranCompra>> DeLineasAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, IReadOnlyCollection<Guid> conceptoIds, CancellationToken ct = default);
+
     /// <summary>Con seguimiento: los que facturó ese gasto.</summary>
     Task<IReadOnlyList<AlbaranCompra>> ListarPorGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default);
 

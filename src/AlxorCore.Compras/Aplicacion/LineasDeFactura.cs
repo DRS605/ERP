@@ -35,7 +35,7 @@ internal static class LineasDeFactura
         {
             ProductoId = r.Linea.ProductoId, Unidad = r.Linea.Unidad, ReferenciaProveedor = r.Linea.ReferenciaProveedor, Descuento = r.Linea.Descuento, Descuento2 = r.Linea.Descuento2,
             Importe = r.Importe, Origen = new OrigenLineaGasto(albaran.Id, r.Linea.Id, r.Linea.PedidoId, r.Linea.LineaPedidoId, null, albaran.NumeroCompleto),
-            BaseReconocida = albaran.Moneda.AEuros(r.Importe),
+            BaseReconocida = albaran.Reconocido(r.Linea, r.Cantidad),
         };
 
     /// <summary>La de un concepto adicional que va aparte. El de una línea va a la cuenta de su artículo, si no tiene otra.</summary>

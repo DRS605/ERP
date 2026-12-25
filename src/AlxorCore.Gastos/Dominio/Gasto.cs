@@ -85,6 +85,8 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
     public const int LongitudMaximaNotas = 2000;
 
+    public const int LongitudMaximaMotivo = 300;
+
     public const int MaximoLineas = 500;
 
     public const int MaximoVencimientos = 60;
@@ -162,7 +164,9 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// <summary>El número de registro correlativo que le da la empresa, distinto del que trae la factura.</summary>
     public int Numero { get; private set; }
 
-    public string NumeroCompleto => Numero == 0 ? string.Empty : $"{Serie}{Ejercicio}/{Numero:D5}";
+    public string NumeroCompleto => NumeroDe(Serie, Ejercicio, Numero);
+
+    public static string NumeroDe(string serie, int ejercicio, int numero) => numero == 0 ? string.Empty : $"{serie}{ejercicio}/{numero:D5}";
 
     /// <summary>Las líneas, en su orden. Vacías si se ha leído sin ellas.</summary>
     public IReadOnlyList<LineaGasto> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
@@ -278,6 +282,13 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
+
+    /// <summary>Por qué se anuló o se rechazó. Null si no se indicó o sigue en vigor.</summary>
+    public string? MotivoAnulacion { get; private set; }
+
+    public string? AnuladoPor { get; private set; }
+
+    public DateTimeOffset? AnuladoEn { get; private set; }
 
     public static Resultado<Gasto> Registrar(
         Guid empresaId, Guid? proveedorId, string? proveedorTexto, string? concepto, DateOnly fecha, decimal baseImponible, string? codigoIva, decimal porcentajeIrpf, IReloj reloj)
@@ -731,10 +742,18 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         return Resultado.Ok();
     }
 
-    public void Anular(IReloj reloj)
+    public Resultado Anular(IReloj reloj, string? motivo = null, string? quien = null)
     {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (motivo?.Trim().Length > LongitudMaximaMotivo)
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.texto_largo", $"El motivo admite hasta {LongitudMaximaMotivo} caracteres."));
+        }
+
         Estado = EstadoGasto.Anulado;
-        ActualizadoEn = reloj.AhoraUtc;
+        (MotivoAnulacion, AnuladoPor) = (Normalizar(motivo), Normalizar(quien) is { } n ? n[..Math.Min(n.Length, Autor.LongitudMaximaNombre)] : null);
+        AnuladoEn = ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
     }
 
     /// <summary>
@@ -779,9 +798,7 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             return Resultado.Fallo(Error.Conflicto("gasto.no_pendiente", "El gasto no está pendiente de aprobación."));
         }
 
-        Estado = EstadoGasto.Anulado;
-        ActualizadoEn = reloj.AhoraUtc;
-        return Resultado.Ok();
+        return Anular(reloj, "Rechazada en su aprobación.");
     }
 
     private static string? Normalizar(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
