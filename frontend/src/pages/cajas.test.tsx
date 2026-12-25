@@ -274,7 +274,7 @@ describe("Vender en una caja", () => {
 describe("Pagar un gasto desde la caja", () => {
   it("en efectivo propone la que está abierta y por transferencia ninguna", async () => {
     montar("/pagos");
-    fireEvent.click(await screen.findByText("Hielo"));
+    fireEvent.click((await screen.findByText("Hielo")).closest("tr")!);
     expect(await screen.findByLabelText("Salida de caja")).toHaveValue("");
     escribir("Método", "Efectivo");
     expect(screen.getByLabelText("Salida de caja")).toHaveValue("k1");

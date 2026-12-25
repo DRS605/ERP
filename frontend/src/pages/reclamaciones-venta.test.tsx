@@ -297,7 +297,7 @@ describe("La ficha de la reclamación", () => {
     del.mockResolvedValue(ABIERTA);
     montar("/reclamaciones/r1");
     fireEvent.click(await screen.findByRole("tab", { name: "Fotos y documentos" }));
-    fireEvent.change(screen.getByLabelText("Seleccionar fotos o documentos"), { target: { files: [new File(["hola"], "caja.jpg", { type: "image/jpeg" }), new File(["x"], "nota.txt", { type: "text/plain" })] } });
+    fireEvent.change(screen.getByLabelText("Seleccionar fotos y documentos"), { target: { files: [new File(["hola"], "caja.jpg", { type: "image/jpeg" }), new File(["x"], "nota.txt", { type: "text/plain" })] } });
     expect(await screen.findByText("«nota.txt» no es una foto ni un PDF.")).toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(1);
     expect(enviado(post, "/reclamaciones-venta/r1/adjuntos")).toEqual({ nombre: "caja.jpg", contenido: "data:image/jpeg;base64,aG9sYQ==" });

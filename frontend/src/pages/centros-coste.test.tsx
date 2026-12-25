@@ -15,7 +15,6 @@ vi.mock("../lib/sesion", () => ({
 import { Analisis } from "./Analisis";
 import { Facturas } from "./Facturas";
 import { Familias } from "./Familias";
-import { Gastos } from "./Gastos";
 import { centroHeredadoDe } from "../lib/cuentasContables";
 import { familiaDePrueba } from "../lib/familias.fixture";
 
@@ -137,19 +136,6 @@ describe("Centro de coste en facturas y gastos", () => {
     fireEvent.change(centro, { target: { value: "c2" } });
     fireEvent.click(screen.getByText("Emitir factura"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas", expect.objectContaining({ centroCosteId: "c2" }), undefined));
-  });
-
-  it("el gasto se registra con su centro y lo enseña con su nombre", async () => {
-    montar(Gastos);
-    fireEvent.click(await screen.findByText("Tornillos"));
-    expect(limpio((await screen.findByText(/^Centro de coste:/)) as HTMLElement)).toBe("Centro de coste: CC01 · Taller");
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
-
-    fireEvent.click(screen.getByText("+ Nuevo gasto"));
-    fireEvent.change(await screen.findByLabelText("Centro de coste"), { target: { value: "c1" } });
-    fireEvent.change(screen.getByLabelText("Concepto"), { target: { value: "Clavos" } });
-    fireEvent.click(screen.getByText("Registrar gasto"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/gastos", expect.objectContaining({ concepto: "Clavos", centroCosteId: "c1" })));
   });
 
   it("quien no puede ver los centros factura sin elegirlo", async () => {

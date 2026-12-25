@@ -292,14 +292,38 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
   nº, proveedor y fecha fijos, firma entre la fecha del documento y hoy, anulado, qué documento toca y qué necesita) y
   dos de `ProveedorDeAgricultorTests` (domicilio tomado del agricultor); integración `DocumentosCompraEndpointsTests` (9:
   numeración RC y serie asignada, validaciones, autofactura desde la fecha del acuerdo, bloqueos de la edición, firma,
-  búsqueda por documento y pendientes, PDF, aislamiento por empresa); React `documentos-compra.test.tsx` (10).
+  búsqueda por documento y pendientes, PDF, aislamiento por empresa); React `documentos-compra.test.tsx`.
 - **Vencimientos (T6c2a)**: `GastoVencimientosTests` (9: plazos que suman el total, días de pago,
   contado, regenerar, reparto de lo pagado, vista sin plazos) y `PlazosPagoTests` en Organización (8);
   integración `VencimientosGastoTests` (10: forma habitual, condiciones de la empresa, días sin forma,
   contado, forma inexistente, «ya pagada», modificar fecha/forma/concepto, cambio de proveedor, cartera
   de pago y previsión).
 
+- **Pantallas (C4c)**: React `facturas-compra.test.tsx` (18): lista y filtros, alta desde albaranes y pedidos, recuperación de líneas,
+  contabilización por línea, cuotas y total, vencimientos, adjuntos, corrección, anulación, pagos, recibos y autofacturas, y solo lectura.
+
 ## Interfaz
+
+### Facturas de compra (React, C4c)
+
+`/facturas-compra` sustituye a la pantalla «Gastos», cuya dirección (`/gastos`) sigue abriéndola.
+
+- **Lista.** Fecha, registro, nº de factura, proveedor, concepto, situación, vencimiento, adjuntos, total y pendiente. Se filtra en el
+  servidor por texto, situación, documento (facturas, recibos, autofacturas, sin firmar o sin adjunto) y fechas.
+- **Nueva factura** (`/facturas-compra/nuevo`). Se elige el proveedor (de ficha, o un nombre y un NIF) o se llega con él y sus líneas desde
+  «Facturar» de un pedido (`?pedidos=`) o de uno o varios albaranes (`?albaranes=`). Pestañas:
+  - **Factura**: cabecera, líneas, impuestos y totales. «Recuperar de albaranes y pedidos» enseña lo que el proveedor tiene por facturar, con
+    sus conceptos adicionales; lo recibido sin precio y lo que va en otra moneda no se puede marcar. Cada línea tiene su contabilización:
+    cuenta, centro de coste, cuota deducible y suplido. Las cuotas se ajustan a las del papel del proveedor, y vuelven a las calculadas al cambiar las
+    líneas; «Total de la factura» se contrasta al registrar.
+  - **Vencimientos**: los de la forma de pago, o los que se escriban, que han de sumar el total.
+  - **Documentos**: los ficheros se eligen aquí y se suben al registrar. **Notas**: las internas.
+- **Ficha** (`/facturas-compra/{id}`). Lo mismo para corregirla, con sus pagos y «Registrar pago», su asiento vigente, sus albaranes y pedidos, y
+  «Anular» con su motivo. De un recibo o una autofactura se imprime el documento y se anota la firma o la conformidad; su número, fecha y
+  líneas no cambian. Anulada, o sin permiso para gestionarla, se ve sin campos.
+- **Enlaces.** Desde el pedido, el albarán, la ficha del agricultor y los pagos se abre la factura.
+
+### Interfaz clásica (Gastos)
 
 Alta y edición del gasto con **Nº de la factura del proveedor**, **NIF del proveedor** (bloqueado si
 lo da la ficha) y **Clave de retención** (si hay IRPF). Al elegir un proveedor de ficha se precargan
@@ -307,28 +331,11 @@ su NIF, su IRPF y su clave. La lista enseña «Fra. {nº}» bajo el concepto y e
 y se puede buscar por ambos.
 
 **Recibo de compensación y autofactura (T7d3a).**
-- **React (Gastos).**
-  - En el alta, con un agricultor del REAGP (o con acuerdo de autofacturación en la fecha) el nº de factura se cambia
-    por el campo de solo lectura «Documento» (*Recibo de compensación* o *Autofactura*), aparece «Lugar de la entrega»
-    con una nota que explica quién expide el documento, y el recibo rotula «Precio (€)», «Compensación» y «Fecha de la
-    compra». Al registrar, el aviso da el número asignado.
-  - La lista enseña «Recibo {nº}» o «Autofra. {nº}» y la marca «Sin firmar» o «Sin conformidad»; el filtro «Tipo de
-    documento» separa recibos, autofacturas y pendientes de firma.
-  - El detalle enseña el estado de la firma y el lugar, **Imprimir recibo/autofactura** y, según el caso, la fecha y
-    **Anotar firma/conformidad** o **Eliminar firma**. En la edición, el nº y la fecha quedan bloqueados (con la nota de
-    por qué) y se corrige el lugar.
 - **Clásica (Gastos).** Filtro por documento, referencia y marca de firma en la lista, botones Imprimir y Firma; el alta
   oculta el nº y pide el lugar cuando toca; «Editar gasto» enseña el bloque del documento (imprimir, anotar y quitar la
   firma) y bloquea nº, fecha y proveedor.
 - **Ficha del agricultor.** Pestaña **Recibos** (REAGP) o **Compras** (régimen general) con lo que se le ha comprado.
 
 **Forma de pago y vencimientos (T6c2a).**
-- **React (Gastos).**
-  - Columna «Vence» (primer plazo y «N plazos»).
-  - En el alta, «Forma de pago»: la opción vacía dice cómo vencerá («La del proveedor (Transferencia 30
-    días, días de pago 5 y 20)», «A 45 días», «Al contado»), leyendo las condiciones del proveedor en la
-    empresa. Solo se ofrecen las formas activas.
-  - El detalle enseña la forma y la tabla de plazos.
-  - La edición permite cambiar la forma, con la nota de que se recalculan los plazos.
 - **Clásica.** Columna «Vence» en Gastos y en Pagos (en Pagos, el primer plazo pendiente, en rojo si ha
   vencido, ordenado por él); «Editar gasto» enseña los plazos y cambia la forma de pago.

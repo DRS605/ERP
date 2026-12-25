@@ -27,6 +27,9 @@ public sealed record LineaParaFacturaDto(Guid? ProductoId, string Descripcion, s
 
     public Guid? ConceptoId { get; init; }
 
+    /// <summary>Es un concepto de importe fijo: se factura una sola vez, aunque de su documento se facturen más líneas después.</summary>
+    public bool Fijo { get; init; }
+
     internal static LineaParaFacturaDto De(LineaFacturaCompraComando l) => new(l.ProductoId, l.Descripcion ?? string.Empty, l.ReferenciaProveedor, l.Cantidad, l.Unidad, l.PrecioUnitario, l.Descuento, l.Descuento2,
         OrigenesDeFacturaCompra.ImporteDe(l), l.CodigoIva, l.Cuenta, l.Origen?.Documento ?? string.Empty) { LineaAlbaranId = l.LineaAlbaranId, LineaPedidoId = l.LineaPedidoId, ConceptoId = l.ConceptoId };
 }
@@ -74,9 +77,11 @@ public sealed class PrepararLineasDeFactura
         }
 
         // Los conceptos adicionales se calculan sobre lo que se factura ahora.
-        var conceptos = documentos.Albaranes.Where(a => documentos.DeAlbaran.ContainsKey(a.Id)).SelectMany(a => a.ConceptosAFacturar(documentos.DeAlbaran[a.Id]))
+        var deCada = documentos.Albaranes.Where(a => documentos.DeAlbaran.ContainsKey(a.Id)).SelectMany(a => a.ConceptosAFacturar(documentos.DeAlbaran[a.Id]))
             .Concat(documentos.Pedidos.Where(p => documentos.DePedido.ContainsKey(p.Id)).SelectMany(p => p.ConceptosAFacturar(documentos.DePedido[p.Id])))
-            .Select(c => new LineaFacturaCompraComando(c.Concepto.Concepto, 1m, c.Importe, c.Concepto.CodigoIva) { ConceptoId = c.Concepto.Id }).ToList();
+            .ToList();
+        var fijos = deCada.Where(c => c.Concepto.Datos().EsFijo).Select(c => c.Concepto.Id).ToHashSet();
+        var conceptos = deCada.ConvertAll(c => new LineaFacturaCompraComando(c.Concepto.Concepto, 1m, c.Importe, c.Concepto.CodigoIva) { ConceptoId = c.Concepto.Id });
         if (conceptos.Count > 0)
         {
             var conConceptos = await _origenes.ResolverAsync(empresaId, null, [.. pedidas.Valor, .. conceptos], ct).ConfigureAwait(false);
@@ -90,7 +95,7 @@ public sealed class PrepararLineasDeFactura
 
         return Resultado.Ok(new LineasParaFactura(documentos.ProveedorId, documentos.ProveedorTexto, monedas.Count == 0 ? DivisasConocidas.Euro : monedas[0].Divisa,
             monedas.Count > 0 && !monedas[0].EsEuro && monedas.TrueForAll(m => m.Pactado && m.Tasa == monedas[0].Tasa) ? monedas[0].PorEuro : null, documentos.CentroCosteId,
-            await _cabeceras.NombreFormaPagoAsync(documentos.FormaPagoId, ct).ConfigureAwait(false), documentos.Lineas.Select(LineaParaFacturaDto.De).ToList()));
+            await _cabeceras.NombreFormaPagoAsync(documentos.FormaPagoId, ct).ConfigureAwait(false), documentos.Lineas.Select(l => LineaParaFacturaDto.De(l) with { Fijo = l.ConceptoId is { } c && fijos.Contains(c) }).ToList()));
     }
 
     private async Task<Resultado<IReadOnlyList<LineaFacturaCompraComando>>> QueSeFacturaAsync(Guid empresaId, PedirLineasDeFactura d, CancellationToken ct)
@@ -211,13 +216,16 @@ public sealed class EmpezarFacturaCompra
         return Resultado.Ok(new InicioFacturaCompra(proveedor.Id, proveedor.Nombre, proveedor.NifFiscal ?? proveedor.NifIva, proveedor.Divisa ?? DivisasConocidas.Euro,
             await _cabeceras.FormaPagoHabitualAsync(empresaId, proveedor, ct).ConfigureAwait(false), proveedor.PorcentajeIrpfDefecto, proveedor.ClaveRetencion, regla.EsFallo ? null : regla.Valor.Comun,
             DocumentosDeCompra.Para(proveedor, dia)?.ToString(), noSePuede?.Mensaje ?? (regla.EsFallo ? regla.Error.Mensaje : null),
-            albaranes.Select(a => new DocumentoPorFacturarDto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, a.Moneda.Divisa, 0m,
+            albaranes.Select(a => new DocumentoPorFacturarDto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, a.Moneda.Divisa,
+                a.ConceptosAFacturar(a.Lineas.Where(l => l.PendienteFacturar > 0m).Select(l => new LineaDeAlbaranAFacturar(l, l.PendienteFacturar)).ToList()).Sum(c => c.Importe),
                 a.Lineas.Where(l => l.PendienteFacturar > 0m).Select(l => De(l, l.PendienteFacturar, l.SinValorar, l.PedidoId is { } p ? numeros.GetValueOrDefault(p) : null)).ToList())).Select(ConSuma).ToList(),
-            pedidos.OrderBy(p => p.Fecha).ThenBy(p => p.Numero).Select(p => new DocumentoPorFacturarDto(p.Id, p.NumeroCompleto, p.Fecha, p.Referencia, p.Moneda.Divisa, 0m,
+            pedidos.OrderBy(p => p.Fecha).ThenBy(p => p.Numero).Select(p => new DocumentoPorFacturarDto(p.Id, p.NumeroCompleto, p.Fecha, p.Referencia, p.Moneda.Divisa,
+                p.ConceptosAFacturar(p.Lineas.Where(l => l.PendienteFacturar > l.RecibidoSinFacturar).Select(l => new LineaAFacturarCompra(l, l.PendienteFacturar - l.RecibidoSinFacturar, 0m)).ToList()).Sum(c => c.Importe),
                 p.Lineas.Where(l => l.PendienteFacturar > l.RecibidoSinFacturar).Select(l => De(l, l.PendienteFacturar - l.RecibidoSinFacturar, false, null)).ToList())).Where(p => p.Lineas.Count > 0).Select(ConSuma).ToList()));
     }
 
-    private static DocumentoPorFacturarDto ConSuma(DocumentoPorFacturarDto d) => d with { Importe = Redondeo.Dos(d.Lineas.Sum(l => l.Importe)) };
+    /// <summary>A sus conceptos adicionales se les suma la mercancía.</summary>
+    private static DocumentoPorFacturarDto ConSuma(DocumentoPorFacturarDto d) => d with { Importe = Redondeo.Dos(d.Importe + d.Lineas.Sum(l => l.Importe)) };
 
     private static LineaPorFacturarDto De(LineaDeCompra l, decimal pendiente, bool sinPrecio, string? pedido) =>
         new(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, pendiente, l.Unidad, l.PrecioUnitario, l.Descuento, l.Descuento2, l.ImporteDe(pendiente), sinPrecio, pedido);

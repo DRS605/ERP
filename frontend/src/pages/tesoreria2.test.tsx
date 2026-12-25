@@ -42,7 +42,7 @@ describe("Tesorería (2): pagos, financiación, previsión, conciliación, remes
 
     fireEvent.click(screen.getByText("2/2"));
     expect((await screen.findByLabelText("Importe (€)") as HTMLInputElement).value).toBe("60.5");
-    expect(screen.getByText("Vence 31/12/2026 · pendiente 60,50 €")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("importe pendiente 60,50 €. Plazo 2 de 2, vence el 31/12/2026.");
     fireEvent.click(screen.getByText("Registrar pago"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/pagos", expect.objectContaining({ gastoId: "g1", importe: 60.5 })));
   });

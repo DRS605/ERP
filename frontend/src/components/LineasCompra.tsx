@@ -211,8 +211,10 @@ export function UnidadDeLinea({ linea: l, nombre, articulo, fija, unidades, onCa
 }
 
 /** El precio, los descuentos y el impuesto de una línea: tres celdas. */
-export function PrecioDeLinea({ linea: l, nombre, fijo, codigoIva, impuestos, poner }: {
+export function PrecioDeLinea({ linea: l, nombre, fijo, codigoIva, impuestos, poner, sinImpuesto }: {
   linea: LineaEscrita; nombre: string; fijo: boolean; codigoIva: string; impuestos: ReglaIvaCompra["impuestos"]; poner: (campos: Partial<LineaEscrita>, aMano?: LineaEscrita["aMano"]) => void;
+  /** No lleva ninguno: qué es. */
+  sinImpuesto?: string;
 }) {
   const { unitario } = useDinero();
   return fijo ? (
@@ -227,7 +229,7 @@ export function PrecioDeLinea({ linea: l, nombre, fijo, codigoIva, impuestos, po
       <td data-titulo="Dto. %" className="num">
         <input className="num corto" inputMode="decimal" aria-label={`Descuento de ${nombre}`} aria-invalid={leerDescuento(l.descuento) === null || undefined} title="Un porcentaje, o dos encadenados: 40+5" value={l.descuento} onChange={(e) => poner({ descuento: e.target.value }, { precio: true })} />
       </td>
-      <td data-titulo="Impuesto"><SelectorIva corto valor={codigoIva} opciones={impuestos} nombre={`Impuesto de ${nombre}`} onCambio={(elegido) => poner({ codigoIva: elegido })} /></td>
+      <td data-titulo="Impuesto">{sinImpuesto ?? <SelectorIva corto valor={codigoIva} opciones={impuestos} nombre={`Impuesto de ${nombre}`} onCambio={(elegido) => poner({ codigoIva: elegido })} />}</td>
     </>
   );
 }

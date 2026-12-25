@@ -31,7 +31,7 @@ public sealed class FacturaDeAlbaranesEndpointsTests : IClassFixture<FabricaApiP
     private sealed record PorFacturarDto(Guid Id, string NumeroCompleto, decimal Importe, List<LineaPorFacturarDto> Lineas);
     private sealed record InicioDto(string Nombre, string Divisa, MaestroDto FormaPago, decimal PorcentajeIrpf, string? Aviso, List<PorFacturarDto> Albaranes, List<PorFacturarDto> Pedidos);
     private sealed record LineaParaDto(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal Descuento, decimal Importe, string? CodigoIva, string? Cuenta, string Documento, Guid? LineaAlbaranId,
-        Guid? LineaPedidoId, Guid? ConceptoId);
+        Guid? LineaPedidoId, Guid? ConceptoId, bool Fijo);
     private sealed record PropuestaDto(Guid? ProveedorId, string Divisa, Guid? CentroCosteId, MaestroDto FormaPago, List<LineaParaDto> Lineas);
     private sealed record CalculadaDto(GastoDto Factura, List<string> Avisos);
     private sealed record EnListaDto(Guid Id, string Numero, string Situacion, decimal Total, decimal Pagado, decimal Pendiente, DateOnly? Vencimiento, List<string> Documentos, int Adjuntos);
@@ -370,7 +370,11 @@ public sealed class FacturaDeAlbaranesEndpointsTests : IClassFixture<FabricaApiP
             return await LeerAsync<GastoDto>(await c.PostAsJsonAsync("/compras/facturas", new { NumeroFacturaProveedor = numero, Fecha = Ayudas.Hoy, Lineas = Para(propuesta.Lineas) }));
         }
 
+        (await LineasAsync(c, new { Albaranes = new[] { a.Id } })).Lineas.Where(l => l.Fijo).Select(l => l.Descripcion).Should().Equal(["Portes"], "se factura una sola vez; el seguro, con cada mercancía");
+        async Task<decimal> PendienteAsync() => (await c.GetFromJsonAsync<InicioDto>($"/compras/facturas/nueva?proveedorId={proveedor}"))!.Albaranes.Single().Importe;
+        (await PendienteAsync()).Should().Be(140m, "la mercancía con sus conceptos");
         var primera = await FacturarAsync("1", 40m, ("Seguro", 4m), ("Portes", 30m));
+        (await PendienteAsync()).Should().Be(66m, "los portes ya están facturados");
         primera.BaseImponible.Should().Be(74m);
         await FacturarAsync("2", 50m, ("Seguro", 5m));
         await ProblemaAsync(await c.PostAsJsonAsync("/compras/facturas", new { NumeroFacturaProveedor = "3", Lineas = Corregidas(primera.Lineas).Take(0).Append(new { ConceptoId = primera.Lineas[2].Origen!.ConceptoId, Cantidad = 1m, PrecioUnitario = 30m }) }),

@@ -164,7 +164,7 @@ export function DetalleLiquidacion({ id, onCambio, onCerrar }: { id: string; onC
           {fa.estado === "Anulado" && <span className="pill err">Anulada</span>}
         </p>
       ) : l.agente && l.estado === "Emitida" && l.importe > 0 ? (
-        <p className="nota-campo">Factura del agente pendiente: regístrala al recibirla para pagarla desde Gastos.</p>
+        <p className="nota-campo">Factura del agente pendiente: regístrala al recibirla en Facturas de compra.</p>
       ) : null}
       {anulando && (
         <Confirmacion titulo={`Anular la liquidación ${l.numero}`} textoAceptar="Anular" peligro onAceptar={anular} onCancelar={() => setAnulando(false)}>

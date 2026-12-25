@@ -89,7 +89,7 @@ export function ApunteDeCaja({ cajaId, tipo: suyo = "Salida", onHecho, onCerrar 
         </Campo>
         <Campo etiqueta={motivo === "Compra" ? "Concepto" : motivo === "Anticipo" ? "Destinatario" : "Concepto"} id="cp_concepto" ancho={6}><input id="cp_concepto" maxLength={200} value={concepto} onChange={(e) => setConcepto(e.target.value)} /></Campo>
       </div>
-      {motivo === "Compra" && <p className="nota-campo" role="note">Con factura, regístrala en Gastos y págala desde esta caja para deducir el IVA.</p>}
+      {motivo === "Compra" && <p className="nota-campo" role="note">Con factura, regístrala en Facturas de compra y págala desde esta caja para deducir el IVA.</p>}
     </Modal>
   );
 }

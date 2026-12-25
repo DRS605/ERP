@@ -179,23 +179,6 @@ describe("Conceptos adicionales de un pedido de compra", () => {
     await waitFor(() => expect(calculado()).toMatchObject({ divisa: "USD", cambio: 1.25, pedidoId: null, proveedorId: "pr4" }));
     expect(calculado().conceptos.map((c) => [c.id, c.concepto, c.linea])).toEqual([[undefined, "Envases", 1], [undefined, "Portes", null]]);
   });
-
-  it("al facturar se deja fuera el que no trae la factura", async () => {
-    const propuesta = (portes: boolean) => ({
-      porcentajeIrpf: 0, base: portes ? 260 : 220, cuota: portes ? 54.6 : 46.2, impuestos: [{ codigoIva: "IVA21", nombre: "IVA general", porcentaje: 21, base: portes ? 260 : 220, cuota: portes ? 54.6 : 46.2 }],
-      conceptos: [{ id: "k1", concepto: "Envases", importe: 15, fijo: false, incluido: true }, { id: "k2", concepto: "Portes", importe: 40, fijo: true, incluido: portes }],
-    });
-    abierto(CON_CONCEPTOS({ lineas: [lineaCompra("l1", "Tomate", { cantidadRecibida: 10, pendienteRecibir: 0, conMovimiento: true })] }));
-    get.mockImplementation((r: string) => Promise.resolve(r.includes("propuesta-factura") ? propuesta(!r.includes("sinConceptos=k2")) : datos[r.split("?")[0]] ?? []));
-    fireEvent.click(await screen.findByRole("button", { name: "Facturar" }));
-    const dialogo = await screen.findByRole("dialog");
-    expect(await within(dialogo).findByLabelText("Envases · 15,00 €")).toBeDisabled();
-    fireEvent.click(within(dialogo).getByLabelText("Portes · 40,00 €"));
-    await waitFor(() => expect(get).toHaveBeenCalledWith("/compras/pedidos/pc1/propuesta-factura?sinConceptos=k2"));
-    await waitFor(() => expect(within(dialogo).getByRole("table")).toHaveTextContent("220,00"));
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar factura" }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos/pc1/facturar", expect.objectContaining({ sinConceptos: ["k2"] })));
-  });
 });
 
 describe("Los conceptos adicionales que la empresa añade siempre a un proveedor", () => {

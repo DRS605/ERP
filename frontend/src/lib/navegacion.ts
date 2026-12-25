@@ -91,7 +91,7 @@ export const AREAS: Area[] = [
           e("/pedidos-compra", "Pedidos de compra"),
           e("/albaranes-compra", "Albaranes de compra"),
           e("/recepcion", "Buzón de facturas"),
-          e("/gastos", "Gastos"),
+          e("/facturas-compra", "Facturas de compra"),
         ],
       },
       { titulo: "Maestros", entradas: [e("/proveedores", "Proveedores"), e("/acreedores", "Acreedores"), e("/agricultores", "Agricultores"), e("/conceptos-compra", "Conceptos adicionales")] },

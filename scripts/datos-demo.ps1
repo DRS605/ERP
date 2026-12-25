@@ -817,6 +817,33 @@ $juntos = Call POST "/compras/albaranes" @{ proveedorId = $proveedores.distribui
 $directo = Call POST "/compras/albaranes" @{ proveedorId = $proveedores.papeleria; fecha = $hoyCompras.AddDays(-2).ToString("yyyy-MM-dd"); referencia = "TK-0092"; almacenId = $tienda; lineas = @(
     @{ productoId = $papel; cantidad = 5 }, @{ descripcion = "Archivadores de palanca"; cantidad = 12; sinPrecio = $true; codigoIva = "IVA21" }) }
 Paso "albaran $($juntos.numeroCompleto) con lo de dos pedidos de la distribuidora y $($directo.numeroCompleto) de la papeleria, sin pedido y con un precio pendiente"
+# Facturas de compra: dos albaranes de la papeleria en una sola, con el papel mas caro que en ellos y sus portes, dos vencimientos y el original adjunto; y la del taller,
+# con una parte del IVA no deducible y la tasa que pago por la empresa.
+$entregasCompra = @(@(17, "A-6613", 20), @(11, "A-6640", 15)) | ForEach-Object {
+    Call POST "/compras/albaranes" @{ proveedorId = $proveedores.papeleria; fecha = $hoyCompras.AddDays(-$_[0]).ToString("yyyy-MM-dd"); referencia = $_[1]; almacenId = $general
+        lineas = @(, @{ productoId = $papel; cantidad = $_[2] }) } }
+$propuestaCompra = Call POST "/compras/facturas/lineas" @{ albaranes = @($entregasCompra | ForEach-Object { $_.id }) }
+$lineasFactura = @($propuestaCompra.lineas | ForEach-Object {
+    @{ lineaAlbaranId = $_.lineaAlbaranId; conceptoId = $_.conceptoId; cuenta = $_.cuenta; productoId = $_.productoId; descripcion = $_.descripcion; cantidad = $_.cantidad; unidad = $_.unidad; codigoIva = $_.codigoIva
+       descuento = $_.descuento; descuento2 = $_.descuento2; precioUnitario = [math]::Round($_.precioUnitario + $(if ($_.productoId) { 0.1 } else { 0 }), 4) } })
+$facturaCompra = @{ proveedorId = $proveedores.papeleria; numeroFacturaProveedor = "2214/26"; fechaFactura = $hoyCompras.AddDays(-9).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-8).ToString("yyyy-MM-dd"); lineas = $lineasFactura }
+$totalCompra = (Call POST "/compras/facturas/calcular" @{ factura = $facturaCompra }).factura.total
+$mitadCompra = [math]::Round($totalCompra / 2, 2)
+$facturaCompra.totalFactura = $totalCompra
+$facturaCompra.vencimientos = @(@{ fecha = $hoyCompras.AddDays(21).ToString("yyyy-MM-dd"); importe = $mitadCompra }, @{ fecha = $hoyCompras.AddDays(51).ToString("yyyy-MM-dd"); importe = [math]::Round($totalCompra - $mitadCompra, 2) })
+$dePapel = Call POST "/compras/facturas" $facturaCompra
+$null = Call POST "/compras/facturas/$($dePapel.id)/adjuntos" @{ nombre = "Factura 2214-26.pdf"; contenido = (-join (
+    "JVBERi0xLjQKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFI+PgplbmRvYmoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PgplbmRvYmoKMyAwIG9iag",
+    "o8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCA1OTUgODQyXS9Db250ZW50cyA0IDAgUi9SZXNvdXJjZXM8PC9Gb250PDwvRjEgNSAwIFI+Pj4+Pj4KZW5kb2JqCjQgMCBvYmoK",
+    "PDwvTGVuZ3RoIDE1MD4+c3RyZWFtCkJUIC9GMSAxMiBUZiA3MiA3NjAgVGQgMTggVEwgKFBhcGVsZXJpYSBUdXJpYSBTTCkgVGogVCogKEZhY3R1cmEgMjIxNC8yNikgVGogVCogKEFsYmFyYW5lcy",
+    "BBLTY2MTMgeSBBLTY2NDApIFRqIFQqIChEb2N1bWVudG8gZGUgZGVtb3N0cmFjaW9uKSBUaiBUKiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwvVHlwZS9Gb250L1N1YnR5cGUvVHlwZTEv",
+    "QmFzZUZvbnQvSGVsdmV0aWNhPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU0IDAwMDAwIG4gCjAwMDAwMDAxMDUgMDAwMD",
+    "AgbiAKMDAwMDAwMDIxNyAwMDAwMCBuIAowMDAwMDAwNDE1IDAwMDAwIG4gCnRyYWlsZXIKPDwvU2l6ZSA2L1Jvb3QgMSAwIFI+PgpzdGFydHhyZWYKNDc4CiUlRU9GCg==")) }
+$delTaller = Call POST "/compras/facturas" @{ proveedorTexto = "Talleres Huerta Sur SL"; proveedorNif = "B46204178"; numeroFacturaProveedor = "T-0381"; fechaFactura = $hoyCompras.AddDays(-4).ToString("yyyy-MM-dd"); concepto = "Revision e ITV de la furgoneta"
+    centroCosteId = $centros.ADM; lineas = @(
+        @{ descripcion = "Revision y cambio de aceite"; cantidad = 1; precioUnitario = 186.4; codigoIva = "IVA21"; porcentajeDeducible = 50; cuenta = "622" },
+        @{ descripcion = "Tasa de la ITV"; cantidad = 1; precioUnitario = 41.3; suplido = $true }) }
+Paso "facturas de compra $($dePapel.numeroCompleto), de dos albaranes y a dos vencimientos, con su original, y $($delTaller.numeroCompleto), con IVA deducible al 50 % y un suplido"
 
 # Impuesto de los envases de plastico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
 # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aqui y vendidas fuera (A22).

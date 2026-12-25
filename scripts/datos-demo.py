@@ -917,6 +917,31 @@ def main():
     directo = llamar("POST", "/compras/albaranes", {"proveedorId": proveedores["papeleria"], "fecha": (HOY - timedelta(days=2)).isoformat(), "referencia": "TK-0092", "almacenId": tienda, "lineas": [
         {"productoId": papel, "cantidad": 5}, {"descripcion": "Archivadores de palanca", "cantidad": 12, "sinPrecio": True, "codigoIva": "IVA21"}]})
     paso(f"albarán {juntos['numeroCompleto']} con lo de dos pedidos de la distribuidora y {directo['numeroCompleto']} de la papelería, sin pedido y con un precio pendiente")
+    # Facturas de compra: dos albaranes de la papelería en una sola, con el papel más caro que en ellos y sus portes, dos vencimientos y el original adjunto; y la del taller,
+    # con una parte del IVA no deducible y la tasa que pagó por la empresa.
+    entregas = [llamar("POST", "/compras/albaranes", {"proveedorId": proveedores["papeleria"], "fecha": (HOY - timedelta(days=dias)).isoformat(), "referencia": referencia, "almacenId": general,
+                                                      "lineas": [{"productoId": papel, "cantidad": cantidad}]}) for dias, referencia, cantidad in ((17, "A-6613", 20), (11, "A-6640", 15))]
+    propuestas = llamar("POST", "/compras/facturas/lineas", {"albaranes": [a["id"] for a in entregas]})["lineas"]
+    lineas = [{**{c: l[c] for c in ("lineaAlbaranId", "conceptoId", "productoId", "descripcion", "cantidad", "unidad", "codigoIva", "descuento", "descuento2", "cuenta")},
+               "precioUnitario": round(l["precioUnitario"] + (0.1 if l["productoId"] else 0), 4)} for l in propuestas]
+    factura = {"proveedorId": proveedores["papeleria"], "numeroFacturaProveedor": "2214/26", "fechaFactura": (HOY - timedelta(days=9)).isoformat(), "fecha": (HOY - timedelta(days=8)).isoformat(),
+               "lineas": lineas}
+    total = llamar("POST", "/compras/facturas/calcular", {"factura": factura})["factura"]["total"]
+    mitad = round(total / 2, 2)
+    de_papel = llamar("POST", "/compras/facturas", {**factura, "totalFactura": total, "vencimientos": [
+        {"fecha": (HOY + timedelta(days=21)).isoformat(), "importe": mitad}, {"fecha": (HOY + timedelta(days=51)).isoformat(), "importe": round(total - mitad, 2)}]})
+    llamar("POST", f"/compras/facturas/{de_papel['id']}/adjuntos", {"nombre": "Factura 2214-26.pdf", "contenido": (
+        "JVBERi0xLjQKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFI+PgplbmRvYmoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PgplbmRvYmoKMyAwIG9iag"
+        "o8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCA1OTUgODQyXS9Db250ZW50cyA0IDAgUi9SZXNvdXJjZXM8PC9Gb250PDwvRjEgNSAwIFI+Pj4+Pj4KZW5kb2JqCjQgMCBvYmoK"
+        "PDwvTGVuZ3RoIDE1MD4+c3RyZWFtCkJUIC9GMSAxMiBUZiA3MiA3NjAgVGQgMTggVEwgKFBhcGVsZXJpYSBUdXJpYSBTTCkgVGogVCogKEZhY3R1cmEgMjIxNC8yNikgVGogVCogKEFsYmFyYW5lcy"
+        "BBLTY2MTMgeSBBLTY2NDApIFRqIFQqIChEb2N1bWVudG8gZGUgZGVtb3N0cmFjaW9uKSBUaiBUKiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwvVHlwZS9Gb250L1N1YnR5cGUvVHlwZTEv"
+        "QmFzZUZvbnQvSGVsdmV0aWNhPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU0IDAwMDAwIG4gCjAwMDAwMDAxMDUgMDAwMD"
+        "AgbiAKMDAwMDAwMDIxNyAwMDAwMCBuIAowMDAwMDAwNDE1IDAwMDAwIG4gCnRyYWlsZXIKPDwvU2l6ZSA2L1Jvb3QgMSAwIFI+PgpzdGFydHhyZWYKNDc4CiUlRU9GCg==")})
+    del_taller = llamar("POST", "/compras/facturas", {"proveedorTexto": "Talleres Huerta Sur SL", "proveedorNif": "B46204178", "numeroFacturaProveedor": "T-0381", "fechaFactura": (HOY - timedelta(days=4)).isoformat(),
+        "concepto": "Revisión e ITV de la furgoneta", "centroCosteId": centros["ADM"], "lineas": [
+            {"descripcion": "Revisión y cambio de aceite", "cantidad": 1, "precioUnitario": 186.4, "codigoIva": "IVA21", "porcentajeDeducible": 50, "cuenta": "622"},
+            {"descripcion": "Tasa de la ITV", "cantidad": 1, "precioUnitario": 41.3, "suplido": True}]})
+    paso(f"facturas de compra {de_papel['numeroCompleto']}, de dos albaranes y a dos vencimientos, con su original, y {del_taller['numeroCompleto']}, con IVA deducible al 50 % y un suplido")
     # Impuesto de los envases de plástico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
     # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aquí y vendidas fuera (A22).
     print("Impuesto de los envases de plástico")

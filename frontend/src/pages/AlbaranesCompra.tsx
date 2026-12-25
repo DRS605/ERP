@@ -12,7 +12,7 @@ import { consultaDe } from "../lib/documentosAlmacen";
 import { eur, fecha } from "../lib/format";
 import type { Almacen } from "../lib/movimientosStock";
 import { redondear } from "../lib/redondeo";
-import { RutaFicha, useConsulta, useFichaDeLista } from "../lib/ruta";
+import { RutaFicha, useConsulta, useFichaDeLista, useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { FichaAlbaranCompra } from "./FichaAlbaranCompra";
@@ -21,6 +21,7 @@ import { NuevoAlbaranCompra } from "./NuevoAlbaranCompra";
 /** Los albaranes de compra: qué mercancía ha entrado de cada proveedor y qué queda por facturar. Cada uno se abre a página completa (/albaranes-compra/{id}). */
 export function AlbaranesCompra() {
   const toast = useToast();
+  const ir = useIr();
   const inicial = useConsulta();
   const [lista, setLista] = useState<ListaAlbaranesCompra | null>(null);
   const [error, setError] = useState("");
@@ -91,6 +92,8 @@ export function AlbaranesCompra() {
   }, [elegidos, almacenes.length]);
   const tabla = useTabla(columnas, albaranes);
   const marcados = albaranes.filter((a) => elegidos.has(a.id));
+  // Una factura es de un solo proveedor.
+  const facturables = sesion.tienePermiso("gasto.gestionar") && marcados.length > 0 && marcados.every((a) => a.porFacturar !== 0 && a.sinPrecio === 0 && a.estado !== "Anulado" && a.proveedorId === marcados[0].proveedorId && (a.proveedorId || a.proveedorNombre === marcados[0].proveedorNombre));
 
   return (
     <>
@@ -128,6 +131,7 @@ export function AlbaranesCompra() {
             <div className="barra-elegidos" role="toolbar" aria-label="Con los albaranes seleccionados">
               <strong>{marcados.length} {marcados.length === 1 ? "seleccionado" : "seleccionados"} · {eur(redondear(marcados.reduce((t, a) => t + (a.estado === "Anulado" ? 0 : a.base), 0), 2))}</strong>
               <DocumentosJuntos clase="albaranCompra" sinEnviar documentos={marcados.map((a) => ({ id: a.id, numeroCompleto: a.numeroCompleto, clienteNombre: a.proveedorNombre }))} />
+              {ir && facturables && <button type="button" className="btn small secondary" onClick={() => ir(`/facturas-compra/nuevo?albaranes=${marcados.map((a) => a.id).join(",")}`)}>{marcados.length === 1 ? "Facturar" : "Facturar en una factura"}</button>}
               <button type="button" className="btn small ghost" onClick={() => setElegidos(new Set())}>Quitar la selección</button>
             </div>
           )}

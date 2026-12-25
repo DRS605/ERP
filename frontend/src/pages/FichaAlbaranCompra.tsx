@@ -25,6 +25,7 @@ import { descargarListado } from "../lib/listadoTerceros";
 import { ContextoMoneda, monedaDe, textoMoneda, useMonedaDeVenta } from "../lib/moneda";
 import { faltaEnCompra, lineasPorCalcular, useArticulosDeLineas } from "../lib/pedidosCompra";
 import { useEmpresaEnRecargo, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Proveedor } from "../lib/tipos";
 import { useToast } from "../lib/toast";
@@ -65,6 +66,7 @@ function escrito(form: FormularioAlbaranCompra, articulo?: ArticuloDe): string {
 
 function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; onCerrar: () => void; onCambio: (cambiado: AlbaranCompra) => void }) {
   const toast = useToast();
+  const ir = useIr();
   const puede = sesion.tienePermiso("compra.gestionar");
   const edita = puede && !!a.puedeCambiarse;
   const facturado = !!a.conFactura;
@@ -110,6 +112,10 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
     setDialogo(null);
     toast(mensaje, "ok");
   };
+  const facturar = async () => {
+    if (cambiado) await guardar();
+    ir?.(`/facturas-compra/nuevo?albaranes=${a.id}`);
+  };
   const imprimir = async (consulta = "") => {
     if (cambiado) await guardar();
     await descargarListado(`/compras/albaranes/${a.id}/pdf${consulta}`, `Albaran-${a.numeroCompleto.replace(/\//g, "-")}.pdf`);
@@ -144,6 +150,7 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
             <button type="button" className="btn small terciario" onClick={avisando(() => imprimir("?valorado=false"))}>Imprimir sin precios</button>
             <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
             <OtrosDisenos tipo="AlbaranCompra" onElegir={(diseno) => avisando(() => imprimir(`?diseno=${diseno}`))()} />
+            {ir && sesion.tienePermiso("gasto.gestionar") && ["PendienteFacturar", "FacturadoParcial"].includes(a.estado) && <button type="button" className="btn small" onClick={avisando(facturar)}>Facturar</button>}
           </>
         }
         pestanas={[

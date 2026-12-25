@@ -9,7 +9,6 @@ import { DatosDocumento } from "../components/DocumentoLeido";
 import { Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
 import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
-import { FacturarPedidoCompra } from "../components/FacturarPedidoCompra";
 import { ErrorFicha, Ficha } from "../components/Ficha";
 import { GastosDeCompra } from "../components/GastosDeCompra";
 import { CompraLeida, LineasCompra } from "../components/LineasCompra";
@@ -77,7 +76,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   const puede = sesion.tienePermiso("compra.gestionar");
   const edita = puede && !!p.puedeCambiarse;
   const [form, setForm] = useState<FormularioPedidoCompra>(() => formularioDeCompra(p));
-  const [dialogo, setDialogo] = useState<"cancelar" | "cerrar" | "enviar" | "enviado" | "recibir" | "facturar" | null>(null);
+  const [dialogo, setDialogo] = useState<"cancelar" | "cerrar" | "enviar" | "enviado" | "recibir" | null>(null);
   const [etiquetar, setEtiquetar] = useState<EtiquetaPedida[]>([]);
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const maestros = useMaestrosCompra(puede);
@@ -113,7 +112,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
     return g;
   }
   /** Lo que se ha escrito se guarda antes de seguir. */
-  const conLoEscrito = (cual: "recibir" | "facturar" | "enviar" | "cerrar") => async () => {
+  const conLoEscrito = (cual: "recibir" | "enviar" | "cerrar") => async () => {
     if (cambiado) await guardar();
     setDialogo(cual);
   };
@@ -124,6 +123,11 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   const albaranar = async () => {
     if (cambiado) await guardar();
     ir?.(`/albaranes-compra/nuevo?pedidos=${p.id}`);
+  };
+  /** Su factura, con lo recibido y aún sin facturar o, sin recepciones, con el pedido entero. */
+  const facturar = async () => {
+    if (cambiado) await guardar();
+    ir?.(`/facturas-compra/nuevo?pedidos=${p.id}`);
   };
   const imprimir = async (consulta = "") => {
     if (cambiado) await guardar();
@@ -137,6 +141,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   const situacion = situacionDeCompra(p);
   const nombre = p.proveedorTexto || "Proveedor";
   const centro = maestros.centros.find((c) => c.id === p.centroCosteId);
+  const seFactura = !!p.hayQueFacturar && !!ir && sesion.tienePermiso("gasto.gestionar");
   const puedeCancelarse = puede && p.estado !== "Cancelado" && p.estado !== "Facturado" && !p.lineas.some((l) => l.cantidadRecibida > 0 || l.cantidadFacturada > 0);
   const datos: [string, ReactNode][] = [
     ...(edita ? [] : [
@@ -151,7 +156,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   const principal = !puede ? undefined
     : edita && p.estado === "Borrador" ? { texto: "Confirmar pedido", onHacer: async () => { await guardar(true); } }
     : falta ? { texto: recibido ? "Recibir pendiente" : "Recibir", onHacer: conLoEscrito("recibir") }
-    : p.hayQueFacturar ? { texto: "Facturar", onHacer: conLoEscrito("facturar") } : undefined;
+    : seFactura ? { texto: "Facturar", onHacer: facturar } : undefined;
   const minimo = p.estado === "Borrador" && proveedor?.pedidoMinimo && (proveedor.divisa || "EUR") === form.divisa ? proveedor.pedidoMinimo : null;
   return (
     <ContextoMoneda.Provider value={edita ? moneda : monedaDe(p)}>
@@ -168,7 +173,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
             {nombreDeIdioma(p.idioma) && <button type="button" className="btn small terciario" onClick={avisando(() => imprimir(EN_ESPANOL))}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
             <OtrosDisenos tipo="PedidoCompra" onElegir={(diseno) => avisando(() => imprimir(`?diseno=${diseno}`))()} />
-            {puede && p.hayQueFacturar && principal?.texto !== "Facturar" && <button type="button" className="btn small secondary" onClick={avisando(conLoEscrito("facturar"))}>{recibido ? "Facturar recepciones" : "Facturar"}</button>}
+            {seFactura && principal?.texto !== "Facturar" && <button type="button" className="btn small secondary" onClick={avisando(facturar)}>{recibido ? "Facturar recepciones" : "Facturar"}</button>}
           </>
         }
         pestanas={[
@@ -230,9 +235,6 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
       {dialogo === "recibir" && (
         <RecibirPedidoCompra pedido={p} almacenes={maestros.almacenes} onCerrar={() => setDialogo(null)}
           onRecibido={(avisos, etiquetas) => { setDialogo(null); setEtiquetar(etiquetas); onCambio(); if (avisos.length) toast(avisos.join(" "), "err"); else toast("Mercancía recibida.", "ok"); }} />
-      )}
-      {dialogo === "facturar" && (
-        <FacturarPedidoCompra pedido={p} onCerrar={() => setDialogo(null)} onHecho={(r, gastos) => { onCambio(r); setDialogo(null); toast(gastos > 1 ? `Pedido facturado: ${gastos} gastos, uno por tipo de IVA.` : "Pedido facturado.", "ok"); }} />
       )}
       {etiquetar.length > 0 && <EtiquetasArticulos ids={[...new Set(etiquetar.map((e) => e.productoId))]} pedidas={etiquetar} onCerrar={() => setEtiquetar([])} />}
     </ContextoMoneda.Provider>

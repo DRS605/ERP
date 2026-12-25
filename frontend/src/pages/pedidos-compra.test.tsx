@@ -115,9 +115,17 @@ describe("Lista de pedidos de compra", () => {
     expect(screen.queryByRole("button", { name: "Enviar por correo" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("PC2026/00001"));
     expect(await screen.findByRole("heading", { name: "Pedido de compra PC2026/00001" })).toBeInTheDocument();
-    for (const no of ["Recibir", "Guardar", "Cancelar pedido", "Repetir", "Enviar", "Facturar"]) expect(screen.queryByRole("button", { name: new RegExp(`^${no}`) })).not.toBeInTheDocument();
+    for (const no of ["Recibir", "Guardar", "Cancelar pedido", "Repetir", "Enviar"]) expect(screen.queryByRole("button", { name: new RegExp(`^${no}`) })).not.toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Líneas" })).toHaveTextContent("Cajas");
     expect(screen.queryByLabelText("Cantidad de Cajas")).not.toBeInTheDocument();
+  });
+
+  it("lo factura quien lleva las facturas de compra", async () => {
+    permisos.sin = "gasto.gestionar";
+    montar();
+    fireEvent.click(await screen.findByText("PC2026/00001"));
+    expect(await screen.findByRole("heading", { name: "Pedido de compra PC2026/00001" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Facturar/ })).not.toBeInTheDocument();
   });
 });
 

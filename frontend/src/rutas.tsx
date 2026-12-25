@@ -41,7 +41,6 @@ import { AlbaranesVenta } from "./pages/AlbaranesVenta";
 import { EntregasEnBloque } from "./pages/EntregasEnBloque";
 import { FacturacionEnBloque } from "./pages/FacturacionEnBloque";
 import { PedidosVenta } from "./pages/PedidosVenta";
-import { Gastos } from "./pages/Gastos";
 import { Recepcion } from "./pages/Recepcion";
 import { CuentasBancarias } from "./pages/CuentasBancarias";
 import { Cobros } from "./pages/Cobros";
@@ -59,6 +58,7 @@ import { Caducidades } from "./pages/Caducidades";
 import { EntradasSalidasPeriodo, RotacionExistencias, ValoracionExistencias } from "./pages/InformesAlmacen";
 import { Lotes } from "./pages/Lotes";
 import { AlbaranesCompra } from "./pages/AlbaranesCompra";
+import { FacturasCompra } from "./pages/FacturasCompra";
 import { PedidosCompra } from "./pages/PedidosCompra";
 import { SolicitudesCompra } from "./pages/SolicitudesCompra";
 import { NivelesDeStock } from "./pages/NivelesDeStock";
@@ -151,7 +151,6 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/motivos-incidencia", element: <MotivosIncidencia /> },
   { path: "/entregas-bloque", element: <EntregasEnBloque /> },
   { path: "/facturacion-bloque", element: <FacturacionEnBloque /> },
-  { path: "/gastos", element: <Gastos /> },
   { path: "/recepcion", element: <Recepcion /> },
   { path: "/cuentas-bancarias", element: <CuentasBancarias /> },
   { path: "/cobros", element: <Cobros /> },
@@ -177,6 +176,9 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/lotes/:id?", element: <Lotes /> },
   { path: "/pedidos-compra/:id?", element: <PedidosCompra /> },
   { path: "/albaranes-compra/:id?", element: <AlbaranesCompra /> },
+  { path: "/facturas-compra/:id?", element: <FacturasCompra /> },
+  // La dirección que tenían antes.
+  { path: "/gastos", element: <FacturasCompra /> },
   { path: "/precios-compra", element: <PreciosCompra /> },
   { path: "/precios-venta", element: <PreciosVenta /> },
   { path: "/cambios-precio", element: <CambiosPrecio /> },

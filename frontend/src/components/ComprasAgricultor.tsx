@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { eur, fecha } from "../lib/format";
 import { descargarDocumentoCompra, referenciaDocumento, type DocumentoExpedido } from "../lib/documentosCompra";
+import { Enlace } from "./Enlace";
 
 /** Una compra al agricultor (un gasto de su ficha de proveedor) con el documento que le expidió la empresa. */
 interface CompraAgricultor {
@@ -15,6 +16,7 @@ interface CompraAgricultor {
   total: number;
   estado: string;
   numeroFacturaProveedor: string | null;
+  numeroCompleto?: string | null;
   documentoExpedido?: DocumentoExpedido | null;
   firmadoEn?: string | null;
 }
@@ -105,7 +107,7 @@ export function ComprasAgricultor({ proveedorId, reagp }: Props) {
               return (
                 <tr key={c.id} style={anulada ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
                   <td>{fecha(c.fecha)}</td>
-                  <td className="mono" style={{ whiteSpace: "nowrap" }}>{referenciaDocumento(c.documentoExpedido, c.numeroFacturaProveedor) || "—"}</td>
+                  <td className="mono" style={{ whiteSpace: "nowrap" }}><Enlace a={`/facturas-compra/${c.id}`}>{referenciaDocumento(c.documentoExpedido, c.numeroFacturaProveedor) || c.numeroCompleto || c.concepto}</Enlace></td>
                   <td>{c.concepto}</td>
                   <td className="num">{eur(c.baseImponible)}</td>
                   <td className="num" style={{ whiteSpace: "nowrap" }}>{eur(c.cuotaIva)} <span className="muted">({c.porcentajeIva}%)</span></td>
