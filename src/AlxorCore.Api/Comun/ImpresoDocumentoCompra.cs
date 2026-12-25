@@ -55,17 +55,24 @@ public sealed class ImpresoDocumentoCompra
         var agricultor = proveedor?.AgricultorId is { } aid ? await _agricultores.ObtenerAsync(aid, ct).ConfigureAwait(false) : null;
         var autofactura = string.Equals(gasto.DocumentoExpedido, nameof(Gastos.Dominio.DocumentoExpedido.Autofactura), StringComparison.Ordinal);
 
+        // La que sustituye a otra lleva sus importes enteros: lo registrado es la diferencia.
+        var filas = gasto.PorImpuesto().Where(d => !d.DeRectificada).ToList();
+        var quita = gasto.PorImpuesto().Where(d => d.DeRectificada).ToList();
+        var sustituido = gasto.Rectificacion?.Sustituido;
         var impreso = new DocumentoCompraImpresoDto(
             autofactura, gasto.NumeroFacturaProveedor, gasto.Fecha, gasto.LugarOperacion, gasto.Concepto,
             proveedor?.Nombre ?? gasto.ProveedorTexto ?? string.Empty, gasto.ProveedorNif, proveedor is null ? null : Domicilio(proveedor),
             agricultor is { EsSocio: true } ? agricultor.NumeroSocio : null,
-            gasto.BaseImponible, gasto.CodigoIva, gasto.PorcentajeIva, gasto.CuotaIva,
-            gasto.PorcentajeIrpf, gasto.RetencionIrpf, gasto.ClaveRetencion, gasto.Total,
+            sustituido is null ? gasto.BaseImponible : filas.Sum(d => d.Base), gasto.CodigoIva, gasto.PorcentajeIva, sustituido is null ? gasto.CuotaIva : filas.Sum(d => d.Cuota),
+            gasto.PorcentajeIrpf, gasto.RetencionIrpf + (sustituido?.Retencion ?? 0m), gasto.ClaveRetencion, gasto.Total + (sustituido?.Total ?? 0m),
             string.Equals(gasto.Estado, nameof(Gastos.Dominio.EstadoGasto.Anulado), StringComparison.Ordinal), gasto.FirmadoEn)
         {
             Lineas = gasto.Lineas is [{ Cantidad: 1m }] ? []
                 : gasto.Lineas.Where(l => !l.Suplido).Select(l => new LineaDocumentoCompra(l.Descripcion, l.Cantidad, l.Unidad, l.Cantidad == 0m ? l.Base : Redondeo.PrecioLinea(l.Base / l.Cantidad), l.PorcentajeIva, l.Base)).ToList(),
-            Impuestos = gasto.PorImpuesto().Select(d => (d.PorcentajeIva, d.Base, d.Cuota)).ToList(),
+            Impuestos = filas.Select(d => (d.PorcentajeIva, d.Base, d.Cuota)).ToList(),
+            Rectificacion = gasto.Rectificacion is not { } r ? null : new RectificacionImpresa(r.Sustituye,
+                string.Join(": ", new[] { Gastos.Dominio.RectificacionCompra.NombreDe(r.Causa), r.Explicacion }.Where(t => !string.IsNullOrWhiteSpace(t))),
+                r.Facturas.Select(f => (f.Numero, f.Fecha)).ToList(), r.Desde, r.Hasta, sustituido is null ? null : -quita.Sum(d => d.Base), sustituido is null ? null : -quita.Sum(d => d.Cuota)),
         };
 
         var bytes = _generador.Generar(impreso, empresa);

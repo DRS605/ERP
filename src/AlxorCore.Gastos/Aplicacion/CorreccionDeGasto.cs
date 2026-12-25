@@ -183,6 +183,7 @@ public sealed class CorregirGasto
                     CodigoIva = codigo, PorcentajeDeducible = l.PorcentajeDeducible ?? suya.PorcentajeDeducible, ConRecargo = l.ConRecargo ?? (mismo ? suya.PorcentajeRecargo > 0m : null),
                     PorcentajeAutoliquidado = l.PorcentajeAutoliquidado ?? (mismo && ImpuestoDeLinea.EsAutoliquidada(suya.Operacion) ? suya.PorcentajeIva : null),
                     Liquida = l.Liquida ?? suya.Liquida.Select(ConceptoALiquidar.De).ToList(), Origen = l.Origen ?? suya.Origen, BaseReconocida = l.Origen is null ? suya.BaseReconocida : l.BaseReconocida,
+                    Rectificada = l.RectificaLineaId is null ? suya.Rectifica : l.Rectificada,
                     Imputado = l.Imputa is not null || l.Suplido || l.Origen is not null || l.Liquida is { Count: > 0 } ? l.Imputado : suya.Imputa,
                 };
             }).ToList(),
@@ -212,6 +213,12 @@ public sealed class CorregirGasto
                 $"La empresa ya ha expedido {Gasto.Nombre(expedido)} {gasto.NumeroFacturaProveedor}: sus líneas, fechas e importes no se pueden modificar. Anula la factura y regístrala de nuevo.");
         }
 
+        if ((antes.Asiento != ahora.Asiento || antes.Declarado != ahora.Declarado || antes.Identificacion != ahora.Identificacion)
+            && await RectificacionDeFacturaCompra.RectificadaAsync(_gastos, gasto, "sus importes, sus fechas, su número y su proveedor no se pueden modificar", ct).ConfigureAwait(false) is { } rectificada)
+        {
+            return rectificada;
+        }
+
         if (antes.Asiento != ahora.Asiento || antes.Declarado != ahora.Declarado)
         {
             const AlxorCore.Organizacion.Dominio.TipoDocumento Tipo = AlxorCore.Organizacion.Dominio.TipoDocumento.FacturaCompra;
@@ -225,7 +232,8 @@ public sealed class CorregirGasto
         var pagado = antes.Cobrable == ahora.Cobrable ? 0m : await _pagos.TotalPagadoGastoAsync(gasto.EmpresaId, gasto.Id, ct).ConfigureAwait(false);
         return pagado == 0m ? null
             : antes.ProveedorId != gasto.ProveedorId || antes.Divisa != gasto.Divisa ? Error.Conflicto("gasto.con_pagos", "La factura tiene pagos registrados: su proveedor y su moneda no se pueden modificar.")
-            : gasto.Total < pagado ? Error.Conflicto("gasto.con_pagos", $"La factura tiene pagos por {Redondeo.Formatear(pagado)} €: su total no puede ser inferior.")
+            : pagado < 0m && gasto.Total > pagado ? Error.Conflicto("gasto.con_pagos", $"De esta rectificativa ya se han aplicado {Redondeo.Formatear(-pagado)} €: deshaz antes la compensación o el reembolso.")
+            : pagado > 0m && gasto.Total < pagado ? Error.Conflicto("gasto.con_pagos", $"La factura tiene pagos por {Redondeo.Formatear(pagado)} €: su total no puede ser inferior.")
             : null;
     }
 

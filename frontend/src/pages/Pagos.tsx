@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { eur, fecha } from "../lib/format";
 import { EnSuMoneda } from "../components/CampoDivisa";
+import { CompensarFactura } from "../components/CompensarFactura";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Enlace } from "../components/Enlace";
 import { RegistrarPago } from "../components/RegistrarPago";
+import { sesion } from "../lib/sesion";
 
 /** Un plazo pendiente de pago de un gasto (cartera de pago). */
 interface Plazo {
@@ -23,13 +25,27 @@ interface Plazo {
   diasVencido: number;
   tramo: string;
 }
+/** Lo que hay a favor de la empresa en una factura de un proveedor, en positivo. */
+interface SaldoDeProveedor {
+  gastoId: string;
+  numero: string | null;
+  numeroFacturaProveedor: string | null;
+  concepto: string;
+  proveedorNombre: string;
+  fecha: string;
+  importe: number;
+  divisa: string;
+  importeDivisa: number | null;
+}
 interface Cartera {
   alaFecha: string;
   totalPendiente: number;
   totalVencido: number;
   vencimientos: Plazo[];
+  /** No está descontado de lo pendiente. */
+  aFavor?: SaldoDeProveedor[];
+  totalAFavor?: number;
 }
-
 
 function situacion(p: Plazo) {
   if (p.diasVencido > 0) return <span className="pill err">Vencido {p.diasVencido} d</span>;
@@ -41,6 +57,8 @@ export function Pagos() {
   const [cartera, setCartera] = useState<Cartera | null>(null);
   const [error, setError] = useState("");
   const [sel, setSel] = useState<Plazo | null>(null);
+  const [saldar, setSaldar] = useState<{ que: "reembolso" | "descontar"; saldo: SaldoDeProveedor } | null>(null);
+  const puede = sesion.tienePermiso("pago.registrar");
 
   const cargar = useCallback(() => {
     api.get<Cartera>("/informes/cartera-pagos").then(setCartera).catch((e: Error) => setError(e.message));
@@ -62,6 +80,23 @@ export function Pagos() {
     { clave: "sit", titulo: "Situación", filtro: "opciones", valor: (p) => (p.diasVencido > 0 ? "Vencido" : "Al día"), render: (p) => situacion(p) },
     { clave: "pend", titulo: "Pendiente", suma: (t) => eur(t), numerica: true, render: (p) => <><strong>{eur(p.pendiente)}</strong><EnSuMoneda divisa={p.divisa ?? "EUR"} importe={p.pendienteDivisa} /></> },
   ];
+  const aFavor = cartera?.aFavor ?? [];
+  const columnasAFavor: Columna<SaldoDeProveedor>[] = [
+    { clave: "factura", titulo: "Factura", valor: (s) => s.numeroFacturaProveedor ?? s.numero ?? "", render: (s) => <Enlace a={`/facturas-compra/${s.gastoId}`} className="mono">{s.numeroFacturaProveedor ?? s.numero ?? s.concepto}</Enlace> },
+    { clave: "prov", titulo: "Proveedor", valor: (s) => s.proveedorNombre, render: (s) => s.proveedorNombre },
+    { clave: "fecha", titulo: "Fecha", valor: (s) => s.fecha, render: (s) => fecha(s.fecha) },
+    { clave: "importe", titulo: "A favor", suma: (t) => eur(t), numerica: true, valor: (s) => s.importe, render: (s) => <><strong>{eur(s.importe)}</strong><EnSuMoneda divisa={s.divisa} importe={s.importeDivisa} /></> },
+    ...(puede ? [{
+      clave: "acciones", titulo: "", render: (s: SaldoDeProveedor) => (
+        <span className="acciones-lista">
+          <button type="button" className="btn small secondary" onClick={() => setSaldar({ que: "descontar", saldo: s })}>Descontar de otra factura</button>
+          <button type="button" className="btn small secondary" onClick={() => setSaldar({ que: "reembolso", saldo: s })}>Registrar reembolso</button>
+        </span>
+      ),
+    }] : []),
+  ];
+  const saldado = () => { setSaldar(null); cargar(); };
+  const suNumero = (s: SaldoDeProveedor) => s.numeroFacturaProveedor ?? s.numero ?? s.concepto;
 
   return (
     <div>
@@ -71,6 +106,7 @@ export function Pagos() {
           <div style={{ display: "flex", gap: 8 }}>
             {cartera.totalVencido > 0 && <span className="pill err">Vencido: {eur(cartera.totalVencido)}</span>}
             <span className="pill">Pendiente total: {eur(cartera.totalPendiente)}</span>
+            {!!cartera.totalAFavor && <span className="pill info">A favor de la empresa: {eur(cartera.totalAFavor)}</span>}
           </div>
         )}
       </div>
@@ -82,10 +118,24 @@ export function Pagos() {
         </div>
       )}
 
+      {aFavor.length > 0 && (
+        <section aria-label="Saldos a favor de la empresa">
+          <h2 className="seccion-ficha">Saldos a favor de la empresa</h2>
+          <div className="tarjeta-lista">
+            <DataTable nombres={["factura", "facturas"]} exportarComo="saldos-de-proveedores" columnas={columnasAFavor} filas={aFavor} claveFila={(s) => s.gastoId} vacio="" />
+          </div>
+        </section>
+      )}
+
       {sel && (
         <RegistrarPago factura={{ id: sel.gastoId, titulo: sel.concepto, proveedor: sel.proveedorNombre || "Proveedor", divisa: sel.divisa }} plazo={sel} onCerrar={() => setSel(null)} onHecho={() => { setSel(null); cargar(); }}
           detalle={`${sel.totalPlazos > 1 ? `Plazo ${sel.numero} de ${sel.totalPlazos}, vence` : "Vence"} el ${fecha(sel.fecha)}`} />
       )}
+      {saldar?.que === "reembolso" && (
+        <RegistrarPago reembolso factura={{ id: saldar.saldo.gastoId, titulo: suNumero(saldar.saldo), proveedor: saldar.saldo.proveedorNombre || "Proveedor", divisa: saldar.saldo.divisa }} plazo={{ pendiente: saldar.saldo.importe, pendienteDivisa: saldar.saldo.importeDivisa }}
+          onCerrar={() => setSaldar(null)} onHecho={saldado} />
+      )}
+      {saldar?.que === "descontar" && <CompensarFactura compra factura={{ id: saldar.saldo.gastoId, numeroCompleto: suNumero(saldar.saldo) }} onCerrar={() => setSaldar(null)} onHecho={saldado} />}
     </div>
   );
 }

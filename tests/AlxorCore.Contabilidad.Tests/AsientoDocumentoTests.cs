@@ -142,6 +142,15 @@ public sealed class AsientoDocumentoTests
     }
 
     [Fact]
+    public async Task Una_rectificativa_que_solo_cambia_cuanto_IVA_se_deduce_lo_mueve_de_la_cuenta_del_gasto()
+    {
+        var asiento = await AsientoAsync(Compra(0m, 5.25m, new LineaContabilizable(null, 0m) { Cuenta = "628", CuotaNoDeducible = -5.25m }) with { Total = 0m });
+
+        Debe(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["472"] = 5.25m });
+        Haber(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["628"] = 5.25m });
+    }
+
+    [Fact]
     public async Task En_una_compra_la_cuenta_del_proveedor_solo_cubre_lo_que_no_la_tiene_en_el_articulo()
     {
         _reglas.Add(ReglaContabilizacion.Crear(Empresa, SentidoContable.Compra, null, "Transporte", "624").Valor);

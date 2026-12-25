@@ -44,6 +44,28 @@ public sealed class ComprasMultiIvaTests
         (iva.Devengado, iva.Deducible).Should().Be((281m, 314m));
     }
 
+    private static GastoDto Rectifica(GastoDto f, MetodoRectificacionCompra metodo) => f with
+    {
+        Rectificacion = new RectificacionCompra(metodo, CausaRectificacionCompra.DiferenciaPrecio, ClaveRectificacionCompra.R1, null, [new FacturaRectificada(Guid.NewGuid(), "F-0", new DateOnly(2026, 1, 9)) { Cambia = f.BaseImponible }]),
+    };
+
+    [Fact]
+    public void Las_rectificativas_del_proveedor_van_a_la_rectificacion_de_deducciones()
+    {
+        var iva = IvaDeCompras.Sumar(
+        [
+            Factura(Fila("IVA21", 21m, 1000m)),
+            Rectifica(Factura(Fila("IVA21", 21m, -100m)), MetodoRectificacionCompra.Diferencias),
+            // La que sustituye a otra trae lo suyo y, en negativo, lo de la otra: cuenta la diferencia.
+            Rectifica(Factura(Fila("INTRA", 21m, 300m, OperacionCompra.Intracomunitaria), Fila("INTRA", 21m, -500m, OperacionCompra.Intracomunitaria) with { DeRectificada = true }), MetodoRectificacionCompra.Sustitucion),
+        ], Reagp);
+
+        (iva.InteriorBase, iva.InteriorCuota, iva.IntracomunitariaBase).Should().Be((1000m, 210m, 0m));
+        (iva.RectificadoBase, iva.RectificadoCuota).Should().Be((-300m, -63m));
+        (iva.AutoliquidadoRectificadoBase, iva.AutoliquidadoRectificadoCuota).Should().Be((-200m, -42m));
+        (iva.Devengado, iva.Deducible).Should().Be((-42m, 147m));
+    }
+
     [Fact]
     public void El_igic_que_autoliquida_la_empresa_se_devenga_y_se_deduce()
     {

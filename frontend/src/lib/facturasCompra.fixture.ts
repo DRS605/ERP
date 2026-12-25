@@ -2,6 +2,7 @@ import type { ConceptoDeAcreedor } from "./conceptosAcreedor";
 import type {
   DocumentoPorFacturar, FacturaCompra, FacturaCompraAbierta, FacturaCompraEnLista, LineaFacturaCompra, LineaParaFactura, LineaPorFacturar, LineasParaFactura, PagosFacturaCompra, ParaFacturaCompra,
 } from "./facturasCompra";
+import type { RectificacionCompra } from "./rectificativasCompra";
 
 export const lineaFacturaCompra = (id: string, descripcion: string, mas: Partial<LineaFacturaCompra> = {}): LineaFacturaCompra => ({
   id, orden: 1, productoId: null, descripcion, referenciaProveedor: null, cantidad: 10, unidad: null, precioUnitario: 12.1, descuento: 0, descuento2: 0, importe: 121, base: 121, codigoIva: "IVA21", porcentajeIva: 21, porcentajeRecargo: 0,
@@ -51,4 +52,9 @@ export const rutasDeFacturasCompra = (...facturas: FacturaCompra[]): Record<stri
     [`/compras/facturas/${f.id}`, facturaCompraAbierta(f)], [`/compras/facturas/${f.id}/pagos`, pagosDeFacturaCompra({ total: f.total, pendiente: f.total })],
     [`/compras/facturas/${f.id}/asiento`, { estado: "Pendiente", motivo: null, asientoId: null, numero: null, fecha: null, concepto: null, apuntes: [] }], [`/gastos/${f.id}`, f],
   ])),
+});
+/** Lo que dice una rectificativa de la factura F-900. */
+export const rectificacionDeCompra = (mas: Partial<RectificacionCompra> = {}): RectificacionCompra => ({
+  metodo: "Diferencias", causa: "DevolucionMercancia", clave: "R1", explicacion: null, desde: null, hasta: null, sustituido: null,
+  facturas: [{ facturaId: "f1", numero: "F-900", fecha: "2026-12-10", registro: "FC2026/00001", fechaRegistro: "2026-12-12", total: 121, cambia: -24.2, cambiaTotal: -29.28 }], ...mas,
 });

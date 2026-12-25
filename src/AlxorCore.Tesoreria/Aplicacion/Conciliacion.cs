@@ -214,7 +214,9 @@ public sealed class ConciliarExtracto
         var facturas = await PendientesFacturasAsync(empresaId, ct).ConfigureAwait(false);
         var pendientesCobro = facturas.FindAll(f => f.Pendiente > 0m);
         var aFavor = facturas.FindAll(f => f.Pendiente < 0m);
-        var pendientesPago = await PendientesGastosAsync(empresaId, ct).ConfigureAwait(false);
+        var compras = await PendientesGastosAsync(empresaId, ct).ConfigureAwait(false);
+        var pendientesPago = compras.FindAll(g => g.Pendiente > 0m);
+        var porReembolsar = compras.FindAll(g => g.Pendiente < 0m);
 
         var apuntes = new List<ApunteConciliadoDto>();
         foreach (var apunte in extracto.Valor.Apuntes)
@@ -228,6 +230,11 @@ public sealed class ConciliarExtracto
                     var f = pendientesCobro[idx];
                     sugerencia = new SugerenciaConciliacion("Cobro", f.Id, f.Nombre, f.Pendiente);
                     pendientesCobro.RemoveAt(idx); // no reutilizar el mismo documento para dos apuntes
+                }
+                else if (porReembolsar.FindIndex(p => p.Pendiente == -Redondeo.Dos(apunte.Importe)) is >= 0 and var suyo)
+                {
+                    sugerencia = new SugerenciaConciliacion("Reembolso", porReembolsar[suyo].Id, porReembolsar[suyo].Nombre, -porReembolsar[suyo].Pendiente);
+                    porReembolsar.RemoveAt(suyo);
                 }
             }
             else if (apunte.Importe < 0)
@@ -271,6 +278,7 @@ public sealed class ConciliarExtracto
         return pendientes;
     }
 
+    /// <summary>Lo que falta por pagar de cada factura de compra, en negativo si es la empresa la que tiene algo a favor.</summary>
     private async Task<List<(Guid Id, string Nombre, decimal Pendiente)>> PendientesGastosAsync(Guid empresaId, CancellationToken ct)
     {
         // Solo los registrados se pagan: un anulado o uno pendiente de aprobación no es candidato a casar.
@@ -280,7 +288,7 @@ public sealed class ConciliarExtracto
         {
             var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.Gasto, g.Id, ct).ConfigureAwait(false);
             var pendiente = Redondeo.Dos(g.Total - liquidado);
-            if (pendiente > 0)
+            if (pendiente != 0)
             {
                 pendientes.Add((g.Id, $"{g.Concepto}{(g.ProveedorTexto is { Length: > 0 } p ? " · " + p : string.Empty)}", pendiente));
             }

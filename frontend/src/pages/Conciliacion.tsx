@@ -3,10 +3,10 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 
-/** El servidor propone «Cobro» (abono que casa con una factura pendiente), «Pago» (cargo que casa con un gasto) o «Devolucion» (cargo que casa con lo que un cliente tiene a favor). */
-interface Sugerencia { tipo: "Cobro" | "Pago" | "Devolucion"; documentoId: string; documento: string; pendiente: number; }
+/** El servidor propone «Cobro» (abono que casa con una factura pendiente), «Pago» (cargo que casa con un gasto), «Devolucion» (cargo que casa con lo que un cliente tiene a favor) o «Reembolso» (abono que casa con lo que debe un proveedor). */
+interface Sugerencia { tipo: "Cobro" | "Pago" | "Devolucion" | "Reembolso"; documentoId: string; documento: string; pendiente: number; }
 interface Apunte { fecha: string; importe: number; concepto: string; sugerencia: Sugerencia | null; }
-const QUE_ES = { Cobro: { de: "Cobro de ", hecho: "Cobro registrado." }, Pago: { de: "Pago de ", hecho: "Pago registrado." }, Devolucion: { de: "Devolución al cliente de ", hecho: "Devolución registrada." } };
+const QUE_ES = { Cobro: { de: "Cobro de ", hecho: "Cobro registrado." }, Pago: { de: "Pago de ", hecho: "Pago registrado." }, Devolucion: { de: "Devolución al cliente de ", hecho: "Devolución registrada." }, Reembolso: { de: "Reembolso del proveedor de ", hecho: "Reembolso registrado." } };
 interface Conciliacion {
   cuenta: string;
   desde: string | null;
@@ -43,6 +43,7 @@ export function Conciliacion() {
     try {
       if (s.tipo === "Cobro") await api.post("/cobros", { facturaId: s.documentoId, ...cuerpo });
       else if (s.tipo === "Pago") await api.post("/pagos", { gastoId: s.documentoId, ...cuerpo });
+      else if (s.tipo === "Reembolso") await api.post(`/compras/facturas/${s.documentoId}/reembolso`, cuerpo);
       else await api.post(`/facturas/${s.documentoId}/devolver`, cuerpo);
     } catch (e) {
       toast(e instanceof Error ? e.message : "No se ha podido registrar.", "err");

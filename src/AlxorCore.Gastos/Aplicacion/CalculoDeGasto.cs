@@ -43,7 +43,31 @@ public sealed class CalcularGasto
             await RegistrarGasto.RepetidaAsync(_gastos, _unidad, gasto, ct).ConfigureAwait(false),
             gastoId is not null ? null : await _periodos.NoAdmiteAsync(empresaId, AlxorCore.Organizacion.Dominio.TipoDocumento.FacturaCompra, gasto.Fecha, "gasto", ct).ConfigureAwait(false),
         };
-        return Resultado.Ok(new GastoCalculado(GastoDto.Desde(gasto), avisos.OfType<Error>().Select(e => e.Mensaje).ToList()));
+        return Resultado.Ok(new GastoCalculado(GastoDto.Desde(gasto), [.. avisos.OfType<Error>().Select(e => e.Mensaje), .. await AbonadoDeMasAsync(gasto, ct).ConfigureAwait(false)]));
+    }
+
+    /// <summary>Las facturas de las que se abona más de lo que suman, contando sus otras rectificativas.</summary>
+    private async Task<IReadOnlyList<string>> AbonadoDeMasAsync(Gasto gasto, CancellationToken ct)
+    {
+        var registradas = (gasto.Rectificacion?.Facturas ?? []).Where(f => f is { FacturaId: not null, CambiaTotal: < 0m }).ToList();
+        if (registradas.Count == 0)
+        {
+            return [];
+        }
+
+        var otras = await _gastos.RectificativasDeAsync(gasto.EmpresaId, registradas.Select(f => f.FacturaId!.Value).ToList(), ct).ConfigureAwait(false);
+        var avisos = new List<string>();
+        foreach (var f in registradas)
+        {
+            var original = await _gastos.ObtenerPorIdAsync(f.FacturaId!.Value, ct).ConfigureAwait(false);
+            var queda = (original?.TotalDocumentoDivisa ?? 0m) + otras.Where(r => r.RectificadaId == f.FacturaId && r.Id != gasto.Id && r.Estado != nameof(EstadoGasto.Anulado)).Sum(r => r.Total) + f.CambiaTotal;
+            if (original is { TotalDocumentoDivisa: > 0m } && queda < 0m)
+            {
+                avisos.Add($"La rectificativa abona {gasto.Moneda.Formatear(-queda)} más de lo que suma la factura {f.Numero}.");
+            }
+        }
+
+        return avisos;
     }
 
     private async Task<Resultado<Gasto>> NuevaAsync(Guid empresaId, RegistrarGastoComando comando, IReadOnlyCollection<IDocumentoConMoneda>? vienen, CancellationToken ct)

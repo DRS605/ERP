@@ -105,7 +105,7 @@ internal sealed class ConfiguracionSerie : IEntityTypeConfiguration<SerieNumerac
         builder.HasKey(s => s.Id);
         builder.Property(s => s.Id).HasColumnName("id");
         builder.Property(s => s.EmpresaId).HasColumnName("empresa_id").IsRequired();
-        builder.Property(s => s.TipoDocumento).HasColumnName("tipo_documento").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(s => s.TipoDocumento).HasColumnName("tipo_documento").HasMaxLength(40).HasConversion<string>().IsRequired();
         builder.Property(s => s.Prefijo).HasColumnName("prefijo").HasMaxLength(SerieNumeracion.LongitudMaximaPrefijo).IsRequired();
         builder.Property(s => s.Nombre).HasColumnName("nombre").HasMaxLength(SerieNumeracion.LongitudMaximaNombre).IsRequired();
         builder.Property(s => s.ReiniciaCadaAnio).HasColumnName("reinicia_cada_anio").IsRequired();
@@ -128,7 +128,7 @@ internal sealed class ConfiguracionAsignacionSerie : IEntityTypeConfiguration<As
         builder.HasKey(a => a.Id);
         builder.Property(a => a.Id).HasColumnName("id");
         builder.Property(a => a.EmpresaId).HasColumnName("empresa_id").IsRequired();
-        builder.Property(a => a.TipoDocumento).HasColumnName("tipo_documento").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(a => a.TipoDocumento).HasColumnName("tipo_documento").HasMaxLength(40).HasConversion<string>().IsRequired();
         builder.Property(a => a.Ambito).HasColumnName("ambito").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(a => a.TerceroId).HasColumnName("tercero_id").IsRequired();
         builder.Property(a => a.Prefijo).HasColumnName("prefijo").HasMaxLength(SerieNumeracion.LongitudMaximaPrefijo).IsRequired();

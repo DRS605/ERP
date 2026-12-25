@@ -1,6 +1,7 @@
 using System.Text;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
 using AlxorCore.Informes.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
@@ -89,6 +90,30 @@ public class Modelo349Tests
         m.Operadores.Single(o => o.Clave == "E").NifIva.Should().Be("DE123456789");
         m.Operadores.Single(o => o.Clave == "A").BaseImponible.Should().Be(500m);
         m.BaseTotal.Should().Be(1500m);
+    }
+
+    [Fact]
+    public async Task Una_rectificativa_del_proveedor_corrige_el_trimestre_de_su_factura()
+    {
+        var original = Gasto(ProvIntra, new DateOnly(2026, 3, 1), 500m);
+        GastoDto Abono(DateOnly fecha, decimal suma, params FacturaRectificada[] facturas) => Gasto(ProvIntra, fecha, suma) with
+        {
+            Rectificacion = new RectificacionCompra(MetodoRectificacionCompra.Diferencias, CausaRectificacionCompra.DiferenciaPrecio, ClaveRectificacionCompra.R1, null, facturas),
+        };
+        FacturaRectificada DeEl(GastoDto g, decimal cambia) => new(g.Id, "F-1", g.Fecha) { FechaRegistro = g.Fecha, Cambia = cambia };
+        var primero = Abono(new DateOnly(2026, 5, 4), -50m, DeEl(original, -50m));
+        // Corrige a la vez a la rectificativa anterior, que es del primer trimestre, y a una factura del año pasado que no está registrada.
+        var segundo = Abono(new DateOnly(2026, 8, 4), -30m, DeEl(primero, -20m), new FacturaRectificada(null, "F-0", new DateOnly(2025, 11, 2)) { Cambia = -10m });
+        var suelto = Abono(new DateOnly(2026, 8, 9), -7m);
+        var caso = new GenerarModelo349(new FakeFacturas([]), new FakeGastos([original, primero, segundo, suelto]), new FakeClientes([]), new FakeProveedores([ProveedorIntra()]), new FakeEmpresas(EmpresaDeclarante()));
+
+        (await caso.EjecutarAsync(Empresa, 2026, 1)).Operadores.Single().BaseImponible.Should().Be(500m);
+        var mayo = await caso.EjecutarAsync(Empresa, 2026, 2);
+        mayo.Operadores.Should().BeEmpty();
+        mayo.Rectificaciones.Select(r => (r.Clave, r.Ejercicio, r.Periodo, r.BaseRectificada, r.BaseAnterior)).Should().Equal(("A", 2026, "1T", 450m, 500m));
+        var agosto = await caso.EjecutarAsync(Empresa, 2026, 3);
+        agosto.Rectificaciones.Select(r => (r.Ejercicio, r.Periodo, r.BaseRectificada, r.BaseAnterior)).Should().Equal((2025, "4T", -10m, 0m), (2026, "1T", 430m, 450m));
+        agosto.Negativos!.Single().BaseImponible.Should().Be(-7m, "sin saber de qué factura es, cuenta en su trimestre");
     }
 
     [Fact]

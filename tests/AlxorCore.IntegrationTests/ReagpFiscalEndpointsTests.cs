@@ -119,7 +119,7 @@ public sealed class ReagpFiscalEndpointsTests : IClassFixture<FabricaApiPruebas>
         libro.TotalCompensacion.Should().Be(120m);
 
         var csv = await (await c.GetAsync("/informes/libro-iva/csv?tipo=Soportado&desde=2026-01-01&hasta=2026-12-31")).Content.ReadAsStringAsync();
-        csv.Should().Contain($"{recibo.NumeroFacturaProveedor};Recibo REAGP;Joaquín Pérez Lloret;{nif};;1.000,00;12;0,00;0,00;0,00;120,00");
+        csv.Should().Contain($"{recibo.NumeroFacturaProveedor};Recibo REAGP;;Joaquín Pérez Lloret;{nif};;1.000,00;12;0,00;0,00;0,00;120,00");
     }
 
     [Fact]

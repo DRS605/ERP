@@ -82,6 +82,9 @@ public sealed record DatosLineaGasto(string? Descripcion, decimal Cantidad, deci
 
     /// <summary>Los albaranes de compra a cuyo coste se carga. Null = a ninguno.</summary>
     public ImputacionCoste? Imputa { get; init; }
+
+    /// <summary>En una rectificativa, qué factura (y qué línea suya) corrige.</summary>
+    public LineaRectificada? Rectifica { get; init; }
 }
 
 /// <summary>Una línea de una factura de compra.</summary>
@@ -167,6 +170,14 @@ public sealed class LineaGasto : EntidadBase<Guid>
     /// <summary>Los albaranes de compra a cuyo coste se carga. Null = a ninguno.</summary>
     public ImputacionCoste? Imputa { get; private set; }
 
+    /// <summary>En una rectificativa, la factura que corrige.</summary>
+    public Guid? RectificaFacturaId { get; private set; }
+
+    /// <summary>La línea de esa factura. Null = no es de ninguna en concreto.</summary>
+    public Guid? RectificaLineaId { get; private set; }
+
+    public LineaRectificada? Rectifica => RectificaFacturaId is { } factura ? new(factura, RectificaLineaId) : null;
+
     /// <summary>Lo que cuesta de verdad, en euros: su base y los impuestos que no se deducen.</summary>
     public decimal Coste => Base + NoDeducible;
 
@@ -204,6 +215,7 @@ public sealed class LineaGasto : EntidadBase<Guid>
         OrigenDocumento = Limpio(d.Origen?.Documento) is { } documento ? documento[..Math.Min(documento.Length, LongitudMaximaDocumento)] : null;
         BaseReconocida = d.BaseReconocida;
         (Liquida, Imputa) = ([.. d.Liquida], d.Imputa);
+        (RectificaFacturaId, RectificaLineaId) = (d.Rectifica?.FacturaId, d.Rectifica?.LineaId);
     }
 
     /// <summary>Lo que suma una cantidad a ese precio con sus descuentos, igual que en el pedido y en el albarán.</summary>

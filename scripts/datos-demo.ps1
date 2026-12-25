@@ -849,6 +849,16 @@ $descargaCompra = Call POST "/compras/facturas" @{ proveedorId = $acreedorTba; n
     lineas = @(, @{ descripcion = "Descarga con plataforma elevadora"; cantidad = 1; precioUnitario = 48; codigoIva = "IVA21"; cuenta = "624"
         imputa = @{ reparto = "PorImporte"; albaranes = @(@($juntos.id) + @($entregasCompra | ForEach-Object { $_.id })) } }) }
 Paso "factura $($descargaCompra.numeroCompleto) de la descarga, imputada al coste de $(@($descargaCompra.lineas[0].imputa.albaranes).Count) albaranes"
+# Rectificativas de los proveedores: la papeleria abona lo que cobro de mas por el papel, que se descuenta de su factura; la descarga ya se habia pagado cuando la rebajan, y
+# queda dinero a favor de la empresa.
+$abonoPapel = Call POST "/compras/facturas" @{ numeroFacturaProveedor = "R-31/26"; fechaFactura = $hoyCompras.AddDays(-5).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-5).ToString("yyyy-MM-dd")
+    concepto = "Diferencia de precio del papel"; rectifica = @{ metodo = "Diferencias"; causa = "DiferenciaPrecio"; facturas = @(, @{ facturaId = $dePapel.id }) }
+    lineas = @($dePapel.lineas | Where-Object { $_.productoId } | ForEach-Object { @{ rectificaLineaId = $_.id; cantidad = $_.cantidad; precioUnitario = -0.1 } }) }
+$null = Call POST "/pagos" @{ gastoId = $descargaCompra.id; importe = $descargaCompra.total; fecha = $hoyCompras.AddDays(-2).ToString("yyyy-MM-dd"); metodo = "Transferencia" }
+$abonoDescarga = Call POST "/compras/facturas" @{ numeroFacturaProveedor = "TBA-R-014"; fechaFactura = $hoyCompras.AddDays(-1).ToString("yyyy-MM-dd"); concepto = "Bonificacion de la descarga"
+    rectifica = @{ metodo = "Diferencias"; causa = "DescuentoPosterior"; explicacion = "Espera en el muelle"; facturas = @(, @{ facturaId = $descargaCompra.id }) }
+    lineas = @(, @{ rectificaLineaId = $descargaCompra.lineas[0].id; cantidad = 1; precioUnitario = -12 }) }
+Paso "rectificativas de compra $($abonoPapel.numeroCompleto), descontada de la factura del papel, y $($abonoDescarga.numeroCompleto), con $(-$abonoDescarga.total) EUR a favor de la empresa"
 # La puesta en marcha que facturan los americanos en dolares: se paga en ellos y sale algo menos de lo que valia al registrarla.
 $puestaEnMarcha = Call POST "/compras/facturas" @{ proveedorId = $boston; numeroFacturaProveedor = "BP-10442"; fechaFactura = $hoyCompras.AddDays(-15).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-14).ToString("yyyy-MM-dd")
     concepto = "Puesta en marcha a distancia"; lineas = @(@{ descripcion = "Asistencia para la puesta en marcha de la precintadora"; cantidad = 4; precioUnitario = 95; codigoIva = "ISP"; cuenta = "623" }) }

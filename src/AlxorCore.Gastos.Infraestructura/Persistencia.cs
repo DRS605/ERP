@@ -71,6 +71,9 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.AnuladoEn).HasColumnName("anulado_en");
         builder.Property(g => g.Desglose).HasColumnName("desglose").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(ConversionJson.Lista<DesgloseGasto>(), ConversionJson.ComparadorLista<DesgloseGasto>());
+        builder.Property(g => g.Rectificacion).HasColumnName("rectificacion").HasColumnType("jsonb").HasConversion(ConversionJson.Objeto<RectificacionCompra>());
+        builder.Ignore(g => g.TotalDocumento);
+        builder.Ignore(g => g.TotalDocumentoDivisa);
         builder.Property(g => g.FormaPagoId).HasColumnName("forma_pago_id");
         builder.Property(g => g.FechaVencimiento).HasColumnName("fecha_vencimiento").IsRequired();
         builder.Property(g => g.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();
@@ -170,12 +173,16 @@ internal sealed class ConfiguracionLineaGasto : IEntityTypeConfiguration<LineaGa
         linea.Property(l => l.Liquida).HasColumnName("liquida").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(ConversionJson.Lista<ConceptoLiquidado>(), ConversionJson.ComparadorLista<ConceptoLiquidado>());
         linea.Property(l => l.Imputa).HasColumnName("imputa_coste").HasColumnType("jsonb").HasConversion(ConversionJson.Objeto<ImputacionCoste>());
+        linea.Property(l => l.RectificaFacturaId).HasColumnName("rectifica_factura_id");
+        linea.Property(l => l.RectificaLineaId).HasColumnName("rectifica_linea_id");
+        linea.Ignore(l => l.Rectifica);
         linea.Ignore(l => l.Origen);
         linea.Ignore(l => l.Coste);
         linea.HasIndex("gasto_id").HasDatabaseName("ix_linea_gasto_gasto");
         linea.HasIndex(l => l.ProductoId).HasDatabaseName("ix_linea_gasto_producto");
         linea.HasIndex(l => l.AlbaranId).HasDatabaseName("ix_linea_gasto_albaran");
         linea.HasIndex(l => l.PedidoId).HasDatabaseName("ix_linea_gasto_pedido");
+        linea.HasIndex(l => l.RectificaFacturaId).HasDatabaseName("ix_linea_gasto_rectificada").HasFilter("rectifica_factura_id IS NOT NULL");
     }
 }
 
@@ -225,6 +232,24 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos, I
                 && ((proveedorId != null && g.ProveedorId == proveedorId) || (g.ProveedorNif != null && suyos.Contains(g.ProveedorNif))))
             .OrderBy(g => g.CreadoEn).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return otra is null ? null : new FacturaRepetida(otra.Id, otra.NumeroCompleto, otra.Fecha, otra.Total);
+    }
+
+    private sealed record FilaRectificativa(Guid Id, Guid RectificadaId, decimal Total);
+
+    public async Task<IReadOnlyList<RectificativaDeFactura>> RectificativasDeAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(facturaIds);
+        var ids = facturaIds.ToArray();
+        var filas = await _contexto.Database.SqlQuery<FilaRectificativa>($"""
+            SELECT g.id AS "Id", (f ->> 'facturaId')::uuid AS "RectificadaId", COALESCE((f ->> 'cambiaTotal')::numeric, 0) AS "Total"
+            FROM gastos.gasto g CROSS JOIN LATERAL jsonb_array_elements(g.rectificacion -> 'facturas') f
+            WHERE g.empresa_id = {empresaId} AND g.rectificacion IS NOT NULL AND (f ->> 'facturaId')::uuid = ANY({ids})
+            """).ToListAsync(ct).ConfigureAwait(false);
+        var suyas = filas.Select(f => f.Id).Distinct().ToList();
+        var gastos = suyas.Count == 0 ? [] : await _contexto.Gastos.AsNoTracking().Where(g => suyas.Contains(g.Id)).ToDictionaryAsync(g => g.Id, ct).ConfigureAwait(false);
+        return filas.Select(f => (Fila: f, Gasto: gastos[f.Id])).OrderBy(x => x.Gasto.Fecha).ThenBy(x => x.Gasto.CreadoEn)
+            .Select(x => new RectificativaDeFactura(x.Gasto.Id, x.Gasto.NumeroCompleto, x.Gasto.NumeroFacturaProveedor, x.Gasto.FechaFactura, x.Gasto.Rectificacion!.Metodo, x.Gasto.Rectificacion.Causa, x.Gasto.Rectificacion.Clave,
+                x.Gasto.Estado.ToString(), x.Fila.RectificadaId, x.Fila.Total)).ToList();
     }
 
     // Sin espacios, y con lo que en una búsqueda haría de comodín tomado como lo que es.

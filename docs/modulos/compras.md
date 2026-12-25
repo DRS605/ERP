@@ -229,6 +229,7 @@ coste de lo que ya haya salido. Los ajustes (`albaran_compra.ajustes_coste`) van
 | `Imputacion` | Un gasto que no estaba previsto se imputa a los albaranes: por importe, kilos, unidades o bultos, y dentro de cada uno entre sus artículos. El reparto cuadra al céntimo. |
 
 - Se recalculan enteros cada vez: al registrar, corregir, aprobar, anular o rechazar una factura, y al cambiar el albarán. Una factura **pendiente de aprobación** no cuenta hasta que se aprueba.
+- Una factura **rectificativa** por precio, calidad, descuento posterior o error de IVA corrige esos ajustes línea a línea, con su propio número. Lo que se devuelve o no llegó no cambia lo que cuesta el resto.
 - El peso de cada albarán en una imputación se guarda al registrar la factura. El coste de una línea nunca baja de cero.
 - Se corrige también en un periodo cerrado: cambia el valor del almacén, no el albarán. El asiento de la recepción (4009) no cambia: la diferencia la recoge el de la factura.
 - **Sin precio.** Al facturar una línea recibida sin precio, el albarán se valora con el de la factura (la media, si viene en varias líneas): coste, asiento de la recepción y precios del
@@ -408,4 +409,3 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
 
 ## Futuro (documentado)
 
-La diferencia de precio entre el albarán y su factura aún no corrige el coste de entrada de la mercancía en el almacén (C4d).

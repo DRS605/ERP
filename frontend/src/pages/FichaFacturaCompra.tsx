@@ -3,19 +3,21 @@ import { Adjuntos } from "../components/Adjuntos";
 import { BuscadorProveedor } from "../components/BuscadorProveedor";
 import { ProveedorDocumento, useDivisaDeCompra, useMaestrosCompra } from "../components/CabeceraCompra";
 import { CamposFacturaCompra } from "../components/DatosFacturaCompra";
+import { CamposRectificacion } from "../components/DatosRectificacion";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { DatosDocumento } from "../components/DocumentoLeido";
 import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { ImpuestosFacturaCompra, ImpuestosLeidos, TotalesFacturaCompra } from "../components/ImpuestosFacturaCompra";
 import { LineasFacturaCompra, LineasFacturaLeidas, useCuentasDeCompra } from "../components/LineasFacturaCompra";
+import { LineasPorAbonar } from "../components/LineasPorAbonar";
 import { AsientoDeFactura, PagoFacturaCompra, usePagosDeFactura, VencimientosEscritos } from "../components/PagoFacturaCompra";
 import { RecuperarParaFactura } from "../components/RecuperarParaFactura";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { descargarDocumentoCompra, nombreDocumento, textoFirma, type DocumentoExpedido } from "../lib/documentosCompra";
 import {
-  conLasDeDocumentos, cuerpoAdjuntoFactura, cuerpoFacturaCompra, facturaPorCalcular, faltaEnFactura, formularioDeFacturaCompra, plazosDeFactura, situacionDeFacturaCompra, TIPOS_ADJUNTO_FACTURA, type AdjuntoFactura, type FacturaCompra,
+  conLasDeDocumentos, cuerpoAdjuntoFactura, cuerpoFacturaCompra, facturaPorCalcular, faltaEnFactura, formularioDeFacturaCompra, plazosDeFactura, sinUsar, situacionDeFacturaCompra, TIPOS_ADJUNTO_FACTURA, type AdjuntoFactura, type FacturaCompra,
   type FacturaCompraAbierta, type FacturaCompraPrevista, type FormularioFacturaCompra, type LineaFacturaForm, type ParaFacturaCompra,
 } from "../lib/facturasCompra";
 import { fecha, fechaHora } from "../lib/format";
@@ -24,7 +26,9 @@ import { useImpuestos } from "../lib/impuestos";
 import { ContextoMoneda, monedaDe, textoMoneda, useMonedaDeVenta } from "../lib/moneda";
 import { useArticulosDeLineas } from "../lib/pedidosCompra";
 import { usePrevisto } from "../lib/previsto";
+import { causaDeCompra, CLAVES_RECTIFICACION_COMPRA, enNegativo, METODOS_RECTIFICACION_COMPRA, rectificadaDe } from "../lib/rectificativasCompra";
 import { useTiposIvaEmpresa } from "../lib/regimenIva";
+import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Proveedor } from "../lib/tipos";
 import { useToast } from "../lib/toast";
@@ -65,13 +69,18 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
   const toast = useToast();
   const puede = sesion.tienePermiso("gasto.gestionar");
   const edita = puede && f.estado !== "Anulado";
-  /** El recibo o la autofactura ya se ha expedido: sus líneas y sus importes no cambian. */
-  const fijo = !!f.documentoExpedido;
+  /** Las que la corrigen, sin las anuladas. */
+  const rectificativas = (a.rectificativas ?? []).filter((r) => r.estado !== "Anulado");
+  /** El recibo o la autofactura ya se ha expedido, o la factura está rectificada: sus líneas y sus importes no cambian. */
+  const fijo = !!f.documentoExpedido || rectificativas.length > 0;
+  const rectifica = f.rectificacion;
+  const ir = useIr();
   const [form, setForm] = useState<FormularioFacturaCompra>(() => formularioDeFacturaCompra(f));
   const [dialogo, setDialogo] = useState<"anular" | null>(null);
   const [para, setPara] = useState<ParaFacturaCompra | null>(null);
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [buscando, setBuscando] = useState(false);
+  const [rectificando, setRectificando] = useState(false);
   const maestros = useMaestrosCompra(true);
   const { impuestos } = useImpuestos(true);
   const tipos = useTiposIvaEmpresa(edita);
@@ -94,7 +103,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
   const articuloDe = useArticulosDeLineas(edita && !fijo ? form.lineas : []);
   const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos: SIN_CONCEPTOS, poner, moneda, fecha: deCambio, guardada });
   useCuotasDeLineas(form, poner);
-  const conDocumentos = form.lineas.some((l) => l.origen || l.guardada?.origen);
+  const conDocumentos = form.lineas.some((l) => l.origen || l.guardada?.origen) || !!form.rectifica?.facturas.some((x) => x.facturaId);
   const pagada = (pagos?.pagado ?? 0) !== 0;
 
   // Mientras no llega su ficha, sigue siendo el que tenía.
@@ -108,7 +117,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
   const alDia = !cambiada || fijo || previsto.alDia;
 
   async function guardar() {
-    const falta = faltaEnFactura(form.lineas);
+    const falta = faltaEnFactura(form.lineas, form.rectifica);
     if (falta) throw new ErrorFicha(falta, "factura");
     await api.put(`/compras/facturas/${f.id}`, { ...cuerpoFacturaCompra(form), ...deQuien });
     toast("Factura guardada.", "ok");
@@ -122,19 +131,31 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
   const titulo = f.numeroCompleto ?? "";
   const datos: [string, ReactNode][] = edita ? [] : [
     ["Proveedor", f.proveedorId ? <Enlace a={`/proveedores/${f.proveedorId}`}>{nombre}</Enlace> : nombre], ["NIF", f.proveedorNif],
-    [f.documentoExpedido ? nombreDocumento(f.documentoExpedido) : "Nº de factura del proveedor", f.numeroFacturaProveedor && <span className="mono">{f.numeroFacturaProveedor}</span>], ["Fecha de la factura", !fijo && f.fechaFactura && fecha(f.fechaFactura)],
+    [f.documentoExpedido ? nombreDocumento(f.documentoExpedido, !!rectifica) : "Nº de factura del proveedor", f.numeroFacturaProveedor && <span className="mono">{f.numeroFacturaProveedor}</span>], ["Fecha de la factura", !fijo && f.fechaFactura && fecha(f.fechaFactura)],
     ["Fecha de registro", fecha(f.fecha)], ["Fecha de operación", f.fechaOperacion && fecha(f.fechaOperacion)], ["Forma de pago", a.formaPago.nombre], ["Divisa", textoMoneda(f, "el proveedor")], ["Centro de coste", centro && textoCentro(centro)],
     ["Lugar de la operación", f.lugarOperacion], ["Concepto", f.concepto],
   ];
+  const rectificadas = rectifica?.facturas ?? [];
+  const rectificacion: [string, ReactNode][] = !rectifica ? [] : [
+    ["Causa", causaDeCompra(rectifica.causa)?.nombre ?? rectifica.causa], ["Método", METODOS_RECTIFICACION_COMPRA.find((m) => m.valor === rectifica.metodo)?.nombre],
+    ["Clave de declaración", CLAVES_RECTIFICACION_COMPRA.find((c) => c.valor === rectifica.clave)?.nombre], ["Motivo", rectifica.explicacion],
+    ["Periodo del descuento", rectifica.desde && rectifica.hasta && `${fecha(rectifica.desde)} – ${fecha(rectifica.hasta)}`],
+    [rectificadas.length === 1 ? "Factura rectificada" : "Facturas rectificadas", rectificadas.length > 0 && rectificadas.map((x, i) => (
+      <span key={x.facturaId ?? i}>{i > 0 && ", "}{x.facturaId ? <Enlace a={`/facturas-compra/${x.facturaId}`} className="mono entero">{x.numero}</Enlace> : <span className="mono entero">{x.numero}</span>} del {fecha(x.fecha)}</span>
+    ))],
+  ];
+  /** Una que abona no tiene vencimientos: se descuenta o se reembolsa. */
+  const aPagar = !rectifica || (prevista.totalDivisa ?? prevista.total) > 0;
 
   return (
     <ContextoMoneda.Provider value={edita ? moneda : monedaDe(f)}>
-      <Ficha titulo={`Factura de compra ${titulo}`.trim()} sigueAbierta soloLectura={!edita} onCerrar={onCerrar} onGuardar={async () => { if (edita) await guardar(); }}
+      <Ficha titulo={`${rectifica ? "Factura rectificativa de compra" : "Factura de compra"} ${titulo}`.trim()} sigueAbierta soloLectura={!edita} onCerrar={onCerrar} onGuardar={async () => { if (edita) await guardar(); }}
         subtitulo={<><span>{nombre}</span><span>· {fecha(f.fechaFactura ?? f.fecha)}</span>{situacion && <span className={`pill ${situacion.clase}`}>{situacion.nombre}</span>}</>}
         acciones={
           <>
-            {edita && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular</button>}
-            {fijo && <button type="button" className="btn small secondary" onClick={avisando(() => descargarDocumentoCompra(f))}>Imprimir</button>}
+            {edita && rectificativas.length === 0 && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular</button>}
+            {ir && puede && f.estado === "Registrado" && !rectificativas.some((r) => r.metodo === "Sustitucion") && <button type="button" className="btn small secondary" onClick={() => ir(`/facturas-compra/nuevo?rectifica=${f.id}`)}>Registrar rectificativa</button>}
+            {f.documentoExpedido && <button type="button" className="btn small secondary" onClick={avisando(() => descargarDocumentoCompra(f))}>Imprimir</button>}
           </>
         }
         pestanas={[
@@ -151,16 +172,21 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
                     <div className="campo ancho-2 casilla-campo"><button type="button" className="btn small ghost" onClick={() => setBuscando(false)}>Cancelar</button></div>
                   </div>
                 ) : <ProveedorDocumento proveedor={{ id: deQuien.proveedorId, nombre, codigo: proveedor?.codigo }} onOtro={fijo || pagada || conDocumentos ? undefined : () => setBuscando(true)} />)}
-                <DatosDocumento datos={datos} />
+                <DatosDocumento datos={[...datos, ["Rectificada por", !!a.rectificativas?.length && <DocumentosEnlazados documentos={a.rectificativas.map((r) => ({ id: r.id, numero: r.numeroProveedor ?? r.numero, estado: r.estado }))} base="/facturas-compra" />]]} />
                 {edita && (
                   <CamposFacturaCompra form={form} poner={poner} maestros={maestros} formaPago={a.formaPago} documento={f.documentoExpedido ?? null} numeroDocumento={f.numeroFacturaProveedor} sinFicha={!deQuien.proveedorId} fijo={fijo}
                     divisa={{ moneda, cambiar: cambiarDivisa, fija: conDocumentos || pagada }} />
                 )}
+                {edita && form.rectifica ? (
+                  <CamposRectificacion rectifica={form.rectifica} onCambio={(r) => poner({ rectifica: r })} proveedor={{ id: deQuien.proveedorId, nombre }} conLineas fijo={fijo}
+                    onElegidas={(facturas) => poner({ rectifica: { ...form.rectifica!, facturas: [...form.rectifica!.facturas, ...facturas.map(rectificadaDe)] } })} />
+                ) : rectifica && <><h3 className="seccion-ficha">Rectificación</h3><DatosDocumento datos={rectificacion} /></>}
                 <h3 className="seccion-ficha">Líneas</h3>
                 {edita && !fijo ? (
                   <>
                     <LineasFacturaCompra lineas={form.lineas} onCambio={setLineas} articuloDe={articuloDe} proveedorId={deQuien.proveedorId ?? ""} fecha={form.fechaFactura} iva={{ proveedor, tipos, impuestos }} centros={maestros.centros} plan={plan}
-                      prevista={alDia ? prevista : null} onRecuperar={deQuien.proveedorId ? recuperar : undefined} />
+                      prevista={alDia ? prevista : null} resta={enNegativo(form.rectifica)} textoRecuperar={form.rectifica ? "Líneas de la factura rectificada" : undefined}
+                      onRecuperar={form.rectifica ? (form.rectifica.facturas.some((x) => x.facturaId) ? () => setRectificando(true) : undefined) : deQuien.proveedorId ? recuperar : undefined} />
                     <h3 className="seccion-ficha">Impuestos y retención</h3>
                     <ImpuestosFacturaCompra form={form} poner={poner} prevista={prevista} alDia={alDia} impuestos={impuestos} />
                     {previsto.error && <p className="aviso error" role="alert">{previsto.error}</p>}
@@ -180,7 +206,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
             id: "pagos", titulo: "Vencimientos y pagos",
             contenido: form.plazos
               ? <VencimientosEscritos plazos={form.plazos} onCambio={(plazos) => poner({ plazos })} factura={prevista} textoDescartar="Descartar los cambios" />
-              : <PagoFacturaCompra factura={f} pagos={pagos} medio={maestros.formasPago.find((x) => x.id === f.formaPagoId)?.medio} onEditar={edita && !pagada ? () => poner({ plazos: plazosDeFactura(prevista) }) : undefined} onCambio={() => { leerPagos(); void onCambio(); }} />,
+              : <PagoFacturaCompra factura={f} pagos={pagos} medio={maestros.formasPago.find((x) => x.id === f.formaPagoId)?.medio} onEditar={edita && !pagada && aPagar ? () => poner({ plazos: plazosDeFactura(prevista) }) : undefined} onCambio={() => { leerPagos(); void onCambio(); }} />,
           },
           { id: "contabilidad", titulo: "Contabilidad", contenido: <AsientoDeFactura id={f.id} version={a} /> },
           {
@@ -210,8 +236,11 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
       {dialogo === "anular" && (
         <DialogoMotivo titulo={`Anular ${titulo}`} textoAceptar="Anular" onCancelar={() => setDialogo(null)}
           onAceptar={async (motivo) => { await api.post(`/compras/facturas/${f.id}/anular`, { motivo }); setDialogo(null); toast("Factura anulada.", "ok"); await onCambio(); }}>
-          Se revierte su asiento{a.albaranes.length + a.pedidos.length > 0 && " y sus albaranes y pedidos vuelven a quedar pendientes de facturar"}. La factura conserva su número de registro.
+          Se revierte su asiento{rectifica && ", y lo descontado de otras facturas vuelve a quedar pendiente de pago"}{a.albaranes.length + a.pedidos.length > 0 && " y sus albaranes y pedidos vuelven a quedar pendientes de facturar"}. La factura conserva su número de registro.
         </DialogoMotivo>
+      )}
+      {rectificando && form.rectifica && (
+        <LineasPorAbonar rectifica={form.rectifica} puestas={form.lineas} rectificativaId={f.id} onCerrar={() => setRectificando(false)} onAnadir={(nuevas) => { setLineas((antes) => [...antes.filter((l) => !sinUsar(l)), ...nuevas]); setRectificando(false); }} />
       )}
       {para && (
         <RecuperarParaFactura para={para} puestas={form.lineas} divisa={form.divisa} moneda={form} onCerrar={() => setPara(null)} onRecuperar={(r) => { setLineas((antes) => conLasDeDocumentos(antes, r.lineas, para)); setPara(null); }} />

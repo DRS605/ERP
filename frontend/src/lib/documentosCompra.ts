@@ -22,7 +22,8 @@ export function documentoPara(p: ProveedorDocumento | undefined | null, fecha: s
 }
 
 /** «Recibo de compensación» / «Autofactura». */
-export const nombreDocumento = (d: DocumentoExpedido) => (d === "ReciboCompensacion" ? "Recibo de compensación" : "Autofactura");
+export const nombreDocumento = (d: DocumentoExpedido, rectificativa = false) =>
+  d === "ReciboCompensacion" ? `Recibo de compensación${rectificativa ? " rectificativo" : ""}` : `Autofactura${rectificativa ? " rectificativa" : ""}`;
 
 /** Prefijo corto del número en las listas: «Recibo RC2026/000001», «Autofra. AF2026/000001» o «Fra. 123». */
 export function referenciaDocumento(documento: string | null | undefined, numero: string | null | undefined): string {

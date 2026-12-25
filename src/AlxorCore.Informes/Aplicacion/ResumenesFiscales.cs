@@ -28,10 +28,10 @@ public sealed record Modelo303Dto(
     int FacturasDeOtraFecha = 0, decimal CuotaDeOtraFecha = 0m, int FacturasDeOtroTrimestre = 0, decimal CuotaDeOtroTrimestre = 0m)
 {
     /// <summary>Total devengado: el de las ventas más el que autoliquida la empresa en sus compras.</summary>
-    public decimal TotalDevengado => IvaDevengadoCuota + IntracomunitariaCuota + InversionCuota;
+    public decimal TotalDevengado => IvaDevengadoCuota + IntracomunitariaCuota + InversionCuota + ComprasRectificadasCuota;
 
     /// <summary>Total a deducir: IVA soportado en operaciones interiores e intracomunitarias más compensaciones del REAGP.</summary>
-    public decimal TotalADeducir => IvaDeducibleCuota + IntracomunitariaDeducibleCuota + CompensacionesReagp;
+    public decimal TotalADeducir => IvaDeducibleCuota + IntracomunitariaDeducibleCuota + CompensacionesReagp + DeduccionesRectificadasCuota;
 
     /// <summary>Lo que ponen o quitan las rectificativas, que está en lo devengado y se declara aparte: casilla 14 (modificación de bases).</summary>
     public decimal RectificativasBase { get; init; }
@@ -56,6 +56,18 @@ public sealed record Modelo303Dto(
 
     /// <summary>Casilla 37.</summary>
     public decimal IntracomunitariaDeducibleCuota { get; init; }
+
+    /// <summary>Lo que las rectificativas de proveedores cambian de la base que autoliquidó la empresa. Suma en la casilla 14 con las de ventas.</summary>
+    public decimal ComprasRectificadasBase { get; init; }
+
+    /// <summary>La cuota de esa base. Suma en la casilla 15 con las de ventas.</summary>
+    public decimal ComprasRectificadasCuota { get; init; }
+
+    /// <summary>Lo que las rectificativas de proveedores cambian de lo deducido: casilla 40 (rectificación de deducciones).</summary>
+    public decimal DeduccionesRectificadasBase { get; init; }
+
+    /// <summary>Casilla 41.</summary>
+    public decimal DeduccionesRectificadasCuota { get; init; }
 }
 
 /// <summary>
@@ -141,6 +153,8 @@ public sealed class GenerarResumenesFiscales
             IntracomunitariaBase = compras.IntracomunitariaBase, IntracomunitariaCuota = compras.IntracomunitariaCuota,
             InversionBase = compras.InversionBase, InversionCuota = compras.InversionCuota,
             IntracomunitariaDeducibleBase = compras.IntracomunitariaDeducibleBase, IntracomunitariaDeducibleCuota = compras.IntracomunitariaDeducibleCuota,
+            ComprasRectificadasBase = compras.AutoliquidadoRectificadoBase, ComprasRectificadasCuota = compras.AutoliquidadoRectificadoCuota,
+            DeduccionesRectificadasBase = compras.RectificadoBase, DeduccionesRectificadasCuota = compras.RectificadoCuota,
         };
     }
 

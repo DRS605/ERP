@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { esAjustable, importesDeFactura, seAutoliquida, type FacturaCompra, type FormularioFacturaCompra, type ImportesCompra } from "../lib/facturasCompra";
+import { esAjustable, importesDeFactura, seAutoliquida, totalEscrito, type FacturaCompra, type FormularioFacturaCompra, type ImportesCompra } from "../lib/facturasCompra";
 import { eur } from "../lib/format";
 import { etiquetaImpuesto, type Impuesto } from "../lib/impuestos";
 import { useDinero } from "../lib/moneda";
@@ -39,8 +39,8 @@ export function ImpuestosFacturaCompra({ form, poner, prevista, alDia, impuestos
   const claves = useClavesRetencion(true);
   const { dinero } = useDinero();
   const suma = prevista && importesDeFactura(prevista);
-  const total = Number(form.totalFactura.replace(",", "."));
-  const diferencia = suma && alDia && form.totalFactura.trim() !== "" ? redondear(total - suma.total) : 0;
+  const total = totalEscrito(form);
+  const diferencia = suma && alDia && total !== null ? redondear(total - suma.total) : 0;
   const conRecargo = !!suma && suma.recargo !== 0;
   const conDeducible = !!suma && suma.cuotas.some((c) => c.cuotaEnEuros !== c.deducible);
   const irpf = form.porcentajeIrpf === "" ? porcentajeProveedor ?? 0 : Number(form.porcentajeIrpf);
@@ -110,7 +110,13 @@ export function TotalesFacturaCompra({ factura: f, importes: x = importesDeFactu
       {x.retencion !== 0 && <TotalDocumento etiqueta={`Retención de IRPF ${f.porcentajeIrpf.toLocaleString("es-ES")} %`} valor={dinero(-x.retencion)} />}
       {x.suplidos !== 0 && <TotalDocumento etiqueta="Suplidos" valor={dinero(x.suplidos)} />}
       <TotalDocumento etiqueta="Total" valor={dinero(x.total)} fuerte />
-      <EnEuros total={x.total} enEuros={f.total} />
+      <EnEuros total={x.total} enEuros={x.enEuros} />
+      {x.sustituido !== 0 && (
+        <>
+          <TotalDocumento etiqueta={(f.rectificacion?.facturas.length ?? 0) > 1 ? "Facturas sustituidas" : "Factura sustituida"} valor={dinero(-x.sustituido)} />
+          <TotalDocumento etiqueta="Diferencia" valor={dinero(redondear(x.total - x.sustituido))} fuerte />
+        </>
+      )}
     </div>
   );
 }
@@ -118,19 +124,19 @@ export function TotalesFacturaCompra({ factura: f, importes: x = importesDeFactu
 /** Los impuestos de una factura que no se está corrigiendo, si dicen algo más que sus totales. */
 export function ImpuestosLeidos({ factura: f, impuestos }: { factura: FacturaCompra; impuestos: Impuesto[] }) {
   const { dinero } = useDinero();
-  const { cuotas } = importesDeFactura(f);
-  if (cuotas.length < 2 && f.cuotaAutoliquidada === 0 && cuotas.every((c) => c.cuotaEnEuros === c.deducible)) return null;
+  const { cuotas, recargo } = importesDeFactura(f);
+  if (cuotas.length < 2 && !cuotas.some((c) => seAutoliquida(c.operacion)) && cuotas.every((c) => c.cuotaEnEuros === c.deducible)) return null;
   return (
     <>
       <h3 className="seccion-ficha">Impuestos</h3>
       <div className="tabla-desplazable">
         <table className="tabla-ficha" aria-label="Impuestos de la factura">
-          <thead><tr><th>Impuesto</th><th className="num">Base</th><th className="num">Cuota</th>{f.cuotaRecargo !== 0 && <th className="num">Recargo</th>}<th className="num">Deducible (€)</th></tr></thead>
+          <thead><tr><th>Impuesto</th><th className="num">Base</th><th className="num">Cuota</th>{recargo !== 0 && <th className="num">Recargo</th>}<th className="num">Deducible (€)</th></tr></thead>
           <tbody>
             {cuotas.map((c) => (
               <tr key={`${c.codigoIva}|${c.porcentaje}`}>
                 <td data-titulo="Impuesto">{nombreDe(c.codigoIva, c.porcentaje, impuestos)}{seAutoliquida(c.operacion) && <span className="dato-menor">Autoliquidado</span>}</td>
-                <td data-titulo="Base" className="num">{dinero(c.base)}</td><td data-titulo="Cuota" className="num">{dinero(c.cuota)}</td>{f.cuotaRecargo !== 0 && <td data-titulo="Recargo" className="num">{dinero(c.recargo)}</td>}
+                <td data-titulo="Base" className="num">{dinero(c.base)}</td><td data-titulo="Cuota" className="num">{dinero(c.cuota)}</td>{recargo !== 0 && <td data-titulo="Recargo" className="num">{dinero(c.recargo)}</td>}
                 <td data-titulo="Deducible" className="num">{eur(c.deducible)}</td>
               </tr>
             ))}

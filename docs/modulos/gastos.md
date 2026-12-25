@@ -79,6 +79,29 @@ ProveedorNif, ClaveRetencion, FormaPagoId, FechaVencimiento, Vencimientos[], Not
 - **Adjuntos** (`adjunto_gasto`): el documento original y los que lo acompañan, en PDF, foto (JPEG, PNG o WebP) o XML, hasta 10 MB cada uno y 10 por
   factura. El tipo se comprueba por su contenido. Se admiten también en anuladas y de periodos cerrados.
 
+### Facturas rectificativas del proveedor (C5a)
+
+Una rectificativa se registra como una factura más, con `Rectifica`: el método, la causa, la clave de declaración y las facturas que corrige. Lleva su propio nº de registro en la
+misma serie y cuenta en el periodo en que se registra (LIVA art. 114.Dos.2.º). La factura rectificada no se toca.
+
+- **Por diferencias**: trae solo lo que cambia. Una devolución se escribe en negativo por la cantidad (−10 × 1,00) y una rebaja, por el precio (100 × −0,10). También puede sumar.
+- **Por sustitución**: trae la factura entera como ha de quedar. Se guarda, se contabiliza y se paga la **diferencia** con la que sustituye (`Total`); lo que lleva escrito es `TotalDocumento`, y su
+  desglose incluye las filas de la sustituida en negativo (`DeRectificada`).
+- **Causa** (`CausaRectificacionCompra`). Propone la clave: `R4` en «Error en los datos de identificación» y «Otra causa», que pide su motivo; `R1` en las demás. Se puede cambiar.
+- **Facturas rectificadas.** Hasta 100 del mismo proveedor (la ficha o, sin ella, su NIF) y la misma moneda, al cambio que tuvieron. Las que no están registradas se indican con su número y su fecha, solo por
+  diferencias. Un descuento por volumen puede decir el periodo en lugar de las facturas (RD 1619/2012 art. 15.4).
+- **Líneas.** `RectificaLineaId` dice qué línea corrige cada una: toma de ella el artículo, el impuesto, la cuenta y el centro de coste. No facturan albaranes ni pedidos, ni liquidan conceptos adicionales.
+  Se avisa si se abona más de lo que se facturó.
+- **Lo que no se admite**: corregir una que ya se ha sustituido (se rectifica la nueva) o sustituir una que ya tiene rectificativas por diferencias; pasar de factura a rectificativa. Una factura con
+  rectificativas no se anula ni cambia sus importes, fechas, número o proveedor (`gasto.rectificada`): antes hay que anular la rectificativa.
+- **Pago.** Lo abonado se descuenta en el momento de lo que falte por pagar en las facturas que corrige. Lo que sobra queda [a favor de la empresa](tesoreria.md#lo-que-debe-un-proveedor-c5a).
+- **Contabilidad.** Cada línea resta en su cuenta. Un descuento posterior que no es de ninguna línea va a la 609. Al sustituir, solo se mueven las cuentas de lo que cambia.
+- **Coste de la mercancía.** Las de precio, calidad, descuento posterior y error de IVA cambian el [coste de entrada](compras.md#coste-de-entrada-y-facturas-c4d); las de mercancía o envases devueltos,
+  cantidad y operación sin efecto, no.
+- **Impuestos.** 303, casillas 40 y 41 (y 14 y 15 lo que autoliquidó la empresa); 390, 639 y 62 (29 y 30). El 349 corrige el trimestre de la factura original. En el SII va con su tipo R1–R5, `S` con el importe
+  rectificado o `I`, y las facturas rectificadas. El libro de recibidas dice a cuál rectifica.
+- **Las que expide la empresa.** La de una autofactura o un recibo de compensación la emite también la empresa, con su propia serie (`AFR`) y su impreso, que cita la factura rectificada.
+
 ### Factura del proveedor
 
 Un gasto es la factura que expidió el proveedor, así que guarda cómo la identificó él:
@@ -236,15 +259,18 @@ el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fec
 | `PUT` | `/gastos/{id}` | permiso `gasto.gestionar` | Modifica datos **no contables** (concepto, fecha, proveedor, nº y NIF de la factura, clave de retención, forma de pago). **Parcial**: lo que no se envía se conserva. Los importes no se editan. Recalcula los plazos si cambian la fecha, el proveedor o la forma. |
 | `POST` | `/gastos/{id}/anular` | permiso `gasto.gestionar` | Anula el gasto y **revierte su contabilización**. **409** si tiene pagos. |
 | `DELETE` | `/gastos/{id}` | permiso `gasto.gestionar` | Elimina un gasto anulado o pendiente de aprobación (sin pagos). **204** |
-| `GET` | `/compras/facturas` | permiso `gasto.leer` | Lista: `desde`, `hasta`, `proveedorId`, `situacion` (`PendienteAprobacion`, `PorPagar`, `Vencida`, `Pagada`, `AFavor`, `Anulada`), `documento`, `sinFirmar`, `sinAdjunto` y `texto` (nº, nº del proveedor, proveedor, NIF, concepto, líneas y albaranes). Hasta 1.000, con `hayMas`. |
+| `GET` | `/compras/facturas` | permiso `gasto.leer` | Lista: `desde`, `hasta`, `proveedorId`, `situacion` (`PendienteAprobacion`, `PorPagar`, `Vencida`, `Pagada`, `AFavor`, `Anulada`), `documento`, `sinFirmar`, `sinAdjunto`, `rectificativas` y `texto` (nº, nº del proveedor, proveedor, NIF, concepto, líneas y albaranes). Hasta 1.000, con `hayMas`. |
 | `GET` | `/compras/facturas/nueva` | permiso `gasto.leer` | Con lo que empieza una factura del proveedor `proveedorId` en `fecha`: condiciones, albaranes y pedidos por facturar, y conceptos adicionales pendientes de otros documentos. |
 | `POST` | `/compras/facturas/lineas` | permiso `gasto.leer` | Las líneas que salen de los `Albaranes`, `Pedidos` o `Lineas` indicados, con sus conceptos adicionales, forma de pago y centro de coste, y las que liquidan los `Conceptos` de otros documentos del acreedor `ProveedorId` (`Agrupar`: una por concepto). |
 | `POST` | `/compras/facturas/calcular` | permiso `gasto.leer` | La `Factura` calculada sin registrarla, con sus avisos (total que no cuadra, duplicada, periodo cerrado). `FacturaId` si es la corrección de una. |
 | `POST` | `/compras/facturas` | permiso `gasto.gestionar` | La registra; es la misma operación que `POST /gastos`. **201** |
-| `GET` | `/compras/facturas/{id}` | permiso `gasto.leer` | La factura, su forma de pago, sus albaranes, sus pedidos y sus adjuntos. |
+| `GET` | `/compras/facturas/{id}` | permiso `gasto.leer` | La factura, su forma de pago, sus albaranes, sus pedidos, sus adjuntos y las rectificativas que la corrigen. |
 | `PUT` | `/compras/facturas/{id}` | permiso `gasto.gestionar` | La corrige entera, importes incluidos. |
 | `POST` | `/compras/facturas/{id}/anular` | permiso `gasto.gestionar` | La anula con su `Motivo` (obligatorio). |
 | `GET` | `/compras/facturas/{id}/pagos` | permiso `gasto.leer` | Pagado y pendiente, por vencimiento, y los pagos hechos. |
+| `GET` | `/compras/facturas/{id}/compensables` | permiso `gasto.leer` | Con qué facturas del proveedor se puede saldar: las pendientes si está a favor, o las que están a favor si falta por pagar. |
+| `POST` | `/compras/facturas/{id}/compensar` | permiso `pago.registrar` | Descuenta entre ella y otras `Facturas` (`FacturaId`, `Importe`). **204** |
+| `POST` | `/compras/facturas/{id}/reembolso` | permiso `pago.registrar` | El proveedor devuelve lo que hay a favor en ella, entero o en parte. **204** |
 | `GET` | `/compras/facturas/{id}/asiento` | permiso `gasto.leer` | Su asiento vigente, o por qué no lo tiene. |
 | `POST` `GET` `DELETE` | `/compras/facturas/{id}/adjuntos[/{adjuntoId}]` | permiso `gasto.gestionar` (ver: `gasto.leer`) | Añade (`Nombre`, `Contenido` en base64), descarga y quita documentos adjuntos. |
 | `GET` | `/gastos/{id}/pdf` | permiso `gasto.leer` | Recibo de compensación o autofactura (original y duplicado). **409** `gasto.sin_documento` si no tiene. |
@@ -276,7 +302,7 @@ Esquema **`gastos`**, tabla `gasto` (RLS por empresa) con `forma_pago_id`, `fech
 `firmado_en`, y
 tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gasto` (`gasto_id` con borrado en cascada e
 índice). Esa migración da a cada gasto anterior su línea y su nº de registro, por orden de fecha dentro de cada año. `CorreccionYAdjuntosDeFactura`
-(C4b) añade quién, cuándo y por qué se anuló, y la tabla `adjunto_gasto` (RLS). Repositorio con escritura
+(C4b) añade quién, cuándo y por qué se anuló, y la tabla `adjunto_gasto` (RLS). `RectificativasRecibidas` (C5a) añade `rectificacion` (jsonb) y, en cada línea, la factura y la línea que corrige. Repositorio con escritura
 (`IRepositorioGastos`) y consultas (`IConsultaGastos`), que usan Tesorería e Informes. Las vistas
 (`GastoDto`) llevan `formaPagoId`, `fechaVencimiento` y `vencimientos`.
 
@@ -291,6 +317,8 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
   situación y aislamiento por empresa); `LiquidacionConceptosEndpointsTests` (la factura del acreedor de principio a fin, agrupada, en otra moneda y lo que se rechaza),
   `PagosDivisaEndpointsTests` y `CosteDeEntradaEndpointsTests` ([coste de entrada](compras.md#coste-de-entrada-y-facturas-c4d)); unitarios `FicheroRecibidoTests`, `SituacionFacturaCompraTests`, los de `AlbaranCompraTests` y los de
   `ReversionDocumento` en su fecha.
+- **Rectificativas (C5a)**: `RectificacionCompraTests`, los de rectificativas de `AjustesDeCosteTests`, `ComprasMultiIvaTests` y `Modelo349Tests`; integración `RectificativasCompraEndpointsTests` (10: por
+  diferencias, por sustitución, saldo a favor, coste, lo que se rechaza, descuento por volumen, otra moneda, autofactura e intracomunitaria); React `rectificativas-compra.test.tsx`.
 - **Unitarios**: cálculo de IVA soportado y retención, validaciones, anulación; modificación de datos
   no contables (y guarda de que no se modifica un anulado); contrasiento con debe/haber invertidos
   (en Contabilidad). `GastoFacturaProveedorTests`: nº y NIF normalizados, longitudes, clave G01 por
@@ -334,6 +362,10 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
 - **Ficha** (`/facturas-compra/{id}`). Lo mismo para corregirla, con sus pagos y «Registrar pago», su asiento vigente, sus albaranes y pedidos, y
   «Anular» con su motivo. De un recibo o una autofactura se imprime el documento y se anota la firma o la conformidad; su número, fecha y
   líneas no cambian. Anulada, o sin permiso para gestionarla, se ve sin campos.
+- **Rectificativas (C5a).** «Registrar rectificativa» en la ficha, o «Factura rectificativa» como tipo de documento en una nueva. Tiene su causa, método, clave y motivo, y las facturas que corrige, elegidas entre las
+  del proveedor o escritas. «Líneas de la factura rectificada» enseña las de esas facturas, con lo que queda por abonar de cada una: se escribe la cantidad abonada o el precio correcto, o un descuento para todas. Con
+  «Error en el IVA aplicado» se abona la línea y se vuelve a poner para cambiarle el impuesto; por sustitución se copian enteras. En la ficha se ve qué rectifica o por cuál está rectificada, y en «Vencimientos y
+  pagos» se descuenta de otra factura o se registra el reembolso.
 - **Enlaces.** Desde el pedido, el albarán, la ficha del agricultor y los pagos se abre la factura.
 
 ### Interfaz clásica (Gastos)

@@ -42,14 +42,15 @@ public sealed class ConsultaRiesgo : IConsultaRiesgo
         {
             var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.Gasto, g.Id, ct).ConfigureAwait(false);
             var pendiente = Redondeo.Dos(g.Total - liquidado);
-            if (pendiente > 0m)
+            // Un abono del proveedor rebaja lo que se le debe, pero no antes de aprobarse.
+            if (pendiente > 0m || EstadosGasto.Computa(g.Estado))
             {
                 riesgo += pendiente;
             }
         }
 
         riesgo += await PendienteCarteraAsync(empresaId, SentidoMovimiento.Pago, proveedorId, ct).ConfigureAwait(false);
-        return Redondeo.Dos(riesgo);
+        return Math.Max(0m, Redondeo.Dos(riesgo));
     }
 
     /// <summary>Pendiente vivo de la cartera inicial de un tercero (partidas de apertura aún sin liquidar).</summary>

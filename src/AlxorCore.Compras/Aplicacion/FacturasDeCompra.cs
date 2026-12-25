@@ -27,7 +27,7 @@ public sealed class RegistrarFacturaCompra
     {
         ArgumentNullException.ThrowIfNull(comando);
         var conOrigen = comando.Lineas?.Any(OrigenesDeFacturaCompra.ConOrigen) == true;
-        if (!conOrigen && comando.Lineas?.Any(ImputacionesDeFactura.Imputa) != true)
+        if (!conOrigen && comando.Rectifica is null && comando.Lineas?.Any(ImputacionesDeFactura.Imputa) != true)
         {
             return await _registrar.EjecutarAsync(empresaId, comando, solicitante, ct).ConfigureAwait(false);
         }
@@ -41,7 +41,7 @@ public sealed class RegistrarFacturaCompra
         }
 
         var pedida = imputada.Valor;
-        var valorados = await _valoracion.ValorarAsync(empresaId, pedida.Lineas!, ct).ConfigureAwait(false);
+        var valorados = await _valoracion.ValorarAsync(empresaId, pedida.Lineas ?? [], ct).ConfigureAwait(false);
         if (valorados.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(valorados.Error);
@@ -270,7 +270,11 @@ public sealed class PreverFacturaCompra
 public sealed record DocumentoDeFacturaDto(Guid Id, string NumeroCompleto, DateOnly Fecha);
 
 /// <summary>Una factura de compra con todo lo que se ve en su ficha.</summary>
-public sealed record FacturaCompraDto(GastoDto Factura, DeMaestro FormaPago, IReadOnlyList<DocumentoDeFacturaDto> Albaranes, IReadOnlyList<DocumentoDeFacturaDto> Pedidos, IReadOnlyList<AdjuntoGastoDto> Adjuntos);
+public sealed record FacturaCompraDto(GastoDto Factura, DeMaestro FormaPago, IReadOnlyList<DocumentoDeFacturaDto> Albaranes, IReadOnlyList<DocumentoDeFacturaDto> Pedidos, IReadOnlyList<AdjuntoGastoDto> Adjuntos)
+{
+    /// <summary>Las que la corrigen, de la primera a la última. También las anuladas y las pendientes de aprobación.</summary>
+    public IReadOnlyList<RectificativaDeFactura> Rectificativas { get; init; } = [];
+}
 
 public sealed class ObtenerFacturaCompra
 {
@@ -297,6 +301,9 @@ public sealed class ObtenerFacturaCompra
         return Resultado.Ok(new FacturaCompraDto(factura, await _cabeceras.NombreFormaPagoAsync(factura.FormaPagoId, ct).ConfigureAwait(false),
             albaranes.OrderBy(a => a.Fecha).ThenBy(a => a.Numero).Select(a => new DocumentoDeFacturaDto(a.Id, a.NumeroCompleto, a.Fecha)).ToList(),
             pedidos.OrderBy(p => p.Fecha).ThenBy(p => p.Numero).Select(p => new DocumentoDeFacturaDto(p.Id, p.NumeroCompleto, p.Fecha)).ToList(),
-            await _adjuntos.ListarAsync(empresaId, id, ct).ConfigureAwait(false)));
+            await _adjuntos.ListarAsync(empresaId, id, ct).ConfigureAwait(false))
+        {
+            Rectificativas = await _gastos.RectificativasDeAsync(empresaId, [id], ct).ConfigureAwait(false),
+        });
     }
 }

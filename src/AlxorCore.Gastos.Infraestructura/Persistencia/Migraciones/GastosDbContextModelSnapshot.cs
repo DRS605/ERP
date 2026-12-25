@@ -290,6 +290,10 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("proveedor_texto");
 
+                    b.Property<string>("Rectificacion")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("rectificacion");
+
                     b.Property<string>("RegistradoPor")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -474,6 +478,14 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("producto_id");
 
+                    b.Property<Guid?>("RectificaFacturaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rectifica_factura_id");
+
+                    b.Property<Guid?>("RectificaLineaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rectifica_linea_id");
+
                     b.Property<string>("ReferenciaProveedor")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
@@ -501,6 +513,10 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
 
                     b.HasIndex("ProductoId")
                         .HasDatabaseName("ix_linea_gasto_producto");
+
+                    b.HasIndex("RectificaFacturaId")
+                        .HasDatabaseName("ix_linea_gasto_rectificada")
+                        .HasFilter("rectifica_factura_id IS NOT NULL");
 
                     b.HasIndex("gasto_id")
                         .HasDatabaseName("ix_linea_gasto_gasto");

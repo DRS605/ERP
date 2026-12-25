@@ -18,14 +18,15 @@ export const DOCUMENTOS_CON_SERIE = [
   { tipo: "FacturaCompra", nombre: "Facturas de compra" },
   { tipo: "ReciboCompensacion", nombre: "Recibos de compensación (REAGP)" },
   { tipo: "Autofactura", nombre: "Autofacturas" },
+  { tipo: "AutofacturaRectificativa", nombre: "Autofacturas rectificativas" },
 ] as const;
 export type TipoConSerie = (typeof DOCUMENTOS_CON_SERIE)[number]["tipo"];
 export const nombreDeDocumentos = (tipo: TipoConSerie) => DOCUMENTOS_CON_SERIE.find((d) => d.tipo === tipo)?.nombre ?? tipo;
 
 /** Los que se le hacen a un cliente o a un proveedor: con los demás no puede tener serie propia. */
 export const DE_CLIENTE: TipoConSerie[] = ["Presupuesto", "PedidoVenta", "AlbaranVenta", "Factura", "Rectificativa", "Ticket", "DevolucionVenta", "ReclamacionVenta"];
-export const DE_PROVEEDOR: TipoConSerie[] = ["PedidoCompra", "AlbaranCompra", "FacturaCompra", "ReciboCompensacion", "Autofactura"];
-export const DE_CENTRO: TipoConSerie[] = ["Presupuesto", "PedidoVenta", "AlbaranVenta", "Factura", "Rectificativa", "Ticket", "PedidoCompra", "AlbaranCompra", "FacturaCompra", "ReciboCompensacion", "Autofactura"];
+export const DE_PROVEEDOR: TipoConSerie[] = ["PedidoCompra", "AlbaranCompra", "FacturaCompra", "ReciboCompensacion", "Autofactura", "AutofacturaRectificativa"];
+export const DE_CENTRO: TipoConSerie[] = ["Presupuesto", "PedidoVenta", "AlbaranVenta", "Factura", "Rectificativa", "Ticket", "PedidoCompra", "AlbaranCompra", "FacturaCompra", "ReciboCompensacion", "Autofactura", "AutofacturaRectificativa"];
 
 export interface SerieElegible { prefijo: string; nombre: string }
 export interface SerieActiva extends SerieElegible { tipoDocumento: TipoConSerie }
@@ -118,7 +119,7 @@ export const ambitosDe = (tipo: TipoConSerie): AmbitoSerie[] => [...(DE_CLIENTE.
 /** Los que se pueden numerar sin nada delante. */
 export const SIN_PREFIJO: TipoConSerie[] = ["PedidoVenta", "AlbaranVenta", "CartaPorte", "PedidoCompra", "AlbaranCompra"];
 /** Los que llevan seis cifras; los demás, cinco. */
-const CON_SEIS: TipoConSerie[] = ["Factura", "Rectificativa", "Ticket", "Presupuesto", "ReciboCompensacion", "Autofactura"];
+const CON_SEIS: TipoConSerie[] = ["Factura", "Rectificativa", "Ticket", "Presupuesto", "ReciboCompensacion", "Autofactura", "AutofacturaRectificativa"];
 /** Cómo se lee un número: «FA2026/000012»; sin prefijo, solo «12». La carta de porte lleva siempre el año. */
 export const numeroDeSerie = (tipo: TipoConSerie, prefijo: string, anio: number, numero: number) =>
   prefijo || tipo === "CartaPorte" ? `${prefijo}${anio}/${String(numero).padStart(CON_SEIS.includes(tipo) ? 6 : 5, "0")}` : String(numero);

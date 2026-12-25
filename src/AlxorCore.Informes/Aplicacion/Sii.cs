@@ -295,6 +295,7 @@ public sealed class GenerarSii
 
             w.WriteStartElement("FacturaRecibida", NsLr);
             w.WriteElementString("TipoFactura", NsLr, f.TipoFactura);
+            EscribirRectificacion(w, f);
             if (f.FechaOperacion is { } operacion && operacion != f.Fecha)
             {
                 w.WriteElementString("FechaOperacion", NsLr, operacion.ToString("dd-MM-yyyy", Inv));
@@ -322,6 +323,38 @@ public sealed class GenerarSii
         }
 
         w.WriteEndElement();
+    }
+
+    /// <summary>En las recibidas solo es obligatorio decir los importes rectificados de la que sustituye a otras, pero lo demás se conoce y se informa también.</summary>
+    private static void EscribirRectificacion(XmlWriter w, FacturaRecibidaSii f)
+    {
+        if (f.EsCompensacionReagp || f.Rectificacion is not { } r)
+        {
+            return;
+        }
+
+        w.WriteElementString("TipoRectificativa", NsLr, r.Sustituye ? "S" : "I");
+        if (r.Facturas.Count > 0)
+        {
+            w.WriteStartElement("FacturasRectificadas", NsLr);
+            foreach (var rectificada in r.Facturas)
+            {
+                w.WriteStartElement("IDFacturaRectificada", NsLr);
+                w.WriteElementString("NumSerieFacturaEmisor", NsLr, rectificada.Numero);
+                w.WriteElementString("FechaExpedicionFacturaEmisor", NsLr, rectificada.Fecha.ToString("dd-MM-yyyy", Inv));
+                w.WriteEndElement();
+            }
+
+            w.WriteEndElement();
+        }
+
+        if (r.Sustituye)
+        {
+            w.WriteStartElement("ImporteRectificacion", NsLr);
+            w.WriteElementString("BaseRectificada", NsLr, Importe(f.BaseRectificada));
+            w.WriteElementString("CuotaRectificada", NsLr, Importe(f.CuotaRectificada));
+            w.WriteEndElement();
+        }
     }
 
     private static void EscribirDetalles(XmlWriter w, string bloque, IReadOnlyList<TipoIvaRecibida> tipos)
@@ -450,8 +483,17 @@ public sealed record FacturaRecibidaSii(
     /// <summary>¿Es un recibo del REAGP (todo lo pagado es compensación)?</summary>
     public bool EsCompensacionReagp => Tipos.Count > 0 && Tipos.All(t => t.Compensacion);
 
-    /// <summary>Tipo de factura (L2_RECI): F6 (justificante contable: el recibo del REAGP) o F1 (factura).</summary>
-    public string TipoFactura => EsCompensacionReagp ? "F6" : "F1";
+    /// <summary>Qué rectifica, si es una rectificativa. Null en las demás.</summary>
+    public RectificacionCompra? Rectificacion { get; init; }
+
+    /// <summary>La base de las facturas a las que sustituye.</summary>
+    public decimal BaseRectificada { get; init; }
+
+    /// <summary>La cuota que se dedujo de ellas: si solo se deduce una parte, esa parte.</summary>
+    public decimal CuotaRectificada { get; init; }
+
+    /// <summary>Tipo de factura (L2_RECI): F6 (justificante contable: el recibo del REAGP), de R1 a R5 (rectificativa) o F1 (factura).</summary>
+    public string TipoFactura => EsCompensacionReagp ? "F6" : Rectificacion is { } r ? r.Clave.ToString() : "F1";
 }
 
 /// <summary>Agrupa los gastos en facturas recibidas para el SII.</summary>
@@ -479,7 +521,9 @@ public static class FacturasRecibidas
             .Select(grupo =>
             {
                 var primero = grupo.First();
-                var filas = grupo.SelectMany(g => g.PorImpuesto().Select(d => (Fila: d, Compensacion: Compensa(g) || (esCompensacionDeFila?.Invoke(g, d) ?? false)))).ToList();
+                // La que sustituye a otras se declara con los importes que lleva escritos y, aparte, los de aquellas: la diferencia la calcula la AEAT.
+                var todas = grupo.SelectMany(g => g.PorImpuesto().Select(d => (Fila: d, Compensacion: Compensa(g) || (esCompensacionDeFila?.Invoke(g, d) ?? false)))).ToList();
+                var filas = todas.TrueForAll(f => f.Compensacion) ? todas : todas.FindAll(f => !f.Fila.DeRectificada);
                 var tipos = filas
                     .GroupBy(f => (f.Fila.PorcentajeIva, f.Compensacion, Inversion: f.Fila.Operacion == OperacionCompra.InversionSujetoPasivo, f.Fila.PorcentajeRecargo))
                     .OrderBy(t => t.Key.Compensacion).ThenByDescending(t => t.Key.PorcentajeIva)
@@ -499,7 +543,9 @@ public static class FacturasRecibidas
                     : claveRegimen?.Invoke(primero) is { } clave && (clave != ClaveIntracomunitaria || filas.TrueForAll(f => f.Fila.PorcentajeIva == 0m)) ? clave : "01",
                     grupo.Any(g => g.DocumentoExpedido == nameof(DocumentoExpedido.ReciboCompensacion)))
                 {
-                    FechaRegistro = primero.Fecha, FechaOperacion = primero.FechaOperacion,
+                    FechaRegistro = primero.Fecha, FechaOperacion = primero.FechaOperacion, Rectificacion = primero.Rectificacion,
+                    BaseRectificada = Redondeo.Dos(-todas.Where(f => f.Fila.DeRectificada).Sum(f => f.Fila.Base)),
+                    CuotaRectificada = Redondeo.Dos(-todas.Where(f => f.Fila.DeRectificada).Sum(f => f.Fila.CuotaDeducible)),
                 };
             })
             .OrderBy(f => f.Fecha).ThenBy(f => f.Nif, StringComparer.Ordinal).ThenBy(f => f.Numero, StringComparer.Ordinal)

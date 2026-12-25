@@ -215,8 +215,8 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
 
                     b.Property<string>("TipoDocumento")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
                         .HasColumnName("tipo_documento");
 
                     b.HasKey("Id");
@@ -1044,8 +1044,8 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
 
                     b.Property<string>("TipoDocumento")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
                         .HasColumnName("tipo_documento");
 
                     b.HasKey("Id");

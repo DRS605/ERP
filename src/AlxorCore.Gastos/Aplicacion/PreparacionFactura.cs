@@ -26,6 +26,7 @@ public sealed class PreparacionFacturaCompra
 {
     private static readonly DocumentoEnMoneda Documento = new("gasto", "la factura");
 
+    private readonly RectificacionDeFacturaCompra _rectificacion;
     private readonly IConsultaProveedores _proveedores;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly ICondicionesTerceros _condiciones;
@@ -37,8 +38,9 @@ public sealed class PreparacionFacturaCompra
     private readonly IReloj _reloj;
 
     public PreparacionFacturaCompra(IConsultaProveedores proveedores, ControlBloqueosTercero bloqueos, ICondicionesTerceros condiciones, IConsultaFormasPago formasPago, ConceptosEnFacturaCompra conceptos,
-        LineasDeFacturaCompra lineas, MonedasDeDocumento monedas, ICatalogoIvaEmpresa catalogo, IReloj reloj)
+        LineasDeFacturaCompra lineas, MonedasDeDocumento monedas, ICatalogoIvaEmpresa catalogo, RectificacionDeFacturaCompra rectificacion, IReloj reloj)
     {
+        _rectificacion = rectificacion;
         (_proveedores, _bloqueos, _condiciones, _formasPago, _conceptos, _lineas, _monedas, _catalogo, _reloj) = (proveedores, bloqueos, condiciones, formasPago, conceptos, lineas, monedas, catalogo, reloj);
     }
 
@@ -47,6 +49,14 @@ public sealed class PreparacionFacturaCompra
     public async Task<Resultado<FacturaPreparada>> PrepararAsync(Guid empresaId, RegistrarGastoComando comando, Gasto? actual = null, IReadOnlyCollection<IDocumentoConMoneda>? vienen = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+        var rectificativa = await _rectificacion.PrepararAsync(empresaId, comando, actual, ct).ConfigureAwait(false);
+        if (rectificativa.EsFallo)
+        {
+            return Fallo(rectificativa.Error);
+        }
+
+        var rectifica = rectificativa.Valor;
+        comando = rectifica?.Comando ?? comando;
         ProveedorDto? ficha = null;
         CondicionesTerceroEnEmpresa? condiciones = null;
         if (comando.ProveedorId is { } provId && provId != Guid.Empty)
@@ -57,8 +67,8 @@ public sealed class PreparacionFacturaCompra
                 return Fallo(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
             }
 
-            // De baja o bloqueado para facturas de compra: no se le registran más, tampoco las de un pedido o las que llegan por el buzón. Las que ya tiene se pueden corregir.
-            if (actual?.ProveedorId != provId)
+            // De baja o bloqueado para facturas de compra: no se le registran más, tampoco las de un pedido o las que llegan por el buzón. Las que ya tiene se pueden corregir y rectificar.
+            if (actual?.ProveedorId != provId && rectifica is not { Registradas.Count: > 0 })
             {
                 if (!ficha.Activo)
                 {
@@ -82,7 +92,8 @@ public sealed class PreparacionFacturaCompra
 
         // Al agricultor del REAGP la empresa le expide el recibo de compensación; con acuerdo de autofacturación, la factura. Su número lo pone una serie de la empresa.
         var (fecha, nif) = (comando.Fecha ?? _reloj.Hoy, (ficha is null ? null : RegistrarGasto.NifDeFicha(ficha)) ?? comando.ProveedorNif);
-        var expedir = actual is null ? DocumentosDeCompra.Para(ficha, fecha) : null;
+        // La rectificativa la expide quien expidió la factura.
+        var expedir = actual is not null ? null : rectifica is { Registradas: [var primera, ..] } ? primera.DocumentoExpedido : DocumentosDeCompra.Para(ficha, fecha);
         if (expedir is { } documento && DocumentosDeCompra.Validar(documento, ficha!, comando.NumeroFacturaProveedor, nif) is { } falta)
         {
             return Fallo(falta);
@@ -121,12 +132,12 @@ public sealed class PreparacionFacturaCompra
 
         // Si no se le pone un concepto, el de su única línea o a quién se compra.
         var concepto = !string.IsNullOrWhiteSpace(comando.Concepto) || comando.Lineas is not { Count: > 0 } ? comando.Concepto
-            : actual?.Concepto ?? (lineas.Valor is [{ Descripcion: { Length: > 0 } unica }] ? unica : $"Compra a {ficha?.Nombre ?? comando.ProveedorTexto}");
+            : actual?.Concepto ?? (lineas.Valor is [{ Descripcion: { Length: > 0 } unica }] ? unica : rectifica is not null ? $"Rectificativa de {ficha?.Nombre ?? comando.ProveedorTexto}" : $"Compra a {ficha?.Nombre ?? comando.ProveedorTexto}");
         var datos = new DatosFacturaCompra(concepto, fecha, lineas.Valor)
         {
             ProveedorId = ficha?.Id, ProveedorTexto = ficha?.Nombre ?? comando.ProveedorTexto, FechaFactura = factura, FechaOperacion = comando.FechaOperacion,
             PorcentajeIrpf = comando.PorcentajeIrpf ?? ficha?.PorcentajeIrpfDefecto ?? 0m, Moneda = moneda.Valor, Cuotas = comando.Cuotas ?? [], NotasInternas = comando.NotasInternas,
-            Igic = Impuesto.EsIgic(await _catalogo.GeneralAsync(ct).ConfigureAwait(false)),
+            Igic = Impuesto.EsIgic(await _catalogo.GeneralAsync(ct).ConfigureAwait(false)), Rectificacion = rectifica?.Rectificacion, Rectificadas = rectifica?.Registradas ?? [],
         };
         return Resultado.Ok(new FacturaPreparada(datos, ficha, condiciones, formaPago.Valor, RegistrarGasto.PlazosDelGasto(formaPago.Valor, condiciones), nif,
             string.IsNullOrWhiteSpace(comando.ClaveRetencion) ? ficha?.ClaveRetencion : comando.ClaveRetencion, expedir));
@@ -176,8 +187,8 @@ public sealed class PreparacionFacturaCompra
     }
 
     /// <summary>Si el total que trae escrito la factura no es el calculado, por qué no se puede registrar.</summary>
-    internal static Error? NoCuadra(Gasto gasto, decimal? totalFactura) => totalFactura is not { } t || Redondeo.Dos(t) == gasto.TotalDivisa ? null
-        : Error.Validacion("gasto.total_no_cuadra", $"El total calculado es {gasto.Moneda.Formatear(gasto.TotalDivisa)} y el de la factura {gasto.Moneda.Formatear(Redondeo.Dos(t))}: revisa las líneas, el IVA o las cuotas.");
+    internal static Error? NoCuadra(Gasto gasto, decimal? totalFactura) => totalFactura is not { } t || Redondeo.Dos(t) == gasto.TotalDocumentoDivisa ? null
+        : Error.Validacion("gasto.total_no_cuadra", $"El total calculado es {gasto.Moneda.Formatear(gasto.TotalDocumentoDivisa)} y el de la factura {gasto.Moneda.Formatear(Redondeo.Dos(t))}: revisa las líneas, el IVA o las cuotas.");
 
     private static Resultado<FacturaPreparada> Fallo(Error error) => Resultado.Fallo<FacturaPreparada>(error);
 }

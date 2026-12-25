@@ -7,6 +7,7 @@ import { hoyIso } from "./hoy";
 import { cuerpoMoneda, esEuro, monedaEscrita, type ConMoneda } from "./moneda";
 import { conArticulo, importeEscrito, leerDescuento, lineaVacia, precioTexto, textoDescuento, type LineaEscrita, type ProductoCompra } from "./pedidosCompra";
 import { redondear } from "./redondeo";
+import { cuerpoRectificacion, enNegativo, faltaEnRectificacion, rectificacionEscrita, type RectificacionCompra, type RectificacionEscrita, type RectificativaDeFactura } from "./rectificativasCompra";
 
 export type SituacionFacturaCompra = "PendienteAprobacion" | "PorPagar" | "Vencida" | "Pagada" | "AFavor" | "Anulada";
 export const SITUACIONES_FACTURA_COMPRA: Record<SituacionFacturaCompra, { nombre: string; clase: string }> = {
@@ -17,9 +18,9 @@ export const SITUACIONES_FACTURA_COMPRA: Record<SituacionFacturaCompra, { nombre
   AFavor: { nombre: "A favor", clase: "info" },
   Anulada: { nombre: "Anulada", clase: "err" },
 };
-/** «Pagada en parte» si ya se ha pagado algo de lo que falta. */
-export const situacionDeFacturaCompra = (f: { situacion: SituacionFacturaCompra; pagado: number; pendiente: number }) =>
-  f.situacion === "PorPagar" && f.pagado > 0 && f.pendiente > 0 ? { nombre: "Pagada en parte", clase: "warn" } : SITUACIONES_FACTURA_COMPRA[f.situacion] ?? { nombre: f.situacion, clase: "" };
+/** «Pagada en parte» si ya se ha pagado algo de lo que falta. Un abono no se paga: se liquida. */
+export const situacionDeFacturaCompra = (f: { situacion: SituacionFacturaCompra; total: number; pagado: number; pendiente: number }) =>
+  f.situacion === "PorPagar" && f.pagado > 0 && f.pendiente > 0 ? { nombre: "Pagada en parte", clase: "warn" } : f.situacion === "Pagada" && f.total <= 0 ? { nombre: "Liquidada", clase: "ok" } : SITUACIONES_FACTURA_COMPRA[f.situacion] ?? { nombre: f.situacion, clase: "" };
 
 export type OperacionCompra = "Interior" | "Intracomunitaria" | "InversionSujetoPasivo" | "Importacion" | "Agricultura" | "Exenta" | "NoSujeta";
 /** La cuota no la cobra el proveedor: la autoliquida la empresa. */
@@ -40,11 +41,15 @@ export interface LineaFacturaCompra {
   liquida?: ConceptoLiquidado[];
   /** Los albaranes de compra a cuyo coste se carga. */
   imputa?: ImputacionCoste | null;
+  /** La factura que rectifica y, si se sabe, su línea. */
+  rectifica?: { facturaId: string; lineaId: string | null } | null;
 }
 /** Lo que suma con un mismo impuesto, en euros y, si la factura va en otra moneda, también en ella. */
 export interface DesgloseCompra {
   codigoIva: string; porcentajeIva: number; porcentajeRecargo: number; operacion: OperacionCompra; porcentajeDeducible: number; base: number; cuota: number; recargo: number; cuotaDeducible: number;
   baseDivisa?: number | null; cuotaDivisa?: number | null; recargoDivisa?: number | null;
+  /** Lo de la factura que sustituye, en negativo. */
+  deRectificada?: boolean;
 }
 export interface VencimientoCompra { numero: number; fecha: string; importe: number; importeDivisa?: number | null }
 
@@ -62,12 +67,18 @@ export interface FacturaCompra extends ConMoneda {
   centrosCoste?: { centroCosteId: string | null; importe: number }[] | null;
   lineas: LineaFacturaCompra[]; desglose: DesgloseCompra[]; cuotaAutoliquidada: number; cuotaRecargo: number; noDeducible: number; suplidos: number;
   notasInternas?: string | null; registradoPor?: string | null; creadoEn?: string | null; motivoAnulacion?: string | null; anuladoPor?: string | null; anuladoEn?: string | null;
+  /** Es una rectificativa: sus importes son lo que cambia respecto a las rectificadas. */
+  rectificacion?: RectificacionCompra | null;
+  /** El total que trae escrito, en su moneda. */
+  totalDocumento?: number | null;
 }
 export interface DocumentoDeFactura { id: string; numeroCompleto: string; fecha: string }
 export interface AdjuntoFactura { id: string; nombre: string; tipo: string; tamano: number; usuario: string; creadoEn: string }
 /** Con lo que se ve en su ficha (GET /compras/facturas/{id}). */
 export interface FacturaCompraAbierta {
   factura: FacturaCompra; formaPago: { id: string | null; nombre: string | null }; albaranes: DocumentoDeFactura[]; pedidos: DocumentoDeFactura[]; adjuntos: AdjuntoFactura[];
+  /** Las que la rectifican. */
+  rectificativas?: RectificativaDeFactura[];
 }
 /** POST /compras/facturas/calcular. */
 export interface FacturaCompraPrevista { factura: FacturaCompra; avisos: string[] }
@@ -76,7 +87,7 @@ export interface FacturaCompraPrevista { factura: FacturaCompra; avisos: string[
 export interface FacturaCompraEnLista {
   id: string; numero: string; numeroProveedor: string | null; fecha: string; fechaFactura: string; proveedorId: string | null; proveedor: string | null; proveedorNif: string | null; concepto: string;
   situacion: SituacionFacturaCompra; base: number; total: number; pagado: number; pendiente: number; vencimiento: string | null; divisa: string; totalDivisa: number;
-  documentoExpedido: DocumentoExpedido | null; firmadoEn: string | null; documentos: string[]; adjuntos: number;
+  documentoExpedido: DocumentoExpedido | null; firmadoEn: string | null; documentos: string[]; adjuntos: number; rectificativa?: boolean;
 }
 export interface ListaFacturasCompra { facturas: FacturaCompraEnLista[]; hayMas: boolean }
 
@@ -84,7 +95,7 @@ export interface ListaFacturasCompra { facturas: FacturaCompraEnLista[]; hayMas:
 export interface PagosFacturaCompra {
   total: number; pagado: number; pendiente: number; situacion: SituacionFacturaCompra; divisa?: string; pendienteDivisa?: number | null; diferenciaCambio?: number;
   vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; importeDivisa?: number | null; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaPagada: boolean }[];
-  pagos: { id: string; fecha: string; importe: number; importeDivisa?: number | null; /** Los euros que salieron. */ enBanco?: number; /** Positiva, ganancia. */ diferenciaCambio?: number; metodo: string | null; remesaNumero: number | null; turnoCajaId?: string | null }[];
+  pagos: { id: string; fecha: string; importe: number; importeDivisa?: number | null; /** Los euros que salieron. */ enBanco?: number; /** Positiva, ganancia. */ diferenciaCambio?: number; metodo: string | null; remesaNumero: number | null; turnoCajaId?: string | null; /** La otra factura, si se han compensado. */ compensadaCon?: { id: string; numeroCompleto: string } | null }[];
 }
 /** GET /compras/facturas/{id}/asiento. */
 export interface AsientoFacturaCompra {
@@ -134,6 +145,8 @@ export interface LineaFacturaForm extends LineaEscrita {
   guardada?: LineaFacturaCompra;
   /** La del albarán o del pedido que factura, o el concepto adicional: su artículo y su unidad son los suyos. */
   origen?: { lineaAlbaranId: string | null; lineaPedidoId: string | null; conceptoId: string | null; documento: string; ruta?: string };
+  /** La línea de la factura que rectifica: su artículo y su unidad son los suyos. */
+  rectifica?: { facturaId: string; lineaId: string | null; numero: string };
   /** Los conceptos adicionales de otras compras y ventas que paga. Los de una línea ya guardada están en ella. */
   liquida?: ConceptoLiquidado[];
   /** Los albaranes a cuyo coste se carga. Los de una línea ya guardada están en ella hasta que se cambian. */
@@ -166,12 +179,14 @@ export function lineaPorFacturar(l: LineaParaFactura, ruta?: string): LineaFactu
   return { ...escrita, importe: sinRedondeo(l.importe, escrita) };
 }
 
+/** Una línea nueva en la que no se ha escrito nada. */
+export const sinUsar = (l: LineaFacturaForm) => !l.origen && !l.guardada && !l.rectifica && !l.productoId && !l.descripcion.trim() && l.precioUnitario === "";
+
 /** Las que ya estaban y las recuperadas. Un concepto de importe fijo se factura una sola vez. */
 export function conLasDeDocumentos(lineas: LineaFacturaForm[], nuevas: LineaParaFactura[], para?: Pick<ParaFacturaCompra, "albaranes" | "pedidos"> | null): LineaFacturaForm[] {
   const rutas = new Map([...(para?.albaranes ?? []).map((a) => [a.numeroCompleto, `/albaranes-compra/${a.id}`] as const), ...(para?.pedidos ?? []).map((p) => [p.numeroCompleto, `/pedidos-compra/${p.id}`] as const)]);
   const puestos = new Set(lineas.map((l) => l.origen?.conceptoId ?? l.guardada?.origen?.conceptoId).filter(Boolean));
   const pagados = conceptosPuestos(lineas);
-  const sinUsar = (l: LineaFacturaForm) => !l.origen && !l.guardada && !l.productoId && !l.descripcion.trim() && l.precioUnitario === "";
   return [...lineas.filter((l) => !sinUsar(l)), ...nuevas.filter((l) => !(l.fijo && puestos.has(l.conceptoId)) && !l.liquida?.some((c) => pagados.has(claveConcepto(c)))).map((l) => lineaPorFacturar(l, rutas.get(l.documento)))];
 }
 
@@ -184,11 +199,13 @@ export const cuantoPendiente = (para: ParaFacturaCompra | null) => (para ? para.
 export const yaPuesto = (id: string, lineas: LineaFacturaForm[]) =>
   redondear(lineas.reduce((t, l) => t + (l.origen && (l.origen.lineaAlbaranId === id || l.origen.lineaPedidoId === id) ? Number(l.cantidad) || 0 : 0), 0), 4);
 
-export function lineaDeGuardada(l: LineaFacturaCompra): LineaFacturaForm {
+/** @param de Las facturas que rectifica la suya. */
+export function lineaDeGuardada(l: LineaFacturaCompra, de?: RectificacionCompra | null): LineaFacturaForm {
   const escrita = {
     ...lineaDeFactura(), guardada: l, productoId: l.productoId ?? "", descripcion: l.descripcion, referencia: txt(l.referenciaProveedor), cantidad: String(l.cantidad), unidad: txt(l.unidad), precioUnitario: precioTexto(l.precioUnitario),
     descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva, aMano: { precio: true, unidad: true, referencia: true }, enSuMoneda: true,
     autoliquidado: seAutoliquida(l.operacion) ? String(l.porcentajeIva) : "", deducible: l.porcentajeDeducible === 100 ? "" : String(l.porcentajeDeducible), cuenta: txt(l.cuenta), centroCosteId: txt(l.centroCosteId), suplido: l.suplido,
+    ...(l.rectifica && { rectifica: { ...l.rectifica, numero: de?.facturas.find((f) => f.facturaId === l.rectifica!.facturaId)?.numero ?? "" } }),
   };
   return { ...escrita, importe: sinRedondeo(l.importe, escrita) };
 }
@@ -198,8 +215,8 @@ export function imputacionDe(l: LineaFacturaForm): ImputacionCoste | null {
   const suya = l.imputa ?? l.guardada?.imputa;
   return suya && suya.albaranes.length > 0 ? suya : null;
 }
-/** Solo un gasto suelto: lo de un albarán ya es coste de su mercancía, y un suplido no es de la empresa. */
-export const seImputa = (l: LineaFacturaForm) => !l.origen && !l.guardada?.origen && !l.suplido && !(l.liquida ?? l.guardada?.liquida ?? []).length;
+/** Solo un gasto suelto: lo de un albarán ya es coste de su mercancía, como lo que lo rectifica, y un suplido no es de la empresa. */
+export const seImputa = (l: LineaFacturaForm) => !l.rectifica && !l.origen && !l.guardada?.origen && !l.suplido && !(l.liquida ?? l.guardada?.liquida ?? []).length;
 
 /** Lo que suma una línea, en la moneda de la factura. */
 export const importeDeFactura = (l: LineaFacturaForm) => l.importe ?? importeEscrito(l);
@@ -213,12 +230,14 @@ export function cuerpoLineaFactura(l: LineaFacturaForm, n = 0) {
     id: l.guardada?.id ?? null, productoId: l.productoId || null, descripcion: l.descripcion.trim() || `Línea ${n + 1}`, referenciaProveedor: l.referencia.trim() || null, cantidad: Number(l.cantidad) || 0, unidad: l.unidad || null,
     precioUnitario: Number(l.precioUnitario) || 0, descuento, descuento2, importe: l.importe, codigoIva: l.codigoIva || null, porcentajeAutoliquidado: numero(l.autoliquidado), porcentajeDeducible: l.deducible.trim() === "" ? (l.guardada ? 100 : null) : numero(l.deducible),
     cuenta: l.cuenta.trim() || null, centroCosteId: l.centroCosteId || null, suplido: l.suplido, lineaAlbaranId: l.origen?.lineaAlbaranId ?? null, lineaPedidoId: l.origen?.lineaPedidoId ?? null, conceptoId: l.origen?.conceptoId ?? null,
-    liquida: l.liquida?.map(paraLiquidar) ?? null, imputa: l.imputa ? { reparto: l.imputa.reparto, albaranes: l.imputa.albaranes.map((a) => a.id) } : null,
+    liquida: l.liquida?.map(paraLiquidar) ?? null, imputa: l.imputa ? { reparto: l.imputa.reparto, albaranes: l.imputa.albaranes.map((a) => a.id) } : null, rectificaLineaId: l.rectifica?.lineaId ?? null,
   };
 }
 
 /** Lo que impide guardar la factura. Una línea en negativo es un descuento. */
-export function faltaEnFactura(lineas: LineaFacturaForm[]): string {
+export function faltaEnFactura(lineas: LineaFacturaForm[], rectifica?: RectificacionEscrita | null): string {
+  const suyo = rectifica ? faltaEnRectificacion(rectifica) : "";
+  if (suyo) return suyo;
   if (lineas.length === 0) return "La factura no tiene líneas.";
   const mal = (l: LineaFacturaForm) => {
     const que = l.descripcion.trim();
@@ -247,10 +266,12 @@ export interface FormularioFacturaCompra {
   plazos: PlazoEscrito[] | null;
   notasInternas: string;
   lineas: LineaFacturaForm[];
+  /** Null: es una factura. */
+  rectifica: RectificacionEscrita | null;
 }
 export const facturaCompraVacia = (): FormularioFacturaCompra => ({
   numero: "", fechaFactura: hoyIso(), fecha: hoyIso(), fechaOperacion: "", concepto: "", formaPagoId: "", centroCosteId: "", divisa: "EUR", cambio: "", porcentajeIrpf: "", claveRetencion: "", proveedorNif: "", lugarOperacion: "",
-  totalFactura: "", cuotas: {}, plazos: null, notasInternas: "", lineas: [],
+  totalFactura: "", cuotas: {}, plazos: null, notasInternas: "", lineas: [], rectifica: null,
 });
 
 /** Los importes de un desglose, en la moneda de la factura. */
@@ -259,9 +280,10 @@ const suma = (importes: number[]) => redondear(importes.reduce((t, x) => t + x, 
 
 /** Las cuotas de una guardada que no son las que salen de su base. */
 export function cuotasAjustadas(desglose: DesgloseCompra[]): Record<string, CuotaEscrita> {
-  const codigos = [...new Set(desglose.filter((d) => !seAutoliquida(d.operacion)).map((d) => d.codigoIva))];
+  const suyas = desglose.filter((d) => !d.deRectificada);
+  const codigos = [...new Set(suyas.filter((d) => !seAutoliquida(d.operacion)).map((d) => d.codigoIva))];
   return Object.fromEntries(codigos.flatMap((codigo) => {
-    const suyos = desglose.filter((d) => d.codigoIva === codigo).map((d) => ({ ...enLaSuya(d), d }));
+    const suyos = suyas.filter((d) => d.codigoIva === codigo).map((d) => ({ ...enLaSuya(d), d }));
     const [cuota, recargo] = [suma(suyos.map((x) => x.cuota)), suma(suyos.map((x) => x.recargo))];
     const calculada = suma(suyos.map((x) => redondear((x.base * x.d.porcentajeIva) / 100)));
     const suRecargo = suma(suyos.map((x) => redondear((x.base * x.d.porcentajeRecargo) / 100)));
@@ -272,25 +294,31 @@ export function cuotasAjustadas(desglose: DesgloseCompra[]): Record<string, Cuot
 export const formularioDeFacturaCompra = (f: FacturaCompra): FormularioFacturaCompra => ({
   numero: txt(f.numeroFacturaProveedor), fechaFactura: f.fechaFactura ?? f.fecha, fecha: f.fecha, fechaOperacion: txt(f.fechaOperacion), concepto: f.concepto, formaPagoId: txt(f.formaPagoId), centroCosteId: txt(f.centroCosteId), ...monedaEscrita(f),
   porcentajeIrpf: String(f.porcentajeIrpf), claveRetencion: txt(f.claveRetencion), proveedorNif: txt(f.proveedorNif), lugarOperacion: txt(f.lugarOperacion), totalFactura: "", cuotas: cuotasAjustadas(f.desglose), plazos: null,
-  notasInternas: txt(f.notasInternas), lineas: f.lineas.map(lineaDeGuardada),
+  notasInternas: txt(f.notasInternas), lineas: f.lineas.map((l) => lineaDeGuardada(l, f.rectificacion)), rectifica: f.rectificacion ? rectificacionEscrita(f.rectificacion, f.divisa) : null,
 });
 
 /** Los plazos de una factura, en su moneda. */
 export const plazosDeFactura = (f: Pick<FacturaCompra, "vencimientos" | "fechaVencimiento" | "fecha" | "total" | "totalDivisa">): PlazoEscrito[] =>
   (f.vencimientos?.length ? [...f.vencimientos].sort((a, b) => a.numero - b.numero) : [{ numero: 1, fecha: f.fechaVencimiento ?? f.fecha, importe: f.totalDivisa ?? f.total }]).map((v) => plazoEscrito({ ...v, importe: ("importeDivisa" in v ? v.importeDivisa : null) ?? v.importe }));
 
+/** El total que trae escrito la factura. El de un abono se entiende en negativo aunque se escriba sin signo. */
+export function totalEscrito(f: Pick<FormularioFacturaCompra, "totalFactura" | "rectifica" | "lineas">): number | null {
+  const total = numero(f.totalFactura);
+  return total !== null && enNegativo(f.rectifica) && suma(f.lineas.map(importeDeFactura)) < 0 ? -Math.abs(total) : total;
+}
+
 /** La factura como la entiende la API. @param conTotal Con el total que trae escrito, para que se compruebe. */
 export const cuerpoFacturaCompra = (f: FormularioFacturaCompra, conTotal = true) => ({
   concepto: f.concepto.trim(), baseImponible: 0, numeroFacturaProveedor: f.numero.trim() || null, fecha: f.fecha || null, fechaFactura: f.fechaFactura || null, fechaOperacion: f.fechaOperacion || null, formaPagoId: f.formaPagoId || null,
   centroCosteId: f.centroCosteId || null, ...cuerpoMoneda(f), porcentajeIrpf: numero(f.porcentajeIrpf), claveRetencion: f.claveRetencion || null, proveedorNif: f.proveedorNif.trim() || null, lugarOperacion: f.lugarOperacion.trim() || null,
   cuotas: Object.entries(f.cuotas).filter(([, c]) => c.cuota.trim() !== "").map(([codigoIva, c]) => ({ codigoIva, cuota: numero(c.cuota) ?? 0, recargo: c.recargo === undefined ? null : numero(c.recargo) })),
-  totalFactura: conTotal ? numero(f.totalFactura) : null, vencimientos: f.plazos?.map((p) => ({ fecha: p.fecha, importe: Number(p.importe) || 0 })) ?? null, notasInternas: f.notasInternas.trim() || null,
-  lineas: f.lineas.map(cuerpoLineaFactura),
+  totalFactura: conTotal ? totalEscrito(f) : null, vencimientos: f.plazos?.map((p) => ({ fecha: p.fecha, importe: Number(p.importe) || 0 })) ?? null, notasInternas: f.notasInternas.trim() || null,
+  lineas: f.lineas.map(cuerpoLineaFactura), rectifica: f.rectifica && cuerpoRectificacion(f.rectifica),
 });
 
 /** Para calcular mientras se escribe: null si aún le falta algo a alguna línea. */
 export const facturaPorCalcular = (f: FormularioFacturaCompra, de: { proveedorId: string | null; proveedorTexto?: string | null }, facturaId?: string) =>
-  f.lineas.length === 0 || f.lineas.some((l) => !Number(l.cantidad) || leerDescuento(l.descuento) === null) ? null
+  f.lineas.length === 0 || (f.rectifica && faltaEnRectificacion(f.rectifica) !== "") || f.lineas.some((l) => !Number(l.cantidad) || leerDescuento(l.descuento) === null) ? null
     : { facturaId: facturaId ?? null, factura: { ...cuerpoFacturaCompra(f, false), proveedorId: de.proveedorId, proveedorTexto: de.proveedorTexto || "Proveedor", vencimientos: null } };
 
 /** Lo que decide cuánto suma cada impuesto: si cambia, las cuotas escritas ya no valen. */
@@ -299,12 +327,20 @@ export const queSuma = (lineas: LineaFacturaForm[]) => lineas.map((l) => [import
 // ---------------------------------------------------------------------------- Los importes
 
 export interface ImpuestoDeFactura { codigoIva: string; porcentaje: number; operacion: OperacionCompra; base: number; cuota: number; recargo: number; /** En euros. */ cuotaEnEuros: number; deducible: number }
-export interface ImportesCompra { base: number; cuotas: ImpuestoDeFactura[]; recargo: number; retencion: number; suplidos: number; total: number }
+export interface ImportesCompra {
+  base: number; cuotas: ImpuestoDeFactura[]; recargo: number; retencion: number; suplidos: number; total: number;
+  /** El total en euros. */
+  enEuros: number;
+  /** Lo que sumaban las facturas a las que sustituye. */
+  sustituido: number;
+}
 
-/** Lo que suma una factura, en su moneda y por impuesto. */
+/** Lo que suma una factura, en su moneda y por impuesto. La que sustituye a otras, lo que trae escrito, no la diferencia. */
 export function importesDeFactura(f: FacturaCompra): ImportesCompra {
-  const cuotas = [...new Set(f.desglose.map((d) => `${d.codigoIva}|${d.porcentajeIva}`))].map((clave) => {
-    const suyos = f.desglose.filter((d) => `${d.codigoIva}|${d.porcentajeIva}` === clave);
+  const suyas = f.desglose.filter((d) => !d.deRectificada);
+  const otras = f.rectificacion?.sustituido;
+  const cuotas = [...new Set(suyas.map((d) => `${d.codigoIva}|${d.porcentajeIva}`))].map((clave) => {
+    const suyos = suyas.filter((d) => `${d.codigoIva}|${d.porcentajeIva}` === clave);
     const de = (que: "base" | "cuota" | "recargo") => suma(suyos.map((d) => enLaSuya(d)[que]));
     return {
       codigoIva: suyos[0].codigoIva, porcentaje: suyos[0].porcentajeIva, operacion: suyos[0].operacion, base: de("base"), cuota: de("cuota"), recargo: de("recargo"), cuotaEnEuros: suma(suyos.map((d) => d.cuota)),
@@ -312,9 +348,10 @@ export function importesDeFactura(f: FacturaCompra): ImportesCompra {
     };
   });
   const [base, recargo, suplidos] = [suma(cuotas.map((c) => c.base)), suma(cuotas.map((c) => c.recargo)), suma(f.lineas.map((l) => (l.suplido ? l.importe : 0)))];
-  const total = f.totalDivisa ?? f.total;
+  const sustituido = otras?.totalDivisa ?? 0;
+  const total = redondear((f.totalDivisa ?? f.total) + sustituido);
   const cobradas = suma(cuotas.filter((c) => !seAutoliquida(c.operacion)).map((c) => c.cuota));
-  return { base, cuotas, recargo, suplidos, total, retencion: esEuro(f.divisa) ? f.retencionIrpf : redondear(base + cobradas + recargo + suplidos - total) };
+  return { base, cuotas, recargo, suplidos, total, enEuros: redondear(f.total + (otras?.total ?? 0)), sustituido, retencion: esEuro(f.divisa) ? redondear(f.retencionIrpf + (otras?.retencion ?? 0)) : redondear(base + cobradas + recargo + suplidos - total) };
 }
 
 /** Se puede ajustar a la que trae escrita la factura: la cobra el proveedor y es la única de su código. */
@@ -328,6 +365,7 @@ export const SITUACIONES_FILTRO_COMPRA = [
   { valor: "Anulada", nombre: "Anuladas" },
 ];
 export const DOCUMENTOS_FILTRO_COMPRA = [
+  { valor: "Rectificativa", nombre: "Rectificativas" },
   { valor: "ReciboCompensacion", nombre: "Recibos de compensación" }, { valor: "Autofactura", nombre: "Autofacturas" }, { valor: "sinFirmar", nombre: "Pendientes de firma" }, { valor: "sinAdjunto", nombre: "Sin documento adjunto" },
 ];
 const una = (valor: string | null, de: { valor: string }[]) => (de.some((x) => x.valor === valor) ? valor! : "");
@@ -336,7 +374,7 @@ export function filtrosDeFacturasCompra(q: URLSearchParams): FiltrosFacturasComp
   return { texto: de("texto"), situacion: una(q.get("situacion"), SITUACIONES_FILTRO_COMPRA), proveedorId: de("proveedorId"), documento: una(q.get("documento"), DOCUMENTOS_FILTRO_COMPRA), desde: de("desde"), hasta: de("hasta") };
 }
 /** Los filtros como los entiende la API. */
-export const filtrosFacturasCompraApi = ({ documento, ...resto }: FiltrosFacturasCompra) => ({ ...resto, ...(documento.startsWith("sin") ? { [documento]: "true" } : { documento }) });
+export const filtrosFacturasCompraApi = ({ documento, ...resto }: FiltrosFacturasCompra) => ({ ...resto, ...(documento === "Rectificativa" ? { rectificativas: "true" } : documento.startsWith("sin") ? { [documento]: "true" } : { documento }) });
 
 // ---------------------------------------------------------------------------- Los documentos adjuntos
 

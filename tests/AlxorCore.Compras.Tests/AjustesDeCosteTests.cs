@@ -123,6 +123,35 @@ public sealed class AjustesDeCosteTests
         Ajustes(a, factura).Should().Equal(("Film", OrigenAjusteCoste.Precio, 20m), ("Film", OrigenAjusteCoste.Impuesto, 25.2m));
     }
 
+    /// <summary>Una rectificativa de las líneas de una factura: por diferencias, lo que cambia; por sustitución, como quedan.</summary>
+    private static GastoDto Rectificativa(GastoDto factura, MetodoRectificacionCompra metodo, CausaRectificacionCompra causa, params (int Linea, decimal Cantidad, decimal Precio)[] lineas)
+    {
+        var suyas = lineas.Select(l => Linea(factura.Lineas[l.Linea].Descripcion, l.Cantidad, l.Precio) with { Rectifica = new LineaRectificada(factura.Id, factura.Lineas[l.Linea].Id) }).ToArray();
+        // Por sustitución haría falta la factura entera para restarla: aquí solo se miran sus líneas.
+        return Factura([.. suyas.Select(l => metodo == MetodoRectificacionCompra.Diferencias ? l : l with { Rectifica = null })]) with
+        {
+            Rectificacion = new RectificacionCompra(metodo, causa, ClaveRectificacionCompra.R1, null, [new FacturaRectificada(factura.Id, "F-1", Dia)]),
+        } is var r ? r with { Lineas = [.. r.Lineas.Select((l, i) => l with { Rectifica = suyas[i].Rectifica })] } : null!;
+    }
+
+    [Fact]
+    public void Lo_que_rebaja_el_precio_abarata_la_mercancia_y_lo_que_se_devuelve_no()
+    {
+        var a = Albaran(null, ("Film", 100m, 1m, 1m, []));
+        var factura = Facturado(a, null, (0, 100m, 1.1m));
+        List<(decimal Importe, Guid De)> Con(params GastoDto[] rectificativas) => AjustesDeCoste.De(a, [], [factura], rectificativas).Select(x => (x.Importe, x.FacturaId)).ToList();
+
+        var devolucion = Rectificativa(factura, MetodoRectificacionCompra.Sustitucion, CausaRectificacionCompra.DevolucionMercancia, (0, 90m, 1.1m));
+        Con(devolucion).Should().Equal([(10m, factura.Id)], "lo que se queda cuesta lo mismo");
+
+        var precio = Rectificativa(factura, MetodoRectificacionCompra.Sustitucion, CausaRectificacionCompra.DiferenciaPrecio, (0, 100m, 1.05m));
+        Con(precio).Should().Equal((10m, factura.Id), (-5m, precio.Id));
+
+        // Otra rectificativa puede corregir la línea de la primera.
+        var otra = Rectificativa(precio, MetodoRectificacionCompra.Sustitucion, CausaRectificacionCompra.CalidadMercancia, (0, 100m, 1m));
+        Con(precio, otra).Should().Equal((10m, factura.Id), (-5m, precio.Id), (-5m, otra.Id));
+    }
+
     [Fact]
     public void El_coste_no_baja_de_cero_y_anular_el_albaran_quita_los_ajustes()
     {

@@ -28,6 +28,7 @@ internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
             && (filtro.ProveedorId == null || g.ProveedorId == filtro.ProveedorId)
             && (documento == null || g.DocumentoExpedido == documento)
             && (!expedido || g.DocumentoExpedido != null)
+            && (filtro.Rectificativas == null || g.Rectificacion != null == filtro.Rectificativas)
             && (!filtro.SinFirmar || (g.DocumentoExpedido != null && g.FirmadoEn == null && g.Estado != EstadoGasto.Anulado))
             && (!filtro.SinAdjunto || (g.DocumentoExpedido == null && g.Estado != EstadoGasto.Anulado && !_contexto.Adjuntos.Any(a => a.GastoId == g.Id))));
         if (!string.IsNullOrWhiteSpace(filtro.Texto))
@@ -68,7 +69,7 @@ internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
             {
                 x.Factura.Id, x.Factura.Serie, x.Factura.Ejercicio, x.Factura.Numero, x.Factura.NumeroFacturaProveedor, x.Factura.Fecha, x.Factura.FechaFactura, x.Factura.FechaVencimiento, x.Factura.ProveedorId,
                 x.Factura.ProveedorTexto, x.Factura.ProveedorNif, x.Factura.Concepto, x.Factura.Estado, x.Factura.BaseImponible, x.Factura.Total, x.Factura.Divisa, x.Factura.TotalDivisa,
-                x.Factura.DocumentoExpedido, x.Factura.FirmadoEn, x.Pagado,
+                x.Factura.DocumentoExpedido, x.Factura.FirmadoEn, x.Pagado, Rectificativa = x.Factura.Rectificacion != null,
                 Plazos = x.Factura.Vencimientos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero).Select(v => new { v.Fecha, v.Importe }).ToList(),
                 Documentos = x.Factura.Lineas.Where(l => l.OrigenDocumento != null).OrderBy(l => l.Orden).Select(l => l.OrigenDocumento!).ToList(),
                 Adjuntos = _contexto.Adjuntos.Count(a => a.GastoId == x.Factura.Id),
@@ -88,7 +89,7 @@ internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
 
             return new FacturaCompraEnLista(g.Id, Gasto.NumeroDe(g.Serie, g.Ejercicio, g.Numero), g.NumeroFacturaProveedor, g.Fecha, g.FechaFactura, g.ProveedorId, g.ProveedorTexto, g.ProveedorNif, g.Concepto,
                 PagoDeFactura.Situacion(g.Estado.ToString(), pendiente, proximo < hoy), g.BaseImponible, g.Total, g.Pagado, pendiente, proximo, g.Divisa, g.TotalDivisa, g.DocumentoExpedido?.ToString(), g.FirmadoEn,
-                g.Documentos.Distinct(StringComparer.Ordinal).ToList(), g.Adjuntos);
+                g.Documentos.Distinct(StringComparer.Ordinal).ToList(), g.Adjuntos) { Rectificativa = g.Rectificativa };
         }).ToList(), elegidas.Count > FiltroFacturasCompra.Maximo);
     }
 }

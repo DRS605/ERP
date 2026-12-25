@@ -48,6 +48,7 @@ public static class DocumentosDeSerie
         new(TipoDocumento.FacturaCompra, "FC", "Facturas de compra", 5) { DeCompra = true },
         new(TipoDocumento.ReciboCompensacion, "RC", "Recibos de compensación", 6) { DeCompra = true },
         new(TipoDocumento.Autofactura, "AF", "Autofacturas", 6) { DeCompra = true },
+        new(TipoDocumento.AutofacturaRectificativa, "AFR", "Autofacturas rectificativas", 6) { DeCompra = true },
     ];
 
     public static DocumentoDeSerie De(TipoDocumento tipo) => Todos.Single(d => d.Tipo == tipo);

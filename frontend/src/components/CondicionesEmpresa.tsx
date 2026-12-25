@@ -69,6 +69,7 @@ export const DOCUMENTOS_SERIE: Record<RolCondiciones, { tipo: string; nombre: st
     { tipo: "FacturaCompra", nombre: "Facturas de compra" },
     { tipo: "ReciboCompensacion", nombre: "Recibos de compensación (REAGP)" },
     { tipo: "Autofactura", nombre: "Autofacturas" },
+    { tipo: "AutofacturaRectificativa", nombre: "Autofacturas rectificativas" },
   ],
 };
 

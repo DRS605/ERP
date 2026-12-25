@@ -146,7 +146,7 @@ los gastos, los dos modelos que un autónomo en estimación directa presenta cad
   fraccionados de los trimestres anteriores**. Nunca resulta negativo (mínimo 0).
 
 Las facturas **anuladas** no cuentan. Una **rectificada** sigue contando en su trimestre, que es donde se declaró, y su rectificativa pone o quita
-solo la **diferencia** en el suyo (`EfectoDeFacturas`). El 303 y el 390 dicen cuánto de lo devengado es de rectificativas (casillas 14 y 15, y 29 y 30). De los gastos
+solo la **diferencia** en el suyo (`EfectoDeFacturas`). El 303 y el 390 dicen cuánto de lo devengado es de rectificativas (casillas 14 y 15, y 29 y 30), y lo que las del proveedor cambian de lo deducido va aparte (40 y 41, y 639 y 62). De los gastos
 solo cuentan los **registrados**: ni los anulados ni los pendientes de aprobación. Requiere el
 permiso `informe.leer`.
 

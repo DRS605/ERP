@@ -61,7 +61,7 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
 
     private static void Recibo(PageDescriptor pagina, DocumentoCompraImpresoDto d, EmpresaDto empresa, Color color, string ejemplar)
     {
-        pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, empresa, color, new TituloImpreso("Recibo de compensación", d.Numero, $"{d.Fecha:dd/MM/yyyy}")
+        pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, empresa, color, new TituloImpreso(d.Rectificacion is null ? "Recibo de compensación" : "Recibo de compensación rectificativo", d.Numero, $"{d.Fecha:dd/MM/yyyy}")
         {
             Anulado = d.Anulado ? "Anulado" : null,
             Notas = ["Régimen especial de la agricultura, ganadería y pesca", ejemplar],
@@ -80,6 +80,7 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
             });
 
             PlantillaImpreso.EscribirDatos(col, color, [("Fecha de la entrega", PlantillaImpreso.Dia(d.Fecha)), ("Lugar de la entrega", d.LugarOperacion)], porFila: 2);
+            Rectificacion(col, d, color);
 
             Lineas(col, d, "Producto entregado", "Precio", "% compensación", "Compensación");
 
@@ -87,10 +88,10 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
             {
                 Total(t, "Precio", Euros(d.BaseImponible));
                 Impuestos(t, d, "Compensación");
-                if (d.RetencionIrpf > 0m)
+                if (d.RetencionIrpf != 0m)
                 {
                     Total(t, $"Retención IRPF ({Porcentaje(d.PorcentajeIrpf)}{(string.IsNullOrWhiteSpace(d.ClaveRetencion) ? string.Empty : $", clave {d.ClaveRetencion}")})",
-                        $"−{Euros(d.RetencionIrpf)}");
+                        (d.RetencionIrpf > 0m ? "−" : string.Empty) + Euros(Math.Abs(d.RetencionIrpf)));
                 }
 
                 Total(t, "Total a percibir", Euros(d.Total), fuerte: true, color: color);
@@ -124,7 +125,7 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
             quien.Item().PaddingBottom(2).Text(d.TitularNombre).Bold().FontSize(14).FontColor(color);
             PlantillaImpreso.Renglon(quien, string.IsNullOrWhiteSpace(d.TitularNif) ? null : $"NIF {d.TitularNif}");
             PlantillaImpreso.Renglon(quien, d.TitularDomicilio);
-        }, d.TitularNombre, color, new TituloImpreso("Factura", d.Numero, $"{d.Fecha:dd/MM/yyyy}")
+        }, d.TitularNombre, color, new TituloImpreso(d.Rectificacion is null ? "Factura" : "Factura rectificativa", d.Numero, $"{d.Fecha:dd/MM/yyyy}")
         {
             Anulado = d.Anulado ? "Anulada" : null,
             Notas = ["Facturación por el destinatario", ejemplar],
@@ -143,6 +144,7 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
             });
 
             PlantillaImpreso.EscribirDatos(col, color, [("Fecha de la operación", PlantillaImpreso.Dia(d.Fecha)), ("Lugar de la operación", d.LugarOperacion)], porFila: 2);
+            Rectificacion(col, d, color);
 
             Lineas(col, d, "Concepto", "Base imponible", Impuesto.NombreDe([d.CodigoIva]), "Cuota");
 
@@ -150,10 +152,10 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
             {
                 Total(t, "Base imponible", Euros(d.BaseImponible));
                 Impuestos(t, d, Impuesto.NombreDe([d.CodigoIva]));
-                if (d.RetencionIrpf > 0m)
+                if (d.RetencionIrpf != 0m)
                 {
                     Total(t, $"Retención IRPF ({Porcentaje(d.PorcentajeIrpf)}{(string.IsNullOrWhiteSpace(d.ClaveRetencion) ? string.Empty : $", clave {d.ClaveRetencion}")})",
-                        $"−{Euros(d.RetencionIrpf)}");
+                        (d.RetencionIrpf > 0m ? "−" : string.Empty) + Euros(Math.Abs(d.RetencionIrpf)));
                 }
 
                 Total(t, "Total factura", Euros(d.Total), fuerte: true, color: color);
@@ -172,6 +174,25 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
         });
 
         pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, empresa, numerar: false));
+    }
+
+    /// <summary>Qué facturas rectifica, cómo y por qué. Si las sustituye, también lo que sumaban.</summary>
+    private static void Rectificacion(ColumnDescriptor col, DocumentoCompraImpresoDto d, Color color)
+    {
+        if (d.Rectificacion is not { } r)
+        {
+            return;
+        }
+
+        PlantillaImpreso.EscribirDatos(col, color,
+        [
+            ("Rectificación", r.Sustituye ? "Por sustitución" : "Por diferencias"),
+            ("Causa", r.Causa),
+            (r.Facturas.Count == 1 ? "Factura rectificada" : "Facturas rectificadas", r.Facturas.Count == 0 ? null : string.Join(", ", r.Facturas.Select(f => $"{f.Numero} de {f.Fecha:dd/MM/yyyy}"))),
+            ("Periodo", r.Desde is { } desde && r.Hasta is { } hasta ? $"Del {desde:dd/MM/yyyy} al {hasta:dd/MM/yyyy}" : null),
+            ("Base rectificada", r.Base is { } rectificada ? Euros(rectificada) : null),
+            ("Cuota rectificada", r.Cuota is { } cuota ? Euros(cuota) : null),
+        ], porFila: 2);
     }
 
     /// <summary>Las líneas con su cantidad y su precio o, si es un solo importe, el concepto con su base y su cuota.</summary>

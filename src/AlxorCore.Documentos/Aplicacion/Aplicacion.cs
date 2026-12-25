@@ -89,7 +89,14 @@ public sealed record DocumentoCompraImpresoDto(
 
     /// <summary>Lo que suma cada tipo: (porcentaje, base, cuota).</summary>
     public IReadOnlyList<(decimal Porcentaje, decimal Base, decimal Cuota)> Impuestos { get; init; } = [];
+
+    /// <summary>Qué rectifica. Null si no es una rectificativa.</summary>
+    public RectificacionImpresa? Rectificacion { get; init; }
 }
+
+/// <summary>Lo que tiene que decir de sus rectificadas una factura rectificativa que expide la empresa (RD 1619/2012 art. 15).</summary>
+/// <param name="Base">La base de las que sustituye. Null si va por diferencias.</param>
+public sealed record RectificacionImpresa(bool Sustituye, string Causa, IReadOnlyList<(string Numero, DateOnly Fecha)> Facturas, DateOnly? Desde, DateOnly? Hasta, decimal? Base, decimal? Cuota);
 
 /// <summary>Una línea del recibo de compensación o de la autofactura. Los importes, en euros y sin impuestos.</summary>
 public sealed record LineaDocumentoCompra(string Descripcion, decimal Cantidad, string? Unidad, decimal Precio, decimal Porcentaje, decimal Importe);

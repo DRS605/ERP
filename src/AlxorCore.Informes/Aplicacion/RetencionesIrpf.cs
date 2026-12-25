@@ -159,7 +159,7 @@ public sealed class GenerarRetencionesIrpf
             : null);
 
         var conRetencion = gastos
-            .Where(g => EstadosGasto.Computa(g.Estado) && g.RetencionIrpf > 0m && g.Fecha >= desde && g.Fecha <= hasta)
+            .Where(g => EstadosGasto.Computa(g.Estado) && g.RetencionIrpf != 0m && g.Fecha >= desde && g.Fecha <= hasta)
             .Select(g => (Gasto: g, Clave: ClaveDe(g)))
             .Where(x => x.Clave.Modelo == modelo)
             .ToList();

@@ -22,7 +22,7 @@ public enum TipoLibroIva
 /// <param name="Cuota">En el libro de recibidas, la que cobra el proveedor o la que autoliquida la empresa.</param>
 /// <param name="Porcentaje">Tipo de IVA o de compensación de la compra (libro de recibidas, con una fila por cada tipo de la factura); null en el de expedidas, donde una factura puede llevar varios.</param>
 /// <param name="TipoDocumento">
-/// Libro de recibidas: «Factura», «Recibo REAGP» (expedido por la empresa al agricultor), «Autofactura» o «Sin factura». En el de expedidas, la clave con la que
+/// Libro de recibidas: «Factura», «Recibo REAGP» (expedido por la empresa al agricultor), «Autofactura», «Rectificativa» o «Sin factura». En el de expedidas, la clave con la que
 /// se declara: F1, F2 (simplificada), F3 (a cambio de simplificadas) o de R1 a R5.
 /// </param>
 /// <param name="Compensacion">Compensación del REAGP pagada en lugar de IVA (entonces la cuota de IVA es 0).</param>
@@ -116,6 +116,7 @@ public sealed class GenerarLibroIva
                 {
                     Registro = f.Gasto.NumeroCompleto, FechaExpedicion = f.Gasto.FechaFactura ?? f.Gasto.Fecha,
                     CuotaDeducible = f.Compensacion ? 0m : f.Fila.CuotaDeducible, Recargo = f.Fila.Recargo, Operacion = Operacion(f.Fila.Operacion),
+                    Rectifica = f.Gasto.Rectificacion is { Facturas.Count: > 0 } r ? string.Join(", ", r.Facturas.Select(x => x.Numero)) : null,
                 })
                 .ToList();
         }
@@ -145,8 +146,9 @@ public sealed class GenerarLibroIva
         ArgumentNullException.ThrowIfNull(gasto);
         return gasto.DocumentoExpedido switch
         {
-            nameof(DocumentoExpedido.ReciboCompensacion) => "Recibo REAGP",
-            nameof(DocumentoExpedido.Autofactura) => "Autofactura",
+            nameof(DocumentoExpedido.ReciboCompensacion) => gasto.Rectificacion is null ? "Recibo REAGP" : "Recibo REAGP rectificativo",
+            nameof(DocumentoExpedido.Autofactura) => gasto.Rectificacion is null ? "Autofactura" : "Autofactura rectificativa",
+            _ when gasto.Rectificacion is not null => "Rectificativa",
             _ => string.IsNullOrWhiteSpace(gasto.NumeroFacturaProveedor) ? "Sin factura" : "Factura",
         };
     }
@@ -191,7 +193,7 @@ public static class ExportadorLibroIvaCsv
     private static string GenerarRecibidas(LibroIvaDto libro)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Registro;Fecha de registro;Fecha de expedición;Fecha de operación;Documento;Tipo de documento;Tercero;NIF;Operación;Base;% {libro.Impuesto} o compensación;Cuota {libro.Impuesto};Cuota deducible;Recargo de equivalencia;Compensación REAGP");
+        sb.AppendLine($"Registro;Fecha de registro;Fecha de expedición;Fecha de operación;Documento;Tipo de documento;Rectifica a;Tercero;NIF;Operación;Base;% {libro.Impuesto} o compensación;Cuota {libro.Impuesto};Cuota deducible;Recargo de equivalencia;Compensación REAGP");
 
         foreach (var a in libro.Asientos)
         {
@@ -201,6 +203,7 @@ public static class ExportadorLibroIvaCsv
                 .Append(a.FechaOperacion?.ToString("dd/MM/yyyy")).Append(';')
                 .Append(Escapar(a.Documento)).Append(';')
                 .Append(Escapar(a.TipoDocumento ?? string.Empty)).Append(';')
+                .Append(Escapar(a.Rectifica ?? string.Empty)).Append(';')
                 .Append(Escapar(a.Tercero)).Append(';')
                 .Append(Escapar(a.Nif ?? string.Empty)).Append(';')
                 .Append(a.Operacion).Append(';')
@@ -212,7 +215,7 @@ public static class ExportadorLibroIvaCsv
                 .Append(Redondeo.Formatear(a.Compensacion)).Append('\n');
         }
 
-        sb.Append("TOTALES;;;;;;;;;")
+        sb.Append("TOTALES;;;;;;;;;;")
             .Append(Redondeo.Formatear(libro.TotalBase)).Append(";;")
             .Append(Redondeo.Formatear(libro.TotalCuota)).Append(';')
             .Append(Redondeo.Formatear(libro.TotalDeducible)).Append(';')

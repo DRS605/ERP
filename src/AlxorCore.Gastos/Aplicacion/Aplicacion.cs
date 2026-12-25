@@ -97,6 +97,12 @@ public sealed record GastoDto(
 
     public DateTimeOffset? AnuladoEn { get; init; }
 
+    /// <summary>Lo que rectifica, si es una rectificativa del proveedor: sus importes son lo que cambia. Null = es una factura.</summary>
+    public RectificacionCompra? Rectificacion { get; init; }
+
+    /// <summary>El total que lleva escrito, en su moneda. En una rectificativa por sustitución no es lo que cambia (<see cref="TotalDivisa"/>).</summary>
+    public decimal? TotalDocumento { get; init; }
+
     /// <summary>Lo que cuesta: la base y los impuestos que no se deducen.</summary>
     public decimal Coste => BaseImponible + NoDeducible;
 
@@ -126,7 +132,8 @@ public sealed record GastoDto(
         NumeroCompleto = g.Numero == 0 ? null : g.NumeroCompleto, ContableId = g.ContableId, FechaFactura = g.FechaFactura, FechaOperacion = g.FechaOperacion,
         Lineas = g.Lineas.Select(LineaGastoDto.Desde).ToList(), Desglose = g.Desglose, CuotaAutoliquidada = g.CuotaAutoliquidada, CuotaRecargo = g.CuotaRecargo, NoDeducible = g.NoDeducible,
         Suplidos = g.Suplidos, Divisa = g.Divisa, Cambio = g.Moneda.PorEuro, CambioPactado = g.CambioPactado, TotalDivisa = g.TotalDivisa, NotasInternas = g.NotasInternas, Igic = g.Igic,
-        RegistradoPor = g.RegistradoPor, CreadoEn = g.CreadoEn, MotivoAnulacion = g.MotivoAnulacion, AnuladoPor = g.AnuladoPor, AnuladoEn = g.AnuladoEn,
+        RegistradoPor = g.RegistradoPor, CreadoEn = g.CreadoEn, MotivoAnulacion = g.MotivoAnulacion, AnuladoPor = g.AnuladoPor, AnuladoEn = g.AnuladoEn, Rectificacion = g.Rectificacion,
+        TotalDocumento = g.TotalDocumentoDivisa,
     };
 
     /// <summary>Sus vencimientos. Sin plazos guardados, uno con todo.</summary>
@@ -146,7 +153,7 @@ public sealed record GastoDto(
         var resultado = new List<VencimientoGastoPendiente>(plazos.Count);
         foreach (var v in plazos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero))
         {
-            var aplicado = Math.Max(0m, Math.Min(restante, v.Importe));
+            var aplicado = v.Importe < 0m ? Math.Min(0m, Math.Max(restante, v.Importe)) : Math.Max(0m, Math.Min(restante, v.Importe));
             restante -= aplicado;
             resultado.Add(new VencimientoGastoPendiente(v.Numero, v.Fecha, v.Importe, Redondeo.Dos(v.Importe - aplicado)));
         }
@@ -158,8 +165,9 @@ public sealed record GastoDto(
     /// Referencia del gasto en la contabilidad: «Fra. {nº del proveedor} · {concepto}» si tiene factura («Recibo …» o
     /// «Autofra. …» si el documento lo expidió la empresa); si no, el concepto.
     /// </summary>
-    public static string Referencia(string? numeroFacturaProveedor, string concepto, DocumentoExpedido? documento = null) =>
+    public static string Referencia(string? numeroFacturaProveedor, string concepto, DocumentoExpedido? documento = null, bool rectificativa = false) =>
         string.IsNullOrWhiteSpace(numeroFacturaProveedor) ? concepto
+        : rectificativa ? $"Rectif. {numeroFacturaProveedor} · {concepto}"
         : documento switch
         {
             Dominio.DocumentoExpedido.ReciboCompensacion => $"Recibo {numeroFacturaProveedor} · {concepto}",
@@ -190,6 +198,9 @@ public interface IRepositorioGastos
     /// <summary>La factura que ya está registrada con ese número del mismo proveedor (por su ficha o por su NIF) y del mismo año. Null si no hay ninguna.</summary>
     /// <param name="excepto">La propia factura, si se está cambiando.</param>
     Task<FacturaRepetida?> RepetidaAsync(Guid empresaId, Guid? proveedorId, string? nif, string numero, int anio, Guid? excepto, CancellationToken ct = default);
+
+    /// <summary>Las rectificativas de esas facturas, también las anuladas, por orden de fecha.</summary>
+    Task<IReadOnlyList<RectificativaDeFactura>> RectificativasDeAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RectificativaDeFactura>>([]);
 }
 
 /// <summary>Una factura de compra ya registrada con el mismo número.</summary>
@@ -227,6 +238,10 @@ public interface IConsultaGastos
 
     /// <summary>Suma de gastos computables (registrados) por centro de coste en un periodo, para el informe analítico.</summary>
     Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default);
+
+    /// <summary>Las rectificativas de unas facturas, también las anuladas y las pendientes de aprobación, de la primera a la última.</summary>
+    Task<IReadOnlyList<RectificativaDeFactura>> RectificativasDeAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<RectificativaDeFactura>>([]);
 }
 
 /// <summary>Las fechas de unas facturas recibidas, sin leerlas enteras.</summary>
@@ -296,6 +311,9 @@ public sealed record RegistrarGastoComando(
 
     public string? NotasInternas { get; init; }
 
+    /// <summary>Lo que rectifica, si es una rectificativa del proveedor. Al corregirla, null = lo que ya decía.</summary>
+    public RectificacionCompraComando? Rectifica { get; init; }
+
     /// <summary>La de los pedidos de los que viene, si no se indica otra. Null = la del proveedor. La pone el módulo de Compras.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Guid? FormaPagoHabitual { get; init; }
@@ -316,9 +334,10 @@ public static class DocumentosDeCompra
         : null;
 
     /// <summary>Tipo de documento de la serie que numera el documento.</summary>
-    public static AlxorCore.Organizacion.Dominio.TipoDocumento Serie(DocumentoExpedido documento) =>
+    public static AlxorCore.Organizacion.Dominio.TipoDocumento Serie(DocumentoExpedido documento, bool rectificativa = false) =>
         documento == DocumentoExpedido.ReciboCompensacion
             ? AlxorCore.Organizacion.Dominio.TipoDocumento.ReciboCompensacion
+            : rectificativa ? AlxorCore.Organizacion.Dominio.TipoDocumento.AutofacturaRectificativa
             : AlxorCore.Organizacion.Dominio.TipoDocumento.Autofactura;
 
     /// <summary>
@@ -372,6 +391,7 @@ public sealed class RegistrarGasto
     private readonly IResolverSerie _series;
     private readonly ImputacionCentros _centros;
     private readonly IUsuariosDeEmpresa _usuarios;
+    private readonly IAbonosDeProveedor? _abonos;
     private readonly IReloj _reloj;
 
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de gastos.</summary>
@@ -392,8 +412,10 @@ public sealed class RegistrarGasto
         IResolverSerie series,
         ImputacionCentros centros,
         IUsuariosDeEmpresa usuarios,
-        IReloj reloj)
+        IReloj reloj,
+        IAbonosDeProveedor? abonos = null)
     {
+        _abonos = abonos;
         _preparacion = preparacion;
         _gastos = gastos;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -545,9 +567,26 @@ public sealed class RegistrarGasto
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
 
+        // Lo que abona el proveedor se descuenta de lo que se le debe de las facturas que rectifica.
+        if (_abonos is not null && g is { Rectificacion: { } rectificacion, TotalDivisa: < 0m })
+        {
+            var descontado = await _abonos.DescontarAsync(empresaId, g.Id, await PartesAsync(rectificacion, ct).ConfigureAwait(false), ct)
+                .ConfigureAwait(false);
+            var queda = -g.TotalDivisa - descontado;
+            return Resultado.Ok(GastoDto.Desde(g) with
+            {
+                AvisoRiesgo = (descontado, queda) switch
+                {
+                    ( > 0m, 0m) => $"Se han descontado {g.Moneda.Formatear(descontado)} del importe pendiente de pago.",
+                    ( > 0m, _) => $"Se han descontado {g.Moneda.Formatear(descontado)} del importe pendiente de pago. Los otros {g.Moneda.Formatear(queda)} quedan a favor de la empresa.",
+                    _ => $"Saldo de {g.Moneda.Formatear(queda)} a favor de la empresa: compénsalo con otra factura del proveedor o registra su reembolso.",
+                },
+            });
+        }
+
         // Forma de pago «ya pagada»: registra el pago total en el acto (no genera vencimiento abierto). Si el
         // proveedor tiene los pagos bloqueados, el gasto queda pendiente de pago y se dice por qué.
-        if (formaPago?.RegistrarPagoAutomatico == true)
+        if (formaPago?.RegistrarPagoAutomatico == true && g.Total > 0m)
         {
             if (ficha is not null && await _bloqueos.ProveedorAsync(ficha, ProcesoBloqueado.Pagos, g.Fecha, ct).ConfigureAwait(false) is { } vetoPago)
             {
@@ -570,12 +609,13 @@ public sealed class RegistrarGasto
     {
         var deducible = g.Desglose.Sum(d => d.CuotaDeducible);
         return new DocumentoContabilizable(
-            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.ContableId, GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto, g.DocumentoExpedido), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
+            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.ContableId, GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto, g.DocumentoExpedido, g.Rectificacion is not null), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
             g.Fecha, g.BaseImponible, g.CodigoIva, deducible, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero,
             CuentaResultado: cuentaGasto, Lineas: g.RepartoContable, CuotaIgic: g.Igic ? deducible : 0m)
         {
             CuotaAutoliquidada = g.CuotaAutoliquidada,
-            Suplidos = g.Lineas.Where(l => l.Suplido).Select(l => new SuplidoContabilizable(l.Cuenta, l.Descripcion, l.Base)).ToList(),
+            Suplidos = [.. g.Lineas.Where(l => l.Suplido).Select(l => new SuplidoContabilizable(l.Cuenta, l.Descripcion, l.Base)),
+                .. (g.Rectificacion?.Sustituido?.Suplidos ?? []).Select(s => s with { Importe = -s.Importe })],
         };
     }
 
@@ -601,10 +641,28 @@ public sealed class RegistrarGasto
     /// proveedor, la del centro o la general de la empresa) en el año de la fecha del gasto. El lugar de la
     /// operación, si no se indica, es la población del proveedor.
     /// </summary>
+    // De cada factura rectificada, lo que se abona de ella. Lo que no quepa se descuenta de las que ella misma rectificaba: su saldo puede estar en la primera.
+    private async Task<IReadOnlyList<ParteDeAbono>> PartesAsync(RectificacionCompra rectificacion, CancellationToken ct)
+    {
+        var partes = rectificacion.Facturas.Where(f => f.FacturaId is not null).Select(f => new ParteDeAbono(f.FacturaId!.Value, -f.CambiaTotal)).ToList();
+        for (var i = 0; i < partes.Count && i < RectificacionCompra.MaximoFacturas; i++)
+        {
+            foreach (var anterior in (await _gastos.ObtenerPorIdAsync(partes[i].FacturaId, ct).ConfigureAwait(false))?.Rectificacion?.Facturas ?? [])
+            {
+                if (anterior.FacturaId is { } id && !partes.Exists(p => p.FacturaId == id))
+                {
+                    partes.Add(new ParteDeAbono(id, 0m));
+                }
+            }
+        }
+
+        return partes;
+    }
+
     private async Task<Resultado> ExpedirAsync(Guid empresaId, Gasto gasto, DocumentoExpedido documento, ProveedorDto proveedor, string? nif, string? lugar,
         Guid? centroId, CancellationToken ct)
     {
-        var serie = await _series.ParaAsync(empresaId, DocumentosDeCompra.Serie(documento), gasto.Fecha.Year, terceroId: proveedor.Id, centroId: centroId, ct: ct).ConfigureAwait(false);
+        var serie = await _series.ParaAsync(empresaId, DocumentosDeCompra.Serie(documento, gasto.Rectificacion is not null), gasto.Fecha.Year, terceroId: proveedor.Id, centroId: centroId, ct: ct).ConfigureAwait(false);
         if (serie.EsFallo)
         {
             return Resultado.Fallo(serie.Error);
@@ -806,14 +864,17 @@ public sealed class AnularGasto
     private readonly IControlBloqueoDocumentos _periodos;
     private readonly IFlujoAprobaciones _aprobaciones;
     private readonly IUsuariosDeEmpresa _usuarios;
+    private readonly IAbonosDeProveedor? _abonos;
     private readonly IReloj _reloj;
 
     /// <summary>Tipo de documento de origen usado al contabilizar un gasto (para revertirlo).</summary>
     public const string TipoDocumentoContable = "Gasto";
 
     public AnularGasto(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, IReversionContable reversion, IConsultaPagosDocumento pagos,
-        IEnumerable<IOrigenGasto> origenes, IControlBloqueoDocumentos periodos, IFlujoAprobaciones aprobaciones, IUsuariosDeEmpresa usuarios, IReloj reloj)
+        IEnumerable<IOrigenGasto> origenes, IControlBloqueoDocumentos periodos, IFlujoAprobaciones aprobaciones, IUsuariosDeEmpresa usuarios, IReloj reloj,
+        IAbonosDeProveedor? abonos = null)
     {
+        _abonos = abonos;
         _aprobaciones = aprobaciones;
         _usuarios = usuarios;
         _gastos = gastos;
@@ -840,16 +901,19 @@ public sealed class AnularGasto
             return Resultado.Ok(GastoDto.Desde(gasto)); // idempotente
         }
 
-        var pagado = await _pagos.TotalPagadoGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
-        if (pagado > 0m)
+        if ((await RectificacionDeFacturaCompra.RectificadaAsync(_gastos, gasto, "anula antes la rectificativa", ct).ConfigureAwait(false)
+                ?? await PeriodoCerradoAsync(_periodos, gasto, "ábrelo para anularla", ct).ConfigureAwait(false)) is { } impide)
         {
-            return Resultado.Fallo<GastoDto>(Error.Conflicto("gasto.con_pagos",
-                "El gasto tiene pagos registrados. Revierte los pagos antes de anularlo."));
+            return Resultado.Fallo<GastoDto>(impide);
         }
 
-        if (await PeriodoCerradoAsync(_periodos, gasto, "ábrelo para anularla", ct).ConfigureAwait(false) is { } cerrado)
+        // Lo que se descontó de un abono vuelve a deberse; un reembolso, en cambio, es dinero que ya entró.
+        var deshecho = _abonos is null || gasto is not { Estado: EstadoGasto.Registrado, Rectificacion: not null, TotalDivisa: < 0m } || await _abonos.DeshacerAsync(empresaId, gastoId, ct).ConfigureAwait(false);
+        if (!deshecho || await _pagos.TotalPagadoGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false) != 0m)
         {
-            return Resultado.Fallo<GastoDto>(cerrado);
+            return Resultado.Fallo<GastoDto>(Error.Conflicto("gasto.con_pagos", gasto.Total < 0m
+                ? "La rectificativa tiene reembolsos registrados: deshazlos antes de anularla."
+                : "El gasto tiene pagos registrados. Revierte los pagos antes de anularlo."));
         }
 
         var estabaPendiente = gasto.Estado == EstadoGasto.PendienteAprobacion;
@@ -937,7 +1001,7 @@ public sealed class EliminarGasto
         }
 
         var pagado = await _pagos.TotalPagadoGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
-        if (pagado > 0m)
+        if (pagado != 0m)
         {
             return Resultado.Fallo(Error.Conflicto("gasto.con_pagos", "El gasto tiene pagos registrados."));
         }

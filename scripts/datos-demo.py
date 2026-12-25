@@ -946,6 +946,16 @@ def main():
     descarga = llamar("POST", "/compras/facturas", {"proveedorId": acreedor_tba, "numeroFacturaProveedor": "TBA-2198", "fechaFactura": (HOY - timedelta(days=3)).isoformat(), "concepto": "Descarga con plataforma", "lineas": [
         {"descripcion": "Descarga con plataforma elevadora", "cantidad": 1, "precioUnitario": 48, "codigoIva": "IVA21", "cuenta": "624", "imputa": {"reparto": "PorImporte", "albaranes": [juntos["id"], *(a["id"] for a in entregas)]}}]})
     paso(f"factura {descarga['numeroCompleto']} de la descarga, imputada al coste de {len(descarga['lineas'][0]['imputa']['albaranes'])} albaranes")
+    # Rectificativas de los proveedores: la papelería abona lo que cobró de más por el papel, que se descuenta de su factura; la descarga ya se había pagado cuando la rebajan, y
+    # queda dinero a favor de la empresa.
+    abono_papel = llamar("POST", "/compras/facturas", {"numeroFacturaProveedor": "R-31/26", "fechaFactura": (HOY - timedelta(days=5)).isoformat(), "fecha": (HOY - timedelta(days=5)).isoformat(),
+        "concepto": "Diferencia de precio del papel", "rectifica": {"metodo": "Diferencias", "causa": "DiferenciaPrecio", "facturas": [{"facturaId": de_papel["id"]}]},
+        "lineas": [{"rectificaLineaId": l["id"], "cantidad": l["cantidad"], "precioUnitario": -0.1} for l in de_papel["lineas"] if l["productoId"]]})
+    llamar("POST", "/pagos", {"gastoId": descarga["id"], "importe": descarga["total"], "fecha": (HOY - timedelta(days=2)).isoformat(), "metodo": "Transferencia"})
+    abono_descarga = llamar("POST", "/compras/facturas", {"numeroFacturaProveedor": "TBA-R-014", "fechaFactura": (HOY - timedelta(days=1)).isoformat(), "concepto": "Bonificación de la descarga",
+        "rectifica": {"metodo": "Diferencias", "causa": "DescuentoPosterior", "explicacion": "Espera en el muelle", "facturas": [{"facturaId": descarga["id"]}]},
+        "lineas": [{"rectificaLineaId": descarga["lineas"][0]["id"], "cantidad": 1, "precioUnitario": -12}]})
+    paso(f"rectificativas de compra {abono_papel['numeroCompleto']}, descontada de la factura del papel, y {abono_descarga['numeroCompleto']}, con {-abono_descarga['total']:.2f} € a favor de la empresa")
     # La puesta en marcha que facturan los americanos en dólares: se paga en ellos y sale algo menos de lo que valía al registrarla.
     puesta_en_marcha = llamar("POST", "/compras/facturas", {"proveedorId": boston, "numeroFacturaProveedor": "BP-10442", "fechaFactura": (HOY - timedelta(days=15)).isoformat(), "fecha": (HOY - timedelta(days=14)).isoformat(),
         "concepto": "Puesta en marcha a distancia", "lineas": [{"descripcion": "Asistencia para la puesta en marcha de la precintadora", "cantidad": 4, "precioUnitario": 95, "codigoIva": "ISP", "cuenta": "623"}]})

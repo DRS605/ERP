@@ -18,6 +18,9 @@ public sealed record DesgloseGasto(string CodigoIva, decimal PorcentajeIva, deci
 
     public decimal? RecargoDivisa { get; init; }
 
+    /// <summary>Lo que se quita de la factura a la que sustituye una rectificativa, en negativo. No está escrito en ella.</summary>
+    public bool DeRectificada { get; init; }
+
     public bool Autoliquidada => ImpuestoDeLinea.EsAutoliquidada(Operacion);
 
     /// <summary>Lo que el proveedor cobra de impuestos.</summary>
@@ -106,6 +109,27 @@ public sealed record ImportesGasto(IReadOnlyList<DesgloseGasto> Desglose, decima
                 - Redondeo.Dos(desglose.Sum(d => d.BaseDivisa!.Value) * porcentajeIrpf / 100m);
         return Resultado.Ok(new ImportesGasto([.. desglose.OrderByDescending(d => d.PorcentajeIva).ThenBy(d => d.CodigoIva, StringComparer.Ordinal).ThenByDescending(d => d.PorcentajeDeducible)],
             baseTotal, cobrada, desglose.Where(d => d.Autoliquidada).Sum(d => d.Cuota), recargoTotal, retencion, deSuplidos, total, enDivisa));
+    }
+
+    /// <summary>Lo que cambia al sustituir unas facturas por esta: lo suyo menos lo que decían ellas, con el cambio de moneda que tuvo cada una.</summary>
+    internal ImportesGasto Menos(IReadOnlyList<Gasto> sustituidas)
+    {
+        var quitan = sustituidas.SelectMany(g => g.Desglose.Where(d => !d.DeRectificada))
+            .GroupBy(d => (Codigo: d.CodigoIva.ToUpperInvariant(), d.PorcentajeIva, d.PorcentajeRecargo, d.Operacion, d.PorcentajeDeducible))
+            .Select(g => g.First() with
+            {
+                Base = -g.Sum(d => d.Base), Cuota = -g.Sum(d => d.Cuota), Recargo = -g.Sum(d => d.Recargo), CuotaDeducible = -g.Sum(d => d.CuotaDeducible),
+                BaseDivisa = -g.Sum(d => d.BaseDivisa), CuotaDivisa = -g.Sum(d => d.CuotaDivisa), RecargoDivisa = -g.Sum(d => d.RecargoDivisa), DeRectificada = true,
+            }).ToList();
+        if (sustituidas.All(g => g.Moneda.EsEuro))
+        {
+            quitan = quitan.ConvertAll(d => d with { BaseDivisa = null, CuotaDivisa = null, RecargoDivisa = null });
+        }
+
+        return new ImportesGasto([.. Desglose, .. quitan], Base + quitan.Sum(d => d.Base), CuotaCobrada + quitan.Where(d => !d.Autoliquidada).Sum(d => d.Cuota),
+            CuotaAutoliquidada + quitan.Where(d => d.Autoliquidada).Sum(d => d.Cuota), Recargo + quitan.Sum(d => d.Recargo),
+            Retencion - sustituidas.Sum(g => g.RetencionIrpf + (g.Rectificacion?.Sustituido?.Retencion ?? 0m)), Suplidos - sustituidas.Sum(g => g.Lineas.Where(l => l.Suplido).Sum(l => l.Base)),
+            Total - sustituidas.Sum(g => g.TotalDocumento), TotalDivisa - sustituidas.Sum(g => g.TotalDocumentoDivisa));
     }
 
     private static bool EsDe(CuotaIndicada c, LineaGasto l) => string.Equals(c.CodigoIva?.Trim(), l.CodigoIva, StringComparison.OrdinalIgnoreCase);

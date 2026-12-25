@@ -142,23 +142,7 @@ public sealed class GenerarModelo349
             .Where(x => x.Operador is not null)
             .SelectMany(x => PorTrimestre(x.Factura).Select(p => (x.Factura.FechaDevengo, p.Base, NifIva: x.Operador!.Value.NifIva!, x.Operador!.Value.Ficha.Nombre, p.DeQue)))
             .ToList();
-        var este = Trimestre(desde);
-        var delPeriodo = ventas.Where(v => v.FechaDevengo >= desde).ToLookup(v => v.DeQue == este);
-        var entregas = delPeriodo[true]
-            .GroupBy(v => v.NifIva)
-            .Select(g => new Modelo349OperadorDto(ClaveEntregas, g.Key, g.First().Nombre, Redondeo.Dos(g.Sum(v => v.Base))));
-
-        // Lo que corrige otro periodo se declara diciendo cuánto era todo lo del operador en él y cuánto es ahora, contando lo que ya se hubiera corregido.
-        var rectificaciones = delPeriodo[false]
-            .GroupBy(v => (v.NifIva, v.DeQue))
-            .Select(g =>
-            {
-                var antes = Redondeo.Dos(ventas.Where(v => v.NifIva == g.Key.NifIva && v.DeQue == g.Key.DeQue && v.FechaDevengo < desde).Sum(v => v.Base));
-                return new Modelo349RectificacionDto(ClaveEntregas, g.Key.NifIva, g.First().Nombre, g.Key.DeQue.Anio, $"{g.Key.DeQue.Trimestre}T", Redondeo.Dos(antes + g.Sum(v => v.Base)), antes);
-            })
-            .Where(r => r.BaseRectificada != r.BaseAnterior)
-            .OrderBy(r => r.Ejercicio).ThenBy(r => r.Periodo, StringComparer.Ordinal).ThenBy(r => r.NifIva, StringComparer.Ordinal)
-            .ToList();
+        var (entregas, rectificadas) = Declarar(ClaveEntregas, ventas.ConvertAll(v => new Operacion(v.FechaDevengo, v.Base, v.NifIva, v.Nombre, v.DeQue)), desde);
 
         // Adquisiciones a proveedores que son operadores intracomunitarios. Si el proveedor cobra IVA español, no lo es.
         var proveedoresIntra = proveedores
@@ -166,18 +150,70 @@ public sealed class GenerarModelo349
             .Where(x => x.NifIva is not null)
             .ToDictionary(x => x.Ficha.Id);
 
-        var adquisiciones = gastos
-            .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta
-                        && g.ProveedorId is { } id && proveedoresIntra.ContainsKey(id))
-            .GroupBy(g => proveedoresIntra[g.ProveedorId!.Value].NifIva!)
-            .Select(g => new Modelo349OperadorDto(ClaveAdquisiciones, g.Key, proveedoresIntra[g.First().ProveedorId!.Value].Ficha.Nombre,
-                Redondeo.Dos(g.SelectMany(x => x.PorImpuesto()).Where(d => d.Operacion is OperacionCompra.Intracomunitaria or OperacionCompra.Exenta).Sum(d => d.Base))));
+        // Las rectificativas del proveedor corrigen el trimestre en que se declaró su factura: a cada una, lo suyo. Si no se sabe cuál es, cuenta en este.
+        Dictionary<Guid, GastoDto> compras = gastos.Where(g => EstadosGasto.Computa(g.Estado)).ToDictionary(g => g.Id);
+        DateOnly DeLaCompra(GastoDto g)
+        {
+            var vistas = new HashSet<Guid>();
+            while (vistas.Add(g.Id) && g.Rectificacion?.Facturas is [{ FacturaId: { } id }, ..] && compras.GetValueOrDefault(id) is { } anterior)
+            {
+                g = anterior;
+            }
 
-        var operadores = entregas.Concat(adquisiciones)
+            return g.Fecha;
+        }
+
+        IEnumerable<((int Anio, int Trimestre) DeQue, decimal Base)> CompraPorTrimestre(GastoDto g, decimal suma)
+        {
+            if (g.Rectificacion is not { Facturas.Count: > 0 } r)
+            {
+                return [(Trimestre(g.Fecha), suma)];
+            }
+
+            var cambian = r.Facturas.Select(f => f.Cambia).ToList();
+            return r.Facturas.Select((f, i) => (
+                Trimestre(f.FacturaId is { } id && compras.GetValueOrDefault(id) is { } original ? DeLaCompra(original) : f.FechaRegistro ?? f.Fecha), Redondeo.Parte(suma, cambian, i)));
+        }
+
+        var adquisiciones = compras.Values
+            .Where(g => g.Fecha <= hasta && g.ProveedorId is { } id && proveedoresIntra.ContainsKey(id))
+            .SelectMany(g => CompraPorTrimestre(g, g.PorImpuesto().Where(d => d.Operacion is OperacionCompra.Intracomunitaria or OperacionCompra.Exenta).Sum(d => d.Base))
+                .Select(p => new Operacion(g.Fecha, p.Base, proveedoresIntra[g.ProveedorId!.Value].NifIva!, proveedoresIntra[g.ProveedorId!.Value].Ficha.Nombre, p.DeQue)))
+            .ToList();
+        var (compradas, comprasRectificadas) = Declarar(ClaveAdquisiciones, adquisiciones, desde);
+
+        var operadores = entregas.Concat(compradas)
             .Where(o => o.BaseImponible != 0m)
             .OrderBy(o => o.Clave).ThenByDescending(o => o.BaseImponible)
             .ToList();
-        return (operadores, rectificaciones);
+        return (operadores, [.. rectificadas, .. comprasRectificadas]);
+    }
+
+    /// <summary>Lo de una factura que corresponde a un trimestre.</summary>
+    /// <param name="Fecha">Cuándo se declara.</param>
+    /// <param name="DeQue">El trimestre de la operación, que en una rectificativa puede ser otro.</param>
+    private sealed record Operacion(DateOnly Fecha, decimal Base, string NifIva, string Nombre, (int Anio, int Trimestre) DeQue);
+
+    /// <summary>
+    /// Lo de cada operador en el periodo que empieza en <paramref name="desde"/>. Lo que corrige otro se declara diciendo cuánto era todo lo del operador en él y cuánto es
+    /// ahora, contando lo que ya se hubiera corregido.
+    /// </summary>
+    private static (List<Modelo349OperadorDto> Operadores, List<Modelo349RectificacionDto> Rectificaciones) Declarar(string clave, List<Operacion> operaciones, DateOnly desde)
+    {
+        var este = Trimestre(desde);
+        var delPeriodo = operaciones.Where(v => v.Fecha >= desde).ToLookup(v => v.DeQue == este);
+        var suyas = delPeriodo[true].GroupBy(v => v.NifIva)
+            .Select(g => new Modelo349OperadorDto(clave, g.Key, g.First().Nombre, Redondeo.Dos(g.Sum(v => v.Base)))).ToList();
+        var corregidas = delPeriodo[false].GroupBy(v => (v.NifIva, v.DeQue))
+            .Select(g =>
+            {
+                var antes = Redondeo.Dos(operaciones.Where(v => v.NifIva == g.Key.NifIva && v.DeQue == g.Key.DeQue && v.Fecha < desde).Sum(v => v.Base));
+                return new Modelo349RectificacionDto(clave, g.Key.NifIva, g.First().Nombre, g.Key.DeQue.Anio, $"{g.Key.DeQue.Trimestre}T", Redondeo.Dos(antes + g.Sum(v => v.Base)), antes);
+            })
+            .Where(r => r.BaseRectificada != r.BaseAnterior)
+            .OrderBy(r => r.Ejercicio).ThenBy(r => r.Periodo, StringComparer.Ordinal).ThenBy(r => r.NifIva, StringComparer.Ordinal)
+            .ToList();
+        return (suyas, corregidas);
     }
 
     private static (int Anio, int Trimestre) Trimestre(DateOnly fecha) => (fecha.Year, DevengoIva.Trimestre(fecha));

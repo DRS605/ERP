@@ -46,12 +46,15 @@ interface Props {
   plan: CuentaElegible[];
   /** La que se ha calculado con lo que hay escrito, si está al día. */
   prevista?: FacturaCompra | null;
-  /** Abre lo que falta por facturar de sus albaranes y pedidos. */
+  /** Abre lo que falta por facturar de sus albaranes y pedidos o, en una rectificativa, las líneas de las facturas que corrige. */
   onRecuperar?: () => void;
+  textoRecuperar?: string;
+  /** Una rectificativa que abona: lo nuevo va en negativo. */
+  resta?: boolean;
 }
 
 /** Las líneas de una factura de compra que se está registrando o corrigiendo. Las de un albarán o un pedido traen lo que se acordó en él; las demás, lo que propone el proveedor. */
-export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId, fecha: dia, iva, centros, plan, prevista, onRecuperar }: Props) {
+export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId, fecha: dia, iva, centros, plan, prevista, onRecuperar, textoRecuperar = "Recuperar pendiente", resta }: Props) {
   const moneda = useMonedaEnUso();
   const unidades = useUnidades() ?? [];
   const [busquedas, setBusquedas] = useState(0);
@@ -64,7 +67,8 @@ export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId,
   const calculadas = prevista?.lineas.length === lineas.length ? prevista.lineas : null;
   const codigos = lineas.map((l, i) => l.codigoIva || calculadas?.[i].codigoIva || ivaDeLineaCompra(l, articuloDe(l), iva));
   const enSuMoneda = (a: ProductoCompra): ProductoCompra => (moneda.aplicado === 1 ? a : { ...a, precioCompra: moneda.aplicado ? (a.precioCompra ?? 0) * moneda.aplicado : undefined });
-  function anadir(nueva: LineaFacturaForm) {
+  function anadir(suya: LineaFacturaForm) {
+    const nueva = resta ? { ...suya, cantidad: `-${suya.cantidad}` } : suya;
     onCambio((antes) => [...antes, nueva]);
     setUltima(nueva.clave);
     setBusquedas((n) => n + 1);
@@ -74,7 +78,7 @@ export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId,
       <div className="rejilla anadir-lineas">
         <Campo etiqueta="Añadir un artículo" id="lf_articulo" ancho={2}><BuscadorArticulo key={busquedas} id="lf_articulo" uso="Compra" onElegir={(a: Articulo) => anadir(lineaDeFactura(enSuMoneda(a)))} /></Campo>
         <div className="campo ancho-4 casilla-campo botones-lineas">
-          {onRecuperar && <button type="button" className="btn small secondary" onClick={onRecuperar}>Recuperar pendiente</button>}
+          {onRecuperar && <button type="button" className="btn small secondary" onClick={onRecuperar}>{textoRecuperar}</button>}
           {proveedorId && <button type="button" className="btn small secondary" onClick={() => setHabituales(true)}>Artículos habituales</button>}
           <button type="button" className="btn small terciario" onClick={() => anadir(lineaDeFactura())}>Línea sin artículo</button>
         </div>
@@ -100,7 +104,7 @@ export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId,
       {habituales && (
         <ArticulosHabituales documento="factura" proveedorId={proveedorId} puestos={lineas.map((l) => l.productoId)} onCerrar={() => setHabituales(false)}
           onAnadir={(suyos) => {
-            onCambio((antes) => [...antes, ...suyos.map((s): LineaFacturaForm => ({ ...lineaDeFactura(), productoId: s.productoId, descripcion: s.descripcion, cantidad: s.cantidad, unidad: s.unidad ?? "", aMano: { unidad: !!s.unidad } }))]);
+            onCambio((antes) => [...antes, ...suyos.map((s): LineaFacturaForm => ({ ...lineaDeFactura(), productoId: s.productoId, descripcion: s.descripcion, cantidad: resta ? `-${s.cantidad}` : s.cantidad, unidad: s.unidad ?? "", aMano: { unidad: !!s.unidad } }))]);
             setHabituales(false);
           }} />
       )}
@@ -120,13 +124,13 @@ function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codig
   const [abierta, setAbierta] = useState(() => conSuContabilidad(l));
   const imputada = imputacionDe(l);
   const origen = l.origen ?? l.guardada?.origen;
-  const deDocumento = !!origen;
+  const deDocumento = !!origen || !!l.rectifica;
   const concepto = !!origen?.conceptoId;
   const enOtra = aplicado !== 1;
   const comoEstaba = !!l.guardada && Number(l.cantidad) === l.guardada.cantidad && l.unidad === (l.guardada.unidad ?? "");
   // El precio de lo que viene de un documento es el suyo; el de lo demás, el que tenga el proveedor.
   usePropuestaCompra(!l.productoId || deDocumento || comoEstaba || (enOtra && aplicado === null) ? null : {
-    productoId: l.productoId, proveedorId, cantidad: Number(l.cantidad) || 0, unidad: l.aMano.unidad ? l.unidad : null, fecha: dia, ...(enOtra && { divisa, cambio: aplicado }),
+    productoId: l.productoId, proveedorId, cantidad: Math.abs(Number(l.cantidad) || 0), unidad: l.aMano.unidad ? l.unidad : null, fecha: dia, ...(enOtra && { divisa, cambio: aplicado }),
   }, (p) => onCambio((x) => conPropuesta(x, p)), () => onCambio((x) => ({ ...x, leyendo: true })));
   const poner = (campos: Partial<LineaFacturaForm>, aMano?: LineaFacturaForm["aMano"]) =>
     onCambio((x) => ({ ...x, ...("cantidad" in campos || "precioUnitario" in campos || "descuento" in campos ? { importe: null } : {}), ...campos, aMano: { ...x.aMano, ...aMano } }));
@@ -152,6 +156,7 @@ function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codig
               {!concepto && <input aria-label={`Referencia del proveedor de ${nombre}`} placeholder="Ref. proveedor" maxLength={60} value={l.referencia} onChange={(e) => poner({ referencia: e.target.value }, { referencia: true })} />}
               {origen?.documento && (ruta ? <Enlace a={ruta} className="mono entero">{origen.documento}</Enlace> : <span className="mono entero">{origen.documento}</span>)}
               <DocumentosPagados conceptos={l.liquida ?? l.guardada?.liquida} />
+              {l.rectifica?.numero && <Enlace a={`/facturas-compra/${l.rectifica.facturaId}`} className="mono entero">{l.rectifica.numero}</Enlace>}
               <button type="button" className="enlace" aria-expanded={abierta} aria-label={`Contabilización de ${nombre}`} onClick={() => setAbierta((x) => !x)}>Contabilización</button>
             </span>
           </div>
@@ -265,6 +270,7 @@ export function LineasFacturaLeidas({ factura: f, centros, plan }: { factura: Fa
                   <div>
                     {l.productoId ? <Enlace a={`/productos/${l.productoId}`}>{l.descripcion}</Enlace> : l.descripcion}
                     {l.referenciaProveedor && <span className="dato-menor">Ref. proveedor <span className="mono">{l.referenciaProveedor}</span></span>}
+                    {l.rectifica && (f.rectificacion?.facturas.length ?? 0) > 1 && <span className="dato-menor"><Enlace a={`/facturas-compra/${l.rectifica.facturaId}`} className="mono">{f.rectificacion!.facturas.find((r) => r.facturaId === l.rectifica!.facturaId)?.numero}</Enlace></span>}
                     {x?.documento && <span className="dato-menor">{ruta ? <Enlace a={ruta} className="mono">{x.documento}</Enlace> : <span className="mono">{x.documento}</span>}</span>}
                     {!!l.liquida?.length && <span className="dato-menor"><DocumentosPagados conceptos={l.liquida} /></span>}
                     {!!l.imputa?.albaranes.length && <Imputada imputacion={l.imputa} />}

@@ -16,11 +16,57 @@ internal static class AjustesDeCoste
 
     /// <param name="pedidos">Los del albarán: los conceptos adicionales de un pedido son de todo lo que se pide en él.</param>
     /// <param name="facturas">Las que cuentan: las suyas, las que facturan conceptos de sus pedidos, las que liquidan conceptos de otros acreedores y las que se le imputan.</param>
-    public static IReadOnlyList<AjusteDeCoste> De(AlbaranCompra albaran, IReadOnlyList<PedidoCompra> pedidos, IReadOnlyList<GastoDto> facturas)
+    /// <param name="rectificativas">Las que corrigen esas facturas, de la primera a la última.</param>
+    public static IReadOnlyList<AjusteDeCoste> De(AlbaranCompra albaran, IReadOnlyList<PedidoCompra> pedidos, IReadOnlyList<GastoDto> facturas, IReadOnlyList<GastoDto>? rectificativas = null)
     {
         ArgumentNullException.ThrowIfNull(albaran);
-        var ajustes = facturas.SelectMany(f => new DeUnaFactura(albaran, pedidos, f).Calcular());
-        return ajustes.GroupBy(a => a with { Importe = 0m }).Select(g => g.Key with { Importe = g.Sum(a => a.Importe) }).Where(a => a.Importe != 0m).ToList();
+        return Sumar(facturas.SelectMany(f => ConSusRectificativas(albaran, pedidos, f, rectificativas ?? [])));
+    }
+
+    private static List<AjusteDeCoste> Sumar(IEnumerable<AjusteDeCoste> ajustes) =>
+        ajustes.GroupBy(a => a with { Importe = 0m }).Select(g => g.Key with { Importe = g.Sum(a => a.Importe) }).Where(a => a.Importe != 0m).ToList();
+
+    /// <summary>Los ajustes de una factura y, con el número de cada rectificativa, lo que cambian al corregir sus líneas.</summary>
+    private static List<AjusteDeCoste> ConSusRectificativas(AlbaranCompra albaran, IReadOnlyList<PedidoCompra> pedidos, GastoDto factura, IReadOnlyList<GastoDto> rectificativas)
+    {
+        var antes = Sumar(new DeUnaFactura(albaran, pedidos, factura).Calcular());
+        var todos = new List<AjusteDeCoste>(antes);
+
+        // La línea de la factura que corrige cada una, también si lo hace a través de otra rectificativa.
+        var deCual = factura.Lineas.ToDictionary(l => l.Id, l => l.Id);
+        foreach (var rectificativa in rectificativas)
+        {
+            var suyas = rectificativa.Lineas.Where(l => l.Rectifica?.LineaId is { } id && deCual.ContainsKey(id)).ToLookup(l => deCual[l.Rectifica!.LineaId!.Value]);
+            foreach (var linea in suyas.SelectMany(g => g.Select(l => (l.Id, Original: g.Key))).ToList())
+            {
+                deCual[linea.Id] = linea.Original;
+            }
+
+            if (suyas.Count == 0 || rectificativa.Rectificacion is not { CambiaElCoste: true } rectificacion)
+            {
+                continue;
+            }
+
+            factura = factura with { Lineas = factura.Lineas.Select(l => suyas.Contains(l.Id) ? Corregida(l, suyas[l.Id].ToList(), rectificacion.Sustituye) : l).ToList() };
+            var ahora = Sumar(new DeUnaFactura(albaran, pedidos, factura).Calcular());
+            todos.AddRange(Sumar(ahora.Concat(antes.Select(a => a with { Importe = -a.Importe }))).Select(a => a with { FacturaId = rectificativa.Id, Factura = rectificativa.NumeroCompleto ?? string.Empty }));
+            antes = ahora;
+        }
+
+        return todos;
+    }
+
+    /// <summary>La que sustituye a otra dice cómo queda su precio. La que va por diferencias, cuánto cambia.</summary>
+    private static LineaGastoDto Corregida(LineaGastoDto linea, List<LineaGastoDto> correcciones, bool sustituye)
+    {
+        var (valor, noDeducible, cantidad) = (correcciones.Sum(l => l.Base), correcciones.Sum(l => l.NoDeducible), correcciones.Sum(l => l.Cantidad));
+        if (!sustituye)
+        {
+            return linea with { Base = linea.Base + valor, NoDeducible = linea.NoDeducible + noDeducible };
+        }
+
+        var parte = cantidad == 0m ? 1m : linea.Cantidad / cantidad;
+        return linea with { Base = valor * parte, NoDeducible = noDeducible * parte };
     }
 
     /// <summary>Lo que pesa la mercancía de una línea en un reparto. Null si no se sabe.</summary>
@@ -237,9 +283,25 @@ public sealed class CosteDeAlbaranes
     /// <param name="suyos">Los que factura o facturaba, que pueden no estar guardados aún.</param>
     internal async Task AjustarAsync(Guid empresaId, GastoDto factura, IEnumerable<AlbaranCompra> suyos, CancellationToken ct)
     {
-        var liquidados = factura.Lineas.SelectMany(l => l.Liquida).Where(c => c.Origen == OrigenConceptoAcreedor.Recepcion).Select(c => c.DocumentoId);
-        var imputados = factura.Lineas.SelectMany(l => l.Imputa?.Albaranes ?? []).Select(a => a.Id);
-        var deConceptos = factura.Lineas.Select(l => l.Origen).Where(o => o is { ConceptoId: not null, AlbaranId: null }).Select(o => o!.PedidoId).OfType<Guid>().Distinct().ToList();
+        // Una rectificativa afecta a la mercancía de las facturas que corrige.
+        var corregidas = new List<GastoDto>();
+        for (var pendientes = new Queue<GastoDto>([factura]); pendientes.TryDequeue(out var esta);)
+        {
+            foreach (var id in (esta.Rectificacion?.Facturas ?? []).Select(f => f.FacturaId).OfType<Guid>().Where(id => id != factura.Id && !corregidas.Exists(c => c.Id == id)).ToList())
+            {
+                if (await _gastos.ObtenerAsync(id, ct).ConfigureAwait(false) is { } corregida)
+                {
+                    corregidas.Add(corregida);
+                    pendientes.Enqueue(corregida);
+                    suyos = suyos.Concat(await _albaranes.ListarPorGastoAsync(empresaId, id, ct).ConfigureAwait(false));
+                }
+            }
+        }
+
+        var lineas = corregidas.Prepend(factura).SelectMany(f => f.Lineas).ToList();
+        var liquidados = lineas.SelectMany(l => l.Liquida).Where(c => c.Origen == OrigenConceptoAcreedor.Recepcion).Select(c => c.DocumentoId);
+        var imputados = lineas.SelectMany(l => l.Imputa?.Albaranes ?? []).Select(a => a.Id);
+        var deConceptos = lineas.Select(l => l.Origen).Where(o => o is { ConceptoId: not null, AlbaranId: null }).Select(o => o!.PedidoId).OfType<Guid>().Distinct().ToList();
         var afectados = await _albaranes.ParaCosteAsync(empresaId, factura.Id, [.. liquidados.Concat(imputados).Distinct()], deConceptos, ct).ConfigureAwait(false);
         await RecalcularAsync(suyos.Concat(afectados), factura, null, ct).ConfigureAwait(false);
     }
@@ -291,8 +353,27 @@ public sealed class CosteDeAlbaranes
 
         var ids = albaran.GastoIds.Concat(pedidos.SelectMany(p => p.Facturaciones).Where(f => f.ConceptoId is not null).Select(f => f.GastoId))
             .Concat(await _enElCoste.DelAlbaranAsync(albaran.EmpresaId, albaran.Id, ct).ConfigureAwait(false)).Distinct().Where(id => id != sinContar).ToList();
-        var facturas = new List<GastoDto>(ids.Count);
-        foreach (var id in ids)
+        var facturas = await LeerAsync(ids, conocida, ct).ConfigureAwait(false);
+
+        // Las que corrigen a esas, y las que corrigen a las rectificativas.
+        var rectificativas = new List<GastoDto>();
+        for (var nuevas = facturas; nuevas.Count > 0;)
+        {
+            var suyas = await _gastos.RectificativasDeAsync(albaran.EmpresaId, nuevas.ConvertAll(f => f.Id), ct).ConfigureAwait(false);
+            nuevas = await LeerAsync(suyas.Select(r => r.Id).Distinct().Where(id => id != sinContar && !rectificativas.Exists(r => r.Id == id)), conocida, ct).ConfigureAwait(false);
+            rectificativas.AddRange(nuevas);
+        }
+
+        return albaran.AjustarCoste(AjustesDeCoste.De(albaran, pedidos, EnOrden(facturas), EnOrden(rectificativas)));
+    }
+
+    private static List<GastoDto> EnOrden(List<GastoDto> facturas) => [.. facturas.OrderBy(f => f.CreadoEn).ThenBy(f => f.NumeroCompleto, StringComparer.Ordinal)];
+
+    /// <summary>Las facturas que cuentan: ni anuladas ni pendientes de aprobación.</summary>
+    private async Task<List<GastoDto>> LeerAsync(IEnumerable<Guid> ids, GastoDto? conocida, CancellationToken ct)
+    {
+        var facturas = new List<GastoDto>();
+        foreach (var id in ids.ToList())
         {
             var factura = id == conocida?.Id ? conocida : await _gastos.ObtenerAsync(id, ct).ConfigureAwait(false);
             if (factura?.Estado == nameof(EstadoGasto.Registrado))
@@ -301,6 +382,6 @@ public sealed class CosteDeAlbaranes
             }
         }
 
-        return albaran.AjustarCoste(AjustesDeCoste.De(albaran, pedidos, [.. facturas.OrderBy(f => f.CreadoEn).ThenBy(f => f.NumeroCompleto, StringComparer.Ordinal)]));
+        return facturas;
     }
 }

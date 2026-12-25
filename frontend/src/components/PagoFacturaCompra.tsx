@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { plazosDeFactura, type AsientoFacturaCompra, type FacturaCompra, type PagosFacturaCompra } from "../lib/facturasCompra";
 import type { PlazoEscrito } from "../lib/facturas";
-import { conSuSigno } from "../lib/cobros";
+import { conSuSigno, type Compensables } from "../lib/cobros";
 import { eur, fecha } from "../lib/format";
 import { dineroEn, esEuro, importeEn, useMonedaEnUso } from "../lib/moneda";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
 import { PieVencimientos } from "./CobroDeFactura";
+import { CompensarFactura } from "./CompensarFactura";
 import { Enlace } from "./Enlace";
 import { METODOS_COBRO, metodoDeMedio } from "./RegistrarCobro";
 import { RegistrarPago } from "./RegistrarPago";
@@ -42,6 +43,8 @@ export function VencimientosEscritos({ plazos: escritos, onCambio, factura, text
   );
 }
 
+const queEs = (p: PagosFacturaCompra["pagos"][number]) => (p.compensadaCon ? "descuento" : p.importe < 0 ? "reembolso" : "pago");
+
 /** Cómo va el pago de una factura registrada: sus vencimientos, lo que se ha pagado y lo que falta. */
 export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio }: {
   factura: FacturaCompra; pagos: PagosFacturaCompra | null;
@@ -52,12 +55,23 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
   onCambio: () => void;
 }) {
   const toast = useToast();
-  const [pagando, setPagando] = useState(false);
+  const [haciendo, setHaciendo] = useState<"pago" | "reembolso" | "compensar" | null>(null);
   const [deshacer, setDeshacer] = useState<PagosFacturaCompra["pagos"][number] | null>(null);
   const puede = sesion.tienePermiso("pago.registrar");
   const euro = esEuro(f.divisa);
   const { dinero } = dineroEn(f.divisa);
+  // Las otras facturas del proveedor con las que se puede saldar esta.
+  const pendiente = f.estado === "Registrado" ? pagos?.pendiente ?? 0 : 0;
+  const [compensables, setCompensables] = useState<Compensables | null>(null);
+  useEffect(() => {
+    setCompensables(null);
+    if (!puede || !pendiente) return;
+    let vigente = true;
+    api.get<Compensables>(`/compras/facturas/${f.id}/compensables`).then((c) => vigente && setCompensables(c?.facturas?.length ? c : null)).catch(() => undefined);
+    return () => { vigente = false; };
+  }, [f.id, puede, pendiente]);
   if (!pagos) return <p className="muted">Cargando…</p>;
+  const hecho = () => { setHaciendo(null); onCambio(); };
   const siguiente = pagos.vencimientos.find((v) => v.pendiente > 0 && v.remesaId === null);
   const nombre = f.numeroFacturaProveedor || f.numeroCompleto || f.concepto;
   return (
@@ -71,7 +85,7 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
               <tr key={v.numero}>
                 <td data-titulo="Fecha">{fecha(v.fecha)}</td><td data-titulo="Importe" className="num">{dinero(v.importeDivisa ?? v.importe)}</td><td data-titulo="Pendiente" className="num">{v.pendiente !== 0 ? dinero(v.pendienteDivisa ?? v.pendiente) : ""}</td>
                 <td data-titulo="Situación">
-                  {v.remesaId && !v.remesaPagada ? <Enlace a={`/remesas?remesa=${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace> : f.estado !== "Registrado" ? "" : v.pendiente < 0 ? <span className="pill info">A favor</span> : v.pendiente === 0 ? <span className="pill ok">Pagado</span>
+                  {v.remesaId && !v.remesaPagada ? <Enlace a={`/remesas?remesa=${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace> : f.estado !== "Registrado" ? "" : v.pendiente < 0 ? <span className="pill info">A favor</span> : v.pendiente === 0 ? <span className="pill ok">{v.importe < 0 ? "Liquidado" : "Pagado"}</span>
                     : v.vencido ? <span className="pill err">Vencido</span> : v.pendiente < v.importe ? <span className="pill info">Pagado en parte</span> : <span className="pill warn">Pendiente de pago</span>}
                 </td>
               </tr>
@@ -84,7 +98,13 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
         <h3 className="seccion-ficha">Pagos</h3>
         {f.estado === "Registrado" && pagos.pendiente !== 0 && <span>{pagos.pendiente > 0 ? "Pendiente" : "A favor"}: <strong>{dinero(Math.abs(pagos.pendienteDivisa ?? pagos.pendiente))}</strong></span>}
       </div>
-      {puede && f.estado === "Registrado" && siguiente && <div className="acciones-saldo"><button type="button" className="btn small secondary" onClick={() => setPagando(true)}>Registrar pago</button></div>}
+      {puede && (pendiente > 0 ? !!siguiente || !!compensables : pendiente < 0) && (
+        <div className="acciones-saldo">
+          {pendiente > 0 && siguiente && <button type="button" className="btn small secondary" onClick={() => setHaciendo("pago")}>Registrar pago</button>}
+          {compensables && <button type="button" className="btn small secondary" onClick={() => setHaciendo("compensar")}>{compensables.aFavor ? "Descontar de otra factura" : "Compensar saldo con otra factura"}</button>}
+          {pendiente < 0 && <button type="button" className="btn small secondary" onClick={() => setHaciendo("reembolso")}>Registrar reembolso</button>}
+        </div>
+      )}
       {pagos.pagos.length === 0 ? <p className="vacio-ficha">Sin pagos registrados.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Pagos de la factura">
@@ -93,23 +113,34 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
               {pagos.pagos.map((p) => (
                 <tr key={p.id}>
                   <td data-titulo="Fecha">{fecha(p.fecha)}</td>
-                  <td data-titulo="Método">{p.remesaNumero !== null ? `Remesa ${p.remesaNumero}` : METODOS_COBRO.find((m) => m.valor === p.metodo)?.nombre ?? p.metodo}</td>
+                  <td data-titulo="Método">
+                    {p.compensadaCon ? <>{p.importe < 0 ? "Descontado de" : "Descontado con"} <Enlace a={`/facturas-compra/${p.compensadaCon.id}`} className="mono entero">{p.compensadaCon.numeroCompleto}</Enlace></>
+                      : p.remesaNumero !== null ? `Remesa ${p.remesaNumero}` : `${p.importe < 0 ? "Reembolso. " : ""}${METODOS_COBRO.find((m) => m.valor === p.metodo)?.nombre ?? p.metodo ?? ""}`}
+                  </td>
                   <td data-titulo="Importe" className="num">{dinero(p.importeDivisa ?? p.importe)}</td>
-                  {!euro && <><td data-titulo="Salida de banco" className="num">{eur(p.enBanco ?? p.importe)}</td><td data-titulo="Diferencia de cambio" className="num">{p.diferenciaCambio ? conSuSigno(p.diferenciaCambio) : ""}</td></>}
-                  {puede && <td className="acciones-fila">{p.remesaNumero === null && <button type="button" className="btn small terciario peligro" aria-label={`Deshacer el pago del ${fecha(p.fecha)}`} onClick={() => setDeshacer(p)}>Deshacer</button>}</td>}
+                  {!euro && <><td data-titulo="Salida de banco" className="num">{p.compensadaCon ? "" : eur(p.enBanco ?? p.importe)}</td><td data-titulo="Diferencia de cambio" className="num">{p.diferenciaCambio ? conSuSigno(p.diferenciaCambio) : ""}</td></>}
+                  {puede && <td className="acciones-fila">{p.remesaNumero === null && <button type="button" className="btn small terciario peligro" aria-label={`Deshacer el ${queEs(p)} del ${fecha(p.fecha)}`} onClick={() => setDeshacer(p)}>Deshacer</button>}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {pagando && siguiente && (
-        <RegistrarPago factura={{ id: f.id, titulo: nombre, proveedor: f.proveedorTexto || "Proveedor", divisa: f.divisa }} plazo={siguiente} metodo={metodoDeMedio(medio)} onCerrar={() => setPagando(false)} onHecho={() => { setPagando(false); onCambio(); }}
+      {haciendo === "pago" && siguiente && (
+        <RegistrarPago factura={{ id: f.id, titulo: nombre, proveedor: f.proveedorTexto || "Proveedor", divisa: f.divisa }} plazo={siguiente} metodo={metodoDeMedio(medio)} onCerrar={() => setHaciendo(null)} onHecho={hecho}
           detalle={`${pagos.vencimientos.length > 1 ? `Plazo ${siguiente.numero} de ${pagos.vencimientos.length}, vence` : "Vence"} el ${fecha(siguiente.fecha)}`} />
       )}
+      {haciendo === "reembolso" && (
+        <RegistrarPago reembolso factura={{ id: f.id, titulo: nombre, proveedor: f.proveedorTexto || "Proveedor", divisa: f.divisa }} plazo={{ pendiente: -pagos.pendiente, pendienteDivisa: pagos.pendienteDivisa ? -pagos.pendienteDivisa : pagos.pendienteDivisa }}
+          metodo={metodoDeMedio(medio)} onCerrar={() => setHaciendo(null)} onHecho={hecho} />
+      )}
+      {haciendo === "compensar" && compensables && <CompensarFactura compra factura={{ id: f.id, numeroCompleto: nombre }} compensables={compensables} onCerrar={() => setHaciendo(null)} onHecho={hecho} />}
       {deshacer && (
-        <Confirmacion titulo="Deshacer el pago" textoAceptar="Deshacer" peligro onCancelar={() => setDeshacer(null)} onAceptar={async () => { await api.del(`/tesoreria/movimientos/${deshacer.id}`); setDeshacer(null); toast("Pago deshecho.", "ok"); onCambio(); }}>
-          Los {dinero(deshacer.importeDivisa ?? deshacer.importe)} del {fecha(deshacer.fecha)} vuelven a quedar pendientes de pago.
+        <Confirmacion titulo={`Deshacer el ${queEs(deshacer)}`} textoAceptar="Deshacer" peligro onCancelar={() => setDeshacer(null)}
+          onAceptar={async () => { await api.del(`/tesoreria/movimientos/${deshacer.id}`); setDeshacer(null); toast(deshacer.compensadaCon ? "Descuento deshecho." : deshacer.importe < 0 ? "Reembolso deshecho." : "Pago deshecho.", "ok"); onCambio(); }}>
+          Los {dinero(Math.abs(deshacer.importeDivisa ?? deshacer.importe))} del {fecha(deshacer.fecha)}{" "}
+          {deshacer.compensadaCon ? `dejan de estar descontados: ${deshacer.importe < 0 ? "vuelven a quedar a favor de la empresa en esta factura y pendientes de pago en" : "vuelven a quedar pendientes de pago en esta factura y a favor de la empresa en"} ${deshacer.compensadaCon.numeroCompleto}.`
+            : deshacer.importe < 0 ? "vuelven a quedar a favor de la empresa." : "vuelven a quedar pendientes de pago."}
         </Confirmacion>
       )}
     </>

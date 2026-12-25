@@ -15,7 +15,7 @@ internal sealed class NumerosDeGastos : INumerosUsados
     public async Task<IReadOnlyList<UsoDeNumeros>> ResumenAsync(Guid empresaId, CancellationToken ct = default)
     {
         var todos = new List<UsoDeNumeros>();
-        foreach (var tipo in new[] { TipoDocumento.FacturaCompra, TipoDocumento.ReciboCompensacion, TipoDocumento.Autofactura })
+        foreach (var tipo in new[] { TipoDocumento.FacturaCompra, TipoDocumento.ReciboCompensacion, TipoDocumento.Autofactura, TipoDocumento.AutofacturaRectificativa })
         {
             var suyos = await Filas(empresaId, tipo)!.PorSerieAsync(ct).ConfigureAwait(false);
             todos.AddRange(suyos.Select(n => new UsoDeNumeros(tipo, n.Serie, n.Ejercicio, n.Primero, n.Ultimo, n.Documentos, n.Distintos, n.UltimaFecha)));
@@ -38,11 +38,14 @@ internal sealed class NumerosDeGastos : INumerosUsados
         DocumentoExpedido? documento = tipo switch
         {
             TipoDocumento.ReciboCompensacion => DocumentoExpedido.ReciboCompensacion,
-            TipoDocumento.Autofactura => DocumentoExpedido.Autofactura,
+            TipoDocumento.Autofactura or TipoDocumento.AutofacturaRectificativa => DocumentoExpedido.Autofactura,
             _ => null,
         };
+
+        // Las autofacturas que rectifican a otras van en su serie; los recibos de compensación, todos en la misma.
+        var (esAutofactura, rectifica) = (documento == DocumentoExpedido.Autofactura, tipo == TipoDocumento.AutofacturaRectificativa);
         return documento is null ? null
-            : _contexto.Gastos.Where(g => g.EmpresaId == empresaId && g.DocumentoExpedido == documento)
+            : _contexto.Gastos.Where(g => g.EmpresaId == empresaId && g.DocumentoExpedido == documento && (!esAutofactura || g.Rectificacion != null == rectifica))
                 .Select(g => new FilaNumerada { Serie = g.ExpedidoSerie, Ejercicio = g.ExpedidoEjercicio ?? 0, Numero = g.ExpedidoNumero ?? 0, Fecha = g.Fecha });
     }
 }

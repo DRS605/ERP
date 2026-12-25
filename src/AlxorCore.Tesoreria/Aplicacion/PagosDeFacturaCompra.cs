@@ -33,6 +33,9 @@ public sealed record PagoHechoDto(Guid Id, DateOnly Fecha, decimal Importe, stri
 
     /// <summary>Lo que se ganó (positivo) o perdió (negativo) con el cambio.</summary>
     public decimal DiferenciaCambio { get; init; }
+
+    /// <summary>La factura de la que se descontó. Null si se pagó o se devolvió dinero.</summary>
+    public FacturaCompensadaDto? CompensadaCon { get; init; }
 }
 
 /// <summary>Cómo va el pago de una factura de compra, en euros.</summary>
@@ -87,6 +90,7 @@ public sealed class PagosDeFacturaCompra
         var anulada = factura.Estado == nameof(EstadoGasto.Anulado);
         var faltaDivisa = factura.TotalEnOtraMoneda is not { } deEsta ? (decimal?)null : anulada ? 0m : Redondeo.Dos(deEsta - pagadoDivisa);
         var falta = anulada || faltaDivisa == 0m ? 0m : Redondeo.Dos(factura.Total - pagado);
+        var compensadas = await CompensadasAsync(facturaId, pagos, ct).ConfigureAwait(false);
         return Resultado.Ok(new PagoFacturaCompraDto(factura.Total, pagado, falta, PagoDeFactura.Situacion(factura.Estado, falta, vencimientos.Exists(v => v.Vencido)), vencimientos,
             pagos.OrderBy(m => m.Fecha).Select(m => new PagoHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, remesados.Find(l => l.MovimientoId == m.Id)?.RemesaNumero) 
             {
@@ -94,11 +98,28 @@ public sealed class PagosDeFacturaCompra
                 ImporteDivisa = m.ImporteDivisa,
                 EnBanco = m.ImporteBanco,
                 DiferenciaCambio = m.ResultadoCambio,
+                CompensadaCon = m.CompensacionId is { } c ? compensadas.GetValueOrDefault(c) : null,
             }).ToList())
         {
             Divisa = factura.Divisa,
             PendienteDivisa = faltaDivisa,
             DiferenciaCambio = Redondeo.Dos(pagos.Sum(m => m.ResultadoCambio)),
         });
+    }
+
+    /// <summary>La otra factura de cada compensación.</summary>
+    private async Task<Dictionary<Guid, FacturaCompensadaDto>> CompensadasAsync(Guid facturaId, IReadOnlyList<Movimiento> pagos, CancellationToken ct)
+    {
+        var compensaciones = pagos.Select(m => m.CompensacionId).OfType<Guid>().Distinct().ToList();
+        var resultado = new Dictionary<Guid, FacturaCompensadaDto>();
+        foreach (var otro in compensaciones.Count == 0 ? [] : await _movimientos.DeCompensacionesAsync(compensaciones, ct).ConfigureAwait(false))
+        {
+            if (otro.DocumentoId != facturaId && await _gastos.ObtenerAsync(otro.DocumentoId, ct).ConfigureAwait(false) is { } factura)
+            {
+                resultado[otro.CompensacionId!.Value] = new FacturaCompensadaDto(factura.Id, factura.NumeroCompleto ?? factura.NumeroFacturaProveedor ?? factura.Concepto);
+            }
+        }
+
+        return resultado;
     }
 }

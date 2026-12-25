@@ -116,7 +116,7 @@ public static class RepartoContable
     {
         ArgumentNullException.ThrowIfNull(lineas);
         return lineas
-            .Where(l => l.Base != 0m || l.BaseReconocida != 0m)
+            .Where(l => l.Base != 0m || l.BaseReconocida != 0m || l.CuotaNoDeducible != 0m)
             .GroupBy(l => (l.ProductoId, l.Descuento, l.Impuesto, l.Cuenta, l.CentroCosteId, Negativa: l.Base < 0m))
             .Select(g => new LineaContabilizable(g.Key.ProductoId, g.Sum(l => l.Base), g.Sum(l => l.BaseReconocida), g.Key.Descuento, g.Key.Impuesto)
             {

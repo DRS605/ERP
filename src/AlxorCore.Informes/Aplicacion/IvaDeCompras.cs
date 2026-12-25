@@ -31,23 +31,45 @@ internal sealed record IvaDeCompras(
     decimal InteriorBase, decimal InteriorCuota, decimal IntracomunitariaBase, decimal IntracomunitariaCuota, decimal InversionBase, decimal InversionCuota,
     decimal IntracomunitariaDeducibleBase, decimal IntracomunitariaDeducibleCuota, decimal ReagpBase, decimal ReagpCompensacion)
 {
-    public decimal Devengado => IntracomunitariaCuota + InversionCuota;
+    /// <summary>Lo que las rectificativas recibidas cambian de lo que se dedujo: casilla 40 del 303.</summary>
+    public decimal RectificadoBase { get; init; }
 
-    public decimal Deducible => InteriorCuota + IntracomunitariaDeducibleCuota + ReagpCompensacion;
+    /// <summary>Casilla 41 del 303.</summary>
+    public decimal RectificadoCuota { get; init; }
 
-    /// <summary>Lo exento, lo no sujeto y lo que se liquida en la aduana no suman base ni cuota.</summary>
+    /// <summary>Lo que cambian de lo que autoliquidó la empresa: casilla 14 del 303, con las rectificativas de ventas.</summary>
+    public decimal AutoliquidadoRectificadoBase { get; init; }
+
+    /// <summary>Casilla 15 del 303.</summary>
+    public decimal AutoliquidadoRectificadoCuota { get; init; }
+
+    public decimal Devengado => IntracomunitariaCuota + InversionCuota + AutoliquidadoRectificadoCuota;
+
+    public decimal Deducible => InteriorCuota + IntracomunitariaDeducibleCuota + ReagpCompensacion + RectificadoCuota;
+
+    /// <summary>
+    /// Lo exento, lo no sujeto y lo que se liquida en la aduana no suman base ni cuota. Lo que rectifica el proveedor se declara aparte, en el periodo en que se recibe su
+    /// factura (LIVA art. 114.Dos.2.º). Las compensaciones agrarias tienen una sola casilla.
+    /// </summary>
     public static IvaDeCompras Sumar(IEnumerable<GastoDto> gastos, CompensacionesReagp compensaciones)
     {
         var filas = ImpuestoRecibido.De(gastos.Where(g => !ImpuestoIndirecto.EsIgic(g)), compensaciones).ToList();
         var reagp = filas.Where(f => f.Compensacion).ToList();
-        var interior = filas.Where(f => !f.Compensacion && f.Fila.Operacion is OperacionCompra.Interior or OperacionCompra.InversionSujetoPasivo).ToList();
-        var intra = filas.Where(f => f.Fila.Operacion == OperacionCompra.Intracomunitaria).ToList();
-        var inversion = filas.Where(f => f.Fila.Operacion == OperacionCompra.InversionSujetoPasivo).ToList();
+        var declaradas = filas.Where(f => !f.Compensacion && f.Fila.Operacion is OperacionCompra.Interior or OperacionCompra.InversionSujetoPasivo or OperacionCompra.Intracomunitaria)
+            .ToLookup(f => f.Gasto.Rectificacion is not null);
+        var interior = declaradas[false].Where(f => f.Fila.Operacion != OperacionCompra.Intracomunitaria).ToList();
+        var intra = declaradas[false].Where(f => f.Fila.Operacion == OperacionCompra.Intracomunitaria).ToList();
+        var inversion = declaradas[false].Where(f => f.Fila.Operacion == OperacionCompra.InversionSujetoPasivo).ToList();
+        var autoliquidadas = declaradas[true].Where(f => f.Fila.Autoliquidada).ToList();
         return new IvaDeCompras(
             Redondeo.Dos(interior.Sum(f => f.BaseDeducible)), Redondeo.Dos(interior.Sum(f => f.Fila.CuotaDeducible)),
             Redondeo.Dos(intra.Sum(f => f.Fila.Base)), Redondeo.Dos(intra.Sum(f => f.Fila.Cuota)),
             Redondeo.Dos(inversion.Sum(f => f.Fila.Base)), Redondeo.Dos(inversion.Sum(f => f.Fila.Cuota)),
             Redondeo.Dos(intra.Sum(f => f.BaseDeducible)), Redondeo.Dos(intra.Sum(f => f.Fila.CuotaDeducible)),
-            Redondeo.Dos(reagp.Sum(f => f.Fila.Base)), Redondeo.Dos(reagp.Sum(f => f.Fila.CuotaDeducible)));
+            Redondeo.Dos(reagp.Sum(f => f.Fila.Base)), Redondeo.Dos(reagp.Sum(f => f.Fila.CuotaDeducible)))
+        {
+            RectificadoBase = Redondeo.Dos(declaradas[true].Sum(f => f.BaseDeducible)), RectificadoCuota = Redondeo.Dos(declaradas[true].Sum(f => f.Fila.CuotaDeducible)),
+            AutoliquidadoRectificadoBase = Redondeo.Dos(autoliquidadas.Sum(f => f.Fila.Base)), AutoliquidadoRectificadoCuota = Redondeo.Dos(autoliquidadas.Sum(f => f.Fila.Cuota)),
+        };
     }
 }

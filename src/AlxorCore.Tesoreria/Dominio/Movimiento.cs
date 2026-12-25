@@ -151,28 +151,32 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok(movimiento);
     }
 
-    /// <summary>Dinero que se le devuelve al cliente de una factura en la que tiene saldo a favor. Los importes van en positivo.</summary>
+    /// <summary>El reembolso de un saldo a favor: dinero que se le devuelve al cliente o, en una factura de compra, que devuelve el proveedor. Los importes van en positivo.</summary>
     /// <param name="importe">Lo que salda del documento, en euros.</param>
-    /// <param name="enDivisa">Lo que se le ha devuelto en otra moneda y los euros que han salido de más o de menos.</param>
-    public static Resultado<Movimiento> Devolver(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, string? metodo, IReloj reloj, CobroEnDivisa? enDivisa = null) =>
-        Apuntar(empresaId, TipoDocumentoTesoreria.Factura, facturaId, SentidoMovimiento.Cobro, importe, fecha, metodo, reloj, enDivisa, signo: -1);
+    /// <param name="enDivisa">Lo que se ha devuelto en otra moneda y los euros que se han movido de más o de menos.</param>
+    public static Resultado<Movimiento> Devolver(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, string? metodo, IReloj reloj, CobroEnDivisa? enDivisa = null,
+        TipoDocumentoTesoreria tipo = TipoDocumentoTesoreria.Factura) =>
+        Apuntar(empresaId, tipo, facturaId, SentidoDe(tipo), importe, fecha, metodo, reloj, enDivisa, signo: -1);
+
+    private static SentidoMovimiento SentidoDe(TipoDocumentoTesoreria tipo) => tipo == TipoDocumentoTesoreria.Gasto ? SentidoMovimiento.Pago : SentidoMovimiento.Cobro;
 
     /// <summary>
-    /// Descuenta de una factura lo que otra le debe al cliente. No mueve dinero. Si no van en euros, lo que vale lo compensado al cambio de cada una puede no
-    /// ser lo mismo: eso es la diferencia de cambio, y queda en la que está a favor del cliente.
+    /// Descuenta de una factura lo que otra tiene a favor del cliente o, en las compras, de la empresa. No mueve dinero. Si no van en euros, lo que vale lo compensado al cambio de cada una puede no
+    /// ser lo mismo: eso es la diferencia de cambio, y queda en la que tiene el saldo a favor.
     /// </summary>
-    /// <param name="aFavorId">La factura en la que el cliente tiene saldo a favor.</param>
-    /// <param name="pendienteId">La que tiene por pagar.</param>
+    /// <param name="aFavorId">La factura con saldo a favor.</param>
+    /// <param name="pendienteId">La que está por pagar.</param>
     public static Resultado<(Movimiento AFavor, Movimiento Pendiente)> Compensar(
-        Guid empresaId, Guid aFavorId, ImporteCompensado aFavor, Guid pendienteId, ImporteCompensado pendiente, string? divisa, DateOnly fecha, IReloj reloj, string metodo = MetodoCompensacion)
+        Guid empresaId, Guid aFavorId, ImporteCompensado aFavor, Guid pendienteId, ImporteCompensado pendiente, string? divisa, DateOnly fecha, IReloj reloj, string metodo = MetodoCompensacion,
+        TipoDocumentoTesoreria tipo = TipoDocumentoTesoreria.Factura)
     {
         ArgumentNullException.ThrowIfNull(aFavor);
         ArgumentNullException.ThrowIfNull(pendiente);
 
         CobroEnDivisa? Suya(ImporteCompensado i, decimal diferencia) => divisa is null ? null : new CobroEnDivisa(divisa, i.EnDivisa ?? 0m, diferencia);
-        var cobro = Crear(empresaId, TipoDocumentoTesoreria.Factura, pendienteId, SentidoMovimiento.Cobro, pendiente.Euros, fecha, metodo, reloj, Suya(pendiente, 0m));
-        // Se deja de cobrar lo de una para dejar de deber lo de la otra: entre las dos, por el banco no pasa nada.
-        var abono = Devolver(empresaId, aFavorId, aFavor.Euros, fecha, metodo, reloj, Suya(aFavor, pendiente.Euros - aFavor.Euros));
+        var cobro = Crear(empresaId, tipo, pendienteId, SentidoDe(tipo), pendiente.Euros, fecha, metodo, reloj, Suya(pendiente, 0m));
+        // Lo de una se salda con lo de la otra: entre las dos, por el banco no pasa nada.
+        var abono = Devolver(empresaId, aFavorId, aFavor.Euros, fecha, metodo, reloj, Suya(aFavor, pendiente.Euros - aFavor.Euros), tipo);
         if (cobro.EsFallo || abono.EsFallo)
         {
             return Resultado.Fallo<(Movimiento, Movimiento)>(cobro.EsFallo ? cobro.Error : abono.Error);

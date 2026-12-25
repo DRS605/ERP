@@ -76,7 +76,7 @@ const libroRecibidas = (impuesto: "IVA" | "IGIC") => (d: Resp): ColumnaInforme[]
   const filas = lista(d, "asientos");
   const con = (campo: string) => filas.some((f) => f[campo]);
   return [col("registro", "Registro"), col("fecha", "Fecha", "fecha"), col("fechaExpedicion", "Expedición", "fecha"), ...(con("fechaOperacion") ? [col("fechaOperacion", "Operación", "fecha")] : []),
-    col("documento", "Documento"), col("tipoDocumento", "Tipo"), col("tercero", "Tercero"), col("nif", "NIF"), ...(con("operacion") ? [col("operacion", "Régimen")] : []),
+    col("documento", "Documento"), col("tipoDocumento", "Tipo"), ...(con("rectifica") ? [col("rectifica", "Rectifica a")] : []), col("tercero", "Tercero"), col("nif", "NIF"), ...(con("operacion") ? [col("operacion", "Régimen")] : []),
     col("base", "Base", "moneda"), col("porcentaje", "%", "porcentaje"), col("cuota", `Cuota ${impuesto}`, "moneda"), col("cuotaDeducible", "Deducible", "moneda"),
     ...(con("recargo") ? [col("recargo", "Recargo", "moneda")] : []), ...(con("compensacion") ? [col("compensacion", "Compensación", "moneda")] : [])];
 };
@@ -86,11 +86,15 @@ const autoliquidado = (m: Row, casillas: boolean): Row[] => {
   return [
     ...(m.intracomunitariaBase ? [{ concepto: con("Adquisiciones intracomunitarias · base", 10), importe: m.intracomunitariaBase }, { concepto: con("Adquisiciones intracomunitarias · cuota", 11), importe: m.intracomunitariaCuota }] : []),
     ...(m.inversionBase ? [{ concepto: con("Inversión del sujeto pasivo · base", 12), importe: m.inversionBase }, { concepto: con("Inversión del sujeto pasivo · cuota", 13), importe: m.inversionCuota }] : []),
+    ...(m.comprasRectificadasBase ? [{ concepto: con("Compras autoliquidadas rectificadas · base", casillas ? 14 : 29), importe: m.comprasRectificadasBase }, { concepto: con("Compras autoliquidadas rectificadas · cuota", casillas ? 15 : 30), importe: m.comprasRectificadasCuota }] : []),
     { concepto: "Total devengado", importe: m.totalDevengado }];
 };
-const deducibleIntracomunitario = (m: Row, casillas: boolean): Row[] => m.intracomunitariaDeducibleBase
-  ? [{ concepto: `IVA deducible en adquisiciones intracomunitarias · base${casillas ? " (casilla 36)" : ""}`, importe: m.intracomunitariaDeducibleBase },
-    { concepto: `IVA deducible en adquisiciones intracomunitarias · cuota${casillas ? " (casilla 37)" : ""}`, importe: m.intracomunitariaDeducibleCuota }] : [];
+const deducibleAparte = (m: Row, casillas: boolean): Row[] => [
+  ...(m.intracomunitariaDeducibleBase ? [{ concepto: `IVA deducible en adquisiciones intracomunitarias · base${casillas ? " (casilla 36)" : ""}`, importe: m.intracomunitariaDeducibleBase },
+    { concepto: `IVA deducible en adquisiciones intracomunitarias · cuota${casillas ? " (casilla 37)" : ""}`, importe: m.intracomunitariaDeducibleCuota }] : []),
+  ...(m.deduccionesRectificadasBase || m.deduccionesRectificadasCuota
+    ? [{ concepto: `Rectificación de deducciones · base (casilla ${casillas ? 40 : 639})`, importe: m.deduccionesRectificadasBase },
+      { concepto: `Rectificación de deducciones · cuota (casilla ${casillas ? 41 : 62})`, importe: m.deduccionesRectificadasCuota }] : [])];
 /** Los operadores del trimestre y, debajo, lo que corrige de otros: cuánto es ahora todo lo de aquel periodo y cuánto se declaró. */
 const filas349 = (d: Resp): Row[] => [...lista(d, "operadores"),
   ...lista(d, "rectificaciones").map((r) => ({ clave: r.clave, nifIva: r.nifIva, nombre: r.nombre, corrige: `${String(r.periodo)} de ${String(r.ejercicio)}`, baseRectificada: r.baseRectificada, baseAnterior: r.baseAnterior }))];
@@ -157,7 +161,7 @@ const CATALOGO: DefInforme[] = [
       { concepto: "De ello, rectificativas · base (casilla 14)", importe: m.rectificativasBase }, { concepto: "De ello, rectificativas · cuota (casilla 15)", importe: m.rectificativasCuota },
       ...autoliquidado(m, true),
       { concepto: "IVA deducible · base (casilla 28)", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota (casilla 29)", importe: m.ivaDeducibleCuota },
-      ...deducibleIntracomunitario(m, true),
+      ...deducibleAparte(m, true),
       { concepto: "Compras a agricultores del REAGP · base", importe: m.comprasReagpBase },
       { concepto: "Compensaciones REAGP (casilla 42)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
       { concepto: "Resultado modelo 303", importe: m.resultado }, { concepto: "Pago fraccionado IRPF (modelo 130)", importe: p.resultado }]; },
@@ -170,7 +174,7 @@ const CATALOGO: DefInforme[] = [
       { concepto: "De ello, rectificativas · base (casilla 29)", importe: m.rectificativasBase }, { concepto: "De ello, rectificativas · cuota (casilla 30)", importe: m.rectificativasCuota },
       ...autoliquidado(m, false),
       { concepto: "IVA deducible · base", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota", importe: m.ivaDeducibleCuota },
-      ...deducibleIntracomunitario(m, false),
+      ...deducibleAparte(m, false),
       { concepto: "Compras que originan compensaciones REAGP (casilla 60)", importe: m.comprasReagpBase },
       { concepto: "Compensaciones REAGP (casilla 61)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
       { concepto: "Resultado anual (390)", importe: m.resultado }]; },

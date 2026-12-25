@@ -59,20 +59,22 @@ export function FacturasCompra() {
         render: (f) => (
           <>
             {f.numeroProveedor && <span className="mono entero">{f.numeroProveedor}</span>}
-            {f.documentoExpedido && <span className="dato-menor">{nombreDocumento(f.documentoExpedido)}{!f.firmadoEn && !anulada(f) && `. ${textoFirma(f.documentoExpedido, null)}`}</span>}
+            {f.documentoExpedido && <span className="dato-menor">{nombreDocumento(f.documentoExpedido, f.rectificativa)}{!f.firmadoEn && !anulada(f) && `. ${textoFirma(f.documentoExpedido, null)}`}</span>}
+            {f.rectificativa && !f.documentoExpedido && <span className="dato-menor">Rectificativa</span>}
           </>
         ),
       },
       { clave: "proveedor", titulo: "Proveedor", minimo: 150, valor: (f) => f.proveedor ?? "", render: (f) => f.proveedor },
       { clave: "nif", titulo: "NIF", soloExportar: true, valor: (f) => f.proveedorNif ?? "", render: () => null },
-      { clave: "concepto", titulo: "Concepto", minimo: 160, valor: (f) => f.concepto, render: (f) => <span className="una-linea" title={f.concepto}>{f.concepto}</span> },
+      { clave: "concepto", titulo: "Concepto", minimo: 160, valor: (f) => f.concepto,
+        render: (f) => <><span className="una-linea" title={f.concepto}>{f.concepto}</span>{f.adjuntos > 0 && <div className="dato-menor">{f.adjuntos === 1 ? "1 adjunto" : `${f.adjuntos} adjuntos`}</div>}</> },
       { clave: "documentos", titulo: "Albaranes y pedidos", soloExportar: true, valor: (f) => f.documentos.join(", "), render: () => null },
       {
         clave: "situacion", titulo: "Situación", filtro: "opciones", valor: (f) => situacionDeFacturaCompra(f).nombre,
         render: (f) => { const s = situacionDeFacturaCompra(f); return <span className={`pill ${s.clase}`}>{s.nombre}</span>; },
       },
       { clave: "vencimiento", titulo: "Vencimiento", valor: (f) => f.vencimiento ?? "", render: (f) => f.vencimiento && f.pendiente > 0 && fecha(f.vencimiento) },
-      { clave: "adjuntos", titulo: "Adjuntos", numerica: true, soloExportar: facturas.every((f) => f.adjuntos === 0), valor: (f) => f.adjuntos, render: (f) => f.adjuntos || "" },
+      { clave: "adjuntos", titulo: "Adjuntos", numerica: true, soloExportar: true, valor: (f) => f.adjuntos, render: () => null },
       // Lo anulado no suma.
       { clave: "base", titulo: "Base", numerica: true, soloExportar: true, valor: (f) => (anulada(f) ? 0 : f.base), render: () => null },
       { clave: "total", titulo: "Total", numerica: true, valor: (f) => (anulada(f) ? 0 : f.total), suma: (t) => eur(t), render: (f) => (anulada(f) ? <s className="muted">{eur(f.total)}</s> : <>{eur(f.total)}<EnSuMoneda divisa={f.divisa} importe={f.totalDivisa} /></>) },

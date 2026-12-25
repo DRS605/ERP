@@ -373,7 +373,7 @@ public sealed class PosterDocumento
         }
 
         // Un documento que solo tiene descuentos (la rectificativa que cambia el pronto pago) va a la cuenta de su artículo.
-        var propias = lineas.Where(l => !l.Descuento && (l.Base != 0m || SuyaReconocida(l) != 0m)).ToList();
+        var propias = lineas.Where(l => !l.Descuento && (l.Base != 0m || l.CuotaNoDeducible != 0m || SuyaReconocida(l) != 0m)).ToList();
         if (propias.Count == 0)
         {
             propias = [new LineaContabilizable(doc.ProductoId, lineas.Sum(l => l.Base))];

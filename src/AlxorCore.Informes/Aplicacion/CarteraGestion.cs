@@ -130,8 +130,7 @@ public sealed class GenerarPeriodoMedio
         var pagadoPorId = await _tesoreria.LiquidadoPorDocumentosAsync(
             TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
         var compras = Redondeo.Dos(gastos.Sum(g => g.Total));
-        var pendientePago = Redondeo.Dos(gastos.Sum(g =>
-            Math.Max(0m, g.Total - (pagadoPorId.TryGetValue(g.Id, out var p) ? p : 0m))));
+        var pendientePago = Math.Max(0m, Redondeo.Dos(gastos.Sum(g => g.Total - (pagadoPorId.TryGetValue(g.Id, out var p) ? p : 0m))));
         var diasPago = compras > 0m ? Redondeo.Dos(pendientePago / compras * dias) : 0m;
 
         return new PeriodoMedioDto(
@@ -327,8 +326,25 @@ public sealed record LineaCarteraPagoDto(
     public decimal? PendienteDivisa { get; init; }
 }
 
+/// <summary>Lo que la empresa tiene a favor en una factura de compra, que el proveedor tiene que devolver o descontar de otra.</summary>
+/// <param name="Importe">En euros y en positivo.</param>
+public sealed record SaldoDeProveedorDto(Guid GastoId, string? Numero, string? NumeroFacturaProveedor, string Concepto, Guid? ProveedorId, string ProveedorNombre, DateOnly Fecha, decimal Importe)
+{
+    /// <summary>La moneda de la factura.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>El importe en ella. Null si es el euro.</summary>
+    public decimal? ImporteDivisa { get; init; }
+}
+
 /// <summary>Cartera de pago detallada por vencimientos pendientes, con lo que ya ha vencido.</summary>
-public sealed record CarteraPagosDto(DateOnly ALaFecha, decimal TotalPendiente, decimal TotalVencido, IReadOnlyList<LineaCarteraPagoDto> Vencimientos);
+public sealed record CarteraPagosDto(DateOnly ALaFecha, decimal TotalPendiente, decimal TotalVencido, IReadOnlyList<LineaCarteraPagoDto> Vencimientos)
+{
+    /// <summary>Los saldos a favor de la empresa, que no están descontados de lo pendiente.</summary>
+    public IReadOnlyList<SaldoDeProveedorDto> AFavor { get; init; } = [];
+
+    public decimal TotalAFavor { get; init; }
+}
 
 /// <summary>
 /// Caso de uso: cartera de <b>pago</b> por vencimientos, la de cobro vista desde las compras. Lista cada plazo
@@ -358,8 +374,17 @@ public sealed class GenerarCarteraPagos
         var pagadoDivisa = await _tesoreria.LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Where(g => g.TotalEnOtraMoneda is not null).Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
 
         var lineas = new List<LineaCarteraPagoDto>();
+        var aFavor = new List<SaldoDeProveedorDto>();
         foreach (var g in gastos)
         {
+            if (Redondeo.Dos(pagado.GetValueOrDefault(g.Id) - g.Total) is > 0m and var suyo)
+            {
+                aFavor.Add(new SaldoDeProveedorDto(g.Id, g.NumeroCompleto, g.NumeroFacturaProveedor, g.Concepto, g.ProveedorId, g.ProveedorTexto ?? "", g.Fecha, suyo)
+                {
+                    Divisa = g.Divisa, ImporteDivisa = g.TotalEnOtraMoneda is { } enSuMoneda ? Redondeo.Dos(pagadoDivisa.GetValueOrDefault(g.Id) - enSuMoneda) : null,
+                });
+            }
+
             var pendientes = g.PendientePorVencimiento(pagado.TryGetValue(g.Id, out var l) ? l : 0m);
             var enDivisa = g.TotalEnOtraMoneda is null ? null : g.PendientePorVencimiento(pagadoDivisa.GetValueOrDefault(g.Id), enDivisa: true).ToDictionary(p => p.Numero, p => p.Pendiente);
             foreach (var p in pendientes.Where(p => p.Pendiente > 0m))
@@ -373,7 +398,10 @@ public sealed class GenerarCarteraPagos
 
         lineas = lineas.OrderBy(x => x.Fecha).ThenBy(x => x.ProveedorNombre, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Numero).ToList();
         return new CarteraPagosDto(
-            hoy, Redondeo.Dos(lineas.Sum(x => x.Pendiente)), Redondeo.Dos(lineas.Where(x => x.DiasVencido > 0).Sum(x => x.Pendiente)), lineas);
+            hoy, Redondeo.Dos(lineas.Sum(x => x.Pendiente)), Redondeo.Dos(lineas.Where(x => x.DiasVencido > 0).Sum(x => x.Pendiente)), lineas)
+        {
+            AFavor = aFavor.OrderBy(x => x.Fecha).ThenBy(x => x.Numero, StringComparer.Ordinal).ToList(), TotalAFavor = Redondeo.Dos(aFavor.Sum(x => x.Importe)),
+        };
     }
 
     private static string Clasificar(int diasVencido) => diasVencido switch

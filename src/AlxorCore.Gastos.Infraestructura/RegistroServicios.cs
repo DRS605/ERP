@@ -46,6 +46,7 @@ public static class RegistroServicios
         servicios.AddScoped<IConsultaFacturasEnElCoste, ConsultaFacturasEnElCoste>();
         servicios.AddScoped<ConceptosEnFacturaCompra>();
         servicios.AddScoped<LineasDeFacturaCompra>();
+        servicios.AddScoped<RectificacionDeFacturaCompra>();
         servicios.AddScoped<PreparacionFacturaCompra>();
         servicios.AddScoped<RegistrarGasto>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion, AplicadorResolucionGastos>();

@@ -58,6 +58,12 @@ public sealed record DatosFacturaCompra(string? Concepto, DateOnly Fecha, IReadO
 
     public string? NotasInternas { get; init; }
 
+    /// <summary>Lo que rectifica, si es una factura rectificativa del proveedor.</summary>
+    public RectificacionCompra? Rectificacion { get; init; }
+
+    /// <summary>De las facturas que rectifica, las que están registradas.</summary>
+    public IReadOnlyList<Gasto> Rectificadas { get; init; } = [];
+
     /// <summary>Lo que se autoliquida es IGIC y no IVA: la empresa está en Canarias.</summary>
     public bool Igic { get; init; }
 }
@@ -272,6 +278,18 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// </summary>
     public DateOnly? FirmadoEn { get; private set; }
 
+    /// <summary>
+    /// Lo que rectifica, si es una factura rectificativa del proveedor. Sus importes son entonces lo que cambia: los de una que sustituye a otra son la diferencia entre las dos,
+    /// y así la original sigue con su asiento, sus vencimientos y sus pagos.
+    /// </summary>
+    public RectificacionCompra? Rectificacion { get; private set; }
+
+    /// <summary>El total que lleva escrito, en euros. En una rectificativa por sustitución no es lo que cambia (<see cref="Total"/>).</summary>
+    public decimal TotalDocumento => Total + (Rectificacion?.Sustituido?.Total ?? 0m);
+
+    /// <summary>El total que lleva escrito, en su moneda.</summary>
+    public decimal TotalDocumentoDivisa => TotalDivisa + (Rectificacion?.Sustituido?.TotalDivisa ?? 0m);
+
     public decimal Total { get; private set; }
 
     /// <summary>Lo que cobra el proveedor, en la moneda de la factura.</summary>
@@ -384,6 +402,12 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             return noVale;
         }
 
+        if ((d.Rectificacion?.NoValida() ?? (Numero != 0 && (d.Rectificacion is null) != (Rectificacion is null)
+                ? Error.Conflicto("gasto.clase_fija", "Una factura registrada no puede pasar a rectificativa, ni una rectificativa a factura: es necesario anularla y registrarla de nuevo.") : null)) is { } noRectifica)
+        {
+            return noRectifica;
+        }
+
         if (d.Lineas.Where(l => !l.Suplido).Select(l => Impuesto.EsIgic(l.Impuesto.CodigoIva)).Distinct().Count() > 1)
         {
             return Error.Validacion("gasto.impuestos_mezclados", "Una factura no puede llevar IVA e IGIC a la vez.");
@@ -404,10 +428,13 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             return calculados.Error;
         }
 
+        // Una factura no puede restar. Un abono sí, y también el que lo sustituye.
         var importes = calculados.Valor;
-        if (importes.Desglose.FirstOrDefault(x => x.Base < 0m) is { } negativa)
+        var resta = d.Rectificacion is { } r && (!r.Sustituye || d.Rectificadas.Any(f => f.TotalDocumento < 0m));
+        if (!resta && importes.Desglose.FirstOrDefault(x => x.Base < 0m) is { } negativa)
         {
-            return importes.Desglose.Count == 1 ? Error.Validacion("gasto.base_negativa", "La base no puede ser negativa.")
+            return d.Rectificacion is not null ? Error.Validacion("gasto.base_negativa", "Una rectificativa por sustitución lleva todas las líneas de la factura, ya corregidas.")
+                : importes.Desglose.Count == 1 ? Error.Validacion("gasto.base_negativa", "La base no puede ser negativa.")
                 : Error.Validacion("gasto.base_negativa", $"Los descuentos con el IVA {negativa.CodigoIva} superan la base de ese tipo: revisa el IVA de las líneas.");
         }
 
@@ -425,7 +452,21 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             }
         }
 
-        var principal = importes.Desglose.MaxBy(x => x.Base);
+        var principal = importes.Desglose.MaxBy(x => Math.Abs(x.Base));
+        var reparto = nuevas.Where(l => !l.Suplido).Select(Contabilizable);
+        if (d.Rectificacion is { } rectifica)
+        {
+            var papel = importes;
+            if (rectifica.Sustituye)
+            {
+                importes = papel.Menos(d.Rectificadas);
+                rectifica = rectifica with { Sustituido = new(papel.Total - importes.Total, papel.TotalDivisa - importes.TotalDivisa, papel.Retencion - importes.Retencion, SuplidosDe(d.Rectificadas)) };
+            }
+
+            reparto = RepartoDeRectificativa(rectifica, nuevas, d.Rectificadas);
+            Rectificacion = rectifica with { Facturas = LoQueCambia(rectifica.Facturas, nuevas, importes, d.Rectificadas) };
+        }
+
         (Concepto, ProveedorId, ProveedorTexto) = (concepto!, d.ProveedorId, Normalizar(d.ProveedorTexto));
         (Fecha, FechaFactura, FechaOperacion) = (d.Fecha, d.FechaFactura ?? d.Fecha, d.FechaOperacion);
         (Divisa, Cambio, CambioPactado) = d.Moneda;
@@ -436,7 +477,7 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         NoDeducible = importes.Desglose.Sum(x => x.NoDeducible);
         Igic = importes.Desglose.Any(x => Impuesto.EsIgic(x.CodigoIva)) || (d.Igic && importes.CuotaAutoliquidada != 0m);
         NotasInternas = Normalizar(d.NotasInternas);
-        RepartoContable = Nucleo.Aplicacion.RepartoContable.Agrupar(nuevas.Where(l => !l.Suplido).Select(Contabilizable));
+        RepartoContable = Nucleo.Aplicacion.RepartoContable.Agrupar(reparto);
         return null;
     }
 
@@ -446,6 +487,75 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         {
             Cuenta = l.Cuenta, CentroCosteId = l.CentroCosteId, CuotaNoDeducible = l.NoDeducible,
         };
+
+    /// <summary>
+    /// A qué cuentas va lo que cambia una rectificativa. Si sustituye a otras, lo suyo menos lo de ellas. Un descuento por volumen de compras que no es de ninguna línea va a la
+    /// cuenta de «rappels», salvo que se rectifique una factura sin artículos: entonces, a la de ese gasto.
+    /// </summary>
+    private static IEnumerable<LineaContabilizable> RepartoDeRectificativa(RectificacionCompra rectifica, IReadOnlyList<LineaGasto> lineas, IReadOnlyList<Gasto> rectificadas)
+    {
+        if (rectifica.Sustituye)
+        {
+            // De cada artículo y cuenta, la diferencia: lo que no cambia no es una compra nueva ni una devolución.
+            return DelDocumento(lineas).Concat(rectificadas.SelectMany(f => DelDocumento(f._lineas)).Select(l => l with { Base = -l.Base, CuotaNoDeducible = -l.CuotaNoDeducible }))
+                .GroupBy(l => l with { Base = 0m, CuotaNoDeducible = 0m }).Select(g => g.Key with { Base = g.Sum(l => l.Base), CuotaNoDeducible = g.Sum(l => l.CuotaNoDeducible) });
+        }
+
+        var esRappel = rectifica.Causa == CausaRectificacionCompra.DescuentoPosterior && (rectificadas.Count == 0 || rectificadas.Any(f => f._lineas.Exists(l => l.ProductoId is not null)));
+        return lineas.Where(l => !l.Suplido).Select(l => Contabilizable(l) with { Descuento = false, Cuenta = l.Cuenta ?? (esRappel && l.ProductoId is null && l.RectificaLineaId is null ? CuentaRappels : null) });
+    }
+
+    /// <summary>«Rappels» por compras (Plan General de Contabilidad).</summary>
+    private const string CuentaRappels = "609";
+
+    // Los descuentos de toda la factura ya repartidos entre sus líneas: al restar una factura de otra, cada uno rebaja lo de la suya. Lo que se reconoció con el albarán ya está saldado.
+    private static List<LineaContabilizable> DelDocumento(IEnumerable<LineaGasto> lineas)
+    {
+        var todas = lineas.Where(l => !l.Suplido).OrderBy(l => l.Orden).Select(l => Contabilizable(l) with { BaseReconocida = 0m }).ToList();
+        var descuento = todas.Where(l => l.Descuento).Sum(l => l.Base);
+        var rebajables = todas.Where(l => !l.Descuento && l.Base > 0m).ToList();
+        if (rebajables.Exists(l => l.Cuenta is null))
+        {
+            rebajables.RemoveAll(l => l.Cuenta is not null);
+        }
+
+        if (descuento == 0m || rebajables.Count == 0)
+        {
+            return todas.ConvertAll(l => l with { Descuento = false });
+        }
+
+        var pesos = rebajables.ConvertAll(l => l.Base);
+        return [.. todas.Where(l => !l.Descuento).Select(l => rebajables.FindIndex(x => ReferenceEquals(x, l)) is >= 0 and var i ? l with { Base = l.Base + Redondeo.Parte(descuento, pesos, i) } : l)];
+    }
+
+    private static List<SuplidoContabilizable> SuplidosDe(IReadOnlyList<Gasto> facturas) =>
+        facturas.SelectMany(f => f._lineas.Where(l => l.Suplido).OrderBy(l => l.Orden)).Select(l => new SuplidoContabilizable(l.Cuenta, l.Descripcion, l.Base)).ToList();
+
+    /// <summary>Lo que cambia cada una de las facturas rectificadas: lo de las líneas que dicen de cuál son y, de lo demás, su parte en proporción a lo que sumaba cada una.</summary>
+    private static List<FacturaRectificada> LoQueCambia(IReadOnlyList<FacturaRectificada> facturas, IReadOnlyList<LineaGasto> lineas, ImportesGasto importes, IReadOnlyList<Gasto> registradas)
+    {
+        if (facturas.Count == 0)
+        {
+            return [];
+        }
+
+        var pesos = facturas.Select(f => registradas.Count == 0 ? 1m : Math.Abs(registradas.FirstOrDefault(g => g.Id == f.FacturaId)?.TotalDocumento ?? 0m)).ToList();
+        if (pesos.Sum() == 0m)
+        {
+            pesos = pesos.ConvertAll(_ => 1m);
+        }
+
+        var suyo = facturas.Select(f => f.FacturaId is null ? 0m : lineas.Where(l => !l.Suplido && l.RectificaFacturaId == f.FacturaId).Sum(l => l.Base)).ToList();
+        var resto = importes.Base - suyo.Sum();
+        var bases = suyo.Select((b, i) => b + Redondeo.Parte(resto, pesos, i)).ToList();
+        var delTotal = bases.TrueForAll(b => b >= 0m) || bases.TrueForAll(b => b <= 0m) ? bases.ConvertAll(Math.Abs) : pesos;
+        if (delTotal.Sum() == 0m)
+        {
+            delTotal = pesos;
+        }
+
+        return facturas.Select((f, i) => f with { Cambia = bases[i], CambiaTotal = Redondeo.Parte(importes.TotalDivisa, delTotal, i) }).ToList();
+    }
 
     /// <summary>Le da su número de registro, una sola vez.</summary>
     public void Numerar(string serie, int numero)
@@ -648,6 +758,13 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         bool finDeMes = false, IReadOnlyList<TramoVencimiento>? tramos = null)
     {
         FormaPagoId = formaPagoId is { } f && f != Guid.Empty ? f : null;
+        if (TotalDivisa <= 0m)
+        {
+            // Lo que abona el proveedor no espera a ningún plazo.
+            PonerVencimientos([new PlazoDePago(FechaFactura, TotalDivisa)]);
+            return;
+        }
+
         PonerVencimientos(CalendarioVencimientos.CalcularConDiasPago(TotalDivisa, FechaFactura, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago, finDeMes, tramos)
             .Select(v => new PlazoDePago(v.Fecha, v.Importe)).ToList());
     }

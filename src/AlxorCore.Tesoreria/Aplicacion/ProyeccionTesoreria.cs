@@ -155,7 +155,8 @@ public sealed class ProyectarTesoreria
             {
                 foreach (var v in g.PendientePorVencimiento(liquidado.GetValueOrDefault(g.Id, 0m)))
                 {
-                    Añadir(v.Fecha, v.Pendiente, esEntrada: false);
+                    // Lo que la empresa tiene a favor lo devolverá el proveedor, o se descontará de lo que se le debe.
+                    Añadir(v.Fecha, Math.Abs(v.Pendiente), esEntrada: v.Pendiente < 0m);
                 }
             }
         }

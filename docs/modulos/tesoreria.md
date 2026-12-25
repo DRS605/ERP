@@ -121,6 +121,16 @@ Se hace desde la pestaña *Vencimientos y cobros* de la factura o desde **Tesore
 lista con las facturas en las que se le debe dinero a un cliente. Esas facturas no se restan de lo pendiente: van aparte
 en la cartera, en la antigüedad y en el portal del cliente, que lo ve como «A su favor». La previsión las cuenta como dinero que sale.
 
+## Lo que debe un proveedor (C5a)
+
+Lo mismo, al otro lado: una rectificativa del proveedor se descuenta sola de lo que falte por pagar en las facturas que corrige, y lo que sobre, porque ya estaban pagadas, queda **a favor de la empresa**.
+
+- **Descontarlo de otras facturas** suyas (`POST /compras/facturas/{id}/compensar`), en los dos sentidos y con las mismas reglas: mismo proveedor, misma moneda, nada que vaya en una remesa y nunca más de lo que hay.
+- **Registrar su reembolso** (`POST /compras/facturas/{id}/reembolso`): es un pago en negativo, que entra en el banco o en la caja.
+
+Al anular la rectificativa se deshacen sus descuentos; si el proveedor ya ha devuelto el dinero, antes hay que deshacer el reembolso. **Tesorería › Pagos** lleva una segunda lista con estos saldos, que no se restan
+de lo pendiente (`aFavor` y `totalAFavor` en `/informes/cartera-pagos`); la previsión los cuenta como dinero que entra. El motor es el mismo para los dos lados (`SaldosDeTercero`).
+
 ## Previsión de tesorería
 
 `PrevisionTesoreria` es un **ingreso o gasto previsto** (aún no facturado ni documentado) que el
@@ -171,7 +181,8 @@ bancarias). Columnas `saldo_actual` y `saldo_actualizado_en` (migración `SaldoC
 `ParserNorma43`: registros de 80 caracteres, importes de 14 dígitos con 2 decimales implícitos y
 fechas `AAMMDD`. Para cada apunte propone una **casación automática**:
 
-- **Abono** (haber, importe positivo) → la **factura emitida** cuyo importe **pendiente** coincide.
+- **Abono** (haber, importe positivo) → la **factura emitida** cuyo importe **pendiente** coincide o, si no la hay, la factura en la que un
+  proveedor debe justo eso.
 - **Cargo** (debe, importe negativo) → el **gasto** cuyo importe pendiente coincide o, si no lo hay, la factura en la
   que un cliente tiene justo eso a favor.
 
@@ -181,9 +192,10 @@ apuntes). Cada sugerencia lleva `tipo`:
 - `"Cobro"`: `documentoId` es una factura.
 - `"Pago"`: `documentoId` es un gasto.
 - `"Devolucion"`: `documentoId` es la factura en la que el cliente tenía dinero a favor.
+- `"Reembolso"`: `documentoId` es la factura de compra con saldo a favor de la empresa.
 
 El usuario la confirma registrando el movimiento con los endpoints habituales: `/cobros` con
-`facturaId`, `/pagos` con `gastoId` o `/facturas/{id}/devolver`. En todos el importe va en positivo. Las dos UI se guían
+`facturaId`, `/pagos` con `gastoId`, `/facturas/{id}/devolver` o `/compras/facturas/{id}/reembolso`. En todos el importe va en positivo. Las dos UI se guían
 por ese `tipo`. No se persiste el extracto: es una ayuda de conciliación, no un libro contable.
 
 ## Remesas de adeudos (SEPA Norma 19 y Cuaderno 19)

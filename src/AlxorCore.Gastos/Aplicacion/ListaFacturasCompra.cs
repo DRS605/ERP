@@ -40,16 +40,21 @@ public static class PagoDeFactura
 /// <param name="Adjuntos">Cuántos documentos originales tiene guardados.</param>
 public sealed record FacturaCompraEnLista(Guid Id, string Numero, string? NumeroProveedor, DateOnly Fecha, DateOnly FechaFactura, Guid? ProveedorId, string? Proveedor, string? ProveedorNif, string Concepto,
     SituacionFacturaCompra Situacion, decimal Base, decimal Total, decimal Pagado, decimal Pendiente, DateOnly? Vencimiento, string Divisa, decimal TotalDivisa, string? DocumentoExpedido, DateOnly? FirmadoEn,
-    IReadOnlyList<string> Documentos, int Adjuntos);
+    IReadOnlyList<string> Documentos, int Adjuntos)
+{
+    /// <summary>Es una rectificativa del proveedor.</summary>
+    public bool Rectificativa { get; init; }
+}
 
 /// <param name="HayMas">Se muestran las más recientes: hay más que cumplen el filtro.</param>
 public sealed record ListaFacturasCompraDto(IReadOnlyList<FacturaCompraEnLista> Facturas, bool HayMas);
 
 /// <param name="Desde">Fecha de registro.</param>
 /// <param name="Documento">Un <see cref="DocumentoExpedido"/>, o <c>Expedido</c> para cualquiera de ellos.</param>
+/// <param name="Rectificativas">Solo las rectificativas, o solo las que no lo son. Null = todas.</param>
 /// <param name="Texto">En su número, el del proveedor, el nombre o el NIF del proveedor, el concepto, sus líneas y los documentos que factura.</param>
 public sealed record FiltroFacturasCompra(DateOnly? Desde = null, DateOnly? Hasta = null, Guid? ProveedorId = null, SituacionFacturaCompra? Situacion = null, string? Documento = null, bool SinFirmar = false,
-    bool SinAdjunto = false, string? Texto = null)
+    bool SinAdjunto = false, string? Texto = null, bool? Rectificativas = null)
 {
     public const int Maximo = 1000;
 }

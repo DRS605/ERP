@@ -28,9 +28,9 @@ public static class EndpointsFacturasCompra
         ArgumentNullException.ThrowIfNull(rutas);
         var g = rutas.MapGroup("/compras/facturas").WithTags("Compras · Facturas");
         g.MapGet("", async (IContextoEmpresa c, IConsultaFacturasCompra consulta, IReloj reloj, DateOnly? desde, DateOnly? hasta, Guid? proveedorId, SituacionFacturaCompra? situacion, string? documento, string? texto,
-                CancellationToken ct, bool sinFirmar = false, bool sinAdjunto = false) =>
+                CancellationToken ct, bool sinFirmar = false, bool sinAdjunto = false, bool? rectificativas = null) =>
                 c.EmpresaId is not { } e ? SinEmpresa()
-                    : Results.Ok(await consulta.ListarAsync(e, new FiltroFacturasCompra(desde, hasta, proveedorId, situacion, documento, sinFirmar, sinAdjunto, texto), reloj.Hoy, ct).ConfigureAwait(false)))
+                    : Results.Ok(await consulta.ListarAsync(e, new FiltroFacturasCompra(desde, hasta, proveedorId, situacion, documento, sinFirmar, sinAdjunto, texto, rectificativas), reloj.Hoy, ct).ConfigureAwait(false)))
             .WithSummary("Busca facturas de compra por fecha de registro, proveedor, situación, documento expedido por la empresa o texto, con lo pagado y lo pendiente de cada una.").RequierePermiso(Permisos.GastoLeer);
         g.MapGet("/nueva", async (Guid proveedorId, DateOnly? fecha, IContextoEmpresa c, EmpezarFacturaCompra caso, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? SinEmpresa() : (await caso.EjecutarAsync(e, proveedorId, fecha, ct).ConfigureAwait(false)).AOk())
@@ -55,6 +55,15 @@ public static class EndpointsFacturasCompra
         g.MapGet("/{id:guid}/pagos", async (Guid id, IContextoEmpresa c, PagosDeFacturaCompra caso, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? SinEmpresa() : (await caso.EjecutarAsync(e, id, ct).ConfigureAwait(false)).AOk())
             .WithSummary("Los vencimientos de una factura de compra con lo que falta de cada uno, y los pagos hechos.").RequierePermiso(Permisos.GastoLeer);
+        g.MapPost("/{id:guid}/reembolso", async (Guid id, DevolverSaldoComando d, IContextoEmpresa c, SaldosDeProveedor caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.DevolverAsync(e, id, d, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Registra el dinero que devuelve el proveedor de una factura con saldo a favor de la empresa.").RequierePermiso(Permisos.PagoRegistrar);
+        g.MapGet("/{id:guid}/compensables", async (Guid id, IContextoEmpresa c, SaldosDeProveedor caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.CompensablesAsync(e, id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Las facturas del proveedor con las que se puede compensar una: si tiene saldo a favor, las pendientes de pago, y al revés.").RequierePermiso(Permisos.GastoLeer);
+        g.MapPost("/{id:guid}/compensar", async (Guid id, CompensarFacturaComando d, IContextoEmpresa c, SaldosDeProveedor caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.CompensarAsync(e, id, d, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Descuenta de unas facturas el saldo a favor de la empresa en otra del mismo proveedor. No mueve dinero.").RequierePermiso(Permisos.PagoRegistrar);
         g.MapGet("/{id:guid}/asiento", AsientoAsync).WithSummary("El asiento de una factura de compra, o por qué no está contabilizada.").RequierePermiso(Permisos.GastoLeer);
 
         g.MapPost("/{id:guid}/adjuntos", async (Guid id, PeticionAdjuntoFactura d, IContextoEmpresa c, AdjuntosDeGasto caso, CancellationToken ct) =>
