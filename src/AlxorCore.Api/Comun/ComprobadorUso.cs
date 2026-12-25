@@ -166,6 +166,8 @@ public static class ReferenciasRegistros
                 ("inventario.clasificacion.almacen_id", "clasificaciones"),
                 ("produccion.orden_fabricacion.almacen_id", "órdenes de fabricación"),
                 ("compras.pedido_compra.almacen_id", "pedidos de compra"),
+                ("compras.linea_pedido.almacen_id", "pedidos de compra"),
+                ("compras.linea_albaran.almacen_id", "albaranes de compra"),
                 ("compras.albaran_compra.almacen_id", "albaranes de compra"),
                 ("facturacion.pedido_venta.almacen_id", "pedidos de venta"),
                 ("facturacion.presupuesto.almacen_id", "presupuestos"),

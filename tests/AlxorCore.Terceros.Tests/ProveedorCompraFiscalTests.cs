@@ -32,6 +32,30 @@ public class ProveedorCompraFiscalTests
         p.ExcluirModelo347.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(null, null, null, null)]
+    [InlineData(" eur ", "es", null, null)]
+    [InlineData("usd", " DE ", "USD", "de")]
+    public void En_que_moneda_se_le_compra_y_en_que_idioma_se_le_escribe(string? divisa, string? idioma, string? suDivisa, string? suIdioma)
+    {
+        var p = Nuevo();
+        p.EstablecerDivisaEIdioma(divisa, idioma).EsCorrecto.Should().BeTrue();
+        (p.Divisa, p.Idioma).Should().Be((suDivisa, suIdioma));
+    }
+
+    [Theory]
+    [InlineData("XXX", null, "proveedor.divisa")]
+    [InlineData("JPY", null, "proveedor.divisa")]
+    [InlineData(null, "xx", null)]
+    public void Ni_una_moneda_desconocida_o_sin_centimos_ni_un_idioma_que_no_hay(string? divisa, string? idioma, string? codigo)
+    {
+        var p = Nuevo();
+        var r = p.EstablecerDivisaEIdioma(divisa, idioma);
+        r.EsFallo.Should().BeTrue();
+        r.Error.Codigo.Should().Be(codigo ?? r.Error.Codigo);
+        (p.Divisa, p.Idioma).Should().Be((null, null));
+    }
+
     [Fact]
     public void Guarda_las_condiciones_de_compra_normalizadas()
     {

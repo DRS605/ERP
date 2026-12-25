@@ -2,6 +2,7 @@ using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Compras.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -41,9 +42,11 @@ public sealed class ConsultarPrecioCompra
     private readonly PreciosDeCompra _precios;
     private readonly IContextoEmpresa _contexto;
     private readonly IReloj _reloj;
+    private readonly MonedasDeDocumento _monedas;
 
-    public ConsultarPrecioCompra(IConsultaProductos productos, MaestroUnidades unidades, PreciosDeCompra precios, IContextoEmpresa contexto, IReloj reloj)
+    public ConsultarPrecioCompra(IConsultaProductos productos, MaestroUnidades unidades, PreciosDeCompra precios, IContextoEmpresa contexto, IReloj reloj, MonedasDeDocumento monedas)
     {
+        _monedas = monedas;
         _productos = productos;
         _unidades = unidades;
         _precios = precios;
@@ -51,7 +54,9 @@ public sealed class ConsultarPrecioCompra
         _reloj = reloj;
     }
 
-    public async Task<Resultado<PropuestaCompraDto>> EjecutarAsync(Guid empresaId, Guid productoId, Guid? proveedorId, string? unidad, decimal? cantidad, DateOnly? fecha, CancellationToken ct = default)
+    /// <param name="moneda">En la que se quiere el precio. Sin divisa, en euros.</param>
+    public async Task<Resultado<PropuestaCompraDto>> EjecutarAsync(Guid empresaId, Guid productoId, Guid? proveedorId, string? unidad, decimal? cantidad, DateOnly? fecha, MonedaPedida? moneda = null,
+        CancellationToken ct = default)
     {
         if (await _productos.ObtenerAsync(productoId, ct).ConfigureAwait(false) is not { } articulo)
         {
@@ -59,10 +64,15 @@ public sealed class ConsultarPrecioCompra
         }
 
         var suya = await UnidadesDePedido.ResolverAsync(_unidades, _contexto.GrupoId, articulo, unidad, ct).ConfigureAwait(false);
-        return suya.EsFallo
-            ? Resultado.Fallo<PropuestaCompraDto>(suya.Error)
-            : Resultado.Ok(await _precios.ProponerAsync(empresaId, articulo, proveedorId, suya.Valor, cantidad ?? 0m,
-                fecha ?? _reloj.Hoy, ct).ConfigureAwait(false));
+        if (suya.EsFallo)
+        {
+            return Resultado.Fallo<PropuestaCompraDto>(suya.Error);
+        }
+
+        var dia = fecha ?? _reloj.Hoy;
+        var en = await _monedas.ParaCalcularAsync(empresaId, moneda?.Divisa, moneda?.Cambio, dia, ct).ConfigureAwait(false);
+        return en.EsFallo ? Resultado.Fallo<PropuestaCompraDto>(en.Error)
+            : Resultado.Ok(await _precios.ProponerAsync(empresaId, articulo, proveedorId, suya.Valor, cantidad ?? 0m, dia, en.Valor, ct).ConfigureAwait(false));
     }
 }
 
@@ -98,7 +108,7 @@ public sealed class PreciosAlRecibirPedido
         var actualizar = await AjusteAsync(empresaId, CatalogoAjustes.ComprasPrecioProveedorAlRecibir, ct).ConfigureAwait(false);
         var pendientes = pedido.Lineas.Where(l => l.PendienteRecibir > 0m).Select(l => (Linea: l, Recibido: l.PendienteRecibir));
         return Resultado.Ok(new CambiosPrecioPedidoDto(actualizar, pedido.ProveedorId is { } proveedor
-            ? await _precios.CambiosAsync(proveedor, pedido.Fecha, Compradas(pendientes), ct).ConfigureAwait(false)
+            ? await _precios.CambiosAsync(proveedor, pedido.Fecha, Compradas(pendientes), pedido.Moneda, ct).ConfigureAwait(false)
             : []));
     }
 
@@ -121,7 +131,7 @@ public sealed class PreciosAlRecibirPedido
         var cambiar = new PreciosAlRecibir(
             actualizar ?? await AjusteAsync(empresaId, CatalogoAjustes.ComprasPrecioProveedorAlRecibir, ct).ConfigureAwait(false),
             actualizar is not false && await AjusteAsync(empresaId, CatalogoAjustes.ComprasCosteFichaAlRecibir, ct).ConfigureAwait(false));
-        await _precios.RegistrarRecepcionAsync(proveedor, pedido.Fecha, albaran.Fecha, $"Albarán {albaran.NumeroCompleto}", lineas, cambiar, ct).ConfigureAwait(false);
+        await _precios.RegistrarRecepcionAsync(proveedor, pedido.Fecha, albaran.Fecha, $"Albarán {albaran.NumeroCompleto}", lineas, cambiar, pedido.Moneda, ct).ConfigureAwait(false);
     }
 
     private async Task<bool> AjusteAsync(Guid empresaId, string clave, CancellationToken ct) =>

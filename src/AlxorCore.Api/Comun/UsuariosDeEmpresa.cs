@@ -1,6 +1,8 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Identidad.Aplicacion.Puertos;
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 

@@ -875,6 +875,25 @@ def main():
     paso(f"presupuesto {presupuesto['numeroCompleto']} a Talleres Ebro, con sus precios")
     oferta = llamar("POST", "/presupuestos", {"clienteId": clientes[3], "diasValidez": 30, "lineas": [{"productoId": productos["TARRINA"], "cantidad": 5000}, {"productoId": film, "cantidad": 2}]})
     paso(f"presupuesto {oferta['numeroCompleto']} a Bar La Plaza: avisa del impuesto del plástico que se añadirá en la factura")
+    # Pedidos de compra: uno que debía haber llegado, repartido entre el almacén y la tienda; otro en dólares a un proveedor de Estados Unidos, enviado
+    # y cambiado después; y otro servido en parte, con lo que no va a llegar cerrado.
+    print("Pedidos de compra")
+    def pedir(datos, via=None, a=None):
+        p = llamar("POST", "/compras/pedidos", {"confirmar": True, **datos})
+        if via:
+            llamar("POST", f"/compras/pedidos/{p['id']}/marcar-enviado", {"via": via, "destinatario": a})
+        return p
+    en_tienda = pedir({"proveedorId": proveedores["papeleria"], "fecha": (HOY - timedelta(days=9)).isoformat(), "fechaPrevista": (HOY - timedelta(days=2)).isoformat(), "almacenId": general,
+                       "referencia": "PRES-0448", "atencionDe": "Rosa Climent", "lineas": [{"productoId": papel, "cantidad": 20}, {"productoId": papel, "cantidad": 3, "almacenId": tienda}]}, "Email", "pedidos@papeleriaturia.example")
+    boston = llamar("POST", "/proveedores", {"nombre": "Boston Packaging Inc", "pais": "US", "poblacion": "Boston", "provincia": "Massachusetts", "calle": "88 Harbor Street", "codigoPostal": "02110",
+                                             "divisa": "USD", "idioma": "en", "regimenIva": "Importacion", "incoterm": "FOB", "plazoEntregaDias": 30})["id"]
+    en_dolares = pedir({"proveedorId": boston, "referencia": "Q-3381", "notasInternas": "Recogerá el transitario en Boston.", "lineas": [
+        {"descripcion": "Precintadora semiautomática CS-50", "cantidad": 2, "precioUnitario": 1480}, {"descripcion": "Rodillo de recambio", "cantidad": 12, "precioUnitario": 38.5, "descuento": 5}]}, "Web", "orders.bostonpackaging.example")
+    llamar("PUT", f"/compras/pedidos/{en_dolares['id']}", {"fechaPrevista": (HOY + timedelta(days=45)).isoformat()})
+    estantes = pedir({"proveedorTexto": "Metálicas del Júcar", "fecha": (HOY - timedelta(days=5)).isoformat(), "lineas": [{"descripcion": "Estantería metálica 200 × 100 × 40", "cantidad": 10, "precioUnitario": 64, "codigoIva": "IVA21"}]}, "Telefono", "Ramón")
+    llamar("POST", f"/compras/pedidos/{estantes['id']}/recibir", {"referencia": "A-1190", "lineas": [{"lineaPedidoId": estantes["lineas"][0]["id"], "cantidad": 8}]})
+    llamar("POST", f"/compras/pedidos/{estantes['id']}/cerrar-pendiente", {"motivo": "Modelo descatalogado"})
+    paso(f"{en_tienda['numeroCompleto']} de papel con entrega vencida, {en_dolares['numeroCompleto']} en dólares y {estantes['numeroCompleto']} servido en parte, con el resto cerrado")
     # Impuesto de los envases de plástico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
     # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aquí y vendidas fuera (A22).
     print("Impuesto de los envases de plástico")

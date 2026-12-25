@@ -1168,6 +1168,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("descuento_pronto_pago");
 
+                    b.Property<string>("Divisa")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("divisa");
+
                     b.Property<string>("Email")
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)")
@@ -1198,6 +1203,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
+
+                    b.Property<string>("Idioma")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("idioma");
 
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)

@@ -77,12 +77,6 @@ public enum DocumentoCompensacion
     Devolucion = 4,
 }
 
-/// <summary>Quién hace algo. El nombre se guarda como era entonces.</summary>
-public sealed record Autor(Guid? Id, string Nombre)
-{
-    public const int LongitudMaximaNombre = 160;
-}
-
 /// <summary>Los datos de una línea nueva: qué se reclama, de dónde salió y a qué precio se vendió.</summary>
 /// <param name="AlbaranId">El albarán con el que se entregó. Null si va directamente en una factura o un ticket.</param>
 /// <param name="Mercancia">Es mercancía: se puede reponer o devolver. Un servicio o unos portes, no.</param>

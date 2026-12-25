@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Aplicacion;
 using Microsoft.AspNetCore.DataProtection;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json.Serialization;
@@ -79,7 +80,7 @@ builder.Services.AgregarModuloAnalitica(builder.Configuration);
 // que solo registraba en el log; debe registrarse tras los módulos para ser el resuelto.
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IPublicadorEventos, AlxorCore.Api.Comun.PublicadorEventosIntegraciones>();
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IComprobadorUso, AlxorCore.Api.Comun.ComprobadorUso>();
-builder.Services.AddScoped<AlxorCore.Facturacion.Aplicacion.IUsuariosDeEmpresa, AlxorCore.Api.Comun.UsuariosDeEmpresa>();
+builder.Services.AddScoped<IUsuariosDeEmpresa, AlxorCore.Api.Comun.UsuariosDeEmpresa>();
 builder.Services.AddScoped<AlxorCore.Facturacion.Aplicacion.IEnvioFacturas, AlxorCore.Api.Comun.EnvioFacturas>();
 builder.Services.AddScoped<AlxorCore.Documentos.Disenos.ICamposPropios, AlxorCore.Api.Comun.CamposPropiosDeImpresos>();
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IReferenciasCondicionesTercero, AlxorCore.Api.Comun.ReferenciasCondicionesTercero>();

@@ -18,7 +18,7 @@ public sealed record ProveedorDto(
     int? PlazoEntregaDias = null, decimal? PedidoMinimo = null, string? ObservacionesDocumentos = null, string? Observaciones = null,
     RegimenIvaProveedor RegimenIva = RegimenIvaProveedor.General, string? CodigoIvaDefecto = null, bool CriterioCaja = false, bool ExcluirModelo347 = false,
     TipoAcreedor? TipoAcreedor = null, DateTimeOffset? FechaBaja = null, Guid? AgricultorId = null, string? AgricultorNombre = null,
-    DateOnly? AutofacturacionDesde = null)
+    DateOnly? AutofacturacionDesde = null, string? Divisa = null, string? Idioma = null)
 {
     /// <summary>
     /// Vista del proveedor; <paramref name="iban"/> es el de su cuenta predeterminada para pagos (está en el sujeto) y
@@ -32,7 +32,7 @@ public sealed record ProveedorDto(
         p.ClaveRetencion, p.NombreComercial, p.CreadoEn, p.ActualizadoEn,
         p.DescuentoProntoPago, p.Portes, p.Incoterm, p.TransportistaHabitualId, p.PlazoEntregaDias, p.PedidoMinimo, p.ObservacionesDocumentos, p.Observaciones,
         p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347, p.TipoAcreedor, p.FechaBaja, agricultor?.Id, agricultor?.Nombre,
-        agricultor is { Regimen: RegimenAgricultor.General } ? agricultor.AutofacturacionDesde : null);
+        agricultor is { Regimen: RegimenAgricultor.General } ? agricultor.AutofacturacionDesde : null, p.Divisa, p.Idioma);
 }
 
 /// <summary>Repositorio de proveedores (escritura).</summary>
@@ -116,7 +116,9 @@ public sealed record DatosProveedor(
     string? CodigoIvaDefecto = null,
     bool CriterioCaja = false,
     bool ExcluirModelo347 = false,
-    TipoAcreedor? TipoAcreedor = null);
+    TipoAcreedor? TipoAcreedor = null,
+    string? Divisa = null,
+    string? Idioma = null);
 
 /// <summary>
 /// Condiciones de compra, notas y datos fiscales de la ficha (T5a), comunes al alta y a la edición. El IVA por
@@ -130,6 +132,11 @@ internal static class CondicionesProveedor
         if (compra.EsFallo)
         {
             return compra;
+        }
+
+        if (proveedor.EstablecerDivisaEIdioma(datos.Divisa, datos.Idioma) is { EsFallo: true } moneda)
+        {
+            return moneda;
         }
 
         proveedor.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);

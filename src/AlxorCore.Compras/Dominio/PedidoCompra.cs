@@ -28,94 +28,33 @@ public enum EstadoPedido
     PendienteAprobacion = 6,
 }
 
-/// <summary>
-/// Línea de un pedido de compra al crearlo: cantidad y precio van en <paramref name="Unidad"/>, que contiene <paramref name="Factor"/>
-/// unidades base. El segundo descuento se aplica a lo que queda tras el primero.
-/// </summary>
-public sealed record DatosLineaPedidoCompra(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, string? Unidad = null, decimal Factor = 1m,
-    decimal Descuento = 0m, decimal Descuento2 = 0m, string? ReferenciaProveedor = null);
-
-/// <summary>Línea de un pedido de compra, con seguimiento de lo recibido y lo facturado.</summary>
-public sealed class LineaPedido
+/// <summary>Por dónde se le ha hecho llegar un pedido al proveedor.</summary>
+public enum ViaEnvioPedido
 {
-    private LineaPedido() { Descripcion = null!; }
+    Email = 1,
+    Telefono = 2,
+    WhatsApp = 3,
 
-    internal LineaPedido(int orden, DatosLineaPedidoCompra datos)
-    {
-        Id = Guid.NewGuid();
-        Orden = orden;
-        ProductoId = datos.ProductoId;
-        ReferenciaProveedor = string.IsNullOrWhiteSpace(datos.ReferenciaProveedor) ? null : datos.ReferenciaProveedor.Trim();
-        Descripcion = datos.Descripcion.Trim();
-        Cantidad = datos.Cantidad;
-        Unidad = string.IsNullOrWhiteSpace(datos.Unidad) ? null : datos.Unidad.Trim();
-        FactorUnidad = datos.Factor;
-        PrecioUnitario = Math.Round(datos.Precio, PedidoCompra.DecimalesPrecio, MidpointRounding.AwayFromZero);
-        Descuento = Redondeo.Dos(datos.Descuento);
-        Descuento2 = Redondeo.Dos(datos.Descuento2);
-    }
+    /// <summary>Se ha hecho en su tienda o en su portal.</summary>
+    Web = 4,
 
-    public Guid Id { get; private set; }
-
-    /// <summary>Puesto de la línea en el documento (1, 2, 3…): el orden en que se escribió.</summary>
-    public int Orden { get; private set; }
-
-    /// <summary>Artículo del catálogo (opcional; permite la entrada automática en inventario).</summary>
-    public Guid? ProductoId { get; private set; }
-
-    /// <summary>Código con el que el proveedor conoce el artículo.</summary>
-    public string? ReferenciaProveedor { get; private set; }
-
-    public string Descripcion { get; private set; }
-
-    /// <summary>Cantidad pedida, en <see cref="Unidad"/> (3 cajas).</summary>
-    public decimal Cantidad { get; private set; }
-
-    /// <summary>Unidad en la que se pide y se factura (la de compra del artículo u otra de las suyas). Null = sin indicar.</summary>
-    public string? Unidad { get; private set; }
-
-    /// <summary>
-    /// Unidades base del artículo que hay en una <see cref="Unidad"/>, tal como era al hacer el pedido: si después cambia
-    /// el envase en la ficha, lo que se reciba de este pedido entra con el que se pidió.
-    /// </summary>
-    public decimal FactorUnidad { get; private set; } = 1m;
-
-    /// <summary>Precio de una <see cref="Unidad"/>, antes de los descuentos.</summary>
-    public decimal PrecioUnitario { get; private set; }
-
-    /// <summary>Descuento en %.</summary>
-    public decimal Descuento { get; private set; }
-
-    /// <summary>Segundo descuento en %, sobre lo que queda tras el primero (40 + 5).</summary>
-    public decimal Descuento2 { get; private set; }
-
-    /// <summary>Lo que cuesta una <see cref="Unidad"/> con los descuentos, sin redondear.</summary>
-    public decimal PrecioNeto => PrecioUnitario * (1m - (Descuento / 100m)) * (1m - (Descuento2 / 100m));
-
-    public decimal CantidadRecibida { get; private set; }
-
-    public decimal CantidadFacturada { get; private set; }
-
-    public decimal Importe => ImporteDe(Cantidad);
-
-    public decimal PendienteRecibir => Cantidad - CantidadRecibida;
-
-    /// <summary>Lo que falta por facturar de la línea (pedido − facturado).</summary>
-    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada);
-
-    /// <summary>Lo que valen, con los descuentos, <paramref name="cantidad"/> unidades de la línea.</summary>
-    public decimal ImporteDe(decimal cantidad) => Redondeo.Dos(cantidad * PrecioNeto);
-
-    internal void Recibir(decimal cantidad) => CantidadRecibida = Math.Round(CantidadRecibida + cantidad, 3, MidpointRounding.AwayFromZero);
-
-    internal void Facturar(decimal cantidad) => CantidadFacturada = Math.Round(CantidadFacturada + cantidad, 3, MidpointRounding.AwayFromZero);
-
-    internal void Desfacturar(decimal cantidad) => CantidadFacturada = Math.Max(0m, Math.Round(CantidadFacturada - cantidad, 3, MidpointRounding.AwayFromZero));
+    /// <summary>Se le ha dado a su comercial.</summary>
+    Comercial = 5,
+    Otra = 6,
 }
+
+/// <summary>El proveedor tal como era al hacerle el pedido.</summary>
+/// <param name="Domicilio">En líneas, como se imprime.</param>
+public sealed record ProveedorDelPedido(string? Nif, string? Domicilio);
+
+/// <summary>Quién lo compra, a quién se dirige y cómo lo llama el proveedor.</summary>
+/// <param name="AtencionDe">La persona del proveedor.</param>
+/// <param name="Referencia">El número de su oferta o de su pedido.</param>
+public sealed record GestionDelPedido(Guid? CompradorId, string? CompradorNombre, string? AtencionDe, string? Referencia);
 
 /// <summary>
 /// Lo que un pedido de compra abierto tiene pendiente, sin IVA: lo <b>recibido sin facturar</b>, lo que falta
-/// por <b>recibir</b> y lo que falta por <b>facturar</b> (que incluye lo recibido sin facturar).
+/// por <b>recibir</b> y lo que falta por <b>facturar</b> (que incluye lo recibido sin facturar). Siempre en euros.
 /// </summary>
 public sealed record PendienteCompraPedido(decimal RecibidoSinFacturar, decimal PendienteRecibir, decimal PendienteFacturar)
 {
@@ -164,9 +103,9 @@ public sealed class FacturacionPedidoCompra
 
 /// <summary>
 /// Pedido de compra a un proveedor. Se confirma, se va recibiendo (albaranes) y finalmente se
-/// factura. Congela el nombre del proveedor. Segundo eslabón de la cadena de compras.
+/// factura. Congela el nombre del proveedor. Segundo eslabón de la cadena de compras. Sus importes van en su moneda.
 /// </summary>
-public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
+public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 {
     public const int LongitudMaximaUnidad = 20;
     public const int LongitudMaximaReferencia = 60;
@@ -177,6 +116,14 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public const int DecimalesPrecio = 6;
     public const int LongitudMaximaTexto = 200;
+    public const int LongitudMaximaDomicilio = 400;
+    public const int LongitudMaximaDireccionEntrega = 300;
+
+    /// <summary>De la referencia que da el proveedor al pedido entero.</summary>
+    public const int LongitudMaximaReferenciaPedido = 60;
+    public const int LongitudMaximaPersona = 120;
+    public const int LongitudMaximaMotivo = 200;
+    public const int LongitudMaximaDestinatarios = 300;
     private readonly List<LineaPedido> _lineas = new();
     private readonly List<FacturacionPedidoCompra> _facturaciones = new();
 
@@ -213,7 +160,10 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
     public string? Serie { get; private set; }
 
     /// <summary>Número mostrable: con prefijo de serie si lo hay, o el número correlativo a secas.</summary>
-    public string NumeroCompleto => Serie is { Length: > 0 } ? $"{Serie}{Ejercicio}/{Numero:D5}" : Numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string NumeroCompleto => NumeroDe(Serie, Ejercicio, Numero);
+
+    public static string NumeroDe(string? serie, int ejercicio, int numero) =>
+        serie is { Length: > 0 } ? $"{serie}{ejercicio}/{numero:D5}" : numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public Guid? SolicitudOrigenId { get; private set; }
 
@@ -223,9 +173,63 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
 
     // ----------------------------------------------------------------- Cabecera de gestión
     // El pedido de compra es el origen del ciclo de aprovisionamiento: lleva la cabecera logística que
-    // el albarán de recepción (y la factura de compra) heredan si no se indica otra cosa. Son
-    // dimensiones informativas: no alteran importes ni stock.
+    // el albarán de recepción (y la factura de compra) heredan si no se indica otra cosa.
     public const int LongitudMaximaObservaciones = 1000;
+
+    /// <summary>NIF del proveedor al hacer el pedido. Null en los anteriores a que se guardara.</summary>
+    public string? ProveedorNif { get; private set; }
+
+    /// <summary>Domicilio del proveedor al hacer el pedido, en líneas.</summary>
+    public string? ProveedorDomicilio { get; private set; }
+
+    /// <summary>Cuándo se espera la mercancía. Null = sin fecha.</summary>
+    public DateOnly? FechaPrevista { get; private set; }
+
+    /// <summary>A dónde se ha de llevar, si no es al almacén.</summary>
+    public string? DireccionEntrega { get; private set; }
+
+    /// <summary>Quién lo compra: un usuario de la empresa.</summary>
+    public Guid? CompradorId { get; private set; }
+
+    public string? CompradorNombre { get; private set; }
+
+    /// <summary>A qué persona del proveedor se dirige.</summary>
+    public string? AtencionDe { get; private set; }
+
+    /// <summary>El número de la oferta o del pedido en el proveedor.</summary>
+    public string? Referencia { get; private set; }
+
+    /// <summary>Cómo se paga este pedido. Null = como diga la ficha del proveedor.</summary>
+    public Guid? FormaPagoId { get; private set; }
+
+    public string? FormaPagoNombre { get; private set; }
+
+    /// <summary>Notas que no salen de la empresa.</summary>
+    public string? NotasInternas { get; private set; }
+
+    public string Divisa { get; private set; } = DivisasConocidas.Euro;
+
+    /// <summary>Euros que vale una unidad de la divisa.</summary>
+    public decimal Cambio { get; private set; } = 1m;
+
+    /// <summary>El cambio se ha acordado con el proveedor: es también el de lo que se reciba y se facture de este pedido.</summary>
+    public bool CambioPactado { get; private set; }
+
+    public MonedaDocumento Moneda => new(Divisa, Cambio, CambioPactado);
+
+    /// <summary>Cuándo se le mandó al proveedor la última vez. Null = no se le ha mandado.</summary>
+    public DateTimeOffset? EnviadoEn { get; private set; }
+
+    /// <summary>A qué direcciones o a quién.</summary>
+    public string? EnviadoA { get; private set; }
+
+    public ViaEnvioPedido? EnviadoPor { get; private set; }
+
+    /// <summary>Cuándo cambió por última vez algo de lo que ve el proveedor.</summary>
+    public DateTimeOffset? ModificadoEn { get; private set; }
+
+    /// <summary>El proveedor tiene un pedido que ya no es este: ha cambiado desde que se le mandó.</summary>
+    public bool CambiadoTrasEnviar => EnviadoEn is { } envio && ModificadoEn > envio;
 
     /// <summary>Almacén previsto de entrada de la mercancía. Null = sin almacén.</summary>
     public Guid? AlmacenId { get; private set; }
@@ -290,9 +294,123 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
     public void EstablecerCentroCoste(Guid? centroCosteId) =>
         CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
 
-    /// <summary>Fija las observaciones del pedido (se recortan a su longitud máxima).</summary>
-    public void EstablecerObservaciones(string? observaciones) =>
-        Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
+    /// <summary>Pone las observaciones, que se imprimen, y las notas internas, que no.</summary>
+    public Resultado EstablecerNotas(string? observaciones, string? internas)
+    {
+        if (NoCabe(observaciones, LongitudMaximaObservaciones, "Las observaciones no pueden") is { } observadas)
+        {
+            return Resultado.Fallo(observadas);
+        }
+
+        if (NoCabe(internas, LongitudMaximaObservaciones, "Las notas internas no pueden") is { } notas)
+        {
+            return Resultado.Fallo(notas);
+        }
+
+        (Observaciones, NotasInternas) = (Limpio(observaciones), Limpio(internas));
+        return Resultado.Ok();
+    }
+
+    /// <summary>Fija quién era el proveedor: su NIF y su domicilio de hoy no cambian los del pedido.</summary>
+    public void EstablecerProveedor(ProveedorDelPedido proveedor)
+    {
+        ArgumentNullException.ThrowIfNull(proveedor);
+        (ProveedorNif, ProveedorDomicilio) = (Recortar(proveedor.Nif, 20), Recortar(proveedor.Domicilio, LongitudMaximaDomicilio));
+    }
+
+    /// <summary>Dice cuándo se espera y a dónde se ha de llevar. Sin dirección, al almacén.</summary>
+    public Resultado EstablecerEntrega(DateOnly? fechaPrevista, string? direccion)
+    {
+        if (NoCabe(direccion, LongitudMaximaDireccionEntrega, "La dirección de entrega no puede") is { } larga)
+        {
+            return Resultado.Fallo(larga);
+        }
+
+        if (fechaPrevista < Fecha)
+        {
+            return Resultado.Fallo(Error.Validacion("pedido.entrega_anterior", "La fecha de entrega no puede ser anterior a la del pedido."));
+        }
+
+        (FechaPrevista, DireccionEntrega) = (fechaPrevista, Limpio(direccion));
+        return Resultado.Ok();
+    }
+
+    public Resultado EstablecerGestion(GestionDelPedido gestion)
+    {
+        ArgumentNullException.ThrowIfNull(gestion);
+        if (NoCabe(gestion.AtencionDe, LongitudMaximaPersona, "El nombre del contacto no puede") is { } persona)
+        {
+            return Resultado.Fallo(persona);
+        }
+
+        if (NoCabe(gestion.Referencia, LongitudMaximaReferenciaPedido, "La referencia del proveedor no puede") is { } referencia)
+        {
+            return Resultado.Fallo(referencia);
+        }
+
+        (CompradorId, CompradorNombre) = gestion.CompradorId is { } c && c != Guid.Empty ? ((Guid?)c, Recortar(gestion.CompradorNombre, Autor.LongitudMaximaNombre)) : (null, null);
+        (AtencionDe, Referencia) = (Limpio(gestion.AtencionDe), Limpio(gestion.Referencia));
+        return Resultado.Ok();
+    }
+
+    /// <summary>Fija cómo se paga este pedido. Null/vacío = como diga la ficha del proveedor.</summary>
+    public void EstablecerFormaPago(Guid? formaPagoId, string? nombre) =>
+        (FormaPagoId, FormaPagoNombre) = formaPagoId is { } f && f != Guid.Empty ? ((Guid?)f, Recortar(nombre, LongitudMaximaTexto)) : (null, null);
+
+    /// <summary>Dice en qué moneda está. Sus importes ya han de estar en ella. Con algo recibido o facturado ya no pasa a otra ni cambia de tipo.</summary>
+    public Resultado EstablecerMoneda(MonedaDocumento moneda)
+    {
+        ArgumentNullException.ThrowIfNull(moneda);
+        if (moneda == Moneda)
+        {
+            return Resultado.Ok();
+        }
+
+        if (ConMovimiento)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.divisa_con_recepciones", $"El pedido {NumeroCompleto} ya tiene recepciones o facturas en {Divisa}: no se pueden cambiar su divisa ni su cambio."));
+        }
+
+        (Divisa, Cambio, CambioPactado) = moneda;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Anota que se le ha mandado al proveedor.</summary>
+    public Resultado MarcarEnviado(ViaEnvioPedido via, string? destinatarios, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado is EstadoPedido.Borrador or EstadoPedido.PendienteAprobacion or EstadoPedido.Cancelado)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.sin_confirmar", Estado is EstadoPedido.Cancelado ? "El pedido está cancelado."
+                : Estado is EstadoPedido.Borrador ? "Confirma el pedido antes de enviarlo." : "El pedido está pendiente de aprobación: todavía no se puede enviar."));
+        }
+
+        (EnviadoEn, EnviadoA, EnviadoPor) = (reloj.AhoraUtc, Recortar(destinatarios, LongitudMaximaDestinatarios), via);
+        return Resultado.Ok();
+    }
+
+    /// <summary>Lo que se marcó como enviado no se había enviado.</summary>
+    public void DesmarcarEnviado() => (EnviadoEn, EnviadoA, EnviadoPor) = (null, null, null);
+
+    /// <summary>Todo lo que ve el proveedor, en un texto: si no cambia, no hay que volver a mandárselo.</summary>
+    public string LoQueVeElProveedor() => string.Join('\u001f', new object?[]
+    {
+        Fecha, FechaPrevista, DireccionEntrega, AlmacenNombre, AtencionDe, Referencia, FormaPagoNombre, Observaciones, Divisa, Incoterm, TransportistaNombre, Portes,
+    }.Concat(Lineas.SelectMany(l => new object?[]
+    {
+        l.ProductoId, l.ReferenciaProveedor, l.Descripcion, l.CantidadEnPie, l.Unidad, l.PrecioUnitario, l.Descuento, l.Descuento2, l.CodigoIva, l.AlmacenNombre, l.FechaPrevista,
+    })).Select(v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)));
+
+    public void AnotarCambio(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        ModificadoEn = reloj.AhoraUtc;
+    }
+
+    private static Error? NoCabe(string? texto, int maximo, string que) =>
+        texto?.Trim().Length > maximo ? Error.Validacion("pedido.texto_largo", $"{que} pasar de {maximo} caracteres.") : null;
+
+    private static string? Limpio(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
 
     private static string? Recortar(string? valor, int max)
     {
@@ -313,16 +431,52 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
     /// <summary>Gastos (facturas de compra) generados desde el pedido, sin repetir y en orden.</summary>
     public IReadOnlyList<Guid> GastoIds => _facturaciones.OrderBy(f => f.Orden).Select(f => f.GastoId).Distinct().ToList();
 
+    /// <summary>Lo que suman las líneas, sin lo que se ha cerrado ni IVA y en su moneda.</summary>
     public decimal Total => Redondeo.Dos(_lineas.Sum(l => l.Importe));
 
-    /// <summary>Todas las líneas se han recibido por completo.</summary>
-    public bool RecibidoCompleto => _lineas.Count > 0 && _lineas.All(l => l.CantidadRecibida >= l.Cantidad);
+    /// <summary>Lo mismo en euros: con lo que se mide si necesita aprobación.</summary>
+    public decimal TotalEnEuros => Moneda.AEuros(Total);
+
+    /// <summary>No queda nada por recibir: todo ha entrado o se ha cerrado.</summary>
+    public bool RecibidoCompleto => _lineas.Count > 0 && _lineas.All(l => l.PendienteRecibir <= 0m);
+
+    /// <summary>¿Se ha recibido, facturado o cerrado algo? Entonces su fecha y su moneda ya no cambian.</summary>
+    public bool ConMovimiento => _lineas.Any(l => l.ConMovimiento);
+
+    public bool HayRecepciones => _lineas.Any(l => l.CantidadRecibida > 0m);
+
+    /// <summary>Está en firme y falta por recibir algo de esa línea. Si ya se ha facturado del todo, solo se esperan los artículos: un servicio no llega.</summary>
+    public bool SeEspera(LineaPedido linea)
+    {
+        ArgumentNullException.ThrowIfNull(linea);
+        return linea.PendienteRecibir > 0m && (Estado is EstadoPedido.Confirmado or EstadoPedido.Recibido || (Estado is EstadoPedido.Facturado && linea.ProductoId is not null));
+    }
+
+    public const string RecibidoParcial = "RecibidoParcial";
+    public const string FacturadoParcial = "FacturadoParcial";
+
+    /// <summary>En qué está. Como <see cref="Estado"/>, pero «Recibido» solo lo es del todo: a medias dice si se ha recibido o facturado una parte.</summary>
+    public string Situacion => Estado is not EstadoPedido.Recibido || RecibidoCompleto ? Estado.ToString() : HayRecepciones ? RecibidoParcial : FacturadoParcial;
+
+    /// <summary>El día en que se espera una línea: el suyo o el del pedido.</summary>
+    public DateOnly? FechaPrevistaDe(LineaPedido linea)
+    {
+        ArgumentNullException.ThrowIfNull(linea);
+        return linea.FechaPrevista ?? FechaPrevista;
+    }
+
+    /// <summary>El almacén en el que ha de entrar una línea: el suyo o el del pedido.</summary>
+    public Guid? AlmacenDe(LineaPedido linea)
+    {
+        ArgumentNullException.ThrowIfNull(linea);
+        return linea.AlmacenId ?? AlmacenId;
+    }
 
     /// <summary>Si el pedido sigue abierto con el proveedor: confirmado, en curso o pendiente de aprobación.</summary>
     public bool EstaAbierto => Estado is EstadoPedido.Confirmado or EstadoPedido.Recibido or EstadoPedido.PendienteAprobacion;
 
     /// <summary>
-    /// Lo que el pedido tiene pendiente, sin IVA y a su precio: de cada línea, lo recibido y aún sin facturar,
+    /// Lo que el pedido tiene pendiente, sin IVA, a su precio y en euros: de cada línea, lo recibido y aún sin facturar,
     /// lo que falta por recibir y lo que falta por facturar. Vacío si el pedido no está abierto.
     /// </summary>
     public PendienteCompraPedido Pendiente()
@@ -336,15 +490,15 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
         foreach (var l in _lineas.Where(l => l.Cantidad > 0m))
         {
             recibido += l.ImporteDe(RecibidoSinFacturar(l));
-            porRecibir += l.ImporteDe(Math.Max(0m, l.PendienteRecibir));
+            porRecibir += l.ImporteDe(l.PendienteRecibir);
             porFacturar += l.ImporteDe(l.PendienteFacturar);
         }
 
-        return new PendienteCompraPedido(Redondeo.Dos(recibido), Redondeo.Dos(porRecibir), Redondeo.Dos(porFacturar));
+        return new PendienteCompraPedido(Moneda.AEuros(recibido), Moneda.AEuros(porRecibir), Moneda.AEuros(porFacturar));
     }
 
     /// <summary>
-    /// Lo recibido con cada albarán y aún sin facturar, sin IVA. Solo en los pedidos abiertos. De cada línea, lo
+    /// Lo recibido con cada albarán y aún sin facturar, sin IVA y en euros. Solo en los pedidos abiertos. De cada línea, lo
     /// recibido sin facturar se atribuye a sus albaranes más recientes (ver <see cref="RepartoPendienteAlbaranes"/>).
     /// </summary>
     public IReadOnlyDictionary<Guid, decimal> PendienteAlbaranes(IEnumerable<AlbaranReparto> albaranes)
@@ -372,7 +526,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
             var importe = cantidades.Sum(c => lineas[c.Key].ImporteDe(c.Value));
             if (importe != 0m)
             {
-                resultado[albaranId] = Redondeo.Dos(importe);
+                resultado[albaranId] = Moneda.AEuros(importe);
             }
         }
 
@@ -404,39 +558,166 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.sin_lineas", "El pedido necesita al menos una línea."));
         }
 
-        foreach (var l in lineas)
+        if (lineas.Select(l => l.NoValida()).FirstOrDefault(e => e is not null) is { } noVale)
         {
-            if (string.IsNullOrWhiteSpace(l.Descripcion))
-            {
-                return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.descripcion_vacia", "Cada línea necesita una descripción."));
-            }
-
-            if (l.Cantidad <= 0m || l.Precio < 0m)
-            {
-                return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.linea_invalida", "Cantidad > 0 y precio ≥ 0."));
-            }
-
-            if (l.Descuento is < 0m or > 100m || l.Descuento2 is < 0m or > 100m)
-            {
-                return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.descuento_no_valido", $"Los descuentos de «{l.Descripcion}» van de 0 a 100."));
-            }
-
-            if (l.ReferenciaProveedor?.Trim().Length > LongitudMaximaReferencia)
-            {
-                return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.referencia_larga",
-                    $"La referencia del proveedor en «{l.Descripcion}» no puede tener más de {LongitudMaximaReferencia} caracteres."));
-            }
-
-            if (l.Factor <= 0m || l.Unidad is { Length: > LongitudMaximaUnidad })
-            {
-                return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.unidad_invalida", $"La unidad de «{l.Descripcion}» no es válida."));
-            }
+            return Resultado.Fallo<PedidoCompra>(noVale);
         }
 
         var pedido = new PedidoCompra(Guid.NewGuid(), empresaId, proveedorId, proveedorTexto.Trim(), fecha, fecha.Year, numero, serie, solicitudOrigenId, reloj.AhoraUtc);
         pedido._lineas.AddRange(lineas.Select((l, i) => new LineaPedido(i + 1, l)));
 
         return Resultado.Ok(pedido);
+    }
+
+    /// <summary>Mientras no se haya facturado del todo se le puede cambiar todo menos lo que ya se ha recibido o facturado.</summary>
+    public Resultado PuedeCambiarse() => Estado switch
+    {
+        EstadoPedido.Cancelado => Resultado.Fallo(Error.Conflicto("pedido.cerrado", "El pedido está cancelado.")),
+        EstadoPedido.Facturado => Resultado.Fallo(Error.Conflicto("pedido.cerrado", "El pedido ya está facturado.")),
+        _ => Resultado.Ok(),
+    };
+
+    /// <summary>Cambia el día del pedido. Su número es de un año: no puede pasar a otro.</summary>
+    public Resultado CambiarFecha(DateOnly fecha)
+    {
+        if (fecha == Fecha)
+        {
+            return Resultado.Ok();
+        }
+
+        if (PuedeCambiarse() is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        if (fecha.Year != Ejercicio)
+        {
+            return Resultado.Fallo(Error.Validacion("pedido.otro_anio", $"El número {NumeroCompleto} es de {Ejercicio}: para otro año, cancélalo y crea uno nuevo."));
+        }
+
+        if (ConMovimiento)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.fecha_con_recepciones", "El pedido ya tiene recepciones o facturas: su fecha no se puede cambiar."));
+        }
+
+        Fecha = fecha;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Deja el pedido con esas líneas: las que no estén se quitan. De lo que ya se ha recibido, facturado o cerrado solo cambian el texto, el almacén, el día y
+    /// cuánto se pide, y no puede quedar por debajo de lo que ha entrado.
+    /// </summary>
+    public Resultado CambiarLineas(IReadOnlyList<DatosLineaPedidoCompra> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        if (PuedeCambiarse() is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        if (lineas.Count == 0)
+        {
+            return Resultado.Fallo(Error.Validacion("pedido.sin_lineas", "El pedido necesita al menos una línea: si no procede, cancélalo."));
+        }
+
+        var suyas = _lineas.ToDictionary(l => l.Id);
+        var siguen = lineas.Select(l => l.LineaId).OfType<Guid>().ToList();
+        if (siguen.Distinct().Count() != siguen.Count || siguen.Exists(id => !suyas.ContainsKey(id)))
+        {
+            return Resultado.Fallo(Error.Validacion("pedido.linea_desconocida", "Una de las líneas no es de este pedido."));
+        }
+
+        if (lineas.Select(l => l.NoValida() ?? (l.LineaId is { } id ? suyas[id].NoVaConLoRecibido(l) : null)).FirstOrDefault(e => e is not null) is { } noVale)
+        {
+            return Resultado.Fallo(noVale);
+        }
+
+        var fuera = _lineas.Where(l => !siguen.Contains(l.Id)).ToList();
+        if (fuera.Find(l => l.ConMovimiento) is { } recibida)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.linea_recibida",
+                $"«{recibida.Descripcion}» tiene cantidades recibidas o facturadas: no se puede eliminar. Si no se va a recibir más, cierra su pendiente."));
+        }
+
+        fuera.ForEach(l => _lineas.Remove(l));
+        for (var i = 0; i < lineas.Count; i++)
+        {
+            var l = lineas[i];
+            if (l.LineaId is { } sigue)
+            {
+                suyas[sigue].Cambiar(i + 1, l);
+            }
+            else
+            {
+                _lineas.Add(new LineaPedido(i + 1, l));
+            }
+        }
+
+        if (Estado is EstadoPedido.Confirmado or EstadoPedido.Recibido)
+        {
+            RecalcularEstado();
+        }
+
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Lo que falta por recibir de esas líneas ya no se recibe: ni se espera, ni se cuenta para reponer, ni se factura. Si del pedido no ha entrado ni se ha
+    /// facturado nada, lo que toca es cancelarlo.
+    /// </summary>
+    /// <param name="lineaIds">Null = todas las que tengan algo por recibir.</param>
+    public Resultado CerrarPendiente(IReadOnlyCollection<Guid>? lineaIds, string? motivo)
+    {
+        if (Estado is not (EstadoPedido.Confirmado or EstadoPedido.Recibido or EstadoPedido.Facturado))
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.estado", Estado is EstadoPedido.Cancelado ? "El pedido está cancelado." : "El pedido no está confirmado: elimina la línea y guárdalo."));
+        }
+
+        if (lineaIds?.All(id => _lineas.Exists(l => l.Id == id)) == false)
+        {
+            return Resultado.Fallo(Error.Validacion("pedido.linea_desconocida", "Una de las líneas no es de este pedido."));
+        }
+
+        if (NoCabe(motivo, LongitudMaximaMotivo, "El motivo no puede") is { } largo)
+        {
+            return Resultado.Fallo(largo);
+        }
+
+        var suyas = _lineas.Where(l => l.PendienteRecibir > 0m && lineaIds?.Contains(l.Id) != false).ToList();
+        if (suyas.Count == 0)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.nada_por_recibir", "No quedan cantidades pendientes de recibir."));
+        }
+
+        if (_lineas.TrueForAll(l => l.CantidadRecibida == 0m && l.CantidadFacturada == 0m && (l.PendienteRecibir == 0m || suyas.Contains(l))))
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.nada_recibido", "El pedido no tiene recepciones: si no se va a servir, cancélalo."));
+        }
+
+        suyas.ForEach(l => l.Cerrar(Limpio(motivo)));
+        RecalcularEstado();
+        return Resultado.Ok();
+    }
+
+    /// <summary>Lo que se cerró vuelve a esperarse.</summary>
+    /// <param name="lineaIds">Null = todas.</param>
+    public Resultado ReabrirPendiente(IReadOnlyCollection<Guid>? lineaIds)
+    {
+        if (Estado is EstadoPedido.Cancelado)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.cerrado", "El pedido está cancelado."));
+        }
+
+        var suyas = _lineas.Where(l => l.CantidadAnulada > 0m && lineaIds?.Contains(l.Id) != false).ToList();
+        if (suyas.Count == 0)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.nada_que_abrir", "Sin líneas con el pendiente cerrado."));
+        }
+
+        suyas.ForEach(l => l.Reabrir());
+        RecalcularEstado();
+        return Resultado.Ok();
     }
 
     public Resultado Confirmar()
@@ -451,14 +732,14 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>
-    /// Marca el pedido como pendiente de aprobación (al confirmarlo supera el umbral configurado). El
+    /// Marca el pedido como pendiente de aprobación (al confirmarlo, o al ampliar uno confirmado, supera el umbral configurado). El
     /// pedido queda retenido: no puede recibirse ni facturarse hasta que un aprobador lo valide.
     /// </summary>
     public Resultado MarcarPendienteAprobacion()
     {
-        if (Estado is not EstadoPedido.Borrador)
+        if (Estado is not (EstadoPedido.Borrador or EstadoPedido.Confirmado) || ConMovimiento)
         {
-            return Resultado.Fallo(Error.Conflicto("pedido.estado", "Solo se envía a aprobación un pedido en borrador."));
+            return Resultado.Fallo(Error.Conflicto("pedido.estado", "Solo se envía a aprobación un pedido sin recepciones ni facturas."));
         }
 
         Estado = EstadoPedido.PendienteAprobacion;
@@ -513,9 +794,12 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
                 return Resultado.Fallo(Error.Validacion("pedido.recepcion_invalida", "La cantidad recibida debe ser mayor que cero."));
             }
 
-            if (linea.CantidadRecibida + cantidad > linea.Cantidad)
+            // La misma línea puede venir repartida entre varios almacenes.
+            if (recepciones.Where(r => r.LineaId == lineaId).Sum(r => r.Cantidad) > linea.PendienteRecibir)
             {
-                return Resultado.Fallo(Error.Validacion("pedido.sobre_recepcion", $"No puedes recibir más de lo pedido en «{linea.Descripcion}»."));
+                return Resultado.Fallo(Error.Validacion("pedido.sobre_recepcion", linea.CantidadAnulada > 0m
+                    ? $"El pendiente de «{linea.Descripcion}» se cerró en el pedido {NumeroCompleto}: vuelve a abrirlo para recibir más."
+                    : $"No puedes recibir más de lo pedido en «{linea.Descripcion}»."));
             }
         }
 
@@ -627,7 +911,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
 
     private void RecalcularEstado()
     {
-        if (_lineas.All(l => l.CantidadFacturada >= l.Cantidad))
+        if (_lineas.All(l => l.PendienteFacturar <= 0m))
         {
             Estado = EstadoPedido.Facturado;
         }
@@ -641,11 +925,22 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
         }
     }
 
+    /// <summary>Lo deja sin efecto. Con algo recibido o facturado no: lo que se cierra es lo que falta por recibir.</summary>
     public Resultado Cancelar()
     {
+        if (Estado is EstadoPedido.Cancelado)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.cerrado", "El pedido ya está cancelado."));
+        }
+
         if (Estado is EstadoPedido.Facturado)
         {
             return Resultado.Fallo(Error.Conflicto("pedido.facturado", "No puedes cancelar un pedido facturado."));
+        }
+
+        if (_lineas.Exists(l => l.CantidadRecibida > 0m || l.CantidadFacturada > 0m))
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.con_recepciones", "El pedido tiene recepciones o facturas: cierra su pendiente en lugar de cancelarlo."));
         }
 
         Estado = EstadoPedido.Cancelado;

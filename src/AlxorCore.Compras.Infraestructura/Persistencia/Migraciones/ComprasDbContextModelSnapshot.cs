@@ -188,13 +188,52 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("almacen_nombre");
 
+                    b.Property<string>("AtencionDe")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("atencion_de");
+
+                    b.Property<decimal>("Cambio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(24,14)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("cambio");
+
+                    b.Property<bool>("CambioPactado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cambio_pactado");
+
                     b.Property<Guid?>("CentroCosteId")
                         .HasColumnType("uuid")
                         .HasColumnName("centro_coste_id");
 
+                    b.Property<Guid?>("CompradorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("comprador_id");
+
+                    b.Property<string>("CompradorNombre")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("comprador_nombre");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
+
+                    b.Property<string>("DireccionEntrega")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("direccion_entrega");
+
+                    b.Property<string>("Divisa")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("EUR")
+                        .HasColumnName("divisa");
 
                     b.Property<int>("Ejercicio")
                         .HasColumnType("integer")
@@ -203,6 +242,20 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
+
+                    b.Property<string>("EnviadoA")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("enviado_a");
+
+                    b.Property<DateTimeOffset?>("EnviadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("enviado_en");
+
+                    b.Property<string>("EnviadoPor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("enviado_por");
 
                     b.Property<string>("Estado")
                         .IsRequired()
@@ -214,10 +267,32 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha");
 
+                    b.Property<DateOnly?>("FechaPrevista")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_prevista");
+
+                    b.Property<Guid?>("FormaPagoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("forma_pago_id");
+
+                    b.Property<string>("FormaPagoNombre")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("forma_pago_nombre");
+
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")
                         .HasColumnName("incoterm");
+
+                    b.Property<DateTimeOffset?>("ModificadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modificado_en");
+
+                    b.Property<string>("NotasInternas")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notas_internas");
 
                     b.Property<int>("Numero")
                         .HasColumnType("integer")
@@ -234,15 +309,30 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("portes");
 
+                    b.Property<string>("ProveedorDomicilio")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("proveedor_domicilio");
+
                     b.Property<Guid?>("ProveedorId")
                         .HasColumnType("uuid")
                         .HasColumnName("proveedor_id");
+
+                    b.Property<string>("ProveedorNif")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("proveedor_nif");
 
                     b.Property<string>("ProveedorTexto")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("proveedor_texto");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("referencia");
 
                     b.Property<string>("Serie")
                         .HasMaxLength(10)
@@ -266,6 +356,9 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
 
                     b.HasIndex("EmpresaId", "Estado")
                         .HasDatabaseName("ix_pedido_empresa_estado");
+
+                    b.HasIndex("EmpresaId", "Fecha")
+                        .HasDatabaseName("ix_pedido_empresa_fecha");
 
                     b.HasIndex("EmpresaId", "Serie", "Ejercicio", "ProveedorId", "Numero")
                         .IsUnique()
@@ -322,6 +415,15 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                             b1.Property<Guid>("Id")
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
+
+                            b1.Property<Guid?>("AlmacenId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("almacen_id");
+
+                            b1.Property<string>("AlmacenNombre")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("almacen_nombre");
 
                             b1.Property<decimal>("Cantidad")
                                 .HasColumnType("numeric(14,3)")
@@ -418,9 +520,24 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<Guid?>("AlmacenId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("almacen_id");
+
+                            b1.Property<string>("AlmacenNombre")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("almacen_nombre");
+
                             b1.Property<decimal>("Cantidad")
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("cantidad");
+
+                            b1.Property<decimal>("CantidadAnulada")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("numeric(14,3)")
+                                .HasDefaultValue(0m)
+                                .HasColumnName("cantidad_anulada");
 
                             b1.Property<decimal>("CantidadFacturada")
                                 .HasColumnType("numeric(14,3)")
@@ -429,6 +546,11 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal>("CantidadRecibida")
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("cantidad_recibida");
+
+                            b1.Property<string>("CodigoIva")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("codigo_iva");
 
                             b1.Property<string>("Descripcion")
                                 .IsRequired()
@@ -449,6 +571,15 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(18,6)")
                                 .HasDefaultValue(1m)
                                 .HasColumnName("factor_unidad");
+
+                            b1.Property<DateOnly?>("FechaPrevista")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha_prevista");
+
+                            b1.Property<string>("MotivoAnulada")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("motivo_anulada");
 
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")

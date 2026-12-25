@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Persistencia;
 using AlxorCore.Tesoreria.Aplicacion;

@@ -30,7 +30,13 @@ public sealed record PlasticoRecibido(string Articulo, ClavePlastico Clave, deci
 /// <summary>Lo recibido de una línea del pedido.</summary>
 /// <param name="Cantidad">En la unidad del pedido.</param>
 /// <param name="Plastico">El que lleva, si es un envase de los que pagan impuesto.</param>
-public sealed record LineaRecibida(Guid LineaPedidoId, Guid? ProductoId, string? Descripcion, decimal Cantidad, IReadOnlyList<LoteAlbaran>? Lotes = null, PlasticoRecibido? Plastico = null);
+public sealed record LineaRecibida(Guid LineaPedidoId, Guid? ProductoId, string? Descripcion, decimal Cantidad, IReadOnlyList<LoteAlbaran>? Lotes = null, PlasticoRecibido? Plastico = null)
+{
+    /// <summary>En el que ha entrado, si no es el del albarán.</summary>
+    public Guid? AlmacenId { get; init; }
+
+    public string? AlmacenNombre { get; init; }
+}
 
 /// <summary>Línea de un albarán de recepción (referencia a la línea del pedido).</summary>
 public sealed class LineaAlbaran
@@ -47,6 +53,8 @@ public sealed class LineaAlbaran
         Cantidad = datos.Cantidad;
         Lotes = datos.Lotes ?? [];
         Plastico = datos.Plastico;
+        AlmacenId = datos.AlmacenId;
+        AlmacenNombre = datos.AlmacenNombre;
     }
 
     public Guid Id { get; private set; }
@@ -64,6 +72,11 @@ public sealed class LineaAlbaran
 
     /// <summary>Con qué lotes o números de serie entró. Vacío si no va por lote.</summary>
     public IReadOnlyList<LoteAlbaran> Lotes { get; private set; } = [];
+
+    /// <summary>En el que ha entrado, si no es el del albarán.</summary>
+    public Guid? AlmacenId { get; private set; }
+
+    public string? AlmacenNombre { get; private set; }
 
     /// <summary>El plástico de lo recibido, para el impuesto sobre los envases. Null si no lleva.</summary>
     public PlasticoRecibido? Plastico { get; private set; }

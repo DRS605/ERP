@@ -856,7 +856,9 @@ public static class EndpointsTerceros
                 RegimenIva: regimen is not null ? ImportacionCsv.RegimenIvaProveedor(regimen) : propuesta?.RegimenIva ?? RegimenIvaProveedor.General,
                 CodigoIvaDefecto: iva is not null ? ImportacionCsv.CodigoIva(iva, ivaEmpresa) : propuesta?.CodigoIvaDefecto,
                 CriterioCaja: ImportacionCsv.Si(fila.Campo("criterio caja", "criterio de caja", "recc")),
-                ExcluirModelo347: ImportacionCsv.Si(fila.Campo("excluir 347", "excluir modelo 347", "fuera del 347")));
+                ExcluirModelo347: ImportacionCsv.Si(fila.Campo("excluir 347", "excluir modelo 347", "fuera del 347")),
+                Divisa: fila.Campo("divisa", "moneda"),
+                Idioma: fila.Campo("idioma", "lengua", "idioma documentos"));
             filas.Add(new FilaImportacionProveedor(fila.Numero, datos));
         }
 

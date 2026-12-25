@@ -16,7 +16,8 @@ persistencia de Aprobaciones.
 (RLS). La regla `Requiere(importe)` devuelve verdadero cuando está **activa** y el importe es **mayor
 o igual** al umbral. Configurar el mismo tipo de documento **actualiza** la regla (no duplica; hay
 índice único `empresa+tipo_documento`). El tipo de documento se **normaliza** (recorta espacios) y no
-puede quedar vacío; el umbral no puede ser negativo.
+puede quedar vacío; el umbral no puede ser negativo. El del pedido de compra es `Pedido`; `PedidoCompra`, como lo llamaba la pantalla de
+reglas, vale por él: hasta C1 una regla guardada así no se aplicaba (la migración `ReglaDePedidoDeCompra` las corrige).
 
 - `GET /aprobaciones/reglas` — lista las reglas de la empresa.
 - `PUT /aprobaciones/reglas` — crea o actualiza la regla de un tipo (permiso `aprobacion.configurar`).
@@ -26,7 +27,8 @@ puede quedar vacío; el umbral no puede ser negativo.
 
 `SolicitudAprobacion` { TipoDocumento, DocumentoId, Referencia, Importe, **SolicitanteUsuarioId**,
 Estado, AprobadorUsuarioId?, Motivo?, CreadoEn, ResueltaEn? } por empresa (RLS). El estado sigue la
-máquina `Pendiente → Aprobada | Rechazada`; una vez resuelta **no** vuelve a cambiar.
+máquina `Pendiente → Aprobada | Rechazada | Anulada`; una vez resuelta **no** vuelve a cambiar. Queda **anulada** cuando
+su documento cambia o se cancela antes de resolverla (`IFlujoAprobaciones.AnularSolicitudAsync`); si el cambio también la necesita, se abre otra.
 
 El **solicitante** es siempre el **usuario actual** (se toma del token, no del cuerpo de la petición).
 Al **aprobar** o **rechazar** se valida en el **dominio**:
@@ -40,7 +42,7 @@ Al **aprobar** o **rechazar** se valida en el **dominio**:
 Al resolverse, el agregado registra el evento de dominio `SolicitudResuelta` (aprobada o rechazada),
 que la infraestructura publica tras el `SaveChanges` (queda en la auditoría como el resto de eventos).
 
-- `GET /aprobaciones/solicitudes[?estado=Pendiente|Aprobada|Rechazada]` — lista, opcionalmente por estado.
+- `GET /aprobaciones/solicitudes[?estado=Pendiente|Aprobada|Rechazada|Anulada]` — lista, opcionalmente por estado.
 - `POST /aprobaciones/solicitudes` — abre una solicitud (el solicitante es el usuario actual).
 - `POST /aprobaciones/solicitudes/{id}/aprobar` — aprueba (permiso `aprobacion.aprobar`; SoD aplicada).
 - `POST /aprobaciones/solicitudes/{id}/rechazar` — rechaza con motivo (permiso `aprobacion.aprobar`).

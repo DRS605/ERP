@@ -88,6 +88,8 @@ pedidos de compra, el 347 y el SII lo toman de aquí.
 | Transportista habitual | `TransportistaHabitualId` | del maestro de transportistas; vacío = ninguno |
 | Plazo de entrega | `PlazoEntregaDias` | días de 0 a 365; vacío = sin indicar (`proveedor.plazo_entrega_invalido`) |
 | Pedido mínimo | `PedidoMinimo` | importe ≥ 0; 0 se guarda como «sin mínimo» (`proveedor.pedido_minimo_invalido`) |
+| Divisa | `Divisa` | en la que se le compra, con dos decimales; vacía = euros (`proveedor.divisa`) |
+| Idioma | `Idioma` | en el que se le envían los documentos; vacío = español |
 | Observaciones para pedidos | `ObservacionesDocumentos` | hasta 1000 caracteres; se proponen en sus pedidos de compra |
 | Observaciones internas | `Observaciones` | hasta 2000 caracteres; no salen en ningún documento |
 
@@ -116,7 +118,7 @@ Coherencias que se comprueban al guardar:
 | Documento | Lo que se deja vacío se toma de la ficha |
 |---|---|
 | Gasto (`POST /gastos`) | el **IVA** (`IvaDeCompra`, ver abajo) y la **retención de IRPF** (`PorcentajeIrpf` ahora es opcional: sin enviar = la de la ficha; un `0` explícito = sin retención) |
-| Pedido de compra (`POST /compras/pedidos`) | Incoterm, portes, transportista (con su nombre del maestro) y observaciones |
+| Pedido de compra (`POST /compras/pedidos`) | Incoterm, portes, transportista (con su nombre del maestro), observaciones, divisa y entrega prevista según su plazo |
 | Factura de un pedido (React y clásica) | la pantalla propone el IVA y la retención de la ficha |
 
 **IVA que se propone en un gasto** (`Gastos.Aplicacion.IvaDeCompra`):

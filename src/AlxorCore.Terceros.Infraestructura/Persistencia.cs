@@ -345,6 +345,8 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.TransportistaHabitualId).HasColumnName("transportista_habitual_id");
         builder.Property(p => p.PlazoEntregaDias).HasColumnName("plazo_entrega_dias");
         builder.Property(p => p.PedidoMinimo).HasColumnName("pedido_minimo").HasColumnType("numeric(14,2)");
+        builder.Property(p => p.Divisa).HasColumnName("divisa").HasMaxLength(3);
+        builder.Property(p => p.Idioma).HasColumnName("idioma").HasMaxLength(2);
         builder.Property(p => p.ObservacionesDocumentos).HasColumnName("observaciones_documentos").HasMaxLength(Proveedor.LongitudMaximaObservacionesDocumentos);
         builder.Property(p => p.Observaciones).HasColumnName("observaciones").HasMaxLength(Proveedor.LongitudMaximaObservaciones);
         builder.Property(p => p.RegimenIva).HasColumnName("regimen_iva").HasMaxLength(25).HasConversion<string>().IsRequired();

@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -188,16 +189,6 @@ public sealed record ReponerReclamacionComando(IReadOnlyList<LineaReponer>? Line
 public sealed record FicheroAdjunto(string Nombre, string Tipo, byte[] Contenido);
 
 // ----------------------------------------------------------------------------- Puertos
-
-/// <summary>Quién está haciendo algo, y quiénes lo pueden hacer.</summary>
-public interface IUsuariosDeEmpresa
-{
-    /// <summary>Quien hace la petición. Si la hace el programa solo, sin identificador.</summary>
-    Task<Autor> ActualAsync(CancellationToken ct = default);
-
-    /// <summary>Los usuarios que pueden entrar en la empresa, por su nombre.</summary>
-    Task<IReadOnlyList<Autor>> ActivosAsync(Guid empresaId, CancellationToken ct = default);
-}
 
 public interface IRepositorioReclamacionesVenta
 {

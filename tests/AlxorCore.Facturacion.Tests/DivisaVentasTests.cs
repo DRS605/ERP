@@ -197,7 +197,7 @@ public class DivisaVentasTests
     public async Task Hace_falta_un_cambio_y_uno_que_tenga_sentido()
     {
         (await Resolver("GBP")).Error.Should().Match<AlxorCore.Nucleo.Resultados.Error>(e =>
-            e.Codigo == "divisa.sin_tasa" && e.Mensaje == "Sin tipo de cambio de GBP para el 10/03/2026. Regístralo en Divisas o indica el acordado con el cliente.");
+            e.Codigo == "divisa.sin_tasa" && e.Mensaje == "Sin tipo de cambio de GBP para el 10/03/2026. Regístralo en Divisas o indica el acordado.");
         (await Resolver("GBP", 0.86m)).Valor.PorEuro.Should().Be(0.86m, "el acordado vale aunque no haya ninguno");
         (await Resolver("GBP", -1m)).Error.Codigo.Should().Be("divisa.cambio_invalido");
         (await Resolver("XXZ")).Error.Codigo.Should().Be("divisa.desconocida");

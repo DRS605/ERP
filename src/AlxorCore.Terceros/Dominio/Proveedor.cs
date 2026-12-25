@@ -183,8 +183,14 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>Días que suele tardar en servir desde el pedido (0–365). Null = no se sabe.</summary>
     public int? PlazoEntregaDias { get; private set; }
 
-    /// <summary>Importe mínimo de pedido que acepta (sin IVA). Null = sin mínimo.</summary>
+    /// <summary>Importe mínimo de pedido que acepta, sin IVA y en su moneda. Null = sin mínimo.</summary>
     public decimal? PedidoMinimo { get; private set; }
+
+    /// <summary>La moneda en la que se le compra (código ISO 4217). Null = en euros.</summary>
+    public string? Divisa { get; private set; }
+
+    /// <summary>El idioma de los documentos que se le mandan (ISO 639-1). Null = en español.</summary>
+    public string? Idioma { get; private set; }
 
     /// <summary>Texto que se copia en las observaciones de sus pedidos (instrucciones de entrega, referencias…).</summary>
     public string? ObservacionesDocumentos { get; private set; }
@@ -264,6 +270,35 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>Transportista habitual (null o vacío = ninguno).</summary>
     public void EstablecerTransportistaHabitual(Guid? transportistaId) =>
         TransportistaHabitualId = transportistaId is { } t && t != Guid.Empty ? t : null;
+
+    /// <summary>En qué moneda se le compra y en qué idioma se le escribe. Vacío, EUR o «es» = en euros y en español.</summary>
+    public Resultado EstablecerDivisaEIdioma(string? divisa, string? idioma)
+    {
+        var leido = Idiomas.Leer(idioma);
+        if (leido.EsFallo)
+        {
+            return Resultado.Fallo(leido.Error);
+        }
+
+        string? moneda = null;
+        if (!string.IsNullOrWhiteSpace(divisa) && !DivisasConocidas.EsEuro(divisa))
+        {
+            if (DivisasConocidas.Buscar(divisa) is not { } conocida)
+            {
+                return Resultado.Fallo(Error.Validacion("proveedor.divisa", $"No hay ninguna moneda con el código «{divisa.Trim()}»."));
+            }
+
+            if (conocida.Decimales != 2)
+            {
+                return Resultado.Fallo(Error.Validacion("proveedor.divisa", $"Todavía no se admiten documentos en {conocida.Codigo} ({conocida.Nombre}): es una moneda sin céntimos."));
+            }
+
+            moneda = conocida.Codigo;
+        }
+
+        (Divisa, Idioma) = (moneda, leido.Valor);
+        return Resultado.Ok();
+    }
 
     /// <summary>Notas internas del proveedor (vacío = sin notas).</summary>
     public Resultado EstablecerObservaciones(string? observaciones)

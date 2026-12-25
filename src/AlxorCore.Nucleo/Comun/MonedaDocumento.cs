@@ -1,11 +1,9 @@
-using AlxorCore.Nucleo.Comun;
+namespace AlxorCore.Nucleo.Comun;
 
-namespace AlxorCore.Facturacion.Dominio;
-
-/// <summary>En qué moneda está un documento de venta y a cuánto va.</summary>
+/// <summary>En qué moneda está un documento de venta o de compra y a cuánto va.</summary>
 /// <param name="Divisa">Su código ISO 4217.</param>
 /// <param name="Tasa">Los euros que vale una unidad. Uno si es el euro.</param>
-/// <param name="Pactado">Se ha acordado ese cambio con el cliente: es también el de los documentos que salgan de este. Si no, cada uno lleva el de su día.</param>
+/// <param name="Pactado">Se ha acordado ese cambio con el cliente o el proveedor: es también el de los documentos que salgan de este. Si no, cada uno lleva el de su día.</param>
 public sealed record MonedaDocumento(string Divisa, decimal Tasa, bool Pactado = false)
 {
     public static readonly MonedaDocumento Euro = new(DivisasConocidas.Euro, 1m);
@@ -54,11 +52,22 @@ public sealed record MonedaDocumento(string Divisa, decimal Tasa, bool Pactado =
     public string Formatear(decimal importe) => $"{Redondeo.Formatear(importe)} {Simbolo}";
 }
 
-/// <summary>Un documento de venta, con la moneda en la que está.</summary>
+/// <summary>Un documento, con la moneda en la que está.</summary>
 public interface IDocumentoConMoneda
 {
     string NumeroCompleto { get; }
 
     /// <summary>En la que están todos sus importes.</summary>
     MonedaDocumento Moneda { get; }
+}
+
+/// <summary>La moneda que se pide para un documento.</summary>
+/// <param name="Divisa">Su código ISO 4217. Null = la de los documentos de los que sale o la de la ficha del tercero; al cambiarlo, la que tiene.</param>
+/// <param name="Cambio">Las unidades que se dan por un euro, si se ha acordado. Null = no se dice; cero = el del día.</param>
+public sealed record MonedaPedida(string? Divisa = null, decimal? Cambio = null)
+{
+    public static readonly MonedaPedida SinDecir = new();
+
+    /// <summary>En euros aunque la ficha del tercero diga otra.</summary>
+    public static readonly MonedaPedida EnEuros = new(DivisasConocidas.Euro);
 }

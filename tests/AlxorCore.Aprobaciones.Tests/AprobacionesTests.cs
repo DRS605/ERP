@@ -30,6 +30,13 @@ public class ReglaAprobacionTests
         r.Requiere(1_000_000m).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("Pedido", "Pedido")]
+    [InlineData("PedidoCompra", "Pedido")]
+    [InlineData("Gasto", "Gasto")]
+    public void El_pedido_de_compra_tiene_un_solo_codigo(string escrito, string guardado) =>
+        ReglaAprobacion.Crear(Guid.NewGuid(), escrito, 100m, true, Reloj).Valor.TipoDocumento.Should().Be(guardado);
+
     [Fact]
     public void Rechaza_tipo_vacio_y_umbral_negativo()
     {
@@ -96,6 +103,20 @@ public class SolicitudAprobacionTests
         s.Rechazar(Guid.NewGuid(), "Fuera de presupuesto", Reloj).EsCorrecto.Should().BeTrue();
         s.Estado.Should().Be(EstadoAprobacion.Rechazada);
         s.Motivo.Should().Be("Fuera de presupuesto");
+    }
+
+    [Fact]
+    public void Anulada_porque_el_documento_ha_cambiado_ya_no_se_resuelve()
+    {
+        var s = Nueva(Guid.NewGuid());
+        s.Anular(Reloj);
+        s.Estado.Should().Be(EstadoAprobacion.Anulada);
+        s.Aprobar(Guid.NewGuid(), Reloj).Error.Mensaje.Should().StartWith("La solicitud está anulada");
+
+        var resuelta = Nueva(Guid.NewGuid());
+        resuelta.Aprobar(Guid.NewGuid(), Reloj);
+        resuelta.Anular(Reloj);
+        resuelta.Estado.Should().Be(EstadoAprobacion.Aprobada, "ya estaba resuelta");
     }
 
     [Fact]

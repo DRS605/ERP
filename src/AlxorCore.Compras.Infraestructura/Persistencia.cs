@@ -1,6 +1,7 @@
 using AlxorCore.Compras.Aplicacion;
 using AlxorCore.Compras.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Persistencia;
@@ -91,6 +92,22 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
         builder.Property(p => p.Portes).HasColumnName("portes").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(p => p.CentroCosteId).HasColumnName("centro_coste_id");
         builder.Property(p => p.Observaciones).HasColumnName("observaciones").HasMaxLength(PedidoCompra.LongitudMaximaObservaciones);
+        builder.Property(p => p.NotasInternas).HasColumnName("notas_internas").HasMaxLength(PedidoCompra.LongitudMaximaObservaciones);
+        builder.Property(p => p.ProveedorNif).HasColumnName("proveedor_nif").HasMaxLength(20);
+        builder.Property(p => p.ProveedorDomicilio).HasColumnName("proveedor_domicilio").HasMaxLength(PedidoCompra.LongitudMaximaDomicilio);
+        builder.Property(p => p.FechaPrevista).HasColumnName("fecha_prevista");
+        builder.Property(p => p.DireccionEntrega).HasColumnName("direccion_entrega").HasMaxLength(PedidoCompra.LongitudMaximaDireccionEntrega);
+        builder.Property(p => p.CompradorId).HasColumnName("comprador_id");
+        builder.Property(p => p.CompradorNombre).HasColumnName("comprador_nombre").HasMaxLength(Autor.LongitudMaximaNombre);
+        builder.Property(p => p.AtencionDe).HasColumnName("atencion_de").HasMaxLength(PedidoCompra.LongitudMaximaPersona);
+        builder.Property(p => p.Referencia).HasColumnName("referencia").HasMaxLength(PedidoCompra.LongitudMaximaReferenciaPedido);
+        builder.Property(p => p.FormaPagoId).HasColumnName("forma_pago_id");
+        builder.Property(p => p.FormaPagoNombre).HasColumnName("forma_pago_nombre").HasMaxLength(PedidoCompra.LongitudMaximaTexto);
+        builder.EnSuMoneda();
+        builder.Property(p => p.EnviadoEn).HasColumnName("enviado_en");
+        builder.Property(p => p.EnviadoA).HasColumnName("enviado_a").HasMaxLength(PedidoCompra.LongitudMaximaDestinatarios);
+        builder.Property(p => p.EnviadoPor).HasColumnName("enviado_por").HasMaxLength(20).HasConversion<string>();
+        builder.Property(p => p.ModificadoEn).HasColumnName("modificado_en");
 
         builder.OwnsMany(p => p.Lineas, l =>
         {
@@ -110,6 +127,12 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             l.Property(x => x.ReferenciaProveedor).HasColumnName("referencia_proveedor").HasMaxLength(PedidoCompra.LongitudMaximaReferencia);
             l.Property(x => x.CantidadRecibida).HasColumnName("cantidad_recibida").HasColumnType("numeric(14,3)").IsRequired();
             l.Property(x => x.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
+            l.Property(x => x.CantidadAnulada).HasColumnName("cantidad_anulada").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
+            l.Property(x => x.MotivoAnulada).HasColumnName("motivo_anulada").HasMaxLength(PedidoCompra.LongitudMaximaMotivo);
+            l.Property(x => x.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(20);
+            l.Property(x => x.AlmacenId).HasColumnName("almacen_id");
+            l.Property(x => x.AlmacenNombre).HasColumnName("almacen_nombre").HasMaxLength(PedidoCompra.LongitudMaximaTexto);
+            l.Property(x => x.FechaPrevista).HasColumnName("fecha_prevista");
         });
 
         // Lo que cada factura de compra (gasto) facturó de cada línea (para deshacerlo si se anula).
@@ -131,6 +154,7 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
         // Con el proveedor: antes cada uno llevaba su cuenta, y hay números repetidos de proveedores distintos.
         builder.HasIndex(p => new { p.EmpresaId, p.Serie, p.Ejercicio, p.ProveedorId, p.Numero })
             .IsUnique().AreNullsDistinct(false).HasFilter("proveedor_id IS NOT NULL").HasDatabaseName("ux_pedido_serie_proveedor");
+        builder.HasIndex(p => new { p.EmpresaId, p.Fecha }).HasDatabaseName("ix_pedido_empresa_fecha");
         builder.Ignore(p => p.EventosDominio);
     }
 }
@@ -178,6 +202,8 @@ internal sealed class ConfiguracionAlbaran : IEntityTypeConfiguration<AlbaranCom
             l.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
             l.Property(x => x.Lotes).HasColumnName("lotes").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
                 .HasConversion(ConversionJson.Lista<LoteAlbaran>(), ConversionJson.ComparadorLista<LoteAlbaran>());
+            l.Property(x => x.AlmacenId).HasColumnName("almacen_id");
+            l.Property(x => x.AlmacenNombre).HasColumnName("almacen_nombre").HasMaxLength(PedidoCompra.LongitudMaximaTexto);
             l.Property(x => x.Plastico).HasColumnName("plastico").HasColumnType("jsonb")
                 .HasConversion(ConversionJson.Objeto<PlasticoRecibido>());
         });
@@ -230,6 +256,68 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         return lista.Select(PedidoDto.Desde).ToList();
     }
 
+    public async Task<ListaPedidosCompra> BuscarAsync(Guid empresaId, FiltroPedidosCompra filtro, DateOnly hoy, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var consulta = _contexto.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId
+            && (filtro.Desde == null || p.Fecha >= filtro.Desde)
+            && (filtro.Hasta == null || p.Fecha <= filtro.Hasta)
+            && (filtro.ProveedorId == null || p.ProveedorId == filtro.ProveedorId)
+            && (filtro.Estado == null || p.Estado == filtro.Estado)
+            && (filtro.AlmacenId == null || p.AlmacenId == filtro.AlmacenId || p.Lineas.Any(l => l.AlmacenId == filtro.AlmacenId))
+            && (filtro.CompradorId == null || p.CompradorId == filtro.CompradorId));
+        if (filtro.EntregaHasta is { } entrega)
+        {
+            consulta = SeEsperan(consulta, entrega);
+        }
+
+        consulta = filtro.Pendientes switch
+        {
+            // Lo mismo que PedidoCompra.SeEspera.
+            PedidosCompraPendientes.DeRecibir => consulta.Where(p =>
+                ((p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido) && p.Lineas.Any(l => l.Cantidad - l.CantidadAnulada - l.CantidadRecibida > 0m))
+                || (p.Estado == EstadoPedido.Facturado && p.Lineas.Any(l => l.ProductoId != null && l.Cantidad - l.CantidadAnulada - l.CantidadRecibida > 0m))),
+            PedidosCompraPendientes.Retrasados => SeEsperan(consulta, hoy.AddDays(-1)),
+            PedidosCompraPendientes.DeFacturar => consulta.Where(p =>
+                (p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido) && p.Lineas.Any(l => l.CantidadRecibida > l.CantidadFacturada && l.Cantidad - l.CantidadAnulada > l.CantidadFacturada)),
+            PedidosCompraPendientes.DeEnviar => consulta.Where(p => (p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido) && (p.EnviadoEn == null || p.ModificadoEn > p.EnviadoEn)),
+            _ => consulta,
+        };
+
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var patron = $"%{Literal(filtro.Texto.Trim())}%";
+            consulta = consulta.Where(p => EF.Functions.ILike(p.ProveedorTexto, patron, "\\")
+                || (p.Referencia != null && EF.Functions.ILike(p.Referencia, patron, "\\"))
+                || (p.CompradorNombre != null && EF.Functions.ILike(p.CompradorNombre, patron, "\\"))
+                || EF.Functions.ILike(p.Serie == null ? p.Numero.ToString() : p.Serie + p.Ejercicio.ToString() + "/" + p.Numero.ToString().PadLeft(5, '0'), patron, "\\")
+                || p.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\") || (l.ReferenciaProveedor != null && EF.Functions.ILike(l.ReferenciaProveedor, patron, "\\"))));
+        }
+
+        var pedidos = await consulta.OrderByDescending(p => p.Fecha).ThenByDescending(p => p.Ejercicio).ThenByDescending(p => p.Numero)
+            .Take(FiltroPedidosCompra.Maximo + 1).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        return new ListaPedidosCompra(pedidos.Take(FiltroPedidosCompra.Maximo).Select(p => PedidoCompraResumen.De(p, hoy)).ToList(), pedidos.Count > FiltroPedidosCompra.Maximo);
+    }
+
+    /// <summary>Los que tienen algo por recibir que se espera ese día o antes. Lo que no tiene fecha no sale.</summary>
+    private static IQueryable<PedidoCompra> SeEsperan(IQueryable<PedidoCompra> pedidos, DateOnly hasta) => pedidos.Where(p =>
+        ((p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido) && p.Lineas.Any(l => l.Cantidad - l.CantidadAnulada - l.CantidadRecibida > 0m && (l.FechaPrevista ?? p.FechaPrevista) <= hasta))
+        || (p.Estado == EstadoPedido.Facturado && p.Lineas.Any(l => l.ProductoId != null && l.Cantidad - l.CantidadAnulada - l.CantidadRecibida > 0m && (l.FechaPrevista ?? p.FechaPrevista) <= hasta)));
+
+    public async Task<string?> OtroConReferenciaAsync(Guid empresaId, Guid proveedorId, string referencia, Guid salvo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(referencia);
+        var suya = Literal(referencia.Trim());
+        var otro = await _contexto.Pedidos.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.ProveedorId == proveedorId && p.Id != salvo && p.Estado != EstadoPedido.Cancelado && p.Referencia != null && EF.Functions.ILike(p.Referencia, suya, "\\"))
+            .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.Numero).Select(p => new { p.Serie, p.Ejercicio, p.Numero }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return otro is null ? null : PedidoCompra.NumeroDe(otro.Serie, otro.Ejercicio, otro.Numero);
+    }
+
+    /// <summary>El texto tal cual, sin que sus «%» y «_» hagan de comodín.</summary>
+    private static string Literal(string texto) =>
+        texto.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+
     public async Task<IReadOnlyList<PedidoCompra>> ListarAbiertosAsync(Guid empresaId, Guid? proveedorId, CancellationToken ct = default) =>
         await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId
@@ -237,9 +325,9 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
                         && (proveedorId == null || p.ProveedorId == proveedorId))
             .OrderBy(p => p.Fecha).ThenBy(p => p.Numero).ToListAsync(ct).ConfigureAwait(false);
 
-    public async Task<PedidoDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default)
+    public async Task<PedidoDto?> ObtenerDtoAsync(Guid empresaId, Guid id, CancellationToken ct = default)
     {
-        var p = await _contexto.Pedidos.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
+        var p = await _contexto.Pedidos.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.EmpresaId == empresaId, ct).ConfigureAwait(false);
         return p is null ? null : PedidoDto.Desde(p);
     }
 
@@ -258,7 +346,7 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.ProveedorId == proveedorId)
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { l.ProductoId, l.Descripcion, l.PrecioUnitario, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
+                .Select(l => new { l.ProductoId, l.Descripcion, PrecioUnitario = l.PrecioUnitario * p.Cambio, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.GroupBy(x => x.ProductoId!.Value)
@@ -276,7 +364,7 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.ProveedorId != null)
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId == productoId)
-                .Select(l => new { p.ProveedorId, p.ProveedorTexto, l.PrecioUnitario, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
+                .Select(l => new { p.ProveedorId, p.ProveedorTexto, PrecioUnitario = l.PrecioUnitario * p.Cambio, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.GroupBy(x => x.ProveedorId!.Value)
@@ -295,14 +383,15 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
     public async Task<IReadOnlyList<CompraPendiente>> PendienteRecibirAsync(Guid empresaId, CancellationToken ct = default)
     {
         EstadoPedido[] enBorrador = [EstadoPedido.Borrador, EstadoPedido.PendienteAprobacion];
-        EstadoPedido[] vivos = [EstadoPedido.Confirmado, EstadoPedido.Recibido, .. enBorrador];
+        EstadoPedido[] vivos = [EstadoPedido.Confirmado, EstadoPedido.Recibido, EstadoPedido.Facturado, .. enBorrador];
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && vivos.Contains(p.Estado))
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { ProductoId = l.ProductoId!.Value, p.AlmacenId, p.Estado, Pendiente = (l.Cantidad - l.CantidadRecibida) * l.FactorUnidad }))
+                .Select(l => new { ProductoId = l.ProductoId!.Value, AlmacenId = l.AlmacenId ?? p.AlmacenId, p.Estado, Pendiente = (l.Cantidad - l.CantidadAnulada - l.CantidadRecibida) * l.FactorUnidad }))
+            .Where(x => x.Pendiente > 0m)
             .ToListAsync(ct).ConfigureAwait(false);
 
-        return filas.Where(x => x.Pendiente > 0m)
+        return filas
             .GroupBy(x => (x.ProductoId, x.AlmacenId))
             .Select(g => new CompraPendiente(g.Key.ProductoId, g.Key.AlmacenId, Suma(g.Where(x => !enBorrador.Contains(x.Estado)).Select(x => x.Pendiente)),
                 Suma(g.Where(x => enBorrador.Contains(x.Estado)).Select(x => x.Pendiente))))

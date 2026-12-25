@@ -8,21 +8,9 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 
 1. **Solicitud de compra** (`SolicitudCompra`) — petición interna de aprovisionamiento (qué se
    necesita y cuánto). Estados: `Borrador → Aprobada → Convertida` / `Rechazada`.
-   El **pedido de compra** lleva además una **cabecera de gestión** (Inc ALB2b): almacén previsto de
-   entrada (`AlmacenId` + `AlmacenNombre`), expedición (`Incoterm`, `TransportistaId` + `TransportistaNombre`,
-   `Portes`), `CentroCosteId` y `Observaciones`, con los métodos `PedidoCompra.EstablecerAlmacen` /
-   `EstablecerExpedicion` / `EstablecerCentroCoste` / `EstablecerObservaciones`. El **albarán de recepción
-   la hereda**: toma del pedido cada campo que la recepción no indique (`comando.X ?? pedido.X`), de modo
-   que el dato se captura una vez en el pedido y fluye a la recepción. Al crear el pedido, lo que no se
-   indica (Incoterm, portes `NoAplica`, transportista, observaciones) se toma de la **ficha del
-   proveedor** (T5a, ver [Terceros](terceros.md#proveedor-condiciones-de-compra-y-parte-fiscal-t5a)); el
-   transportista lleva su nombre del maestro. La pantalla avisa si el pedido no llega al **pedido
-   mínimo** del proveedor y muestra la entrega prevista según su **plazo de entrega**. La factura de compra es un gasto vía
-   `IContabilizador`, que lleva el centro de coste del pedido o, sin él, el
-   [reparto por artículos](centros-coste.md#reparto-por-artículos-a3c2b).
 
-2. **Pedido de compra** (`PedidoCompra`) — pedido a un proveedor (con precios). Se puede crear
-   desde una solicitud aprobada (que queda `Convertida`). Estados: `Borrador → Confirmado →
+2. **Pedido de compra** (`PedidoCompra`) — pedido a un proveedor, con toda su [cabecera](#el-pedido-completo-c1). Se puede crear
+   desde una solicitud aprobada (que queda `Convertida`). Estados: `Borrador → (PendienteAprobacion →) Confirmado →
    Recibido → Facturado` / `Cancelado`. Cada línea lleva **cantidad**, **cantidad recibida**,
    **cantidad facturada** y, opcionalmente, el **artículo del catálogo** (`ProductoId`) que habilita
    la entrada automática al almacén, con la **unidad en la que se pide** (`unidad`; por defecto, la de
@@ -36,7 +24,7 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    al crearse **actualiza** las cantidades recibidas del pedido (casación por línea). Admite
    recepciones parciales; `RecibidoCompleto` indica si ya llegó todo. Se numera con su
    [serie](numeracion-series.md) (`AC` de fábrica), que también se puede elegir al recibir. Cada línea con artículo genera una **entrada automática de stock** en el almacén de la
-   recepción (o, si no se indica, el del pedido), en la ubicación por defecto (proveedor+almacén o, si
+   recepción (o, si no se indica, el de la línea del pedido o el del pedido), en la ubicación por defecto (proveedor+almacén o, si
    no hay, la del almacén). Sin almacén en ninguno de los dos, los artículos con control de stock entran
    en el **almacén por defecto** de la empresa (ver [Inventario](inventario.md#un-solo-libro-de-existencias)).
    Lleva además una **cabecera de gestión y logística** (Inc ALB1b), análoga a la del albarán de venta:
@@ -88,17 +76,63 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 - Al recibir se pueden imprimir las **etiquetas** de lo que ha entrado, con su lote y su caducidad (ver `catalogo.md`, A8c).
 - No se puede recibir **más de lo pedido** en una línea (400).
 - No se factura dos veces la misma cantidad: cada factura cubre lo recibido y aún no facturado (o el
-  pedido entero si no hay recepciones). No se cancela un pedido ya facturado entero.
+  pedido entero si no hay recepciones). Un pedido con algo recibido o facturado no se cancela: se cierra su pendiente.
+- Todo pedido es de su empresa: verlo, cambiarlo, recibirlo o facturarlo desde otra da 404.
 - El total del pedido = Σ(cantidad × precio × (1 − dto1) × (1 − dto2)) por línea, redondeada cada una al céntimo.
 - Un descuento va de 0 a 100 (400 `pedido.descuento_no_valido`); con el 100, la línea es sin cargo.
 - Numeración **sin huecos por serie y año**. Hasta V4d cada proveedor llevaba su cuenta y había varios pedidos «1».
+
+## El pedido completo (C1)
+
+**Cabecera.** Proveedor con el NIF y el domicilio que tenía al pedir, fecha, entrega prevista, referencia del proveedor (su
+presupuesto o su confirmación), a la atención de, comprador, almacén de entrada o dirección de entrega, forma de pago, Incoterm, portes, transportista,
+centro de coste, divisa y cambio, observaciones (las ve el proveedor) y notas internas. `GET /compras/pedidos/nuevo?proveedorId=&fecha=` devuelve lo
+que propone su ficha: Incoterm, portes, transportista, observaciones, divisa, idioma, entrega según su plazo y, como comprador, quien lo hace; con
+los pedidos que ya tiene abiertos y si está bloqueado. Lo que no se indica al crearlo se toma de ahí. La forma de pago sin indicar es la de
+la ficha el día de la factura.
+
+**Líneas.** Cada una tiene su IVA, que se decide al pedir (el de compra del artículo, el del régimen del proveedor o el general) y es con el que se
+factura; un tipo que no existe se rechaza en el momento. Puede llevar **otro almacén y otra fecha de entrega** que el pedido. `Totales` da la base, el
+IVA, el recargo de equivalencia si la empresa está en él, y el desglose por tipo.
+
+**Cambios** (`PUT /compras/pedidos/{id}`). Mientras quede algo por facturar se cambia todo, salvo:
+
+| No se cambia | Código |
+|---|---|
+| Artículo, precio, descuentos, unidad o IVA de una línea con algo recibido o facturado, ni quitarla | `pedido.linea_recibida` |
+| Su cantidad por debajo de lo recibido o facturado | `pedido.menos_que_lo_recibido` |
+| La fecha a otro año (el número es del año) | `pedido.otro_anio` |
+| La fecha o la divisa con algo recibido | `pedido.fecha_con_recepciones`, `pedido.divisa_con_recepciones` |
+| El proveedor | se repite el pedido a otro |
+
+Al cambiar de divisa, los precios que no se escriben se pasan a la nueva.
+
+**Cerrar el pendiente** (`/cerrar-pendiente`, con motivo, de todo o de unas líneas): lo que no se va a recibir deja de esperarse y de contar en el
+total; con todo recibido o cerrado, el pedido queda Recibido. `/reabrir` lo deshace. Un pedido facturado antes de llegar sigue
+esperando sus artículos, no sus servicios.
+
+**Envío.** `/marcar-enviado` anota cuándo, por dónde (`Email`, `Telefono`, `WhatsApp`, `Web`, `Comercial`, `Otra`) y a quién. Si después cambia algo
+que ve el proveedor, `CambiadoTrasEnviar` lo dice y el pedido vuelve a la lista de los pendientes de enviar.
+
+**Divisa.** La de la ficha del proveedor, con el cambio del día o el acordado (`cambioPactado`). El almacén, la contabilidad, la factura, la aprobación y los
+listados van en euros. Los precios de compra nuevos solo pasan a las condiciones del proveedor si están en la misma divisa que el pedido.
+
+**Aprobación.** El importe se mide en euros. Un pedido confirmado que al cambiarlo alcanza el umbral vuelve a `PendienteAprobacion`; con algo recibido,
+la ampliación se rechaza (`pedido.ampliacion_con_aprobacion`) y va en otro pedido. Al cambiar o cancelar uno pendiente, su solicitud queda
+[`Anulada`](aprobaciones.md#solicitudes-y-segregación-de-funciones) y, si hace falta, se abre otra.
+
+**Avisos** (no impiden guardar): no llega al pedido mínimo del proveedor, ya hay otro con la misma referencia, o el cambio de la divisa tiene más de siete días.
+
+**Lista** (`GET /compras/pedidos/lista`): fechas de pedido y de entrega, proveedor, estado, almacén, comprador, texto (número, proveedor, referencia o artículo) y
+`pendientes` = `DeRecibir`, `DeFacturar`, `Retrasados` o `DeEnviar`; con lo que falta por recibir y por facturar en euros. `GET /compras/pedidos` sigue dando
+la lista entera de antes.
 
 ## Precio de la línea y precios nuevos al recibir (A5b)
 
 **Al pedir.** Una línea con artículo toma de las [condiciones del proveedor](catalogo.md#multiproveedor) lo que no se le indique:
 la unidad en la que lo sirve, el precio del tramo que alcanza la cantidad el día del pedido, sus dos descuentos y su referencia. Si
 no tiene precio ese día (o lo tiene en una divisa sin tipo de cambio), el de compra de la ficha. Un precio escrito manda, y entonces
-los descuentos de la tarifa no se le suman. Los precios en otra divisa se pasan a euros con el cambio de la empresa.
+los descuentos de la tarifa no se le suman. Los precios en otra divisa se pasan a la del pedido.
 
 La pantalla **Nuevo pedido** pregunta esa propuesta (`GET /compras/precio`) cada vez que cambia el proveedor, el artículo, la
 cantidad, la unidad o la fecha, y no toca lo que ya se ha escrito a mano. Avisa si no se llega al mínimo del proveedor o no es uno
@@ -109,7 +143,7 @@ de sus múltiplos, y ofrece pedir la cantidad que sí sirve.
 - queda anotada la **última compra** (fecha, cantidad, precio y albarán), aunque el precio no cambie;
 - si el precio del pedido no es el que tenía el proveedor **el día del pedido**, el nuevo pasa a ser el suyo desde ese día, con el
   albarán como origen, y el anterior queda en el histórico. Si no tenía condiciones en ese artículo, se le crean;
-- no se cambia si su precio está en otra divisa (el pedido va en euros) ni si la línea fue sin cargo.
+- no se cambia si su precio está en otra divisa que la del pedido ni si la línea fue sin cargo.
 
 La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambios-precio`) y se puede marcar que no se guarden
 (`actualizarPrecios: false`). Si no se dice, deciden los ajustes de la empresa (**Ajustes → Parámetros → Compras**):
@@ -135,10 +169,16 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/compras/pedidos` | `compra.leer` | Lista pedidos. |
+| `GET` | `/compras/pedidos/lista` | `compra.leer` | Lista con filtros y lo pendiente de cada uno. |
+| `GET` | `/compras/pedidos/nuevo` | `compra.leer` | Lo que propone la ficha del proveedor (`proveedorId`, `fecha`) y sus pedidos abiertos. |
 | `GET` | `/compras/pedidos/{id}` | `compra.leer` | Obtiene un pedido. |
+| `PUT` | `/compras/pedidos/{id}` | `compra.gestionar` | Lo cambia: cabecera y líneas. Lo que no se envía queda como está. |
+| `POST` | `/compras/pedidos/{id}/cerrar-pendiente` | `compra.gestionar` | Cierra lo que no se va a recibir (`lineaIds`, `motivo`). |
+| `POST` | `/compras/pedidos/{id}/reabrir` | `compra.gestionar` | Vuelve a esperar lo cerrado (`lineaIds`). |
+| `POST` `DELETE` | `/compras/pedidos/{id}/marcar-enviado` | `compra.gestionar` | Anota o quita el envío al proveedor (`via`, `destinatario`). |
 | `GET` | `/compras/pedidos/{id}/albaranes` | `compra.leer` | Albaranes del pedido. |
-| `GET` | `/compras/precio` | `compra.leer` | A cuánto se pide un artículo: `productoId` y, opcionales, `proveedorId`, `unidad`, `cantidad` y `fecha`. |
-| `POST` | `/compras/pedidos` | `compra.gestionar` | Crea un pedido (opcional `SolicitudOrigenId`). **201** |
+| `GET` | `/compras/precio` | `compra.leer` | A cuánto se pide un artículo: `productoId` y, opcionales, `proveedorId`, `unidad`, `cantidad`, `fecha`, `divisa` y `cambio`. |
+| `POST` | `/compras/pedidos` | `compra.gestionar` | Crea un pedido (opcional `solicitudOrigenId`) y, con `confirmar`, lo confirma. **201** |
 | `GET` | `/compras/pedidos/{id}/cambios-precio` | `compra.leer` | Precios por recibir que no son los que tenía el proveedor. |
 | `POST` | `/compras/pedidos/{id}/confirmar` | `compra.gestionar` | Confirma. |
 | `GET` | `/compras/pedidos/{id}/por-recibir` | `compra.leer` | Lo pendiente de recibir y cómo se llevan los lotes de cada artículo. |
@@ -218,6 +258,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - `MigracionInicialCompras`: incluye la activación de RLS.
   - `NumeracionYProductoCompras`: numeración por serie y `producto_id`.
   - `FacturacionPorRecepciones`: la tabla de facturaciones, sin relleno de datos antiguos.
+  - `PedidoDeCompraCompleto` (C1): cabecera, divisa, envío, cierre del pendiente y almacén, fecha e IVA por línea.
 
 ## Tests
 
@@ -226,17 +267,19 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - recepción: no sin confirmar, parcial o total, sin recibir de más;
   - facturación: sin recepciones se factura todo y no dos veces; con recepciones solo lo recibido, y el
     resto queda pendiente; un pedido facturado antes de llegar la mercancía admite la recepción;
-  - estados de la solicitud: aprobar → convertir.
+  - estados de la solicitud: aprobar → convertir;
+  - `EdicionPedidoCompraTests` (C1): cambiar líneas y fecha, cerrar y reabrir, enviado, divisa y límites.
 - **Integración**: la **cadena completa** solicitud → aprobar → pedido (desde la solicitud, que queda
   Convertida) → confirmar → recibir (albarán total) → facturar, comprobando que genera el gasto que
   cuadra (40 base + 21 % = 48,40); que no se recibe un pedido sin confirmar (409); la **numeración seguida**
   de los pedidos, sean del proveedor que sean; y la **entrada automática** al recibir con
   almacén, que cae en la ubicación por defecto del proveedor (no en la general).
+  `PedidoCompraCompletoEndpointsTests` (C1) recorre el pedido entero: propuesta del proveedor, IVA por línea, cambios, cierre, varios
+  almacenes, dólares, envío, lista y aprobación.
   `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
   gasto deja el pedido otra vez pendiente de facturar.
 
 ## Futuro (documentado)
 
 Casación factura↔albarán (fase 2 del pliego): elegir qué albaranes cubre cada factura del proveedor y
-cuadrar las diferencias de precio. También, precios sugeridos desde el catálogo o el histórico del
-proveedor.
+cuadrar las diferencias de precio.

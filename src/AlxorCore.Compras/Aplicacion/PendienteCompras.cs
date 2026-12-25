@@ -5,7 +5,7 @@ namespace AlxorCore.Compras.Aplicacion;
 
 /// <summary>
 /// Un pedido de compra abierto con lo que tiene pendiente, sin IVA: lo recibido sin facturar, lo que falta
-/// por recibir y lo que falta por facturar.
+/// por recibir y lo que falta por facturar. En euros.
 /// </summary>
 public sealed record PedidoCompraAbiertoDto(
     Guid PedidoId, string NumeroCompleto, DateOnly Fecha, Guid? ProveedorId, string ProveedorNombre, string Estado,
@@ -51,7 +51,7 @@ public sealed class ConsultarPendienteCompras
             }
 
             abiertos.Add(new PedidoCompraAbiertoDto(p.Id, p.NumeroCompleto, p.Fecha, p.ProveedorId, p.ProveedorTexto, NombreEstado(p.Estado),
-                p.Total, pendiente.RecibidoSinFacturar, pendiente.PendienteRecibir, pendiente.PendienteFacturar));
+                p.TotalEnEuros, pendiente.RecibidoSinFacturar, pendiente.PendienteRecibir, pendiente.PendienteFacturar));
             if (pendiente.RecibidoSinFacturar == 0m)
             {
                 continue;

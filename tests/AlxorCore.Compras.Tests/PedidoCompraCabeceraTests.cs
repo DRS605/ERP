@@ -45,7 +45,7 @@ public class PedidoCompraCabeceraTests
         p.EstablecerAlmacen(almacen, "  Almacén Central  ");
         p.EstablecerExpedicion("fob", transportista, "Transportes Sur SA", PortesCompra.Pagados);
         p.EstablecerCentroCoste(centro);
-        p.EstablecerObservaciones("Avisar antes de la entrega.");
+        p.EstablecerNotas("Avisar antes de la entrega.", null);
 
         p.AlmacenId.Should().Be(almacen);
         p.AlmacenNombre.Should().Be("Almacén Central");

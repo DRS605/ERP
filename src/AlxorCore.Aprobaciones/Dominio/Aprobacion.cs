@@ -15,6 +15,9 @@ public enum EstadoAprobacion
 
     /// <summary>Rechazada: la operación queda vetada (con motivo).</summary>
     Rechazada = 3,
+
+    /// <summary>Anulada: el documento ha cambiado o se ha cancelado antes de resolverla.</summary>
+    Anulada = 4,
 }
 
 /// <summary>Se ha resuelto (aprobado o rechazado) una solicitud de aprobación.</summary>
@@ -99,7 +102,13 @@ public sealed class ReglaAprobacion : RaizAgregadoEmpresa<Guid>
             return null;
         }
 
+        // En la pantalla de reglas se llamó «PedidoCompra» y en Compras «Pedido»: es el mismo documento.
         var t = tipo.Trim();
+        if (string.Equals(t, "PedidoCompra", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Pedido";
+        }
+
         return t.Length > LongitudMaximaTipo ? t[..LongitudMaximaTipo] : t;
     }
 }
@@ -219,11 +228,21 @@ public sealed class SolicitudAprobacion : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok();
     }
 
+    /// <summary>Ya no hay nada que resolver: el documento ha cambiado o se ha cancelado.</summary>
+    public void Anular(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado is EstadoAprobacion.Pendiente)
+        {
+            (Estado, ResueltaEn) = (EstadoAprobacion.Anulada, reloj.AhoraUtc);
+        }
+    }
+
     private Error? ValidarResolucion(Guid aprobadorUsuarioId)
     {
         if (Estado != EstadoAprobacion.Pendiente)
         {
-            return Error.Conflicto("aprobacion.ya_resuelta", "La solicitud ya está resuelta.");
+            return Error.Conflicto("aprobacion.ya_resuelta", Estado is EstadoAprobacion.Anulada ? "La solicitud está anulada: el documento ha cambiado o se ha cancelado." : "La solicitud ya está resuelta.");
         }
 
         if (aprobadorUsuarioId == Guid.Empty)

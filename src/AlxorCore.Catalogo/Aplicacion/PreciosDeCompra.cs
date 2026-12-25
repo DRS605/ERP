@@ -15,10 +15,10 @@ public enum OrigenPropuestaCompra
     Ficha = 2,
 }
 
-/// <summary>Lo que se propone al pedir un artículo a un proveedor. El precio va en euros y por <paramref name="Unidad"/>.</summary>
+/// <summary>Lo que se propone al pedir un artículo a un proveedor. El precio va en la moneda del pedido y por <paramref name="Unidad"/>.</summary>
 /// <param name="Factor">Unidades base que hay en la unidad.</param>
 /// <param name="PrecioNeto">El precio con sus dos descuentos.</param>
-/// <param name="Divisa">La del proveedor en el artículo, si no es el euro: el precio ya está convertido.</param>
+/// <param name="Divisa">La del proveedor en el artículo, si no es la del pedido: el precio ya está convertido.</param>
 /// <param name="FaltaCambio">El proveedor tiene precio, pero en una divisa sin tipo de cambio ese día.</param>
 /// <param name="TramoDesde">Cantidad desde la que vale, en <paramref name="UnidadPedido"/>. 0 = desde la primera.</param>
 /// <param name="CantidadMinima">Lo mínimo que sirve, en <paramref name="UnidadPedido"/>. 0 = sin mínimo.</param>
@@ -27,7 +27,10 @@ public sealed record PropuestaCompraDto(Guid ProductoId, Guid? ProveedorId, stri
     decimal PrecioNeto, OrigenPropuestaCompra Origen, string? Divisa, bool FaltaCambio, DateOnly? PrecioDesde, decimal TramoDesde, string UnidadPedido, decimal CantidadMinima, decimal Multiplo,
     int PlazoEntregaDias);
 
-/// <summary>Una línea de un pedido de compra al recibirla. La cantidad pedida, la recibida y el precio van en su unidad, que contiene <paramref name="Factor"/> unidades base.</summary>
+/// <summary>
+/// Una línea de un pedido de compra al recibirla. La cantidad pedida, la recibida y el precio van en su unidad, que contiene <paramref name="Factor"/> unidades base,
+/// y el precio, en la moneda del pedido.
+/// </summary>
 public sealed record LineaComprada(Guid LineaId, Guid ProductoId, string? Unidad, decimal Factor, decimal CantidadPedida, decimal CantidadRecibida, decimal Precio, decimal Descuento, decimal Descuento2,
     string? Referencia)
 {
@@ -74,41 +77,50 @@ public sealed class PreciosDeCompra
     /// Unidad, precio, descuentos y referencia con los que se pide una cantidad de un artículo un día. Sin decir la unidad, la que
     /// usa el proveedor para pedir o la de compra de la ficha; sin precio del proveedor, el de la ficha.
     /// </summary>
-    public async Task<PropuestaCompraDto> ProponerAsync(Guid empresaId, ProductoDto articulo, Guid? proveedorId, string? unidad, decimal cantidad, DateOnly dia, CancellationToken ct = default)
+    /// <param name="moneda">En la que va el pedido. Null = en euros.</param>
+    public async Task<PropuestaCompraDto> ProponerAsync(Guid empresaId, ProductoDto articulo, Guid? proveedorId, string? unidad, decimal cantidad, DateOnly dia, MonedaDocumento? moneda = null,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(articulo);
+        var enMoneda = moneda ?? MonedaDocumento.Euro;
         var suyas = proveedorId is null ? null
             : (await _proveedores.DeArticulosAsync([articulo.Id], ct).ConfigureAwait(false)).FirstOrDefault(c => c.ProveedorId == proveedorId);
         var enUnidad = unidad ?? suyas?.UnidadPedido ?? articulo.UnidadCompra ?? articulo.Unidad;
         var factor = articulo.FactorDe(enUnidad);
-        var tasa = 1m;
+        var tasa = 1m / enMoneda.Tasa;
         var faltaCambio = false;
         var suyo = suyas?.PrecioPara(dia, cantidad * factor / articulo.FactorDe(suyas.UnidadPedido));
-        if (suyo is not null)
+        if (suyo is not null && DivisasConocidas.EsLaMisma(suyas!.Divisa, enMoneda.Divisa))
+        {
+            tasa = 1m;
+        }
+        else if (suyo is not null)
         {
             var vigente = await _divisas.TasaVigenteAsync(empresaId, suyas!.Divisa, dia, ct).ConfigureAwait(false);
-            (tasa, faltaCambio) = (vigente ?? 0m, vigente is null);
+            (tasa, faltaCambio) = ((vigente ?? 0m) / enMoneda.Tasa, vigente is null);
         }
 
         var delProveedor = faltaCambio ? null : suyo;
-        var precio = delProveedor is null ? Redondear(articulo.PrecioCompra * factor)
+        var precio = delProveedor is null ? Redondear(articulo.PrecioCompra * factor / enMoneda.Tasa)
             : Redondear(EnUnidad(suyas!, delProveedor, articulo.FactorDe(suyas!.UnidadPrecio), factor) * tasa);
         var (descuento, descuento2) = (delProveedor?.Descuento ?? 0m, delProveedor?.Descuento2 ?? 0m);
         return new PropuestaCompraDto(articulo.Id, proveedorId, suyas?.Referencia, enUnidad, factor, precio, descuento, descuento2, Neto(precio, descuento, descuento2),
-            delProveedor is null ? OrigenPropuestaCompra.Ficha : OrigenPropuestaCompra.Proveedor, suyas?.Divisa is { } d && d != "EUR" ? d : null, faltaCambio,
+            delProveedor is null ? OrigenPropuestaCompra.Ficha : OrigenPropuestaCompra.Proveedor, suyas?.Divisa is { } d && !DivisasConocidas.EsLaMisma(d, enMoneda.Divisa) ? d : null, faltaCambio,
             delProveedor?.Desde, delProveedor?.CantidadDesde ?? 0m, suyas?.UnidadPedido ?? enUnidad, suyas?.CantidadMinima ?? 0m, suyas?.Multiplo ?? 0m,
             suyas?.PlazoEntregaDias is > 0 ? suyas.PlazoEntregaDias : articulo.PlazoEntregaDias);
     }
 
-    /// <summary>Qué líneas de un pedido se compraron a un precio que no es el que tenía el proveedor ese día.</summary>
-    public async Task<IReadOnlyList<CambioPrecioCompraDto>> CambiosAsync(Guid proveedorId, DateOnly fechaPedido, IReadOnlyList<LineaComprada> lineas, CancellationToken ct = default)
+    /// <summary>Qué líneas de un pedido se compraron a un precio que no es el que tenía el proveedor ese día. Los que tiene en otra moneda que la del pedido no se comparan.</summary>
+    /// <param name="moneda">La del pedido. Null = en euros.</param>
+    public async Task<IReadOnlyList<CambioPrecioCompraDto>> CambiosAsync(Guid proveedorId, DateOnly fechaPedido, IReadOnlyList<LineaComprada> lineas, MonedaDocumento? moneda = null,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         var (articulos, condiciones) = await LeerAsync(proveedorId, lineas, ct).ConfigureAwait(false);
         var cambios = new List<CambioPrecioCompraDto>();
         foreach (var l in lineas)
         {
-            if (articulos.TryGetValue(l.ProductoId, out var articulo) && Cambia(articulo, condiciones.GetValueOrDefault(l.ProductoId), fechaPedido, l) is (true, var anterior))
+            if (articulos.TryGetValue(l.ProductoId, out var articulo) && Cambia(articulo, condiciones.GetValueOrDefault(l.ProductoId), fechaPedido, l, moneda ?? MonedaDocumento.Euro) is (true, var anterior))
             {
                 cambios.Add(new CambioPrecioCompraDto(l.LineaId, l.ProductoId, articulo.Nombre, articulo.UnidadPropia(l.Unidad) ?? articulo.Unidad, anterior, l.PrecioNeto));
             }
@@ -120,13 +132,15 @@ public sealed class PreciosDeCompra
     /// <summary>
     /// Anota la última compra de cada artículo al proveedor y, según <paramref name="cambiar"/>, deja el precio del pedido como el
     /// suyo desde el día en que se pidió —si no tenía condiciones en el artículo, se crean— y lo que ha costado como precio de
-    /// compra de la ficha, cuando es el proveedor habitual o no hay ninguno.
+    /// compra de la ficha, cuando es el proveedor habitual o no hay ninguno. La última compra y el precio de la ficha van siempre en euros.
     /// </summary>
+    /// <param name="moneda">La del pedido. Null = en euros.</param>
     public async Task RegistrarRecepcionAsync(Guid proveedorId, DateOnly fechaPedido, DateOnly fechaRecepcion, string documento, IReadOnlyList<LineaComprada> lineas, PreciosAlRecibir cambiar,
-        CancellationToken ct = default)
+        MonedaDocumento? moneda = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         ArgumentNullException.ThrowIfNull(cambiar);
+        var enMoneda = moneda ?? MonedaDocumento.Euro;
         var (articulos, condiciones) = await LeerAsync(proveedorId, lineas, ct).ConfigureAwait(false);
         foreach (var l in lineas.Where(l => l.PrecioNeto > 0m))
         {
@@ -136,13 +150,13 @@ public sealed class PreciosDeCompra
             }
 
             var suyas = condiciones.GetValueOrDefault(l.ProductoId);
-            if (cambiar.Proveedor && Cambia(articulo, suyas, fechaPedido, l).Cambia)
+            if (cambiar.Proveedor && Cambia(articulo, suyas, fechaPedido, l, enMoneda).Cambia)
             {
-                suyas = PonerPrecio(articulo, suyas, proveedorId, fechaPedido, documento, l);
+                suyas = PonerPrecio(articulo, suyas, proveedorId, fechaPedido, documento, l, enMoneda);
                 condiciones[l.ProductoId] = suyas;
             }
 
-            var costeBase = l.PrecioNeto / l.Factor;
+            var costeBase = l.PrecioNeto * enMoneda.Tasa / l.Factor;
             suyas?.AnotarCompra(fechaRecepcion, l.CantidadRecibida * l.Factor, costeBase, documento);
             if (cambiar.Ficha && (articulo.ProveedorHabitualId is null || articulo.ProveedorHabitualId == proveedorId) && articulo.CambiarPrecioCompra(costeBase, _reloj))
             {
@@ -153,10 +167,10 @@ public sealed class PreciosDeCompra
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
 
-    // Con precios en otra divisa no se compara ni se cambia nada: el pedido va en euros y su tarifa no.
-    private static (bool Cambia, decimal? Anterior) Cambia(Producto articulo, ProveedorArticulo? suyas, DateOnly fechaPedido, LineaComprada l)
+    // Con precios en otra divisa que la del pedido no se compara ni se cambia nada: la diferencia sería la del cambio.
+    private static (bool Cambia, decimal? Anterior) Cambia(Producto articulo, ProveedorArticulo? suyas, DateOnly fechaPedido, LineaComprada l, MonedaDocumento moneda)
     {
-        if (l.PrecioNeto <= 0m || suyas is { Divisa: not "EUR" })
+        if (l.PrecioNeto <= 0m || (suyas is not null && !DivisasConocidas.EsLaMisma(suyas.Divisa, moneda.Divisa)))
         {
             return (false, null);
         }
@@ -172,12 +186,12 @@ public sealed class PreciosDeCompra
         return (anterior != l.PrecioNeto, anterior);
     }
 
-    private ProveedorArticulo? PonerPrecio(Producto articulo, ProveedorArticulo? suyas, Guid proveedorId, DateOnly fechaPedido, string documento, LineaComprada l)
+    private ProveedorArticulo? PonerPrecio(Producto articulo, ProveedorArticulo? suyas, Guid proveedorId, DateOnly fechaPedido, string documento, LineaComprada l, MonedaDocumento moneda)
     {
         if (suyas is null)
         {
             var unidad = articulo.UnidadPropia(l.Unidad) ?? articulo.Unidad;
-            var nuevas = ProveedorArticulo.Crear(articulo, proveedorId, new CondicionesProveedor(l.Referencia, UnidadPedido: unidad, UnidadPrecio: unidad), _reloj);
+            var nuevas = ProveedorArticulo.Crear(articulo, proveedorId, new CondicionesProveedor(l.Referencia, UnidadPedido: unidad, UnidadPrecio: unidad, Divisa: moneda.Divisa), _reloj);
             if (nuevas.EsFallo)
             {
                 return null;

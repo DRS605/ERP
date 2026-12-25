@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using AlxorCore.Api.Comun;
 using AlxorCore.Compras.Aplicacion;
+using AlxorCore.Compras.Dominio;
 using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Seguridad;
@@ -28,9 +30,32 @@ public static class EndpointsCompras
 
         var ped = rutas.MapGroup("/compras/pedidos").WithTags("Compras · Pedidos");
         ped.MapGet("", ListarPedidosAsync).WithSummary("Lista los pedidos de compra.").RequierePermiso(Permisos.CompraLeer);
+        ped.MapGet("/lista", async (IContextoEmpresa c, ListarPedidos caso, DateOnly? desde, DateOnly? hasta, DateOnly? entregaHasta, Guid? proveedorId, EstadoPedido? estado, PedidosCompraPendientes? pendientes,
+                Guid? almacenId, Guid? compradorId, string? texto, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa()
+                    : Results.Ok(await caso.BuscarAsync(e, new FiltroPedidosCompra(desde, hasta, entregaHasta, proveedorId, estado, pendientes, almacenId, compradorId, texto), ct).ConfigureAwait(false)))
+            .WithSummary("Busca pedidos de compra por fecha, entrega, proveedor, estado, lo que les falta, almacén, comprador o texto.").RequierePermiso(Permisos.CompraLeer);
+        ped.MapGet("/nuevo", async (Guid proveedorId, DateOnly? fecha, IContextoEmpresa c, EmpezarPedidoCompra caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.EjecutarAsync(e, proveedorId, fecha, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Con qué se empieza un pedido a un proveedor: divisa, forma de pago, portes, transportista, plazo, pedido mínimo y los pedidos que tiene sin recibir.").RequierePermiso(Permisos.CompraLeer);
         ped.MapGet("/{id:guid}", ObtenerPedidoAsync).WithSummary("Obtiene un pedido.").RequierePermiso(Permisos.CompraLeer);
         ped.MapGet("/{id:guid}/albaranes", AlbaranesAsync).WithSummary("Albaranes de recepción del pedido.").RequierePermiso(Permisos.CompraLeer);
         ped.MapPost("", CrearPedidoAsync).WithSummary("Crea un pedido de compra (opcionalmente desde una solicitud).").RequierePermiso(Permisos.CompraGestionar);
+        ped.MapPut("/{id:guid}", (Guid id, ModificarPedidoCompraComando d, IContextoEmpresa c, ModificarPedidoCompra caso, ObtenerPedido obtener, CancellationToken ct) =>
+                CambiarAsync(c, obtener, e => caso.EjecutarAsync(e, id, d, ct), ct))
+            .WithSummary("Cambia un pedido entero, su cabecera y sus líneas, mientras quede algo por facturar. Lo recibido o facturado no se toca.").RequierePermiso(Permisos.CompraGestionar);
+        ped.MapPost("/{id:guid}/cerrar-pendiente", (Guid id, PendienteDePedidoComando? d, IContextoEmpresa c, SeguimientoPedidos caso, ObtenerPedido obtener, CancellationToken ct) =>
+                CambiarAsync(c, obtener, e => caso.CerrarPendienteAsync(e, id, d, ct), ct))
+            .WithSummary("Lo que falta por recibir de un pedido, o de algunas de sus líneas, ya no se espera.").RequierePermiso(Permisos.CompraGestionar);
+        ped.MapPost("/{id:guid}/reabrir", (Guid id, PendienteDePedidoComando? d, IContextoEmpresa c, SeguimientoPedidos caso, ObtenerPedido obtener, CancellationToken ct) =>
+                CambiarAsync(c, obtener, e => caso.ReabrirPendienteAsync(e, id, d, ct), ct))
+            .WithSummary("Lo que se cerró de un pedido vuelve a esperarse.").RequierePermiso(Permisos.CompraGestionar);
+        ped.MapPost("/{id:guid}/marcar-enviado", (Guid id, MarcarPedidoEnviadoComando d, IContextoEmpresa c, SeguimientoPedidos caso, ObtenerPedido obtener, CancellationToken ct) =>
+                CambiarAsync(c, obtener, e => caso.MarcarEnviadoAsync(e, id, d, ct), ct))
+            .WithSummary("Anota que se le ha hecho llegar al proveedor por teléfono, WhatsApp, su web, su comercial u otra vía.").RequierePermiso(Permisos.CompraGestionar);
+        ped.MapDelete("/{id:guid}/marcar-enviado", (Guid id, IContextoEmpresa c, SeguimientoPedidos caso, ObtenerPedido obtener, CancellationToken ct) =>
+                CambiarAsync(c, obtener, e => caso.DesmarcarEnviadoAsync(e, id, ct), ct))
+            .WithSummary("Quita la marca de enviado de un pedido.").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/confirmar", ConfirmarPedidoAsync).WithSummary("Confirma un pedido.").RequierePermiso(Permisos.CompraGestionar);
         ped.MapGet("/{id:guid}/por-recibir", PorRecibirAsync)
             .WithSummary("Líneas pendientes de recibir, con lo que pide cada artículo de sus lotes o números de serie.").RequierePermiso(Permisos.CompraLeer);
@@ -103,9 +128,13 @@ public static class EndpointsCompras
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId!.Value, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> ObtenerPedidoAsync(Guid id, ObtenerPedido caso, CancellationToken ct)
+    private static async Task<IResult> CambiarAsync(IContextoEmpresa contexto, ObtenerPedido obtener, Func<Guid, Task<Resultado<PedidoDto>>> accion, CancellationToken ct) =>
+        contexto.EmpresaId is not { } e ? SinEmpresa() : (await obtener.CompletarAsync(e, await accion(e).ConfigureAwait(false), ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> ObtenerPedidoAsync(Guid id, IContextoEmpresa contexto, ObtenerPedido caso, CancellationToken ct)
     {
-        var dto = await caso.EjecutarAsync(id, ct).ConfigureAwait(false);
+        if (Empresa(contexto) is not { } empresaId) return SinEmpresa();
+        var dto = await caso.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false);
         return dto is null ? ResultadosHttp.AProblema(Error.NoEncontrado("pedido.no_encontrado", "No se encontró el pedido.")) : Results.Ok(dto);
     }
 
@@ -115,22 +144,18 @@ public static class EndpointsCompras
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> CrearPedidoAsync(CrearPedidoComando comando, IContextoEmpresa contexto, CrearPedido caso, CancellationToken ct)
+    private static async Task<IResult> CrearPedidoAsync(CrearPedidoComando comando, IContextoEmpresa contexto, CrearPedido caso, ObtenerPedido obtener, CancellationToken ct)
     {
-        if (Empresa(contexto) is null) return SinEmpresa();
-        var r = await caso.EjecutarAsync(contexto.EmpresaId!.Value, comando, ct).ConfigureAwait(false);
+        if (Empresa(contexto) is not { } empresaId) return SinEmpresa();
+        var r = await obtener.CompletarAsync(empresaId, await caso.EjecutarAsync(empresaId, comando, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado($"/compras/pedidos/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ConfirmarPedidoAsync(Guid id, System.Security.Claims.ClaimsPrincipal usuario, IContextoEmpresa contexto, DecidirPedido caso, CancellationToken ct)
-    {
-        if (Empresa(contexto) is null) return SinEmpresa();
-        var solicitante = usuario.ObtenerUsuarioId() ?? Guid.Empty;
-        return (await caso.ConfirmarAsync(contexto.EmpresaId!.Value, id, solicitante, ct).ConfigureAwait(false)).AOk();
-    }
+    private static Task<IResult> ConfirmarPedidoAsync(Guid id, IContextoEmpresa contexto, DecidirPedido caso, ObtenerPedido obtener, CancellationToken ct) =>
+        CambiarAsync(contexto, obtener, e => caso.ConfirmarAsync(e, id, ct), ct);
 
-    private static async Task<IResult> CancelarPedidoAsync(Guid id, DecidirPedido caso, CancellationToken ct)
-        => (await caso.CancelarAsync(id, ct).ConfigureAwait(false)).AOk();
+    private static Task<IResult> CancelarPedidoAsync(Guid id, IContextoEmpresa contexto, DecidirPedido caso, ObtenerPedido obtener, CancellationToken ct) =>
+        CambiarAsync(contexto, obtener, e => caso.CancelarAsync(e, id, ct), ct);
 
     private static async Task<IResult> PorRecibirAsync(Guid id, IContextoEmpresa contexto, ConsultarPorRecibir caso, CancellationToken ct)
     {
@@ -151,17 +176,14 @@ public static class EndpointsCompras
         return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, codigoIva, porcentajeIrpf, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> FacturarAsync(Guid id, FacturarPedidoComando comando, IContextoEmpresa contexto, FacturarPedido caso, CancellationToken ct)
-    {
-        if (Empresa(contexto) is null) return SinEmpresa();
-        return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, comando, ct).ConfigureAwait(false)).AOk();
-    }
+    private static Task<IResult> FacturarAsync(Guid id, FacturarPedidoComando comando, IContextoEmpresa contexto, FacturarPedido caso, ObtenerPedido obtener, CancellationToken ct) =>
+        CambiarAsync(contexto, obtener, e => caso.EjecutarAsync(e, id, comando, ct), ct);
 
-    private static async Task<IResult> PrecioAsync(Guid productoId, Guid? proveedorId, string? unidad, decimal? cantidad, DateOnly? fecha, IContextoEmpresa contexto, ConsultarPrecioCompra caso,
+    private static async Task<IResult> PrecioAsync(Guid productoId, Guid? proveedorId, string? unidad, decimal? cantidad, DateOnly? fecha, string? divisa, decimal? cambio, IContextoEmpresa contexto, ConsultarPrecioCompra caso,
         CancellationToken ct)
     {
         if (Empresa(contexto) is null) return SinEmpresa();
-        return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, productoId, proveedorId, unidad, cantidad, fecha, ct).ConfigureAwait(false)).AOk();
+        return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, productoId, proveedorId, unidad, cantidad, fecha, new MonedaPedida(divisa, cambio), ct).ConfigureAwait(false)).AOk();
     }
 
     /// <summary>Las actividades cuyos artículos puede ver el usuario. Null = todas.</summary>

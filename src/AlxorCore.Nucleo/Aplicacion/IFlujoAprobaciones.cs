@@ -13,4 +13,7 @@ public interface IFlujoAprobaciones
 
     /// <summary>Abre una solicitud de aprobación para un documento y devuelve su identificador.</summary>
     Task<Guid> AbrirSolicitudAsync(Guid empresaId, string tipoDocumento, Guid documentoId, string referencia, decimal importe, Guid solicitanteUsuarioId, CancellationToken ct = default);
+
+    /// <summary>La solicitud que tuviera abierta un documento ya no vale: ha cambiado o se ha cancelado.</summary>
+    Task AnularSolicitudAsync(Guid empresaId, string tipoDocumento, Guid documentoId, CancellationToken ct = default) => Task.CompletedTask;
 }

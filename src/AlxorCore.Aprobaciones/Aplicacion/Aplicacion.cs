@@ -43,6 +43,9 @@ public interface IRepositorioSolicitudes
     void Agregar(SolicitudAprobacion solicitud);
 
     Task<IReadOnlyList<SolicitudAprobacion>> ListarAsync(Guid empresaId, EstadoAprobacion? estado, CancellationToken ct = default);
+
+    /// <summary>Las que tiene por resolver un documento, para cambiarlas.</summary>
+    Task<IReadOnlyList<SolicitudAprobacion>> PendientesDeAsync(Guid empresaId, string tipoDocumento, Guid documentoId, CancellationToken ct = default);
 }
 
 /// <summary>Caso de uso: configurar (crear o actualizar) la regla de aprobación de un tipo de documento.</summary>
@@ -213,9 +216,15 @@ public sealed class FlujoAprobaciones : IFlujoAprobaciones
 {
     private readonly ConsultarRequiere _requiere;
     private readonly CrearSolicitud _crear;
+    private readonly IRepositorioSolicitudes _solicitudes;
+    private readonly IUnidadDeTrabajoAprobaciones _unidadDeTrabajo;
+    private readonly IReloj _reloj;
 
-    public FlujoAprobaciones(ConsultarRequiere requiere, CrearSolicitud crear)
+    public FlujoAprobaciones(ConsultarRequiere requiere, CrearSolicitud crear, IRepositorioSolicitudes solicitudes, IUnidadDeTrabajoAprobaciones unidadDeTrabajo, IReloj reloj)
     {
+        _solicitudes = solicitudes;
+        _unidadDeTrabajo = unidadDeTrabajo;
+        _reloj = reloj;
         _requiere = requiere;
         _crear = crear;
     }
@@ -227,5 +236,21 @@ public sealed class FlujoAprobaciones : IFlujoAprobaciones
     {
         var r = await _crear.EjecutarAsync(empresaId, solicitanteUsuarioId, new CrearSolicitudComando(tipoDocumento, documentoId, referencia, importe), ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.Valor.Id : Guid.Empty;
+    }
+
+    public async Task AnularSolicitudAsync(Guid empresaId, string tipoDocumento, Guid documentoId, CancellationToken ct = default)
+    {
+        var suyas = await _solicitudes.PendientesDeAsync(empresaId, tipoDocumento, documentoId, ct).ConfigureAwait(false);
+        if (suyas.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var solicitud in suyas)
+        {
+            solicitud.Anular(_reloj);
+        }
+
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
 }

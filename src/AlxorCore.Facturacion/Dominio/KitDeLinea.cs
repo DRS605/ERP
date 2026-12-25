@@ -1,3 +1,5 @@
+using AlxorCore.Nucleo.Comun;
+
 namespace AlxorCore.Facturacion.Dominio;
 
 /// <summary>Un componente de un kit vendido.</summary>

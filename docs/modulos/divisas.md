@@ -50,7 +50,7 @@ vigente a la fecha (`importe × tasa`, redondeo a 2 decimales). El euro se convi
 1). Si no hay tipo de cambio para esa divisa y fecha, devuelve **404**. El puerto transversal
 `IConversorDivisa` (en el núcleo) da a los demás módulos el cambio de un día, con la fecha de la que es
 (`CambioVigenteAsync`), sin acoplarse a la persistencia de Divisas. Lo usan las tarifas, los precios de
-compra y los **documentos de venta** (ver «En la moneda del cliente» en `ventas.md`).
+compra, el **pedido de compra** y los **documentos de venta** (ver «En la moneda del cliente» en `ventas.md`).
 
 ## Diferencias de cambio
 
@@ -90,8 +90,8 @@ Esquema **`divisas`**, tabla `tipo_cambio` (RLS por empresa; índice único `emp
 
 El presupuesto, el pedido, el albarán y la factura de venta ya van en la moneda del cliente (V2d2b), con
 su importe en ella y su contravalor en euros al cambio del documento, y se cobran en ella con su diferencia de
-cambio (V2d2c). Lo que se declara y se contabiliza va en euros. Falta registrar los **gastos y las compras** en otra moneda y la **revalorización de
-saldos** al cierre del ejercicio.
+cambio (V2d2c). Lo que se declara y se contabiliza va en euros. El **pedido de compra** va en la moneda del proveedor
+(C1, ver [Compras](compras.md#el-pedido-completo-c1)). Falta registrar los **gastos** en otra moneda y la **revalorización de saldos** al cierre del ejercicio.
 
 ## Tests
 

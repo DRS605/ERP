@@ -63,20 +63,23 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
         return entrada.EsCorrecto ? Resultado.Ok(true) : Resultado.Fallo<bool>(entrada.Error);
     }
 
-    public async Task<Resultado<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>> PrepararAsync(Guid empresaId, Guid? almacenId, DateOnly fecha, IReadOnlyList<EntradaCompra> lineas,
+    public async Task<Resultado<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>> PrepararAsync(Guid empresaId, DateOnly fecha, IReadOnlyList<EntradaCompra> lineas,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
-        if (almacenId is { } destino && await _lugares.AdmiteEntradaAsync(destino, ct: ct).ConfigureAwait(false) is { } noEntra)
+        foreach (var destino in lineas.Select(l => l.AlmacenId).OfType<Guid>().Distinct())
         {
-            return Resultado.Fallo<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>(noEntra);
+            if (await _lugares.AdmiteEntradaAsync(destino, ct: ct).ConfigureAwait(false) is { } noEntra)
+            {
+                return Resultado.Fallo<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>(noEntra);
+            }
         }
 
         var series = new HashSet<(Guid, string)>();
         var resultado = new List<IReadOnlyList<LoteAlbaran>>(lineas.Count);
         foreach (var linea in lineas)
         {
-            if (!await EntraAsync(linea.ProductoId, almacenId, ct).ConfigureAwait(false))
+            if (!await EntraAsync(linea.ProductoId, linea.AlmacenId, ct).ConfigureAwait(false))
             {
                 resultado.Add([]);
                 continue;

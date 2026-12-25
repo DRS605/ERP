@@ -111,6 +111,10 @@ internal sealed class RepositorioSolicitudes : IRepositorioSolicitudes
 
         return await consulta.OrderByDescending(s => s.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
     }
+
+    public async Task<IReadOnlyList<SolicitudAprobacion>> PendientesDeAsync(Guid empresaId, string tipoDocumento, Guid documentoId, CancellationToken ct = default) =>
+        await _ctx.Solicitudes.Where(s => s.EmpresaId == empresaId && s.TipoDocumento == tipoDocumento && s.DocumentoId == documentoId && s.Estado == EstadoAprobacion.Pendiente)
+            .ToListAsync(ct).ConfigureAwait(false);
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>
