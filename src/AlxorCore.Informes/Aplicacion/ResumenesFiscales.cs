@@ -12,7 +12,7 @@ namespace AlxorCore.Informes.Aplicacion;
 /// </summary>
 /// <param name="IvaDeducibleBase">Base de los gastos del trimestre con IVA (sin las compras con compensación).</param>
 /// <param name="IvaDeducibleCuota">IVA soportado de esos gastos.</param>
-/// <param name="Resultado">IVA devengado menos el total a deducir (IVA soportado + compensaciones).</param>
+/// <param name="Resultado">El total devengado menos el total a deducir.</param>
 /// <param name="ComprasReagpBase">Base de las compras a agricultores del REAGP (el precio sobre el que se calcula la compensación).</param>
 /// <param name="CompensacionesReagp">Compensaciones pagadas en el trimestre: casilla 42 del 303 («Compensaciones régimen especial A.G. y P.»).</param>
 /// <param name="FacturasDeOtraFecha">Cuántas de las que cuentan llevan una fecha de otro trimestre.</param>
@@ -27,14 +27,35 @@ public sealed record Modelo303Dto(
     decimal ComprasReagpBase = 0m, decimal CompensacionesReagp = 0m,
     int FacturasDeOtraFecha = 0, decimal CuotaDeOtraFecha = 0m, int FacturasDeOtroTrimestre = 0, decimal CuotaDeOtroTrimestre = 0m)
 {
-    /// <summary>Total a deducir: IVA soportado más compensaciones del REAGP.</summary>
-    public decimal TotalADeducir => IvaDeducibleCuota + CompensacionesReagp;
+    /// <summary>Total devengado: el de las ventas más el que autoliquida la empresa en sus compras.</summary>
+    public decimal TotalDevengado => IvaDevengadoCuota + IntracomunitariaCuota + InversionCuota;
+
+    /// <summary>Total a deducir: IVA soportado en operaciones interiores e intracomunitarias más compensaciones del REAGP.</summary>
+    public decimal TotalADeducir => IvaDeducibleCuota + IntracomunitariaDeducibleCuota + CompensacionesReagp;
 
     /// <summary>Lo que ponen o quitan las rectificativas, que está en lo devengado y se declara aparte: casilla 14 (modificación de bases).</summary>
     public decimal RectificativasBase { get; init; }
 
     /// <summary>La cuota de esas rectificativas: casilla 15.</summary>
     public decimal RectificativasCuota { get; init; }
+
+    /// <summary>Lo que autoliquida la empresa por sus adquisiciones intracomunitarias: casilla 10.</summary>
+    public decimal IntracomunitariaBase { get; init; }
+
+    /// <summary>Casilla 11.</summary>
+    public decimal IntracomunitariaCuota { get; init; }
+
+    /// <summary>Lo que autoliquida por otras operaciones con inversión del sujeto pasivo: casilla 12.</summary>
+    public decimal InversionBase { get; init; }
+
+    /// <summary>Casilla 13.</summary>
+    public decimal InversionCuota { get; init; }
+
+    /// <summary>Lo que se deduce de las adquisiciones intracomunitarias: casilla 36.</summary>
+    public decimal IntracomunitariaDeducibleBase { get; init; }
+
+    /// <summary>Casilla 37.</summary>
+    public decimal IntracomunitariaDeducibleCuota { get; init; }
 }
 
 /// <summary>
@@ -106,23 +127,20 @@ public sealed class GenerarResumenesFiscales
         var devengado = facturas.Where(f => DelTrimestre(f.FechaDevengo)).ToList();
         var deOtraFecha = devengado.Where(f => !DelTrimestre(f.FechaEmision) && ImpuestoIndirecto.LlevaIva(f)).ToList();
         var deOtroTrimestre = facturas.Where(f => DelTrimestre(f.FechaEmision) && !DelTrimestre(f.FechaDevengo) && ImpuestoIndirecto.LlevaIva(f)).ToList();
-        var delTrimestre = gastos.Where(g => g.Fecha >= desde && g.Fecha <= hasta && !ImpuestoIndirecto.EsIgic(g)).ToList();
-        var conIva = delTrimestre.Where(g => !compensaciones.Es(g)).ToList();
-        var reagp = delTrimestre.Where(compensaciones.Es).ToList();
+        var compras = IvaDeCompras.Sumar(gastos.Where(g => g.Fecha >= desde && g.Fecha <= hasta), compensaciones);
 
         var devBase = Redondeo.Dos(devengado.Sum(f => f.BaseSinIgic));
         var devCuota = Redondeo.Dos(devengado.Sum(f => f.CuotaSinIgic));
-        var dedBase = Redondeo.Dos(conIva.Sum(g => g.BaseImponible));
-        var dedCuota = Redondeo.Dos(conIva.Sum(g => g.CuotaIva));
-        var reagpBase = Redondeo.Dos(reagp.Sum(g => g.BaseImponible));
-        var reagpCompensacion = Redondeo.Dos(reagp.Sum(g => g.CuotaIva));
 
-        return new Modelo303Dto(anio, trimestre, desde, hasta, devBase, devCuota, dedBase, dedCuota,
-            Redondeo.Dos(devCuota - dedCuota - reagpCompensacion), reagpBase, reagpCompensacion,
+        return new Modelo303Dto(anio, trimestre, desde, hasta, devBase, devCuota, compras.InteriorBase, compras.InteriorCuota,
+            Redondeo.Dos(devCuota + compras.Devengado - compras.Deducible), compras.ReagpBase, compras.ReagpCompensacion,
             deOtraFecha.Count, Redondeo.Dos(deOtraFecha.Sum(f => f.CuotaSinIgic)), deOtroTrimestre.Count, Redondeo.Dos(deOtroTrimestre.Sum(f => f.CuotaSinIgic)))
         {
             RectificativasBase = Redondeo.Dos(devengado.Where(f => f.EsRectificativa).Sum(f => f.BaseSinIgic)),
             RectificativasCuota = Redondeo.Dos(devengado.Where(f => f.EsRectificativa).Sum(f => f.CuotaSinIgic)),
+            IntracomunitariaBase = compras.IntracomunitariaBase, IntracomunitariaCuota = compras.IntracomunitariaCuota,
+            InversionBase = compras.InversionBase, InversionCuota = compras.InversionCuota,
+            IntracomunitariaDeducibleBase = compras.IntracomunitariaDeducibleBase, IntracomunitariaDeducibleCuota = compras.IntracomunitariaDeducibleCuota,
         };
     }
 
@@ -141,7 +159,7 @@ public sealed class GenerarResumenesFiscales
             // Un ingreso es del día en que se entrega o se presta el servicio, no del de la factura; lo que se corrige después, de cuando se corrige.
             var delPeriodo = facturas.Where(f => (f.EsRectificativa ? f.FechaDevengo : f.FechaOperacion) is var dia && dia >= inicioAnio && dia <= hasta).ToList();
             var ingresos = Redondeo.Dos(delPeriodo.Sum(f => f.BaseImponible));
-            var gastosAcum = Redondeo.Dos(gastos.Where(g => g.Fecha >= inicioAnio && g.Fecha <= hasta).Sum(g => g.BaseImponible));
+            var gastosAcum = Redondeo.Dos(gastos.Where(g => g.Fecha >= inicioAnio && g.Fecha <= hasta).Sum(g => g.Coste));
             var retenciones = Redondeo.Dos(delPeriodo.Sum(f => f.RetencionIrpf));
 
             var rendimiento = Redondeo.Dos(ingresos - gastosAcum);

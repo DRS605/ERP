@@ -111,6 +111,9 @@ public enum TipoDocumento
 
     /// <summary>Carta de porte.</summary>
     CartaPorte = 13,
+
+    /// <summary>Factura de compra: su número de registro en la empresa, no el que le puso el proveedor.</summary>
+    FacturaCompra = 14,
 }
 
 /// <summary>De quién es la serie: general de la empresa, o de los documentos de alguien. Gana la de quien está más cerca del documento: cliente o proveedor, centro y empresa.</summary>

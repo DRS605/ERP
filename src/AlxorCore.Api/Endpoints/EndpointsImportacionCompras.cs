@@ -4,6 +4,7 @@ using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 
@@ -158,7 +159,7 @@ public static class EndpointsImportacionCompras
         var fecha = LectorExcel.FechaDeSerie(peticion.Fecha ?? string.Empty);
         var empresaId = contexto.EmpresaId.Value;
         var grupoId = contexto.GrupoId.Value;
-        var baseporIva = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var articulosDeLinea = new Dictionary<int, ProductoDto>();
         var creados = 0;
         var preciosActualizados = 0;
 
@@ -197,18 +198,7 @@ public static class EndpointsImportacionCompras
                 creados++;
             }
 
-            if (!peticion.SoloArticulos && producto.ControlarStock)
-            {
-                var unidadesBase = Math.Round(l.Cantidad * l.Factor, 3, MidpointRounding.AwayFromZero);
-                var entrada = await stock.EjecutarAsync(empresaId, producto.Id,
-                    new DatosMovimientoStock(TipoMovimientoStock.Entrada, unidadesBase, AlxorCore.Inventario.Dominio.MotivosEntrada.Importacion, l.Lote, l.Caducidad), ct).ConfigureAwait(false);
-                if (entrada.EsFallo)
-                {
-                    mensajes.Add($"Fila {l.Fila}: «{l.Descripcion}» no ha entrado en el almacén: {entrada.Error.Mensaje}");
-                }
-            }
-
-            baseporIva[l.CodigoIva] = baseporIva.GetValueOrDefault(l.CodigoIva) + (l.Cantidad * l.Coste);
+            articulosDeLinea[l.Fila] = producto;
         }
 
         if (peticion.SoloArticulos)
@@ -221,15 +211,44 @@ public static class EndpointsImportacionCompras
         var concepto = string.IsNullOrWhiteSpace(peticion.ProveedorTexto)
             ? "Factura de proveedor (importada)"
             : $"Factura de {peticion.ProveedorTexto!.Trim()}";
-        foreach (var (codigo, baseImp) in baseporIva.Where(x => x.Value > 0m))
+        var facturadas = lineas.Where(l => l.Cantidad * l.Coste > 0m && articulosDeLinea.ContainsKey(l.Fila)).ToList();
+        var registro = string.Empty;
+        if (facturadas.Count > 0)
         {
-            // Un gasto por tipo de IVA, todos con el nº de la misma factura (el SII los agrupa en un registro).
-            await gasto.EjecutarAsync(empresaId, new RegistrarGastoComando(
-                Concepto: concepto, BaseImponible: baseImp, ProveedorTexto: peticion.ProveedorTexto, CodigoIva: codigo, Fecha: fecha,
-                NumeroFacturaProveedor: peticion.NumeroFactura, ProveedorNif: peticion.ProveedorNif), ct).ConfigureAwait(false);
+            // La factura se registra antes que las entradas: si se rechaza (repetida, periodo cerrado…), el almacén queda como estaba.
+            var registrada = await gasto.EjecutarAsync(empresaId, new RegistrarGastoComando(
+                Concepto: concepto, BaseImponible: 0m, ProveedorTexto: peticion.ProveedorTexto, Fecha: fecha, NumeroFacturaProveedor: peticion.NumeroFactura, ProveedorNif: peticion.ProveedorNif)
+            {
+                Lineas = facturadas.ConvertAll(l => new LineaFacturaCompraComando(l.Descripcion, Math.Round(l.Cantidad * l.Factor, 3, MidpointRounding.AwayFromZero), Redondeo.PrecioLinea(l.Coste / l.Factor), l.CodigoIva)
+                {
+                    ProductoId = articulosDeLinea[l.Fila].Id, Importe = Redondeo.Dos(l.Cantidad * l.Coste),
+                }),
+            }, ct).ConfigureAwait(false);
+            if (registrada.EsFallo)
+            {
+                return ResultadosHttp.AProblema(registrada.Error);
+            }
+
+            registro = $" Factura registrada con el número {registrada.Valor.NumeroCompleto} por {Redondeo.Formatear(registrada.Valor.Total)} €.";
         }
 
-        mensajes.Add($"Creados {creados} artículo(s). Gasto registrado en {baseporIva.Count(x => x.Value > 0m)} tipo(s) de IVA.");
+        foreach (var l in lineas)
+        {
+            if (!articulosDeLinea.TryGetValue(l.Fila, out var producto) || !producto.ControlarStock)
+            {
+                continue;
+            }
+
+            var unidadesBase = Math.Round(l.Cantidad * l.Factor, 3, MidpointRounding.AwayFromZero);
+            var entrada = await stock.EjecutarAsync(empresaId, producto.Id,
+                new DatosMovimientoStock(TipoMovimientoStock.Entrada, unidadesBase, AlxorCore.Inventario.Dominio.MotivosEntrada.Importacion, l.Lote, l.Caducidad), ct).ConfigureAwait(false);
+            if (entrada.EsFallo)
+            {
+                mensajes.Add($"Fila {l.Fila}: «{l.Descripcion}» no ha entrado en el almacén: {entrada.Error.Mensaje}");
+            }
+        }
+
+        mensajes.Add($"Creados {creados} artículo(s).{registro}");
         return Results.Ok(new ResultadoImportacionExcel(filas.Count, lineas.Count, filas.Count - lineas.Count, true, mensajes));
     }
 

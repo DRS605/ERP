@@ -127,6 +127,21 @@ public sealed class AsientoDocumentoTests
     }
 
     [Fact]
+    public async Task Una_compra_con_autoliquidacion_parte_no_deducible_y_suplidos_cuadra()
+    {
+        // 100 intracomunitarios al 21 % (se deduce todo) y 50 de gasoil al 21 % (se deduce la mitad), con 12 de tasas pagadas por el proveedor.
+        var doc = Compra(150m, 26.25m, new(Caja, 100m), new LineaContabilizable(null, 50m) { Cuenta = "628", CuotaNoDeducible = 5.25m }) with
+        {
+            Total = 172.5m, CuotaAutoliquidada = 21m, Suplidos = [new(null, "Tasas", 12m)],
+        };
+        var asiento = await AsientoAsync(doc);
+
+        Debe(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["60200001"] = 100m, ["628"] = 55.25m, ["472"] = 26.25m, ["555"] = 12m });
+        Haber(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["400"] = 172.5m, ["477"] = 21m });
+        Debe(asiento).Values.Sum().Should().Be(Haber(asiento).Values.Sum());
+    }
+
+    [Fact]
     public async Task En_una_compra_la_cuenta_del_proveedor_solo_cubre_lo_que_no_la_tiene_en_el_articulo()
     {
         _reglas.Add(ReglaContabilizacion.Crear(Empresa, SentidoContable.Compra, null, "Transporte", "624").Valor);

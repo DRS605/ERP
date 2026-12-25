@@ -34,8 +34,8 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 
    **Con qué IVA.** Sin `codigoIva`, si el proveedor es de un régimen especial (intracomunitario, REAGP, ISP…), el de su
    régimen; si es del general, **cada línea el IVA de compra de su artículo** y, las que no tienen artículo, el del proveedor o
-   el general de la empresa (`IvaDePedido`). Como un gasto lleva un solo tipo, se registra **un gasto por tipo de IVA**, todos
-   con el mismo nº de factura y fecha. En un proveedor con autofacturación, cada uno es su propia autofactura.
+   el general de la empresa (`IvaDePedido`). Se registra **una sola factura**, con una línea por cada una del pedido y el
+   desglose de todos sus tipos.
    `GET /compras/pedidos/{id}/propuesta-factura?codigoIva=&porcentajeIrpf=` devuelve antes de registrar qué líneas, bases y
    cuotas saldrían, para cotejarlas con la factura del proveedor; es lo que enseña la ventana **Facturar**.
 

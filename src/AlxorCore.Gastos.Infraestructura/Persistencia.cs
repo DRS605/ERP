@@ -1,6 +1,7 @@
 using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Gastos.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Multiempresa;
@@ -53,12 +54,34 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
                 AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>());
         builder.Property(g => g.Concepto).HasColumnName("concepto").HasMaxLength(Gasto.LongitudMaximaConcepto).IsRequired();
         builder.Property(g => g.Fecha).HasColumnName("fecha").IsRequired();
+        builder.Property(g => g.FechaFactura).HasColumnName("fecha_factura").IsRequired();
+        builder.Property(g => g.FechaOperacion).HasColumnName("fecha_operacion");
+        builder.Property(g => g.Serie).HasColumnName("serie").HasMaxLength(10).IsRequired();
+        builder.Property(g => g.Ejercicio).HasColumnName("ejercicio").IsRequired();
+        builder.Property(g => g.Numero).HasColumnName("numero").IsRequired();
+        builder.Ignore(g => g.NumeroCompleto);
+        builder.EnSuMoneda();
+        builder.Property(g => g.ContableId).HasColumnName("contable_id").IsRequired();
+        builder.Property(g => g.NotasInternas).HasColumnName("notas_internas").HasMaxLength(Gasto.LongitudMaximaNotas);
+        builder.Property(g => g.RegistradoPor).HasColumnName("registrado_por").HasMaxLength(200);
+        builder.Property(g => g.Desglose).HasColumnName("desglose").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(ConversionJson.Lista<DesgloseGasto>(), ConversionJson.ComparadorLista<DesgloseGasto>());
         builder.Property(g => g.FormaPagoId).HasColumnName("forma_pago_id");
         builder.Property(g => g.FechaVencimiento).HasColumnName("fecha_vencimiento").IsRequired();
         builder.Property(g => g.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(g => g.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
         builder.Property(g => g.PorcentajeIva).HasColumnName("porcentaje_iva").HasColumnType("numeric(5,2)").IsRequired();
         builder.Property(g => g.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
+        foreach (var (propiedad, columna) in new[]
+                 {
+                     (nameof(Gasto.CuotaAutoliquidada), "cuota_autoliquidada"), (nameof(Gasto.CuotaRecargo), "cuota_recargo"), (nameof(Gasto.NoDeducible), "no_deducible"), (nameof(Gasto.Suplidos), "suplidos"),
+                 })
+        {
+            builder.Property<decimal>(propiedad).HasColumnName(columna).HasColumnType("numeric(14,2)").IsRequired().HasDefaultValue(0m);
+        }
+
+        builder.Property(g => g.Igic).HasColumnName("igic").IsRequired().HasDefaultValue(false);
+        builder.Property(g => g.TotalDivisa).HasColumnName("total_divisa").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(g => g.PorcentajeIrpf).HasColumnName("porcentaje_irpf").HasColumnType("numeric(5,2)").IsRequired();
         builder.Property(g => g.RetencionIrpf).HasColumnName("retencion_irpf").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(g => g.NumeroFacturaProveedor).HasColumnName("numero_factura_proveedor").HasMaxLength(Gasto.LongitudMaximaNumeroFactura);
@@ -78,7 +101,13 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.HasIndex(g => new { g.EmpresaId, g.Fecha }).HasDatabaseName("ix_gasto_empresa_fecha");
         builder.HasIndex(g => new { g.EmpresaId, g.DocumentoExpedido, g.ExpedidoSerie, g.ExpedidoEjercicio, g.ExpedidoNumero }).IsUnique()
             .HasFilter("documento_expedido IS NOT NULL").HasDatabaseName("ux_gasto_documento_expedido");
+        builder.HasIndex(g => new { g.EmpresaId, g.Serie, g.Ejercicio, g.Numero }).IsUnique().HasDatabaseName("ux_gasto_registro");
+        builder.HasIndex(g => new { g.EmpresaId, g.NumeroFacturaProveedor }).HasDatabaseName("ix_gasto_numero_factura");
         builder.Ignore(g => g.EventosDominio);
+
+        // Las líneas solo se leen con la factura entera: los listados y los informes tienen bastante con el desglose.
+        builder.HasMany(g => g.Lineas).WithOne().HasForeignKey("gasto_id").IsRequired().OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(g => g.Lineas).HasField("_lineas").UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // Vencimientos (plazos de pago): tabla propia, se cargan y guardan con el gasto.
         builder.OwnsMany(g => g.Vencimientos, venc =>
@@ -91,9 +120,53 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
             venc.Property(v => v.Numero).HasColumnName("numero").IsRequired();
             venc.Property(v => v.Fecha).HasColumnName("fecha").IsRequired();
             venc.Property(v => v.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+            venc.Property(v => v.ImporteDivisa).HasColumnName("importe_divisa").HasColumnType("numeric(14,2)");
             venc.HasIndex("gasto_id").HasDatabaseName("ix_vencimiento_gasto_gasto");
         });
         builder.Navigation(g => g.Vencimientos).HasField("_vencimientos").UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class ConfiguracionLineaGasto : IEntityTypeConfiguration<LineaGasto>
+{
+    public void Configure(EntityTypeBuilder<LineaGasto> linea)
+    {
+        linea.ToTable("linea_gasto");
+        linea.HasKey(l => l.Id);
+        linea.Property(l => l.Id).HasColumnName("id").ValueGeneratedNever();
+        linea.Property<Guid>("gasto_id");
+        linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
+        linea.Property(l => l.ProductoId).HasColumnName("producto_id");
+        linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(LineaGasto.LongitudMaximaDescripcion).IsRequired();
+        linea.Property(l => l.ReferenciaProveedor).HasColumnName("referencia_proveedor").HasMaxLength(LineaGasto.LongitudMaximaReferencia);
+        linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+        linea.Property(l => l.Unidad).HasColumnName("unidad").HasMaxLength(LineaGasto.LongitudMaximaUnidad);
+        linea.Property(l => l.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(16,6)").IsRequired();
+        linea.Property(l => l.Descuento).HasColumnName("descuento").HasColumnType("numeric(5,2)").IsRequired();
+        linea.Property(l => l.Descuento2).HasColumnName("descuento2").HasColumnType("numeric(5,2)").IsRequired();
+        linea.Property(l => l.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+        linea.Property(l => l.Base).HasColumnName("base").HasColumnType("numeric(14,2)").IsRequired();
+        linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
+        linea.Property(l => l.PorcentajeIva).HasColumnName("porcentaje_iva").HasColumnType("numeric(5,2)").IsRequired();
+        linea.Property(l => l.PorcentajeRecargo).HasColumnName("porcentaje_recargo").HasColumnType("numeric(5,2)").IsRequired();
+        linea.Property(l => l.Operacion).HasColumnName("operacion").HasMaxLength(30).HasConversion<string>().IsRequired();
+        linea.Property(l => l.PorcentajeDeducible).HasColumnName("porcentaje_deducible").HasColumnType("numeric(5,2)").IsRequired();
+        linea.Property(l => l.NoDeducible).HasColumnName("no_deducible").HasColumnType("numeric(14,2)").IsRequired();
+        linea.Property(l => l.Cuenta).HasColumnName("cuenta").HasMaxLength(LineaGasto.LongitudMaximaCuenta);
+        linea.Property(l => l.CentroCosteId).HasColumnName("centro_coste_id");
+        linea.Property(l => l.Suplido).HasColumnName("suplido").IsRequired();
+        linea.Property(l => l.AlbaranId).HasColumnName("albaran_id");
+        linea.Property(l => l.LineaAlbaranId).HasColumnName("linea_albaran_id");
+        linea.Property(l => l.PedidoId).HasColumnName("pedido_id");
+        linea.Property(l => l.LineaPedidoId).HasColumnName("linea_pedido_id");
+        linea.Property(l => l.ConceptoId).HasColumnName("concepto_id");
+        linea.Property(l => l.OrigenDocumento).HasColumnName("origen_documento").HasMaxLength(LineaGasto.LongitudMaximaDocumento);
+        linea.Property(l => l.BaseReconocida).HasColumnName("base_reconocida").HasColumnType("numeric(14,2)").IsRequired();
+        linea.Ignore(l => l.Origen);
+        linea.HasIndex("gasto_id").HasDatabaseName("ix_linea_gasto_gasto");
+        linea.HasIndex(l => l.ProductoId).HasDatabaseName("ix_linea_gasto_producto");
+        linea.HasIndex(l => l.AlbaranId).HasDatabaseName("ix_linea_gasto_albaran");
+        linea.HasIndex(l => l.PedidoId).HasDatabaseName("ix_linea_gasto_pedido");
     }
 }
 
@@ -104,7 +177,7 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos, I
     public RepositorioGastos(GastosDbContext contexto) => _contexto = contexto;
 
     public Task<Gasto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
-        _contexto.Gastos.SingleOrDefaultAsync(g => g.Id == id, ct);
+        _contexto.Gastos.Include(g => g.Lineas).AsSplitQuery().SingleOrDefaultAsync(g => g.Id == id, ct);
 
     public void Agregar(Gasto gasto) => _contexto.Gastos.Add(gasto);
 
@@ -117,9 +190,41 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos, I
             g => g.EmpresaId == empresaId && g.DocumentoExpedido == documento && g.ExpedidoSerie == serie.Prefijo, g => g.ExpedidoEjercicio ?? 0, g => g.ExpedidoNumero ?? 0, ct).ConfigureAwait(false));
     }
 
+    public async Task<int> SiguienteRegistroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(serie);
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<Gasto>("factura_compra", empresaId, serie,
+            g => g.EmpresaId == empresaId && g.Serie == serie.Prefijo, g => g.Ejercicio, g => g.Numero, ct).ConfigureAwait(false));
+    }
+
+    public Task<bool> HayPosterioresAsync(Gasto gasto, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(gasto);
+        return _contexto.Gastos.AnyAsync(g => g.EmpresaId == gasto.EmpresaId && g.Serie == gasto.Serie && g.Ejercicio == gasto.Ejercicio && g.Numero > gasto.Numero, ct);
+    }
+
+    public async Task<FacturaRepetida?> RepetidaAsync(Guid empresaId, Guid? proveedorId, string? nif, string numero, int anio, Guid? excepto, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(numero);
+        var suNumero = Literal(numero);
+        // El NIF español puede estar escrito con el prefijo del país o sin él.
+        var suNif = Nif.Compactar(nif);
+        string[] suyos = suNif.Length == 0 ? [] : suNif.Length == 11 && suNif.StartsWith("ES", StringComparison.Ordinal) ? [suNif, suNif[2..]] : [suNif, "ES" + suNif];
+        var otra = await _contexto.Gastos.AsNoTracking()
+            .Where(g => g.EmpresaId == empresaId && g.Id != excepto && g.Estado != EstadoGasto.Anulado && g.DocumentoExpedido == null && g.FechaFactura.Year == anio
+                && g.NumeroFacturaProveedor != null && EF.Functions.ILike(g.NumeroFacturaProveedor.Replace(" ", ""), suNumero, "\\")
+                && ((proveedorId != null && g.ProveedorId == proveedorId) || (g.ProveedorNif != null && suyos.Contains(g.ProveedorNif))))
+            .OrderBy(g => g.CreadoEn).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return otra is null ? null : new FacturaRepetida(otra.Id, otra.NumeroCompleto, otra.Fecha, otra.Total);
+    }
+
+    // Sin espacios, y con lo que en una búsqueda haría de comodín tomado como lo que es.
+    private static string Literal(string texto) => texto.Replace(" ", string.Empty, StringComparison.Ordinal).Replace("\\", "\\\\", StringComparison.Ordinal)
+        .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+
     public async Task<GastoDto?> ObtenerAsync(Guid gastoId, CancellationToken ct = default)
     {
-        var gasto = await _contexto.Gastos.SingleOrDefaultAsync(g => g.Id == gastoId, ct).ConfigureAwait(false);
+        var gasto = await _contexto.Gastos.Include(g => g.Lineas).AsSplitQuery().SingleOrDefaultAsync(g => g.Id == gastoId, ct).ConfigureAwait(false);
         return gasto is null ? null : GastoDto.Desde(gasto);
     }
 
@@ -148,12 +253,12 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos, I
         var registrado = nameof(EstadoGasto.Registrado);
         return await _contexto.Database.SqlQuery<TotalCentroGasto>($"""
             WITH g AS (
-                SELECT centro_coste_id, base_imponible, reparto_centros FROM gastos.gasto
+                SELECT centro_coste_id, base_imponible + no_deducible AS coste, reparto_centros FROM gastos.gasto
                 WHERE empresa_id = {empresaId} AND estado = {registrado}
                   AND ({desde}::date IS NULL OR fecha >= {desde}) AND ({hasta}::date IS NULL OR fecha <= {hasta})
             )
             SELECT x.centro AS "CentroCosteId", SUM(x.importe) AS "Base" FROM (
-                SELECT centro_coste_id AS centro, base_imponible AS importe FROM g WHERE reparto_centros = '[]'::jsonb
+                SELECT centro_coste_id AS centro, coste AS importe FROM g WHERE reparto_centros = '[]'::jsonb
                 UNION ALL
                 SELECT (p ->> 'centroCosteId')::uuid, (p ->> 'base')::numeric FROM g CROSS JOIN LATERAL jsonb_array_elements(g.reparto_centros) p
             ) x GROUP BY x.centro
@@ -174,7 +279,8 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos, I
                 EF.Functions.ILike(g.Concepto, patron) ||
                 (g.ProveedorTexto != null && EF.Functions.ILike(g.ProveedorTexto, patron)) ||
                 (g.NumeroFacturaProveedor != null && EF.Functions.ILike(g.NumeroFacturaProveedor, patron)) ||
-                (g.ProveedorNif != null && EF.Functions.ILike(g.ProveedorNif, patron)));
+                (g.ProveedorNif != null && EF.Functions.ILike(g.ProveedorNif, patron)) ||
+                EF.Functions.ILike(g.Serie + g.Ejercicio.ToString() + "/" + g.Numero.ToString().PadLeft(5, '0'), patron));
         }
 
         if (!string.IsNullOrWhiteSpace(filtro.Estado) && Enum.TryParse<EstadoGasto>(filtro.Estado, ignoreCase: true, out var estado))

@@ -55,7 +55,7 @@ public sealed class GenerarBeneficio
         var totalCoste = Redondeo.Dos(lineas.Sum(l => l.Coste));
         var margenBruto = Redondeo.Dos(totalIngresos - totalCoste);
 
-        var totalGastos = Redondeo.Dos(gastos.Where(gg => gg.Fecha >= desde && gg.Fecha <= hasta).Sum(gg => gg.BaseImponible));
+        var totalGastos = Redondeo.Dos(gastos.Where(gg => gg.Fecha >= desde && gg.Fecha <= hasta).Sum(gg => gg.Coste));
         var beneficioNeto = Redondeo.Dos(margenBruto - totalGastos);
 
         return new BeneficioDto(desde, hasta, totalIngresos, totalCoste, margenBruto, totalGastos, beneficioNeto, porProducto);

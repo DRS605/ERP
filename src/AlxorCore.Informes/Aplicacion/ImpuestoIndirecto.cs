@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
 using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Informes.Aplicacion;
@@ -14,8 +15,8 @@ public sealed record ResumenIgicDto(
     decimal DevengadoBase, decimal DevengadoCuota, decimal DeducibleBase, decimal DeducibleCuota, decimal Resultado);
 
 /// <summary>
-/// Separa lo que va por IVA de lo que va por IGIC. Una factura puede llevar los dos en líneas distintas; un gasto lleva
-/// un solo tipo.
+/// Separa lo que va por IVA de lo que va por IGIC. Una factura de venta puede llevar los dos en líneas distintas; una de
+/// compra, uno solo.
 /// </summary>
 internal static class ImpuestoIndirecto
 {
@@ -23,7 +24,7 @@ internal static class ImpuestoIndirecto
 
     public static bool LlevaIgic(FacturaResumen f) => f.SoloIgic || f.BaseIgic != 0m || f.CuotaIgic != 0m;
 
-    public static bool EsIgic(GastoDto g) => Impuesto.EsIgic(g.CodigoIva);
+    public static bool EsIgic(GastoDto g) => g.Igic || Impuesto.EsIgic(g.CodigoIva);
 
     /// <summary>Null si en el periodo no hay ninguna operación con IGIC.</summary>
     public static ResumenIgicDto? Resumir(DateOnly desde, DateOnly hasta, IEnumerable<FacturaResumen> facturas, IEnumerable<GastoDto> gastos)
@@ -35,9 +36,12 @@ internal static class ImpuestoIndirecto
             return null;
         }
 
-        var devengado = Redondeo.Dos(ventas.Sum(f => f.CuotaIgic));
-        var deducible = Redondeo.Dos(compras.Sum(g => g.CuotaIva));
-        return new ResumenIgicDto(desde, hasta, Redondeo.Dos(ventas.Sum(f => f.BaseIgic)), devengado,
-            Redondeo.Dos(compras.Sum(g => g.BaseImponible)), deducible, Redondeo.Dos(devengado - deducible));
+        // Lo que autoliquida la empresa por inversión del sujeto pasivo está en lo devengado y en lo deducible.
+        var filas = compras.SelectMany(g => g.PorImpuesto()).Where(d => d.Operacion is not (OperacionCompra.Exenta or OperacionCompra.NoSujeta)).ToList();
+        var autoliquidadas = filas.Where(d => d.Autoliquidada).ToList();
+        var devengado = Redondeo.Dos(ventas.Sum(f => f.CuotaIgic) + autoliquidadas.Sum(d => d.Cuota));
+        var deducible = Redondeo.Dos(filas.Sum(d => d.CuotaDeducible));
+        return new ResumenIgicDto(desde, hasta, Redondeo.Dos(ventas.Sum(f => f.BaseIgic) + autoliquidadas.Sum(d => d.Base)), devengado,
+            Redondeo.Dos(filas.Sum(d => d.PorcentajeDeducible == 100m ? d.Base : Redondeo.Dos(d.Base * d.PorcentajeDeducible / 100m))), deducible, Redondeo.Dos(devengado - deducible));
     }
 }

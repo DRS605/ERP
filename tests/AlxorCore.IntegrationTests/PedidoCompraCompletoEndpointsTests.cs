@@ -40,7 +40,8 @@ public sealed class PedidoCompraCompletoEndpointsTests : IClassFixture<FabricaAp
     private sealed record AlbaranDto(Guid Id, Guid? AlmacenId, string? AlmacenNombre, List<LineaAlbaranDto> Lineas);
     private sealed record ExistenciaDto(Guid AlmacenId, string AlmacenNombre, decimal Cantidad);
     private sealed record PropuestaFacturaDto(decimal Base, decimal Cuota, decimal Total);
-    private sealed record GastoDto(decimal BaseImponible, decimal CuotaIva, decimal Total, string CodigoIva);
+    private sealed record DesgloseGastoDto(string CodigoIva, decimal Base, decimal Cuota);
+    private sealed record GastoDto(decimal BaseImponible, decimal CuotaIva, decimal Total, string CodigoIva, List<DesgloseGastoDto> Desglose);
     private sealed record PrecioDto(decimal Precio);
     private sealed record ProductoDto(decimal PrecioCompra);
     private sealed record SolicitudDto(Guid Id, Guid DocumentoId, decimal Importe, string Estado);
@@ -161,7 +162,9 @@ public sealed class PedidoCompraCompletoEndpointsTests : IClassFixture<FabricaAp
         // Al facturar va cada una con el suyo.
         (await c.PostAsync($"/compras/pedidos/{pedido.Id}/confirmar", null)).EnsureSuccessStatusCode();
         await LeerAsync<PedidoDto>(await c.PostAsJsonAsync($"/compras/pedidos/{pedido.Id}/facturar", new { }));
-        (await c.GetFromJsonAsync<List<GastoDto>>("/gastos"))!.Select(g => (g.CodigoIva, g.BaseImponible, g.CuotaIva)).Should().BeEquivalentTo(new[] { ("IVA21", 30m, 6.3m), ("IVA10", 20m, 2m), ("IVA4", 100m, 4m) });
+        var factura = (await c.GetFromJsonAsync<List<GastoDto>>("/gastos"))!.Should().ContainSingle().Subject;
+        factura.Desglose.Select(d => (d.CodigoIva, d.Base, d.Cuota)).Should().Equal(("IVA21", 30m, 6.3m), ("IVA10", 20m, 2m), ("IVA4", 100m, 4m));
+        (factura.BaseImponible, factura.CuotaIva, factura.Total).Should().Be((150m, 12.3m, 162.3m));
     }
 
     [Fact]

@@ -1,0 +1,53 @@
+using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
+using AlxorCore.Nucleo.Comun;
+
+namespace AlxorCore.Informes.Aplicacion;
+
+/// <summary>Lo que una factura de compra suma con uno de sus impuestos: una fila del libro de recibidas y lo que se lleva a las declaraciones.</summary>
+/// <param name="Compensacion">Su cuota es la compensación del régimen especial de la agricultura, y no IVA.</param>
+internal sealed record ImpuestoRecibido(GastoDto Gasto, DesgloseGasto Fila, bool Compensacion)
+{
+    /// <summary>La parte de la base que corresponde a lo que se deduce.</summary>
+    public decimal BaseDeducible => Fila.PorcentajeDeducible == 100m ? Fila.Base : Redondeo.Dos(Fila.Base * Fila.PorcentajeDeducible / 100m);
+
+    /// <summary>Las facturas de compra computables, separadas por impuesto.</summary>
+    public static IEnumerable<ImpuestoRecibido> De(IEnumerable<GastoDto> gastos, CompensacionesReagp compensaciones) =>
+        gastos.SelectMany(g => g.PorImpuesto().Select(d => new ImpuestoRecibido(g, d, compensaciones.Es(g, d))));
+}
+
+/// <summary>
+/// El IVA de las compras de un periodo tal como se declara: lo que autoliquida la empresa va a lo devengado y, en la parte que se deduce, a lo deducible.
+/// </summary>
+/// <param name="InteriorBase">Bases deducibles de operaciones interiores, con las de inversión del sujeto pasivo: casilla 28 del 303.</param>
+/// <param name="InteriorCuota">Casilla 29 del 303.</param>
+/// <param name="IntracomunitariaBase">Adquisiciones intracomunitarias devengadas: casilla 10 del 303.</param>
+/// <param name="IntracomunitariaCuota">Casilla 11 del 303.</param>
+/// <param name="InversionBase">Otras operaciones con inversión del sujeto pasivo devengadas: casilla 12 del 303.</param>
+/// <param name="InversionCuota">Casilla 13 del 303.</param>
+/// <param name="IntracomunitariaDeducibleBase">Casilla 36 del 303.</param>
+/// <param name="IntracomunitariaDeducibleCuota">Casilla 37 del 303.</param>
+internal sealed record IvaDeCompras(
+    decimal InteriorBase, decimal InteriorCuota, decimal IntracomunitariaBase, decimal IntracomunitariaCuota, decimal InversionBase, decimal InversionCuota,
+    decimal IntracomunitariaDeducibleBase, decimal IntracomunitariaDeducibleCuota, decimal ReagpBase, decimal ReagpCompensacion)
+{
+    public decimal Devengado => IntracomunitariaCuota + InversionCuota;
+
+    public decimal Deducible => InteriorCuota + IntracomunitariaDeducibleCuota + ReagpCompensacion;
+
+    /// <summary>Lo exento, lo no sujeto y lo que se liquida en la aduana no suman base ni cuota.</summary>
+    public static IvaDeCompras Sumar(IEnumerable<GastoDto> gastos, CompensacionesReagp compensaciones)
+    {
+        var filas = ImpuestoRecibido.De(gastos.Where(g => !ImpuestoIndirecto.EsIgic(g)), compensaciones).ToList();
+        var reagp = filas.Where(f => f.Compensacion).ToList();
+        var interior = filas.Where(f => !f.Compensacion && f.Fila.Operacion is OperacionCompra.Interior or OperacionCompra.InversionSujetoPasivo).ToList();
+        var intra = filas.Where(f => f.Fila.Operacion == OperacionCompra.Intracomunitaria).ToList();
+        var inversion = filas.Where(f => f.Fila.Operacion == OperacionCompra.InversionSujetoPasivo).ToList();
+        return new IvaDeCompras(
+            Redondeo.Dos(interior.Sum(f => f.BaseDeducible)), Redondeo.Dos(interior.Sum(f => f.Fila.CuotaDeducible)),
+            Redondeo.Dos(intra.Sum(f => f.Fila.Base)), Redondeo.Dos(intra.Sum(f => f.Fila.Cuota)),
+            Redondeo.Dos(inversion.Sum(f => f.Fila.Base)), Redondeo.Dos(inversion.Sum(f => f.Fila.Cuota)),
+            Redondeo.Dos(intra.Sum(f => f.BaseDeducible)), Redondeo.Dos(intra.Sum(f => f.Fila.CuotaDeducible)),
+            Redondeo.Dos(reagp.Sum(f => f.Fila.Base)), Redondeo.Dos(reagp.Sum(f => f.Fila.CuotaDeducible)));
+    }
+}

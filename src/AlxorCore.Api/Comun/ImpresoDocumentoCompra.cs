@@ -1,5 +1,6 @@
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
@@ -60,7 +61,12 @@ public sealed class ImpresoDocumentoCompra
             agricultor is { EsSocio: true } ? agricultor.NumeroSocio : null,
             gasto.BaseImponible, gasto.CodigoIva, gasto.PorcentajeIva, gasto.CuotaIva,
             gasto.PorcentajeIrpf, gasto.RetencionIrpf, gasto.ClaveRetencion, gasto.Total,
-            string.Equals(gasto.Estado, nameof(Gastos.Dominio.EstadoGasto.Anulado), StringComparison.Ordinal), gasto.FirmadoEn);
+            string.Equals(gasto.Estado, nameof(Gastos.Dominio.EstadoGasto.Anulado), StringComparison.Ordinal), gasto.FirmadoEn)
+        {
+            Lineas = gasto.Lineas is [{ Cantidad: 1m }] ? []
+                : gasto.Lineas.Where(l => !l.Suplido).Select(l => new LineaDocumentoCompra(l.Descripcion, l.Cantidad, l.Unidad, l.Cantidad == 0m ? l.Base : Redondeo.PrecioLinea(l.Base / l.Cantidad), l.PorcentajeIva, l.Base)).ToList(),
+            Impuestos = gasto.PorImpuesto().Select(d => (d.PorcentajeIva, d.Base, d.Cuota)).ToList(),
+        };
 
         var bytes = _generador.Generar(impreso, empresa);
         var nombre = (autofactura ? "autofactura-" : "recibo-compensacion-") + gasto.NumeroFacturaProveedor.Replace('/', '-') + ".pdf";

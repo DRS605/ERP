@@ -38,4 +38,12 @@ public sealed class CompensacionesReagp
         ArgumentNullException.ThrowIfNull(gasto);
         return gasto.DocumentoExpedido == nameof(DocumentoExpedido.ReciboCompensacion) || _codigos.Contains(gasto.CodigoIva);
     }
+
+    /// <summary>¿Es la compensación del REAGP lo que lleva ese impuesto del gasto?</summary>
+    public bool Es(GastoDto gasto, DesgloseGasto fila)
+    {
+        ArgumentNullException.ThrowIfNull(gasto);
+        ArgumentNullException.ThrowIfNull(fila);
+        return gasto.DocumentoExpedido == nameof(DocumentoExpedido.ReciboCompensacion) || _codigos.Contains(fila.CodigoIva);
+    }
 }

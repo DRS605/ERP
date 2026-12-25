@@ -1,6 +1,7 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
@@ -159,7 +160,7 @@ public sealed class GenerarModelo349
             .OrderBy(r => r.Ejercicio).ThenBy(r => r.Periodo, StringComparer.Ordinal).ThenBy(r => r.NifIva, StringComparer.Ordinal)
             .ToList();
 
-        // Adquisiciones: gastos de proveedores que son operadores intracomunitarios.
+        // Adquisiciones a proveedores que son operadores intracomunitarios. Si el proveedor cobra IVA español, no lo es.
         var proveedoresIntra = proveedores
             .Select(p => (Ficha: p, NifIva: IdentificadorAeat.OperadorIntracomunitario(p.NifIva, p.Pais)))
             .Where(x => x.NifIva is not null)
@@ -170,7 +171,7 @@ public sealed class GenerarModelo349
                         && g.ProveedorId is { } id && proveedoresIntra.ContainsKey(id))
             .GroupBy(g => proveedoresIntra[g.ProveedorId!.Value].NifIva!)
             .Select(g => new Modelo349OperadorDto(ClaveAdquisiciones, g.Key, proveedoresIntra[g.First().ProveedorId!.Value].Ficha.Nombre,
-                Redondeo.Dos(g.Sum(x => x.BaseImponible))));
+                Redondeo.Dos(g.SelectMany(x => x.PorImpuesto()).Where(d => d.Operacion is OperacionCompra.Intracomunitaria or OperacionCompra.Exenta).Sum(d => d.Base))));
 
         var operadores = entregas.Concat(adquisiciones)
             .Where(o => o.BaseImponible != 0m)

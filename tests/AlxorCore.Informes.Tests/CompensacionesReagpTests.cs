@@ -115,7 +115,7 @@ public class CompensacionesReagpTests
         m.TotalADeducir.Should().Be(222m);
         m.Resultado.Should().Be(-222m);
 
-        ExportadorModelosCsv.Modelo303(m).Should().Contain("IVA deducible — cuota;84,00")
+        ExportadorModelosCsv.Modelo303(m).Should().Contain("IVA deducible en operaciones interiores — cuota (casilla 29);84,00")
             .And.Contain("Compensaciones régimen especial A.G. y P. (casilla 42);138,00")
             .And.Contain("Total a deducir;222,00");
     }
@@ -161,9 +161,9 @@ public class CompensacionesReagpTests
 
         var csv = ExportadorLibroIvaCsv.Generar(libro);
 
-        csv.Should().StartWith("Fecha;Documento;Tipo de documento;Tercero;NIF;Base;% IVA o compensación;Cuota IVA;Compensación REAGP");
-        csv.Should().Contain("10/02/2026;RC2026/000001;Recibo REAGP;Joaquín Pérez Lloret;11111111H;1.000,00;10,5;0,00;105,00");
-        csv.Should().Contain("TOTALES;;;;;1.000,00;;0,00;105,00");
+        csv.Should().StartWith("Registro;Fecha de registro;Fecha de expedición;Fecha de operación;Documento;Tipo de documento;Tercero;NIF;Operación;Base;% IVA o compensación;Cuota IVA;Cuota deducible;Recargo de equivalencia;Compensación REAGP");
+        csv.Should().Contain("10/02/2026;10/02/2026;;RC2026/000001;Recibo REAGP;Joaquín Pérez Lloret;11111111H;;1.000,00;10,5;0,00;0,00;0,00;105,00");
+        csv.Should().Contain("TOTALES;;;;;;;;;1.000,00;;0,00;0,00;0,00;105,00");
     }
 
     // ------------------------------------------------------------------ SII

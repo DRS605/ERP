@@ -229,6 +229,12 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(12)")
                         .HasColumnName("cuenta_resultado");
 
+                    b.Property<decimal>("CuotaAutoliquidada")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("cuota_autoliquidada");
+
                     b.Property<decimal>("CuotaIgic")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("numeric(14,2)")

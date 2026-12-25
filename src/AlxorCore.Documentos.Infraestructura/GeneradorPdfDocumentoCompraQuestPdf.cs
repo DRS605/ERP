@@ -81,34 +81,12 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
 
             PlantillaImpreso.EscribirDatos(col, color, [("Fecha de la entrega", PlantillaImpreso.Dia(d.Fecha)), ("Lugar de la entrega", d.LugarOperacion)], porFila: 2);
 
-            col.Item().Table(tabla =>
-            {
-                tabla.ColumnsDefinition(cols =>
-                {
-                    cols.RelativeColumn();
-                    cols.ConstantColumn(90);
-                    cols.ConstantColumn(80);
-                    cols.ConstantColumn(100);
-                });
-
-                tabla.Header(h =>
-                {
-                    PlantillaImpreso.CeldaTitulo(h.Cell()).Text("Producto entregado");
-                    PlantillaImpreso.CeldaTitulo(h.Cell()).AlignRight().Text("Precio");
-                    PlantillaImpreso.CeldaTitulo(h.Cell()).AlignRight().Text("% compensación");
-                    PlantillaImpreso.CeldaTitulo(h.Cell()).AlignRight().Text("Compensación");
-                });
-
-                PlantillaImpreso.Celda(tabla.Cell()).Text(d.Concepto);
-                PlantillaImpreso.Celda(tabla.Cell()).AlignRight().Text(Euros(d.BaseImponible));
-                PlantillaImpreso.Celda(tabla.Cell()).AlignRight().Text(Porcentaje(d.PorcentajeIva));
-                PlantillaImpreso.Celda(tabla.Cell()).AlignRight().Text(Euros(d.CuotaIva));
-            });
+            Lineas(col, d, "Producto entregado", "Precio", "% compensación", "Compensación");
 
             col.Item().AlignRight().Width(260).Column(t =>
             {
                 Total(t, "Precio", Euros(d.BaseImponible));
-                Total(t, $"Compensación ({Porcentaje(d.PorcentajeIva)})", Euros(d.CuotaIva));
+                Impuestos(t, d, "Compensación");
                 if (d.RetencionIrpf > 0m)
                 {
                     Total(t, $"Retención IRPF ({Porcentaje(d.PorcentajeIrpf)}{(string.IsNullOrWhiteSpace(d.ClaveRetencion) ? string.Empty : $", clave {d.ClaveRetencion}")})",
@@ -166,34 +144,12 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
 
             PlantillaImpreso.EscribirDatos(col, color, [("Fecha de la operación", PlantillaImpreso.Dia(d.Fecha)), ("Lugar de la operación", d.LugarOperacion)], porFila: 2);
 
-            col.Item().Table(tabla =>
-            {
-                tabla.ColumnsDefinition(cols =>
-                {
-                    cols.RelativeColumn();
-                    cols.ConstantColumn(90);
-                    cols.ConstantColumn(60);
-                    cols.ConstantColumn(90);
-                });
-
-                tabla.Header(h =>
-                {
-                    PlantillaImpreso.CeldaTitulo(h.Cell()).Text("Concepto");
-                    PlantillaImpreso.CeldaTitulo(h.Cell()).AlignRight().Text("Base imponible");
-                    PlantillaImpreso.CeldaTitulo(h.Cell()).AlignRight().Text(Impuesto.NombreDe([d.CodigoIva]));
-                    PlantillaImpreso.CeldaTitulo(h.Cell()).AlignRight().Text("Cuota");
-                });
-
-                PlantillaImpreso.Celda(tabla.Cell()).Text(d.Concepto);
-                PlantillaImpreso.Celda(tabla.Cell()).AlignRight().Text(Euros(d.BaseImponible));
-                PlantillaImpreso.Celda(tabla.Cell()).AlignRight().Text(Porcentaje(d.PorcentajeIva));
-                PlantillaImpreso.Celda(tabla.Cell()).AlignRight().Text(Euros(d.CuotaIva));
-            });
+            Lineas(col, d, "Concepto", "Base imponible", Impuesto.NombreDe([d.CodigoIva]), "Cuota");
 
             col.Item().AlignRight().Width(260).Column(t =>
             {
                 Total(t, "Base imponible", Euros(d.BaseImponible));
-                Total(t, $"{Impuesto.NombreDe([d.CodigoIva])} ({Porcentaje(d.PorcentajeIva)})", Euros(d.CuotaIva));
+                Impuestos(t, d, Impuesto.NombreDe([d.CodigoIva]));
                 if (d.RetencionIrpf > 0m)
                 {
                     Total(t, $"Retención IRPF ({Porcentaje(d.PorcentajeIrpf)}{(string.IsNullOrWhiteSpace(d.ClaveRetencion) ? string.Empty : $", clave {d.ClaveRetencion}")})",
@@ -216,6 +172,65 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
         });
 
         pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, empresa, numerar: false));
+    }
+
+    /// <summary>Las líneas con su cantidad y su precio o, si es un solo importe, el concepto con su base y su cuota.</summary>
+    private static void Lineas(ColumnDescriptor col, DocumentoCompraImpresoDto d, string concepto, string importe, string porcentaje, string cuota) =>
+        col.Item().Table(tabla =>
+        {
+            var conLineas = d.Lineas.Count > 0;
+            tabla.ColumnsDefinition(cols =>
+            {
+                cols.RelativeColumn();
+                if (conLineas)
+                {
+                    cols.ConstantColumn(80);
+                    cols.ConstantColumn(75);
+                }
+
+                cols.ConstantColumn(conLineas ? 80 : 90);
+                cols.ConstantColumn(90);
+                if (!conLineas)
+                {
+                    cols.ConstantColumn(90);
+                }
+            });
+
+            string[] titulos = conLineas ? ["Cantidad", "Precio unitario", porcentaje, importe] : [importe, porcentaje, cuota];
+            tabla.Header(h =>
+            {
+                PlantillaImpreso.CeldaTitulo(h.Cell()).Text(concepto);
+                foreach (var titulo in titulos)
+                {
+                    PlantillaImpreso.CeldaTitulo(h.Cell()).AlignRight().Text(titulo);
+                }
+            });
+
+            var filas = conLineas
+                ? d.Lineas.Select(l => new[] { l.Descripcion, $"{l.Cantidad.ToString("#,##0.###", Es)} {l.Unidad}".Trim(), Redondeo.FormatearPrecio(l.Precio), Porcentaje(l.Porcentaje), Euros(l.Importe) })
+                : [[d.Concepto, Euros(d.BaseImponible), Porcentaje(d.PorcentajeIva), Euros(d.CuotaIva)]];
+            foreach (var fila in filas)
+            {
+                PlantillaImpreso.Celda(tabla.Cell()).Text(fila[0]);
+                foreach (var valor in fila.Skip(1))
+                {
+                    PlantillaImpreso.Celda(tabla.Cell()).AlignRight().Text(valor);
+                }
+            }
+        });
+
+    private static void Impuestos(ColumnDescriptor col, DocumentoCompraImpresoDto d, string nombre)
+    {
+        if (d.Impuestos.Count < 2)
+        {
+            Total(col, $"{nombre} ({Porcentaje(d.PorcentajeIva)})", Euros(d.CuotaIva));
+            return;
+        }
+
+        foreach (var (tipo, suma, cuota) in d.Impuestos)
+        {
+            Total(col, $"{nombre} ({Porcentaje(tipo)} de {Euros(suma)})", Euros(cuota));
+        }
     }
 
     private static void Titular(IContainer hueco, string rotulo, DocumentoCompraImpresoDto d) =>

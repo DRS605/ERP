@@ -1,12 +1,46 @@
 # Módulo Gastos
 
-Registro de **gastos** (facturas recibidas simplificadas). Cada gasto puede enlazarse a un **proveedor** (entidad del módulo Terceros): se guarda su id y una copia de su nombre. También admite proveedor como texto libre para altas rápidas.
+Registro de **facturas de compra y gastos**, con sus líneas y sus impuestos. Cada una puede enlazarse a un **proveedor** (entidad del módulo Terceros): se guarda su id y una copia de su nombre. También admite proveedor como texto libre para altas rápidas.
 
 ## Modelo
 
-`Gasto` { ProveedorTexto (opcional), Concepto, Fecha, BaseImponible, CodigoIva/PorcentajeIva,
-CuotaIva (IVA soportado), PorcentajeIrpf/RetencionIrpf, Total, Estado, NumeroFacturaProveedor,
-ProveedorNif, ClaveRetencion, FormaPagoId, FechaVencimiento, Vencimientos[] }. Multiempresa (RLS).
+`Gasto` { Serie/Numero (nº de registro), Fecha (registro), FechaFactura (expedición), FechaOperacion, ProveedorTexto,
+Concepto, **Lineas[]**, **Desglose[]** (un impuesto por fila), BaseImponible, CuotaIva, CuotaRecargo, CuotaAutoliquidada,
+NoDeducible, Suplidos, PorcentajeIrpf/RetencionIrpf, Total, Divisa/Cambio/TotalDivisa, Estado, NumeroFacturaProveedor,
+ProveedorNif, ClaveRetencion, FormaPagoId, FechaVencimiento, Vencimientos[], NotasInternas }. Multiempresa (RLS).
+
+### Líneas e impuestos (C4a)
+
+- **Línea** (`LineaGasto`): artículo o descripción, cantidad, unidad, precio, dos descuentos, tipo de IVA, cuenta, centro de
+  coste, porcentaje deducible y de qué albarán, pedido o concepto adicional viene. `Importe` fija lo que suma cuando no es la
+  cantidad por el precio.
+- **IVA de la línea** sin indicar: el de compra del artículo; sin artículo, el del proveedor o el general. Con un proveedor de
+  régimen especial, el de su régimen.
+- **Autoliquidación.** En las adquisiciones intracomunitarias (`INTRA`) y la inversión del sujeto pasivo (`ISP`) el proveedor no
+  cobra IVA: la cuota la calcula la empresa al tipo del artículo, al del proveedor o al general (`PorcentajeAutoliquidado` lo
+  cambia), se apunta a la vez en 472 y 477 y no entra en el total.
+- **No deducible.** `PorcentajeDeducible` por línea (100 por defecto). Lo que no se deduce es más coste: va a la cuenta de la
+  línea, al centro de coste y a los informes de beneficio. Una empresa en **recargo de equivalencia** no deduce nada y sus
+  artículos llevan el recargo del tipo.
+- **Suplidos.** Una línea `Suplido` no lleva IVA ni es gasto: suma al total y va a la cuenta indicada (555 por defecto).
+- **Cuotas y total del documento.** `Cuotas` ajusta la cuota de un tipo a la que trae escrita la factura, hasta 1 €
+  (`gasto.cuota_no_cuadra`). `TotalFactura`, si se indica, ha de coincidir (`gasto.total_no_cuadra`).
+- **Divisa.** Las líneas van en la moneda de la factura y los importes contables en euros, al cambio acordado o al del día
+  (`divisa.sin_tasa` si no hay). Sin indicarla, una factura con líneas toma la del proveedor.
+- No se mezclan IVA e IGIC (`gasto.impuestos_mezclados`) ni hay bases negativas en un tipo (`gasto.base_negativa`).
+- Un alta sin `Lineas` crea una sola con el concepto, la base y el IVA indicados.
+
+### Registro, fechas y duplicados (C4a)
+
+- **Nº de registro** correlativo por empresa, serie y año (`FC2026/00001`), distinto del nº del proveedor. La serie (documento
+  `FacturaCompra`) se asigna por proveedor, centro o empresa. Solo se elimina la última registrada
+  (`gasto.numero_intermedio`); las demás quedan anuladas con su número.
+- **Fechas.** `Fecha` es la de registro: la contable y la de deducción del IVA. `FechaFactura` es la de expedición: de ella
+  salen los vencimientos y la que declara el SII; no puede ser posterior a la de registro.
+- **Duplicados.** El mismo nº del mismo proveedor (por ficha o por NIF, con o sin el prefijo ES) en el mismo año se rechaza:
+  409 `gasto.factura_duplicada`, con el registro que ya lo tiene. Una anulada libera su número.
+- **Periodo cerrado.** Con las facturas de compra cerradas hasta un día (Ajustes › Cierre de periodos) no se registra, anula ni
+  cambia de fecha o proveedor nada de ese periodo (`gasto.periodo_bloqueado`); completar los demás datos sigue siendo posible.
 
 ### Factura del proveedor
 
@@ -32,14 +66,14 @@ toma de su ficha:
 
 Detalle en [Terceros · Proveedor: condiciones de compra y parte fiscal](terceros.md#proveedor-condiciones-de-compra-y-parte-fiscal-t5a).
 
-Una factura con varios tipos de IVA se registra como un gasto por tipo, todos con el mismo nº, NIF
-y fecha: el SII los agrupa en un registro. El **concepto** ya no lleva el nº de la factura (la
+Una factura con varios tipos de IVA es **un solo registro** con su desglose. Las registradas antes como un gasto por tipo se
+conservan así, y el SII las agrupa por nº, NIF y fecha. El **concepto** ya no lleva el nº de la factura (la
 recepción de facturas lo pone como «Factura de {proveedor}» y el pedido de compra como «Compra a
 {proveedor}»); la **referencia contable** del documento pendiente es `Fra. {nº} · {concepto}`,
 recortada a 80 caracteres para que un concepto largo no impida contabilizar el gasto.
 
-Cálculo: `cuota = redondeo(base × IVA%)`, `retención = redondeo(base × IRPF%)`,
-`total = base + cuota − retención`.
+Cálculo, por cada impuesto: `cuota = redondeo(base × IVA%)` y `recargo = redondeo(base × RE%)`; `retención = redondeo(base ×
+IRPF%)`; `total = base + cuota + recargo + suplidos − retención` (sin la cuota autoliquidada).
 
 ## Recibo de compensación y autofactura (T7d3a)
 
@@ -158,7 +192,7 @@ el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fec
 | `GET` | `/gastos` | permiso `gasto.leer` | Lista de gastos. |
 | `GET` | `/gastos/buscar` | permiso `gasto.leer` | Búsqueda paginada: `texto` (concepto, proveedor, nº de factura o NIF), `estado`, `desde`/`hasta`, `importeMin`/`importeMax`, `proveedorId`, `pagina`, `tamanoPagina`. |
 | `GET` | `/gastos/{id}` | permiso `gasto.leer` | Obtiene un gasto. |
-| `POST` | `/gastos` | permiso `gasto.gestionar` | Registra un gasto. **201** |
+| `POST` | `/gastos` | permiso `gasto.gestionar` | Registra una factura de compra: con `Lineas`, o con `BaseImponible` y `CodigoIva` si es de una sola. **201** |
 | `PUT` | `/gastos/{id}` | permiso `gasto.gestionar` | Modifica datos **no contables** (concepto, fecha, proveedor, nº y NIF de la factura, clave de retención, forma de pago). **Parcial**: lo que no se envía se conserva. Los importes no se editan. Recalcula los plazos si cambian la fecha, el proveedor o la forma. |
 | `POST` | `/gastos/{id}/anular` | permiso `gasto.gestionar` | Anula el gasto y **revierte su contabilización**. **409** si tiene pagos. |
 | `DELETE` | `/gastos/{id}` | permiso `gasto.gestionar` | Elimina un gasto anulado o pendiente de aprobación (sin pagos). **204** |
@@ -189,12 +223,17 @@ el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fec
 Esquema **`gastos`**, tabla `gasto` (RLS por empresa) con `forma_pago_id`, `fecha_vencimiento` y, desde la migración
 `DocumentoExpedidoEnGasto` (T7d3a), `documento_expedido` (`ReciboCompensacion`/`Autofactura`), `lugar_operacion` y
 `firmado_en`, y
-tabla `vencimiento_gasto` (`gasto_id` con borrado en cascada e índice). Repositorio con escritura
+tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gasto` (`gasto_id` con borrado en cascada e
+índice). Esa migración da a cada gasto anterior su línea y su nº de registro, por orden de fecha dentro de cada año. Repositorio con escritura
 (`IRepositorioGastos`) y consultas (`IConsultaGastos`), que usan Tesorería e Informes. Las vistas
 (`GastoDto`) llevan `formaPagoId`, `fechaVencimiento` y `vencimientos`.
 
 ## Tests
 
+- **Factura con líneas (C4a)**: `FacturaCompraLineasTests` (varios tipos, autoliquidación, no deducible, recargo, suplidos,
+  ajuste de cuotas, divisa, vencimientos y numeración), `ComprasMultiIvaTests` en Informes y, de integración,
+  `FacturaCompraLineasEndpointsTests` (asiento, libro, 303 y SII, moneda, duplicados, numeración, cierre de periodo y empresa en
+  recargo de equivalencia).
 - **Unitarios**: cálculo de IVA soportado y retención, validaciones, anulación; modificación de datos
   no contables (y guarda de que no se modifica un anulado); contrasiento con debe/haber invertidos
   (en Contabilidad). `GastoFacturaProveedorTests`: nº y NIF normalizados, longitudes, clave G01 por

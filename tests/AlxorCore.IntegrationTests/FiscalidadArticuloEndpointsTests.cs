@@ -26,7 +26,8 @@ public sealed class FiscalidadArticuloEndpointsTests : IClassFixture<FabricaApiP
     private sealed record FacturaResp(Guid Id, string NumeroCompleto, decimal BaseImponible, decimal CuotaIva, decimal RecargoTotal, decimal Total, List<LineaFacResp> Lineas);
     private sealed record ImpuestoPropuesta(string CodigoIva, string Nombre, decimal Porcentaje, decimal Base, decimal Cuota);
     private sealed record PropuestaResp(string Numero, decimal PorcentajeIrpf, List<ImpuestoPropuesta> Impuestos, decimal Base, decimal Cuota, decimal Retencion, decimal Total);
-    private sealed record GastoResp(Guid Id, string Concepto, string CodigoIva, decimal BaseImponible, decimal CuotaIva, decimal RetencionIrpf, decimal Total, string? NumeroFacturaProveedor);
+    private sealed record GastoResp(Guid Id, string Concepto, string CodigoIva, decimal BaseImponible, decimal CuotaIva, decimal RetencionIrpf, decimal Total, string? NumeroFacturaProveedor, List<DesgloseResp>? Desglose);
+    private sealed record DesgloseResp(string CodigoIva, decimal Base, decimal Cuota);
     private sealed record PedidoResp(Guid Id, string Estado);
     private sealed record Modelo303Resp(decimal IvaDevengadoBase, decimal IvaDevengadoCuota, decimal IvaDeducibleBase, decimal IvaDeducibleCuota);
     private sealed record IgicResp(decimal DevengadoBase, decimal DevengadoCuota, decimal DeducibleBase, decimal DeducibleCuota, decimal Resultado);
@@ -167,9 +168,9 @@ public sealed class FiscalidadArticuloEndpointsTests : IClassFixture<FabricaApiP
         facturar.StatusCode.Should().Be(HttpStatusCode.OK, await facturar.Content.ReadAsStringAsync());
         (await facturar.Content.ReadFromJsonAsync<PedidoResp>())!.Estado.Should().Be("Facturado");
         var gastos = (await c.GetFromJsonAsync<List<GastoResp>>("/gastos"))!;
-        gastos.Should().HaveCount(3).And.OnlyContain(g => g.NumeroFacturaProveedor == "E-7781");
-        gastos.OrderByDescending(g => g.CuotaIva).Select(g => (g.CodigoIva, g.BaseImponible, g.CuotaIva)).Should().Equal(("IVA10", 200m, 20m), ("IVA21", 50m, 10.5m), ("IVA4", 100m, 4m));
-        gastos.Sum(g => g.Total).Should().Be(propuesta.Total);
+        var factura = gastos.Should().ContainSingle().Subject;
+        (factura.NumeroFacturaProveedor, factura.BaseImponible, factura.CuotaIva, factura.Total).Should().Be(("E-7781", 350m, 34.5m, propuesta.Total));
+        factura.Desglose!.Select(d => (d.CodigoIva, d.Base, d.Cuota)).Should().Equal(("IVA21", 50m, 10.5m), ("IVA10", 200m, 20m), ("IVA4", 100m, 4m));
     }
 
     [Fact]

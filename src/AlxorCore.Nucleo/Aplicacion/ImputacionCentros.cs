@@ -39,7 +39,7 @@ public static class RepartoCentros
         ArgumentNullException.ThrowIfNull(lineas);
         ArgumentNullException.ThrowIfNull(centros);
         var partes = lineas.Where(l => !l.Descuento && !l.Impuesto && l.Base != 0m)
-            .GroupBy(l => l.ProductoId is { } p && centros.TryGetValue(p, out var c) ? c : (Guid?)null)
+            .GroupBy(l => l.CentroCosteId ?? (l.ProductoId is { } p && centros.TryGetValue(p, out var c) ? c : (Guid?)null))
             .Select(g => new Parte(g.Key, g.Sum(l => l.Base)))
             .ToList();
         if (partes.All(p => p.Centro is null))
@@ -127,17 +127,20 @@ public sealed class ImputacionCentros
         ArgumentNullException.ThrowIfNull(lineas);
         if (indicado is { } id && id != Guid.Empty)
         {
-            return new CentrosDeDocumento(id, []);
+            // Las líneas con su propio centro van al suyo; las demás, al del documento.
+            return lineas.All(l => l.CentroCosteId is null || l.CentroCosteId == id) ? new CentrosDeDocumento(id, [])
+                : new CentrosDeDocumento(null, RepartoCentros.Calcular(lineas.Select(l => l with { CentroCosteId = l.CentroCosteId ?? id }).ToList(), new Dictionary<Guid, Guid>(), baseImponible));
         }
 
         var articulos = lineas.Where(l => l.ProductoId is not null).Select(l => l.ProductoId!.Value).Distinct().ToList();
-        if (articulos.Count == 0)
+        var conSuCentro = lineas.Any(l => l.CentroCosteId is not null);
+        if (articulos.Count == 0 && !conSuCentro)
         {
             return CentrosDeDocumento.Ninguno;
         }
 
-        var centros = await _articulos.DeArticulosAsync(empresaId, articulos, ct).ConfigureAwait(false);
-        return centros.Count == 0 ? CentrosDeDocumento.Ninguno : new CentrosDeDocumento(null, RepartoCentros.Calcular(lineas, centros, baseImponible));
+        var centros = articulos.Count == 0 ? new Dictionary<Guid, Guid>() : await _articulos.DeArticulosAsync(empresaId, articulos, ct).ConfigureAwait(false);
+        return centros.Count == 0 && !conSuCentro ? CentrosDeDocumento.Ninguno : new CentrosDeDocumento(null, RepartoCentros.Calcular(lineas, centros, baseImponible));
     }
 
     /// <summary>El centro por defecto de un artículo, o null.</summary>

@@ -186,7 +186,7 @@ public sealed class PosterDocumento
             resultado.Add(new Apunte(new LineaAsiento(parte.Cuenta.Cuenta, 0m, parte.Importe, Concepto(doc)), string.Join("; ", parte.Motivos), cuenta.Valor));
         }
 
-        // Un suplido no es un ingreso: salda la cuenta en la que se apuntó al pagarlo.
+        // Un suplido no es un ingreso ni un gasto: en la venta salda la cuenta en la que se apuntó al pagarlo, y en la compra se apunta en ella.
         var suplidos = new List<Apunte>();
         foreach (var s in doc.Suplidos)
         {
@@ -198,13 +198,13 @@ public sealed class PosterDocumento
             }
 
             suplidos.Add(new Apunte(new LineaAsiento(cuenta, 0m, s.Importe, $"Suplido: {s.Concepto}"),
-                s.Cuenta is null ? "Suplidos pagados por cuenta del cliente" : "Cuenta indicada en el suplido", alta.Valor));
+                s.Cuenta is null ? doc.Sentido == SentidoContable.Compra ? "Suplidos pagados por el proveedor" : "Suplidos pagados por cuenta del cliente" : "Cuenta indicada en el suplido", alta.Valor));
         }
 
         var cuentaTercero = await CuentaTerceroAsync(doc, ct).ConfigureAwait(false);
         var apuntes = doc.Sentido == SentidoContable.Venta
             ? ApuntesVenta(doc, [.. resultado, .. suplidos], reparto.Reconocida, cuentaTercero)
-            : ApuntesCompra(doc, resultado, reparto.Reconocida, cuentaTercero);
+            : ApuntesCompra(doc, [.. resultado, .. suplidos], reparto.Reconocida, cuentaTercero);
 
         // Las cuentas del IGIC no son del plan básico (solo las usa una empresa canaria): se dan de alta la primera vez.
         var plan = await _cuentas.CodigosExistentesAsync(doc.EmpresaId, ct).ConfigureAwait(false);
@@ -262,13 +262,15 @@ public sealed class PosterDocumento
         }
 
         // Factura. Debe: 4009 (base ya recibida en albaranes), gasto (base restante) e IVA o IGIC soportado.
-        // Haber: retención + proveedores (total).
+        // Haber: retención + IVA o IGIC que autoliquida la empresa + proveedores (total).
+        var igic = d.CuotaIgic != 0m || AlxorCore.Nucleo.Comun.Impuesto.EsIgic(d.CodigoIva);
         return
         [
             new Apunte(new LineaAsiento(PlanBasico.CuentaProveedoresPendienteRecibir, reconocida, 0m, "Regulariza facturas pendientes de recibir")),
             .. gastos,
             new Apunte(new LineaAsiento(PlanBasico.CuentaIvaSoportado, d.CuotaIva - d.CuotaIgic, 0m, "IVA soportado")),
             new Apunte(new LineaAsiento(PlanBasico.CuentaIgicSoportado, d.CuotaIgic, 0m, "IGIC soportado")),
+            new Apunte(new LineaAsiento(igic ? PlanBasico.CuentaIgicRepercutido : PlanBasico.CuentaIvaRepercutido, 0m, d.CuotaAutoliquidada, igic ? "IGIC autoliquidado" : "IVA autoliquidado")),
             new Apunte(new LineaAsiento(PlanBasico.CuentaRetencion, 0m, d.RetencionIrpf, "Retención IRPF")),
             new Apunte(new LineaAsiento(cuentaProveedor, 0m, d.Total, Concepto(d))),
         ];
@@ -357,12 +359,15 @@ public sealed class PosterDocumento
         List<Parte> partesImpuesto = delImpuesto == 0m ? []
             : [new Parte(new CuentaResuelta(PlanBasico.CuentaImpuestoPlastico, OrigenCuenta.Generica, "Impuesto repercutido de los envases de plástico", PlanBasico.NombreImpuestoPlastico)) { Importe = delImpuesto }];
         IReadOnlyList<LineaContabilizable> lineas = todas.Where(l => !l.Impuesto).ToList();
+
+        // Los impuestos de una compra que no se deducen son más gasto, en la cuenta de su línea. No están en la base.
+        var noDeducible = lineas.Sum(l => l.CuotaNoDeducible);
         if (doc.CuentaManual && doc.CuentaResultado is { } fijada)
         {
             var unica = new Parte(new CuentaResuelta(fijada, OrigenCuenta.Documento, "Fijada en este documento", doc.TerceroNombre))
             {
                 Base = baseImponible,
-                Importe = baseImponible - reconocidaPropia,
+                Importe = baseImponible - reconocidaPropia + noDeducible,
             };
             return ([unica, .. partesImpuesto], reconocida);
         }
@@ -379,7 +384,7 @@ public sealed class PosterDocumento
         var partes = new List<Parte>();
         foreach (var linea in propias)
         {
-            var cuenta = linea.Cuenta is { } suya ? new CuentaResuelta(suya, OrigenCuenta.Cargo, "Indicada en el concepto adicional")
+            var cuenta = linea.Cuenta is { } suya ? new CuentaResuelta(suya, OrigenCuenta.Cargo, doc.OrigenTipo == OrigenesContabilizacion.Gasto ? "Indicada en la línea" : "Indicada en el concepto adicional")
                 : await _resolver.ResolverAsync(await PeticionAsync(doc, linea, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
             var parte = partes.Find(p => p.Cuenta.Cuenta == cuenta.Cuenta);
             if (parte is null)
@@ -392,11 +397,11 @@ public sealed class PosterDocumento
             }
 
             parte.Base += linea.Base;
-            parte.Importe += linea.Base - SuyaReconocida(linea);
+            parte.Importe += linea.Base - SuyaReconocida(linea) + linea.CuotaNoDeducible;
         }
 
         RepartirDescuento(partes, lineas.Where(l => l.Descuento).Sum(l => l.Base));
-        Mayor(partes).Importe += baseImponible - reconocidaPropia - partes.Sum(p => p.Importe);
+        Mayor(partes).Importe += baseImponible - reconocidaPropia + noDeducible - partes.Sum(p => p.Importe);
         return ([.. partes, .. partesImpuesto], reconocida);
 
         // De una compra se puede haber recibido más de lo que se factura. De una venta en otra moneda, lo entregado se contó al cambio de ese día: se

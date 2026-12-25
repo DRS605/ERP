@@ -75,13 +75,6 @@ public sealed record LineaAFacturarCompra(LineaPedido Linea, decimal Cantidad, d
     /// <summary>El del albarán, si ya se ha recibido. Null solo en los pedidos anteriores a que se guardara.</summary>
     public string? CodigoIva => Recibido.Count > 0 ? Recibido[0].Linea.CodigoIva : Linea.CodigoIva;
 
-    /// <summary>Lo que valían en euros los albaranes que lleva, cada uno con su redondeo: si están contabilizados, la factura lo regulariza.</summary>
-    public decimal ReconocidoAlRecibir(MonedaDocumento moneda)
-    {
-        ArgumentNullException.ThrowIfNull(moneda);
-        return Recibido.Sum(r => moneda.AEuros(r.Importe)) + moneda.AEuros(Linea.ImporteDe(Math.Max(0m, CantidadRecibida - EnAlbaranes)));
-    }
-
     private decimal EnAlbaranes => Recibido.Sum(r => r.Cantidad);
 
     private bool AlPrecioDelPedido => Recibido.All(r => r.Linea.PrecioUnitario == Linea.PrecioUnitario && r.Linea.Descuento == Linea.Descuento && r.Linea.Descuento2 == Linea.Descuento2);

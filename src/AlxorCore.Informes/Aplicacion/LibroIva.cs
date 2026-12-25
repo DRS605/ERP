@@ -18,8 +18,9 @@ public enum TipoLibroIva
 }
 
 /// <summary>Asiento (fila) de un libro de IVA.</summary>
-/// <param name="Fecha">La de expedición de la factura.</param>
-/// <param name="Porcentaje">Tipo de IVA o de compensación del gasto (libro de recibidas); null en el de expedidas, donde una factura puede llevar varios.</param>
+/// <param name="Fecha">La de expedición de la factura. En el libro de recibidas, la de su registro, que es la del periodo en que se deduce.</param>
+/// <param name="Cuota">En el libro de recibidas, la que cobra el proveedor o la que autoliquida la empresa.</param>
+/// <param name="Porcentaje">Tipo de IVA o de compensación de la compra (libro de recibidas, con una fila por cada tipo de la factura); null en el de expedidas, donde una factura puede llevar varios.</param>
 /// <param name="TipoDocumento">
 /// Libro de recibidas: «Factura», «Recibo REAGP» (expedido por la empresa al agricultor), «Autofactura» o «Sin factura». En el de expedidas, la clave con la que
 /// se declara: F1, F2 (simplificada), F3 (a cambio de simplificadas) o de R1 a R5.
@@ -32,7 +33,23 @@ public enum TipoLibroIva
 /// </param>
 public sealed record AsientoIva(
     DateOnly Fecha, string Documento, string Tercero, string? Nif, decimal Base, decimal Cuota,
-    decimal? Porcentaje = null, string? TipoDocumento = null, decimal Compensacion = 0m, DateOnly? FechaOperacion = null, string? Rectifica = null);
+    decimal? Porcentaje = null, string? TipoDocumento = null, decimal Compensacion = 0m, DateOnly? FechaOperacion = null, string? Rectifica = null)
+{
+    /// <summary>El número con el que la empresa registró la factura de compra.</summary>
+    public string? Registro { get; init; }
+
+    /// <summary>Cuándo expidió el proveedor su factura.</summary>
+    public DateOnly? FechaExpedicion { get; init; }
+
+    /// <summary>La parte de la cuota que se deduce, antes de la prorrata.</summary>
+    public decimal CuotaDeducible { get; init; }
+
+    /// <summary>El recargo de equivalencia que cobra el proveedor.</summary>
+    public decimal Recargo { get; init; }
+
+    /// <summary>«Intracomunitaria», «Inversión del sujeto pasivo», «Importación», «Exenta» o «No sujeta». Null en una compra interior.</summary>
+    public string? Operacion { get; init; }
+}
 
 /// <summary>
 /// Libro de IVA de un periodo, con sus asientos y totales (la compensación del REAGP, aparte del IVA). <paramref name="Impuesto"/>
@@ -40,7 +57,12 @@ public sealed record AsientoIva(
 /// </summary>
 public sealed record LibroIvaDto(
     TipoLibroIva Tipo, DateOnly Desde, DateOnly Hasta, IReadOnlyList<AsientoIva> Asientos, decimal TotalBase, decimal TotalCuota,
-    decimal TotalCompensacion = 0m, string Impuesto = "IVA");
+    decimal TotalCompensacion = 0m, string Impuesto = "IVA")
+{
+    public decimal TotalDeducible { get; init; }
+
+    public decimal TotalRecargo { get; init; }
+}
 
 /// <summary>Caso de uso: generar un libro de IVA o de IGIC (repercutido o soportado) de un periodo.</summary>
 public sealed class GenerarLibroIva
@@ -81,17 +103,19 @@ public sealed class GenerarLibroIva
             var compensaciones = await CompensacionesReagp.CargarAsync(empresaId, _usoIva, ct).ConfigureAwait(false);
             asientos = gastos
                 .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta && ImpuestoIndirecto.EsIgic(g) == igic)
-                .OrderBy(g => g.Fecha)
+                .OrderBy(g => g.Fecha).ThenBy(g => g.NumeroCompleto, StringComparer.Ordinal)
                 // Libro de recibidas: el nº con el que el proveedor expidió la factura y su NIF (el concepto
-                // solo si el gasto no tiene factura, p. ej. un tique). En una compra a un agricultor del REAGP
-                // lo pagado es la compensación, que va en su columna y no como cuota de IVA.
-                .Select(g =>
+                // solo si el gasto no tiene factura, p. ej. un tique), con una fila por cada tipo. En una compra a un
+                // agricultor del REAGP lo pagado es la compensación, que va en su columna y no como cuota de IVA.
+                .SelectMany(g => ImpuestoRecibido.De([g], compensaciones))
+                .Select(f => new AsientoIva(
+                    f.Gasto.Fecha, string.IsNullOrWhiteSpace(f.Gasto.NumeroFacturaProveedor) ? f.Gasto.Concepto : f.Gasto.NumeroFacturaProveedor,
+                    f.Gasto.ProveedorTexto ?? string.Empty, f.Gasto.ProveedorNif, f.Fila.Base, f.Compensacion ? 0m : f.Fila.Cuota,
+                    f.Fila.PorcentajeIva, TipoDocumento(f.Gasto), f.Compensacion ? f.Fila.Cuota : 0m,
+                    FechaOperacion: f.Gasto.FechaOperacion)
                 {
-                    var compensacion = compensaciones.Es(g);
-                    return new AsientoIva(
-                        g.Fecha, string.IsNullOrWhiteSpace(g.NumeroFacturaProveedor) ? g.Concepto : g.NumeroFacturaProveedor,
-                        g.ProveedorTexto ?? string.Empty, g.ProveedorNif, g.BaseImponible, compensacion ? 0m : g.CuotaIva,
-                        g.PorcentajeIva, TipoDocumento(g), compensacion ? g.CuotaIva : 0m);
+                    Registro = f.Gasto.NumeroCompleto, FechaExpedicion = f.Gasto.FechaFactura ?? f.Gasto.Fecha,
+                    CuotaDeducible = f.Compensacion ? 0m : f.Fila.CuotaDeducible, Recargo = f.Fila.Recargo, Operacion = Operacion(f.Fila.Operacion),
                 })
                 .ToList();
         }
@@ -99,8 +123,21 @@ public sealed class GenerarLibroIva
         var totalBase = Redondeo.Dos(asientos.Sum(a => a.Base));
         var totalCuota = Redondeo.Dos(asientos.Sum(a => a.Cuota));
         var totalCompensacion = Redondeo.Dos(asientos.Sum(a => a.Compensacion));
-        return new LibroIvaDto(tipo, desde, hasta, asientos, totalBase, totalCuota, totalCompensacion, igic ? "IGIC" : "IVA");
+        return new LibroIvaDto(tipo, desde, hasta, asientos, totalBase, totalCuota, totalCompensacion, igic ? "IGIC" : "IVA")
+        {
+            TotalDeducible = Redondeo.Dos(asientos.Sum(a => a.CuotaDeducible)), TotalRecargo = Redondeo.Dos(asientos.Sum(a => a.Recargo)),
+        };
     }
+
+    private static string? Operacion(OperacionCompra operacion) => operacion switch
+    {
+        OperacionCompra.Intracomunitaria => "Intracomunitaria",
+        OperacionCompra.InversionSujetoPasivo => "Inversión del sujeto pasivo",
+        OperacionCompra.Importacion => "Importación",
+        OperacionCompra.Exenta => "Exenta",
+        OperacionCompra.NoSujeta => "No sujeta",
+        _ => null,
+    };
 
     /// <summary>Qué documento respalda el gasto en el libro de recibidas.</summary>
     public static string TipoDocumento(GastoDto gasto)
@@ -154,24 +191,32 @@ public static class ExportadorLibroIvaCsv
     private static string GenerarRecibidas(LibroIvaDto libro)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Fecha;Documento;Tipo de documento;Tercero;NIF;Base;% {libro.Impuesto} o compensación;Cuota {libro.Impuesto};Compensación REAGP");
+        sb.AppendLine($"Registro;Fecha de registro;Fecha de expedición;Fecha de operación;Documento;Tipo de documento;Tercero;NIF;Operación;Base;% {libro.Impuesto} o compensación;Cuota {libro.Impuesto};Cuota deducible;Recargo de equivalencia;Compensación REAGP");
 
         foreach (var a in libro.Asientos)
         {
-            sb.Append(a.Fecha.ToString("dd/MM/yyyy")).Append(';')
+            sb.Append(Escapar(a.Registro ?? string.Empty)).Append(';')
+                .Append(a.Fecha.ToString("dd/MM/yyyy")).Append(';')
+                .Append((a.FechaExpedicion ?? a.Fecha).ToString("dd/MM/yyyy")).Append(';')
+                .Append(a.FechaOperacion?.ToString("dd/MM/yyyy")).Append(';')
                 .Append(Escapar(a.Documento)).Append(';')
                 .Append(Escapar(a.TipoDocumento ?? string.Empty)).Append(';')
                 .Append(Escapar(a.Tercero)).Append(';')
                 .Append(Escapar(a.Nif ?? string.Empty)).Append(';')
+                .Append(a.Operacion).Append(';')
                 .Append(Redondeo.Formatear(a.Base)).Append(';')
                 .Append(a.Porcentaje is { } p ? Redondeo.FormatearCompacto(p) : string.Empty).Append(';')
                 .Append(Redondeo.Formatear(a.Cuota)).Append(';')
+                .Append(Redondeo.Formatear(a.CuotaDeducible)).Append(';')
+                .Append(Redondeo.Formatear(a.Recargo)).Append(';')
                 .Append(Redondeo.Formatear(a.Compensacion)).Append('\n');
         }
 
-        sb.Append("TOTALES;;;;;")
+        sb.Append("TOTALES;;;;;;;;;")
             .Append(Redondeo.Formatear(libro.TotalBase)).Append(";;")
             .Append(Redondeo.Formatear(libro.TotalCuota)).Append(';')
+            .Append(Redondeo.Formatear(libro.TotalDeducible)).Append(';')
+            .Append(Redondeo.Formatear(libro.TotalRecargo)).Append(';')
             .Append(Redondeo.Formatear(libro.TotalCompensacion)).Append('\n');
 
         return sb.ToString();

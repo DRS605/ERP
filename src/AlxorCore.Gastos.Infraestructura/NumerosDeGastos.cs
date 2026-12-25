@@ -5,7 +5,7 @@ using AlxorCore.Persistencia;
 
 namespace AlxorCore.Gastos.Infraestructura;
 
-/// <summary>Los números de los recibos de compensación y de las autofacturas que expide la empresa.</summary>
+/// <summary>Los números de registro de las facturas de compra y los de los recibos de compensación y las autofacturas que expide la empresa.</summary>
 internal sealed class NumerosDeGastos : INumerosUsados
 {
     private readonly GastosDbContext _contexto;
@@ -15,7 +15,7 @@ internal sealed class NumerosDeGastos : INumerosUsados
     public async Task<IReadOnlyList<UsoDeNumeros>> ResumenAsync(Guid empresaId, CancellationToken ct = default)
     {
         var todos = new List<UsoDeNumeros>();
-        foreach (var tipo in new[] { TipoDocumento.ReciboCompensacion, TipoDocumento.Autofactura })
+        foreach (var tipo in new[] { TipoDocumento.FacturaCompra, TipoDocumento.ReciboCompensacion, TipoDocumento.Autofactura })
         {
             var suyos = await Filas(empresaId, tipo)!.PorSerieAsync(ct).ConfigureAwait(false);
             todos.AddRange(suyos.Select(n => new UsoDeNumeros(tipo, n.Serie, n.Ejercicio, n.Primero, n.Ultimo, n.Documentos, n.Distintos, n.UltimaFecha)));
@@ -30,6 +30,11 @@ internal sealed class NumerosDeGastos : INumerosUsados
 
     private IQueryable<FilaNumerada>? Filas(Guid empresaId, TipoDocumento tipo)
     {
+        if (tipo == TipoDocumento.FacturaCompra)
+        {
+            return _contexto.Gastos.Where(g => g.EmpresaId == empresaId).Select(g => new FilaNumerada { Serie = g.Serie, Ejercicio = g.Ejercicio, Numero = g.Numero, Fecha = g.Fecha });
+        }
+
         DocumentoExpedido? documento = tipo switch
         {
             TipoDocumento.ReciboCompensacion => DocumentoExpedido.ReciboCompensacion,

@@ -67,6 +67,12 @@ public sealed record DocumentoContabilizable(
 {
     /// <summary>Lo pagado por cuenta del cliente que se le pide en el documento: está en el total, pero no en la base. No es un ingreso.</summary>
     public IReadOnlyList<SuplidoContabilizable> Suplidos { get; init; } = [];
+
+    /// <summary>
+    /// En una compra, la cuota que liquida la empresa y no cobra el proveedor (adquisiciones intracomunitarias, inversión del sujeto pasivo): está en
+    /// <see cref="CuotaIva"/>, pero no en el total.
+    /// </summary>
+    public decimal CuotaAutoliquidada { get; init; }
 }
 
 /// <summary>Un suplido de un documento de venta.</summary>
@@ -91,6 +97,12 @@ public sealed record LineaContabilizable(Guid? ProductoId, decimal Base, decimal
 {
     /// <summary>La cuenta que se le puso en el documento (la de un cargo o abono). Null = la que digan el artículo, su familia o las reglas.</summary>
     public string? Cuenta { get; init; }
+
+    /// <summary>El centro de coste que se le puso en el documento. Null = el del documento o el del artículo.</summary>
+    public Guid? CentroCosteId { get; init; }
+
+    /// <summary>En una compra, la cuota y el recargo que no se deducen: son más gasto de la misma cuenta. No están en la base.</summary>
+    public decimal CuotaNoDeducible { get; init; }
 }
 
 /// <summary>Reparto de la base de un documento por artículos.</summary>
@@ -105,8 +117,11 @@ public static class RepartoContable
         ArgumentNullException.ThrowIfNull(lineas);
         return lineas
             .Where(l => l.Base != 0m || l.BaseReconocida != 0m)
-            .GroupBy(l => (l.ProductoId, l.Descuento, l.Impuesto, l.Cuenta, Negativa: l.Base < 0m))
-            .Select(g => new LineaContabilizable(g.Key.ProductoId, g.Sum(l => l.Base), g.Sum(l => l.BaseReconocida), g.Key.Descuento, g.Key.Impuesto) { Cuenta = g.Key.Cuenta })
+            .GroupBy(l => (l.ProductoId, l.Descuento, l.Impuesto, l.Cuenta, l.CentroCosteId, Negativa: l.Base < 0m))
+            .Select(g => new LineaContabilizable(g.Key.ProductoId, g.Sum(l => l.Base), g.Sum(l => l.BaseReconocida), g.Key.Descuento, g.Key.Impuesto)
+            {
+                Cuenta = g.Key.Cuenta, CentroCosteId = g.Key.CentroCosteId, CuotaNoDeducible = g.Sum(l => l.CuotaNoDeducible),
+            })
             .ToList();
     }
 

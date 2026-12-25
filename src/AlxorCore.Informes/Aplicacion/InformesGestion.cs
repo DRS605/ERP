@@ -277,7 +277,7 @@ public sealed class GenerarComparativaMensual
         for (var mes = 1; mes <= 12; mes++)
         {
             var ventas = Redondeo.Dos(facturas.Where(f => f.FechaEmision.Month == mes).Sum(f => f.BaseImponible));
-            var gasto = Redondeo.Dos(gastos.Where(g => g.Fecha.Month == mes).Sum(g => g.BaseImponible));
+            var gasto = Redondeo.Dos(gastos.Where(g => g.Fecha.Month == mes).Sum(g => g.Coste));
             meses.Add(new MesComparativaDto(mes, ventas, gasto, Redondeo.Dos(ventas - gasto)));
         }
 

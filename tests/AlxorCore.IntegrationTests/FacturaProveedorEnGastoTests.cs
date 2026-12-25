@@ -72,17 +72,21 @@ public sealed class FacturaProveedorEnGastoTests : IClassFixture<FabricaApiPrueb
     }
 
     [Fact]
-    public async Task Los_gastos_de_una_misma_factura_con_dos_tipos_de_iva_son_un_registro()
+    public async Task Una_factura_con_dos_tipos_de_iva_es_un_registro()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await GastoAsync(c, new { Concepto = "Herramienta", BaseImponible = 100m, CodigoIva = "IVA21", Fecha = "2026-03-12", ProveedorTexto = "Ferretería Sol", ProveedorNif = "B12345674", NumeroFacturaProveedor = "A-15" });
-        await GastoAsync(c, new { Concepto = "Alimentos", BaseImponible = 50m, CodigoIva = "IVA10", Fecha = "2026-03-12", ProveedorTexto = "Ferretería Sol", ProveedorNif = "b-12345674", NumeroFacturaProveedor = "A-15" });
+        await GastoAsync(c, new
+        {
+            Concepto = "Material", Fecha = "2026-03-14", FechaFactura = "2026-03-12", ProveedorTexto = "Ferretería Sol", ProveedorNif = "b-12345674", NumeroFacturaProveedor = "A-15",
+            Lineas = new[] { new { Descripcion = "Herramienta", Cantidad = 1m, PrecioUnitario = 100m, CodigoIva = "IVA21" }, new { Descripcion = "Alimentos", Cantidad = 5m, PrecioUnitario = 10m, CodigoIva = "IVA10" } },
+        });
 
         var xml = await SiiRecibidasAsync(c);
 
         CuentaApariciones(xml, "<siiLR:RegistroLRFacturasRecibidas>").Should().Be(1);
         CuentaApariciones(xml, "<siiLR:DetalleIVA>").Should().Be(2);
         xml.Should().Contain("<siiLR:ImporteTotal>176.00</siiLR:ImporteTotal>");
+        xml.Should().Contain("<siiLR:FechaExpedicionFacturaEmisor>12-03-2026</siiLR:FechaExpedicionFacturaEmisor>").And.Contain("<siiLR:FechaRegContable>14-03-2026</siiLR:FechaRegContable>");
         xml.Should().Contain("<siiLR:CuotaDeducible>26.00</siiLR:CuotaDeducible>");
     }
 
@@ -212,8 +216,16 @@ public sealed class FacturaProveedorEnGastoTests : IClassFixture<FabricaApiPrueb
         r.StatusCode.Should().Be(HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
 
         var gastos = (await c.GetFromJsonAsync<List<GastoResp>>("/gastos"))!;
-        gastos.Should().HaveCount(2).And.OnlyContain(g => g.NumeroFacturaProveedor == "D-900" && g.ProveedorNif == "B12345674");
-        CuentaApariciones(await SiiRecibidasAsync(c), "<siiLR:RegistroLRFacturasRecibidas>").Should().Be(1);
+        gastos.Should().ContainSingle().Which.Should().Match<GastoResp>(g => g.NumeroFacturaProveedor == "D-900" && g.ProveedorNif == "B12345674" && g.BaseImponible == 20m);
+        var xml = await SiiRecibidasAsync(c);
+        CuentaApariciones(xml, "<siiLR:RegistroLRFacturasRecibidas>").Should().Be(1);
+        CuentaApariciones(xml, "<siiLR:DetalleIVA>").Should().Be(2);
+
+        // La misma factura otra vez se rechaza y el almacén queda como estaba.
+        var otraVez = await c.PostAsJsonAsync("/importar/factura-proveedor", new { ContenidoBase64 = csv, Previsualizar = false, ProveedorTexto = "Distribuidora SL", Fecha = "2026-03-15", NumeroFactura = "D-900", ProveedorNif = "B12345674", PreciosConIva = false });
+        otraVez.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await otraVez.Content.ReadFromJsonAsync<ProblemaResp>())!.Codigo.Should().Be("gasto.factura_duplicada");
+        (await c.GetFromJsonAsync<System.Text.Json.JsonElement>("/inventario/movimientos")).GetRawText().Split("\"cantidad\":10").Length.Should().Be(3, "solo las dos entradas de la primera vez");
     }
 
     [Fact]

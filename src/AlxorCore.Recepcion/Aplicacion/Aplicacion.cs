@@ -60,7 +60,6 @@ public sealed record DatosContabilizacion(
     decimal BaseImponible, string CodigoIva, decimal? PorcentajeIrpf,
     string? NumeroFactura = null,
     string? ProveedorNif = null,
-    IReadOnlyList<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>? Lineas = null,
     Guid? CentroCosteId = null);
 
 /// <summary>Resultado de contabilizar: el gasto generado (y, en el futuro, el asiento).</summary>

@@ -30,7 +30,8 @@ public sealed class ConceptosPedidoCompraEndpointsTests : IClassFixture<FabricaA
     private sealed record PrevistoDto(List<LineaDto> Lineas, List<ConceptoDto> Conceptos, decimal NetoLineas, TotalesDto Totales, List<string> Avisos);
     private sealed record ConceptoFacturaDto(Guid Id, string Concepto, decimal Importe, bool Fijo, bool Incluido);
     private sealed record PropuestaDto(decimal Base, decimal Cuota, decimal Total, List<ConceptoFacturaDto> Conceptos);
-    private sealed record GastoDto(decimal BaseImponible, string CodigoIva, string? NumeroFacturaProveedor);
+    private sealed record DesgloseDto(string CodigoIva, decimal Base);
+    private sealed record GastoDto(decimal BaseImponible, string CodigoIva, string? NumeroFacturaProveedor, List<DesgloseDto> Desglose);
     private sealed record ResumenDto(Guid Id, decimal Base, decimal PorRecibir, decimal PorFacturar);
     private sealed record ListaDto(List<ResumenDto> Pedidos);
     private sealed record ApunteDto(string CuentaCodigo, decimal Debe, decimal Haber);
@@ -130,7 +131,7 @@ public sealed class ConceptosPedidoCompraEndpointsTests : IClassFixture<FabricaA
         p = await LeerAsync<PedidoDto>(await c.PostAsJsonAsync($"/compras/pedidos/{p.Id}/facturar", new { NumeroFacturaProveedor = "F-1", SinConceptos = new[] { portes } }));
         (await c.GetFromJsonAsync<GastoDto>($"/gastos/{p.GastoIds.Single()}"))!.BaseImponible.Should().Be(82m);
 
-        // El resto llega y se factura con ellos: un gasto por tipo de IVA.
+        // El resto llega y se factura con ellos, en una sola factura con sus dos tipos de IVA.
         (await RecibirAsync(c, p, (0, 6m), (1, 5m))).StatusCode.Should().Be(HttpStatusCode.Created);
         p = await LeerAsync<PedidoDto>(await c.PostAsJsonAsync($"/compras/pedidos/{p.Id}/facturar", new { NumeroFacturaProveedor = "F-2" }));
         p.Estado.Should().Be("Facturado");
@@ -140,11 +141,11 @@ public sealed class ConceptosPedidoCompraEndpointsTests : IClassFixture<FabricaA
             gastos.Add((await c.GetFromJsonAsync<GastoDto>($"/gastos/{id}"))!);
         }
 
-        gastos.Where(g => g.NumeroFacturaProveedor == "F-2").Select(g => (g.CodigoIva, g.BaseImponible)).Should().BeEquivalentTo([("IVA21", 40m), ("IVA10", 322.5m)]);
+        gastos.Single(g => g.NumeroFacturaProveedor == "F-2").Desglose.Select(d => (d.CodigoIva, d.Base)).Should().Equal(("IVA21", 40m), ("IVA10", 322.5m));
         gastos.Sum(g => g.BaseImponible).Should().Be(p.Total);
 
         // Al anular la factura de los portes, vuelven a faltar.
-        var deLosPortes = p.GastoIds[gastos.FindIndex(g => g.CodigoIva == "IVA21")];
+        var deLosPortes = p.GastoIds[gastos.FindIndex(g => g.NumeroFacturaProveedor == "F-2")];
         (await c.PostAsync($"/gastos/{deLosPortes}/anular", null)).IsSuccessStatusCode.Should().BeTrue();
         (await VerAsync(c, p.Id)).Conceptos.Single(x => x.Concepto == "Portes").Facturado.Should().BeFalse();
     }

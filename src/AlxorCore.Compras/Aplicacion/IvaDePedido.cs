@@ -4,6 +4,7 @@ using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Terceros.Dominio;
@@ -17,32 +18,6 @@ public sealed record GrupoIvaPedido(string CodigoIva, string Nombre, decimal Por
     public decimal Base => Moneda.AEuros(Redondeo.Dos(Lineas.Sum(l => l.Importe) + Conceptos.Sum(c => c.Importe)));
 
     public decimal Cuota => Redondeo.Dos(Base * Porcentaje / 100m);
-
-    /// <summary>El artículo de cada línea del pedido: lo que se añade a una sin cuenta propia va a la de su artículo.</summary>
-    public IReadOnlyDictionary<Guid, Guid?> Articulos { get; init; } = new Dictionary<Guid, Guid?>();
-
-    /// <summary>La base por artículos, con lo de cada línea que ya entró con albarán: para contabilizar cada uno en su cuenta.</summary>
-    public IReadOnlyList<LineaContabilizable> Reparto
-    {
-        get
-        {
-            var suyas = Lineas.Select(l => new LineaContabilizable(l.Linea.ProductoId, Moneda.AEuros(l.Importe), l.ReconocidoAlRecibir(Moneda)))
-                .Concat(Conceptos.Select(c =>
-                {
-                    var articulo = c.Concepto is { CuentaContable: null, LineaId: { } linea } ? Articulos.GetValueOrDefault(linea) : null;
-                    return new LineaContabilizable(articulo, Moneda.AEuros(c.Importe), Descuento: articulo is null && c.Concepto.CuentaContable is null && c.Importe < 0m) { Cuenta = c.Concepto.CuentaContable };
-                })).ToList();
-
-            // Al pasar cada línea a euros pueden bailar unos céntimos: los lleva la mayor.
-            if (suyas.Count > 0 && Base - suyas.Sum(l => l.Base) is not 0m and var baile)
-            {
-                var mayor = suyas.IndexOf(suyas.MaxBy(l => l.Base)!);
-                suyas[mayor] = suyas[mayor] with { Base = suyas[mayor].Base + baile };
-            }
-
-            return RepartoContable.Agrupar(suyas);
-        }
-    }
 }
 
 /// <summary>De dónde sale el IVA de una línea que no lo dice.</summary>
@@ -62,7 +37,7 @@ public sealed record ImpuestoPropuestaFacturaDto(string CodigoIva, string Nombre
 
 /// <summary>
 /// Lo que se registraría al facturar ahora un pedido de compra: qué líneas, con qué IVA y la base y la cuota de cada tipo,
-/// para cotejarlo con la factura del proveedor antes de registrarla. En euros, al cambio del pedido.
+/// para cotejarlo con la factura del proveedor antes de registrarla. En euros, al cambio acordado en el pedido o al de hoy.
 /// </summary>
 public sealed record PropuestaFacturaPedidoDto(
     Guid PedidoId, string Numero, string ProveedorTexto, decimal PorcentajeIrpf,
@@ -100,8 +75,9 @@ public sealed class IvaDePedido
     }
 
     /// <param name="conceptos">Los conceptos adicionales que van aparte en esa factura.</param>
+    /// <param name="moneda">La de la factura. Null = la del pedido.</param>
     public async Task<Resultado<IReadOnlyList<GrupoIvaPedido>>> RepartirAsync(Guid empresaId, PedidoCompra pedido, IReadOnlyList<LineaAFacturarCompra> lineas, IReadOnlyList<ConceptoAFacturarCompra> conceptos,
-        string? codigoIva, CancellationToken ct = default)
+        string? codigoIva, MonedaDocumento? moneda = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
         ArgumentNullException.ThrowIfNull(lineas);
@@ -124,8 +100,6 @@ public sealed class IvaDePedido
         }
 
         conCodigo.AddRange(conceptos.Select(c => (indicado ?? c.Concepto.CodigoIva, c.Concepto.Concepto, (LineaAFacturarCompra?)null, (ConceptoAFacturarCompra?)c)));
-        var articulos = pedido.Lineas.ToDictionary(l => l.Id, l => l.ProductoId);
-
         var grupos = new List<GrupoIvaPedido>();
         foreach (var grupo in conCodigo.GroupBy(x => x.Codigo, StringComparer.OrdinalIgnoreCase))
         {
@@ -137,7 +111,7 @@ public sealed class IvaDePedido
             }
 
             var suyo = new GrupoIvaPedido(iva.Valor.Codigo, catalogo.Buscar(iva.Valor.Codigo)?.Nombre ?? iva.Valor.Codigo, iva.Valor.Porcentaje,
-                grupo.Select(x => x.Linea).OfType<LineaAFacturarCompra>().ToList(), grupo.Select(x => x.Concepto).OfType<ConceptoAFacturarCompra>().ToList(), pedido.Moneda) { Articulos = articulos };
+                grupo.Select(x => x.Linea).OfType<LineaAFacturarCompra>().ToList(), grupo.Select(x => x.Concepto).OfType<ConceptoAFacturarCompra>().ToList(), moneda ?? pedido.Moneda);
             if (suyo.Base < 0m)
             {
                 return Resultado.Fallo<IReadOnlyList<GrupoIvaPedido>>(Error.Validacion("pedido.descuento_sin_base",
@@ -234,9 +208,13 @@ public sealed class ProponerFacturaPedido
     private readonly IRepositorioAlbaranes _albaranes;
     private readonly IvaDePedido _iva;
     private readonly IConsultaProveedores _proveedores;
+    private readonly MonedasDeDocumento _monedas;
+    private readonly IReloj _reloj;
 
-    public ProponerFacturaPedido(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IvaDePedido iva, IConsultaProveedores proveedores)
+    public ProponerFacturaPedido(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IvaDePedido iva, IConsultaProveedores proveedores, MonedasDeDocumento monedas, IReloj reloj)
     {
+        _monedas = monedas;
+        _reloj = reloj;
         _albaranes = albaranes;
         _pedidos = pedidos;
         _iva = iva;
@@ -271,7 +249,14 @@ public sealed class ProponerFacturaPedido
         }
 
         var (faltan, van) = (pedido.ConceptosAFacturar(porAlbaranes.Valor), pedido.ConceptosAFacturar(porAlbaranes.Valor, sinConceptos));
-        var reparto = await _iva.RepartirAsync(empresaId, pedido, porAlbaranes.Valor, van, codigoIva, ct).ConfigureAwait(false);
+        var cambio = await _monedas.ResolverAsync(new DocumentoEnMoneda("gasto", "la factura"), empresaId, MonedaPedida.SinDecir, null, _reloj.Hoy, null, [pedido], ct).ConfigureAwait(false);
+        if (cambio.EsFallo)
+        {
+            return Resultado.Fallo<PropuestaFacturaPedidoDto>(cambio.Error);
+        }
+
+        var moneda = cambio.Valor;
+        var reparto = await _iva.RepartirAsync(empresaId, pedido, porAlbaranes.Valor, van, codigoIva, moneda, ct).ConfigureAwait(false);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<PropuestaFacturaPedidoDto>(reparto.Error);
@@ -282,17 +267,16 @@ public sealed class ProponerFacturaPedido
             : null) ?? 0m;
         var impuestos = reparto.Valor.Select(g => new ImpuestoPropuestaFacturaDto(g.CodigoIva, g.Nombre, g.Porcentaje, g.Base, g.Cuota)).ToList();
         var lineas = reparto.Valor
-            .SelectMany(g => g.Lineas.Select(l => new LineaPropuestaFacturaDto(l.Linea.Id, l.Linea.Descripcion, l.Cantidad, l.Linea.Unidad, pedido.Moneda.AEuros(l.Importe), g.CodigoIva)))
+            .SelectMany(g => g.Lineas.Select(l => new LineaPropuestaFacturaDto(l.Linea.Id, l.Linea.Descripcion, l.Cantidad, l.Linea.Unidad, moneda.AEuros(l.Importe), g.CodigoIva)))
             .ToList();
         var baseTotal = impuestos.Sum(i => i.Base);
         var cuota = impuestos.Sum(i => i.Cuota);
-        // Igual que al registrarla: cada gasto redondea su retención.
-        var retencion = impuestos.Sum(i => Redondeo.Dos(i.Base * irpf / 100m));
+        var retencion = Redondeo.Dos(baseTotal * irpf / 100m);
         return Resultado.Ok(new PropuestaFacturaPedidoDto(pedido.Id, pedido.NumeroCompleto, pedido.ProveedorTexto, irpf, lineas, impuestos,
             baseTotal, cuota, retencion, baseTotal + cuota - retencion)
         {
             Conceptos = faltan.Select(c => (Suyo: van.FirstOrDefault(v => v.Concepto.Id == c.Concepto.Id), c)).Select(x => new ConceptoPropuestaFacturaDto(x.c.Concepto.Id, x.c.Concepto.Concepto,
-                (x.Suyo ?? x.c).Calculado.Cantidad, pedido.Moneda.AEuros((x.Suyo ?? x.c).Importe), codigoIva is { Length: > 0 } ? codigoIva : x.c.Concepto.CodigoIva, x.c.Concepto.Calculo == CalculoCargo.Importe,
+                (x.Suyo ?? x.c).Calculado.Cantidad, moneda.AEuros((x.Suyo ?? x.c).Importe), codigoIva is { Length: > 0 } ? codigoIva : x.c.Concepto.CodigoIva, x.c.Concepto.Calculo == CalculoCargo.Importe,
                 x.Suyo is not null, x.c.Concepto.LineaId)).ToList(),
         });
     }

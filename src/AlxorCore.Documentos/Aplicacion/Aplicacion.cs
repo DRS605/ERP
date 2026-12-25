@@ -82,7 +82,17 @@ public sealed record DocumentoCompraImpresoDto(
     string TitularNombre, string? TitularNif, string? TitularDomicilio, string? NumeroSocio,
     decimal BaseImponible, string CodigoIva, decimal PorcentajeIva, decimal CuotaIva,
     decimal PorcentajeIrpf, decimal RetencionIrpf, string? ClaveRetencion, decimal Total,
-    bool Anulado, DateOnly? FirmadoEn);
+    bool Anulado, DateOnly? FirmadoEn)
+{
+    /// <summary>Sus líneas, si no es una sola por el importe entero.</summary>
+    public IReadOnlyList<LineaDocumentoCompra> Lineas { get; init; } = [];
+
+    /// <summary>Lo que suma cada tipo: (porcentaje, base, cuota).</summary>
+    public IReadOnlyList<(decimal Porcentaje, decimal Base, decimal Cuota)> Impuestos { get; init; } = [];
+}
+
+/// <summary>Una línea del recibo de compensación o de la autofactura. Los importes, en euros y sin impuestos.</summary>
+public sealed record LineaDocumentoCompra(string Descripcion, decimal Cantidad, string? Unidad, decimal Precio, decimal Porcentaje, decimal Importe);
 
 /// <summary>Puerto de generación del recibo de compensación del REAGP o de la autofactura.</summary>
 public interface IGeneradorPdfDocumentoCompra

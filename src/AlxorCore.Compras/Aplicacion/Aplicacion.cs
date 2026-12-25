@@ -1,4 +1,5 @@
 using AlxorCore.Compras.Dominio;
+using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
@@ -198,6 +199,9 @@ public sealed record FacturarPedidoComando(
 {
     /// <summary>Los conceptos adicionales de importe fijo que esta factura no trae. Null = trae todos los que falten.</summary>
     public IReadOnlyList<Guid>? SinConceptos { get; init; }
+
+    /// <summary>La de registro, que dice el periodo en el que se deduce el IVA. Null = la de la factura.</summary>
+    public DateOnly? FechaRegistro { get; init; }
 }
 
 // ---------------------------------------------------------------------------- Solicitudes
@@ -354,26 +358,22 @@ public sealed class ListarAlbaranesPedido
 
 // ---------------------------------------------------------------------------- Facturación del pedido
 /// <summary>
-/// Factura un pedido de compra: contabiliza la factura del proveedor a través del puerto
-/// <see cref="IContabilizador"/> (crea el gasto con IVA soportado y, en modo Completo, el asiento) por
-/// <b>lo recibido y aún no facturado</b> —o todo, si no se recibió nada— y lo anota en el pedido. Un
-/// pedido puede facturarse en varias veces, a medida que llega la mercancía. Un gasto lleva un solo tipo de
-/// IVA: si la factura trae varios, se registra un gasto por tipo, todos con el nº de la misma factura (el
-/// libro de recibidas y el SII los reúnen).
+/// Factura un pedido de compra: registra la factura del proveedor por <b>lo recibido y aún no facturado</b> —o todo, si no se recibió nada— y lo anota en el pedido y
+/// en sus albaranes. Un pedido puede facturarse en varias veces, a medida que llega la mercancía.
 /// </summary>
 public sealed class FacturarPedido
 {
     private readonly IRepositorioPedidos _pedidos;
     private readonly IRepositorioAlbaranes _albaranes;
-    private readonly IContabilizador _contabilizador;
+    private readonly RegistrarGasto _facturas;
     private readonly IvaDePedido _iva;
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public FacturarPedido(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IContabilizador contabilizador, IvaDePedido iva, IUnidadDeTrabajoCompras unidad, IReloj reloj)
+    public FacturarPedido(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, RegistrarGasto facturas, IvaDePedido iva, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
         _albaranes = albaranes;
-        _pedidos = pedidos; _contabilizador = contabilizador; _iva = iva; _unidad = unidad; _reloj = reloj;
+        _pedidos = pedidos; _facturas = facturas; _iva = iva; _unidad = unidad; _reloj = reloj;
     }
 
     public async Task<Resultado<PedidoDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, FacturarPedidoComando comando, CancellationToken ct = default)
@@ -408,56 +408,41 @@ public sealed class FacturarPedido
             return Resultado.Fallo<PedidoDto>(lineas.Error);
         }
 
-        // Los tipos de IVA se comprueban todos antes de registrar el primer gasto.
         var conceptos = pedido.ConceptosAFacturar(lineas.Valor, comando.SinConceptos);
-        var reparto = await _iva.RepartirAsync(empresaId, pedido, lineas.Valor, conceptos, comando.CodigoIva, ct).ConfigureAwait(false);
+        var reparto = await _iva.RepartirAsync(empresaId, pedido, lineas.Valor, conceptos, comando.CodigoIva, ct: ct).ConfigureAwait(false);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<PedidoDto>(reparto.Error);
         }
 
-        // El nº de la factura va en su propio campo del gasto (y en la referencia contable), no en el concepto.
-        var concepto = $"Compra a {pedido.ProveedorTexto}";
+        // En el orden del pedido, y detrás los conceptos adicionales que van aparte.
+        var ivaDe = reparto.Valor.SelectMany(g => g.Lineas.Select(l => (l.Linea.Id, g.CodigoIva))).Concat(reparto.Valor.SelectMany(g => g.Conceptos.Select(c => (c.Concepto.Id, g.CodigoIva)))).ToDictionary(x => x.Item1, x => x.CodigoIva);
         var fecha = comando.FechaFactura ?? _reloj.Hoy;
-        var registrados = 0;
-        try
+        var factura = await _facturas.EjecutarAsync(empresaId, new RegistrarGastoComando($"Compra a {pedido.ProveedorTexto}", 0m, pedido.ProveedorId, pedido.ProveedorTexto, PorcentajeIrpf: comando.PorcentajeIrpf,
+            Fecha: comando.FechaRegistro ?? fecha, CentroCosteId: pedido.CentroCosteId, NumeroFacturaProveedor: comando.NumeroFacturaProveedor)
         {
-            foreach (var grupo in reparto.Valor)
-            {
-                // El reparto por artículos lleva lo que ya se recibió en albaranes. Si la empresa contabiliza albaranes, ese
-                // importe ya se reconoció contra 4009; la factura lo regulariza en lugar de volver a llevarlo a gasto
-                // (si no, se ignora).
-                var datos = new DatosContabilizacion(pedido.ProveedorId, pedido.ProveedorTexto, concepto, fecha, grupo.Base,
-                    grupo.CodigoIva, comando.PorcentajeIrpf, NumeroFactura: comando.NumeroFacturaProveedor, Lineas: grupo.Reparto, CentroCosteId: pedido.CentroCosteId);
-                var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, Guid.Empty, ct).ConfigureAwait(false);
-                if (contabilizado.EsFallo)
-                {
-                    return Resultado.Fallo<PedidoDto>(contabilizado.Error);
-                }
-
-                if (pedido.Facturar(contabilizado.Valor.GastoId, grupo.Lineas, grupo.Conceptos) is { EsFallo: true } noDelPedido)
-                {
-                    return Resultado.Fallo<PedidoDto>(noDelPedido.Error);
-                }
-
-                if (FacturacionDeAlbaranes.Facturar(contabilizado.Valor.GastoId, grupo.Lineas, albaranes) is { EsFallo: true } noDelAlbaran)
-                {
-                    return Resultado.Fallo<PedidoDto>(noDelAlbaran.Error);
-                }
-
-                registrados++;
-            }
-
-            return Resultado.Ok(PedidoDto.Desde(pedido));
-        }
-        finally
+            FechaFactura = fecha,
+            Lineas = [.. lineas.Valor.SelectMany(l => LineasDeFactura.De(pedido, l, ivaDe[l.Linea.Id], albaranes)), .. conceptos.Select(c => LineasDeFactura.De(pedido, c, ivaDe[c.Concepto.Id]))],
+        }, Guid.Empty, [pedido], ct).ConfigureAwait(false);
+        if (factura.EsFallo)
         {
-            // De una vez, para no ceder el turno a medias. Y pase lo que pase: si uno no se ha podido registrar, el pedido sabe qué se facturó antes.
-            if (registrados > 0)
-            {
-                await _unidad.GuardarCambiosAsync(CancellationToken.None).ConfigureAwait(false);
-            }
+            return Resultado.Fallo<PedidoDto>(factura.Error);
         }
+
+        var anotada = pedido.Facturar(factura.Valor.Id, lineas.Valor, conceptos);
+        if (!anotada.EsFallo)
+        {
+            anotada = FacturacionDeAlbaranes.Facturar(factura.Valor.Id, lineas.Valor, albaranes);
+        }
+
+        if (anotada.EsFallo)
+        {
+            return Resultado.Fallo<PedidoDto>(anotada.Error);
+        }
+
+        // La factura ya está registrada: el pedido tiene que saberlo aunque quien lo pidió haya dejado de esperar.
+        await _unidad.GuardarCambiosAsync(CancellationToken.None).ConfigureAwait(false);
+        return Resultado.Ok(PedidoDto.Desde(pedido));
     }
 }
 

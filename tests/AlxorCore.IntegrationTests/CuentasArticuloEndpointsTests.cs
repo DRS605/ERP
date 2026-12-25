@@ -355,8 +355,8 @@ public sealed class CuentasArticuloEndpointsTests : IClassFixture<FabricaApiPrue
         var botella = await ArticuloAsync(c, "Botella", null, new { Uso = "Compras", Cuenta = "602" });
         var gasto = await IdAsync(await c.PostAsJsonAsync("/gastos", new
         {
-            Concepto = "Botellas y portes", BaseImponible = 2100m, CodigoIva = "IVA21",
-            Lineas = new object[] { new { ProductoId = botella, Base = 2000m }, new { Base = 100m } },
+            Concepto = "Botellas y portes", CodigoIva = "IVA21",
+            Lineas = new object[] { new { ProductoId = botella, Cantidad = 1000m, PrecioUnitario = 2m }, new { Descripcion = "Portes", Cantidad = 1m, PrecioUnitario = 100m } },
         }));
         (await PendientesAsync(c)).Should().BeEmpty("sin aprobar no se contabiliza");
 
@@ -397,10 +397,10 @@ public sealed class CuentasArticuloEndpointsTests : IClassFixture<FabricaApiPrue
     }
 
     [Fact]
-    public async Task Un_gasto_no_admite_un_reparto_que_no_suma_su_base()
+    public async Task Una_factura_de_compra_no_admite_lineas_que_no_suman_su_total()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var r = await c.PostAsJsonAsync("/gastos", new { Concepto = "Compra", BaseImponible = 100m, CodigoIva = "IVA21", Lineas = new[] { new { Base = 60m } } });
-        (await ErrorAsync(r)).Should().Be("gasto.reparto_descuadrado");
+        var r = await c.PostAsJsonAsync("/gastos", new { Concepto = "Compra", CodigoIva = "IVA21", TotalFactura = 121m, Lineas = new[] { new { Descripcion = "Cajas", Cantidad = 1m, PrecioUnitario = 60m } } });
+        (await ErrorAsync(r)).Should().Be("gasto.total_no_cuadra");
     }
 }

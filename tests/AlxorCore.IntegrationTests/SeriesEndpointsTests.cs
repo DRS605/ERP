@@ -66,8 +66,8 @@ public sealed class SeriesEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         var series = (await c.GetFromJsonAsync<JsonElement>("/series")).EnumerateArray().ToList();
 
-        series.Should().HaveCount(13).And.OnlyContain(s => s.GetProperty("general").GetBoolean() && s.GetProperty("activa").GetBoolean() && s.GetProperty("siguienteNumero").GetInt64() == 1);
-        series.Select(s => T(s, "siguiente")).Should().Contain([$"FA{Anio}/000001", $"R{Anio}/000001", $"T{Anio}/000001", $"PV{Anio}/00001", $"CP{Anio}/00001"]);
+        series.Should().HaveCount(14).And.OnlyContain(s => s.GetProperty("general").GetBoolean() && s.GetProperty("activa").GetBoolean() && s.GetProperty("siguienteNumero").GetInt64() == 1);
+        series.Select(s => T(s, "siguiente")).Should().Contain([$"FA{Anio}/000001", $"R{Anio}/000001", $"T{Anio}/000001", $"PV{Anio}/00001", $"CP{Anio}/00001", $"FC{Anio}/00001"]);
         T(series[0], "nombre").Should().Be("Facturas");
     }
 

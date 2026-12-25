@@ -129,6 +129,7 @@ public static class ReferenciasRegistros
                 ("facturacion.linea_carta_porte.producto_id", "cartas de porte"),
                 ("compras.linea_pedido.producto_id", "pedidos de compra"),
                 ("compras.linea_albaran.producto_id", "albaranes de compra"),
+                ("gastos.linea_gasto.producto_id", "facturas de compra"),
                 ("contabilidad.documento_pendiente.producto_id", "documentos pendientes de contabilizar"),
                 ("contabilidad.apunte_plastico.producto_id", "apuntes del impuesto de los envases de plástico"),
                 ("inventario.movimiento_inventario.producto_id", "movimientos de almacén"),

@@ -15,13 +15,14 @@ public sealed class VencimientoGasto : EntidadBase<Guid>
     {
     }
 
-    internal VencimientoGasto(Guid empresaId, int numero, DateOnly fecha, decimal importe)
+    internal VencimientoGasto(Guid empresaId, int numero, DateOnly fecha, decimal importe, decimal? importeDivisa)
         : base(Guid.NewGuid())
     {
         EmpresaId = empresaId;
         Numero = numero;
         Fecha = fecha;
         Importe = importe;
+        ImporteDivisa = importeDivisa;
     }
 
     public Guid EmpresaId { get; private set; }
@@ -31,5 +32,9 @@ public sealed class VencimientoGasto : EntidadBase<Guid>
 
     public DateOnly Fecha { get; private set; }
 
+    /// <summary>En euros.</summary>
     public decimal Importe { get; private set; }
+
+    /// <summary>En la moneda de la factura. Null = en euros.</summary>
+    public decimal? ImporteDivisa { get; private set; }
 }

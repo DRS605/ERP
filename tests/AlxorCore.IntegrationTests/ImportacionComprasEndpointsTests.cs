@@ -19,7 +19,8 @@ public sealed class ImportacionComprasEndpointsTests : IClassFixture<FabricaApiP
 
     private sealed record ResultadoResp(int Total, int Correctas, int Errores, bool Aplicado, List<string> Mensajes);
     private sealed record ProductoResp(Guid Id, string? Referencia, string Nombre, decimal Stock, decimal PrecioUnitario, decimal PrecioCompra, string CodigoIva, decimal PorcentajeIva, bool ControlarStock);
-    private sealed record GastoResp(Guid Id, string Concepto, decimal BaseImponible, string CodigoIva);
+    private sealed record GastoResp(Guid Id, string Concepto, decimal BaseImponible, string CodigoIva, List<DesgloseResp>? Desglose);
+    private sealed record DesgloseResp(string CodigoIva, decimal Base);
 
     /// <summary>Genera un .xlsx mínimo (una hoja, celdas inline) desde una rejilla de textos.</summary>
     private static string XlsxBase64(string[][] filas)
@@ -85,9 +86,8 @@ public sealed class ImportacionComprasEndpointsTests : IClassFixture<FabricaApiP
         galletas.Stock.Should().Be(6m);
 
         var gastos = await cliente.GetFromJsonAsync<List<GastoResp>>("/gastos");
-        // Dos tipos de IVA ⇒ dos gastos; base = Σ(cantidad·coste) por tipo.
-        gastos!.Should().Contain(g => g.CodigoIva == "IVA4" && g.BaseImponible == 9.60m);
-        gastos.Should().Contain(g => g.CodigoIva == "IVA10" && g.BaseImponible == 9.00m);
+        // Una sola factura con los dos tipos de IVA; base = Σ(cantidad·coste) de cada uno.
+        gastos!.Should().ContainSingle().Which.Desglose!.Select(d => (d.CodigoIva, d.Base)).Should().Equal(("IVA10", 9.00m), ("IVA4", 9.60m));
     }
 
     [Fact]

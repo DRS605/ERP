@@ -122,6 +122,7 @@ hacen, no se cambian ni se anulan: es lo que ya se ha declarado o se ha entregad
 | Albaranes de venta | Ni hacerlos, ni cambiar lo que llevan, el almacén o el día, ni anularlos | Ponerles precio, cambiar a quién se facturan y demás datos, facturarlos, cerrarlos sin factura y hacer una devolución |
 | Devoluciones de clientes | Ni hacerlas, ni recibirlas con esa fecha, ni anular las que ya entraron | Abonarlas o cerrarlas sin abono |
 | Albaranes de compra | Ni recibir mercancía con esa fecha | Facturar el pedido |
+| Facturas de compra | Ni registrarlas con esa fecha, ni anularlas, ni cambiar su fecha o su proveedor | Completar el nº, el NIF, las notas y la forma de pago, y pagarlas |
 
 - Se cierra todo de una vez («Cerrar hasta» y «Aplicar a todos») o cada documento por su lado. No se puede cerrar un día que aún no ha llegado (`bloqueo.fecha_futura`).
 - **Pendientes**: lo que queda a medias hasta ese día, con su enlace: albaranes sin precio o por facturar, devoluciones por recibir o por abonar, facturas periódicas sin emitir, pedidos de

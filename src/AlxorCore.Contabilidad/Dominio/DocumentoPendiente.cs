@@ -53,6 +53,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         RetencionIrpf = d.RetencionIrpf;
         Total = d.Total;
         CuotaIgic = d.CuotaIgic;
+        CuotaAutoliquidada = d.CuotaAutoliquidada;
         Lineas = d.Lineas is { Count: > 0 } lineas ? lineas.ToList() : [];
         Suplidos = d.Suplidos is { Count: > 0 } suplidos ? suplidos.ToList() : [];
         BaseReconocidaPendiente = Lineas.Count > 0 ? Lineas.Sum(l => l.BaseReconocida) : d.BaseReconocidaPendiente;
@@ -93,6 +94,9 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Parte de <see cref="CuotaIva"/> que es IGIC: va a sus propias cuentas.</summary>
     public decimal CuotaIgic { get; private set; }
+
+    /// <summary>En una compra, la cuota que liquida la empresa y no cobra el proveedor.</summary>
+    public decimal CuotaAutoliquidada { get; private set; }
 
     public decimal PorcentajeIrpf { get; private set; }
 

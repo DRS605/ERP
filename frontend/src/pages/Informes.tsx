@@ -71,6 +71,26 @@ function avisos349(d: Resp): string[] {
     : [];
 }
 const COLUMNAS_349 = [col("clave", "Clave"), col("nifIva", "NIF-IVA"), col("nombre", "Operador"), col("baseImponible", "Base imponible", "moneda")];
+/** El libro de recibidas, con una fila por cada tipo de la factura: su registro, qué documento la respalda y, aparte del IVA, la compensación pagada al agricultor del REAGP. */
+const libroRecibidas = (impuesto: "IVA" | "IGIC") => (d: Resp): ColumnaInforme[] => {
+  const filas = lista(d, "asientos");
+  const con = (campo: string) => filas.some((f) => f[campo]);
+  return [col("registro", "Registro"), col("fecha", "Fecha", "fecha"), col("fechaExpedicion", "Expedición", "fecha"), ...(con("fechaOperacion") ? [col("fechaOperacion", "Operación", "fecha")] : []),
+    col("documento", "Documento"), col("tipoDocumento", "Tipo"), col("tercero", "Tercero"), col("nif", "NIF"), ...(con("operacion") ? [col("operacion", "Régimen")] : []),
+    col("base", "Base", "moneda"), col("porcentaje", "%", "porcentaje"), col("cuota", `Cuota ${impuesto}`, "moneda"), col("cuotaDeducible", "Deducible", "moneda"),
+    ...(con("recargo") ? [col("recargo", "Recargo", "moneda")] : []), ...(con("compensacion") ? [col("compensacion", "Compensación", "moneda")] : [])];
+};
+/** Lo que autoliquida la empresa en sus compras, si lo hay en el periodo. */
+const autoliquidado = (m: Row, casillas: boolean): Row[] => {
+  const con = (texto: string, casilla: number) => casillas ? `${texto} (casilla ${casilla})` : texto;
+  return [
+    ...(m.intracomunitariaBase ? [{ concepto: con("Adquisiciones intracomunitarias · base", 10), importe: m.intracomunitariaBase }, { concepto: con("Adquisiciones intracomunitarias · cuota", 11), importe: m.intracomunitariaCuota }] : []),
+    ...(m.inversionBase ? [{ concepto: con("Inversión del sujeto pasivo · base", 12), importe: m.inversionBase }, { concepto: con("Inversión del sujeto pasivo · cuota", 13), importe: m.inversionCuota }] : []),
+    { concepto: "Total devengado", importe: m.totalDevengado }];
+};
+const deducibleIntracomunitario = (m: Row, casillas: boolean): Row[] => m.intracomunitariaDeducibleBase
+  ? [{ concepto: `IVA deducible en adquisiciones intracomunitarias · base${casillas ? " (casilla 36)" : ""}`, importe: m.intracomunitariaDeducibleBase },
+    { concepto: `IVA deducible en adquisiciones intracomunitarias · cuota${casillas ? " (casilla 37)" : ""}`, importe: m.intracomunitariaDeducibleCuota }] : [];
 /** Los operadores del trimestre y, debajo, lo que corrige de otros: cuánto es ahora todo lo de aquel periodo y cuánto se declaró. */
 const filas349 = (d: Resp): Row[] => [...lista(d, "operadores"),
   ...lista(d, "rectificaciones").map((r) => ({ clave: r.clave, nifIva: r.nifIva, nombre: r.nombre, corrige: `${String(r.periodo)} de ${String(r.ejercicio)}`, baseRectificada: r.baseRectificada, baseAnterior: r.baseAnterior }))];
@@ -127,11 +147,7 @@ const CATALOGO: DefInforme[] = [
   // ---------------------------------------------------------------- Fiscal / AEAT
   { clave: "libro-iva", etiqueta: "Libro registro de IVA", categoria: "Fiscal · AEAT", ruta: "/informes/libro-iva", filtro: "libroiva",
     columnas: libroExpedidas("Cuota IVA"),
-    // Recibidas: qué documento respalda el gasto y, aparte del IVA, la compensación pagada al agricultor del REAGP.
-    columnasPara: (d) => d.tipo === "Soportado"
-      ? [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tipoDocumento", "Tipo"), col("tercero", "Tercero"), col("nif", "NIF"),
-        col("base", "Base", "moneda"), col("porcentaje", "%", "porcentaje"), col("cuota", "Cuota IVA", "moneda"), col("compensacion", "Compensación", "moneda")]
-      : libroExpedidas("Cuota IVA"),
+    columnasPara: (d) => d.tipo === "Soportado" ? libroRecibidas("IVA")(d) : libroExpedidas("Cuota IVA"),
     extraer: (d) => lista(d, "asientos"),
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/libro-iva/csv", nombre: (f) => `libro-iva-${f.tipoLibro.toLowerCase()}.csv` } },
   { clave: "modelo-303", etiqueta: "Modelo 303 · IVA trimestral", categoria: "Fiscal · AEAT", ruta: "/informes/resumen-trimestral", filtro: "trimestre", totales: false,
@@ -139,7 +155,9 @@ const CATALOGO: DefInforme[] = [
     extraer: (d) => { const m = (d.modelo303 ?? {}) as Row; const p = (d.modelo130 ?? {}) as Row; return [
       { concepto: "IVA devengado · base", importe: m.ivaDevengadoBase }, { concepto: "IVA devengado · cuota", importe: m.ivaDevengadoCuota },
       { concepto: "De ello, rectificativas · base (casilla 14)", importe: m.rectificativasBase }, { concepto: "De ello, rectificativas · cuota (casilla 15)", importe: m.rectificativasCuota },
-      { concepto: "IVA deducible · base", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota", importe: m.ivaDeducibleCuota },
+      ...autoliquidado(m, true),
+      { concepto: "IVA deducible · base (casilla 28)", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota (casilla 29)", importe: m.ivaDeducibleCuota },
+      ...deducibleIntracomunitario(m, true),
       { concepto: "Compras a agricultores del REAGP · base", importe: m.comprasReagpBase },
       { concepto: "Compensaciones REAGP (casilla 42)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
       { concepto: "Resultado modelo 303", importe: m.resultado }, { concepto: "Pago fraccionado IRPF (modelo 130)", importe: p.resultado }]; },
@@ -150,14 +168,16 @@ const CATALOGO: DefInforme[] = [
     extraer: (d) => { const m = (d.modelo390 ?? {}) as Row; return [
       { concepto: "IVA devengado · base", importe: m.ivaDevengadoBase }, { concepto: "IVA devengado · cuota", importe: m.ivaDevengadoCuota },
       { concepto: "De ello, rectificativas · base (casilla 29)", importe: m.rectificativasBase }, { concepto: "De ello, rectificativas · cuota (casilla 30)", importe: m.rectificativasCuota },
+      ...autoliquidado(m, false),
       { concepto: "IVA deducible · base", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota", importe: m.ivaDeducibleCuota },
+      ...deducibleIntracomunitario(m, false),
       { concepto: "Compras que originan compensaciones REAGP (casilla 60)", importe: m.comprasReagpBase },
       { concepto: "Compensaciones REAGP (casilla 61)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
       { concepto: "Resultado anual (390)", importe: m.resultado }]; },
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-390/csv", nombre: (f) => `modelo-390-${f.anio}.csv` } },
   { clave: "libro-igic", etiqueta: "Libro registro de IGIC", categoria: "Fiscal · Canarias", ruta: "/informes/libro-iva", filtro: "libroiva", igic: true, parametros: { impuesto: "IGIC" },
     columnas: libroExpedidas("Cuota IGIC"),
-    columnasPara: (d) => d.tipo === "Soportado" ? libroExpedidas("Cuota IGIC").filter((c) => !["fechaOperacion", "rectifica"].includes(c.clave)) : libroExpedidas("Cuota IGIC"),
+    columnasPara: (d) => d.tipo === "Soportado" ? libroRecibidas("IGIC")(d) : libroExpedidas("Cuota IGIC"),
     extraer: (d) => lista(d, "asientos"),
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/libro-iva/csv", nombre: (f) => `libro-igic-${f.tipoLibro.toLowerCase()}.csv` } },
   { clave: "igic-trimestral", etiqueta: "IGIC trimestral (modelo 420)", categoria: "Fiscal · Canarias", ruta: "/informes/resumen-trimestral", filtro: "trimestre", totales: false, igic: true,

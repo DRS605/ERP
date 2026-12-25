@@ -5,6 +5,10 @@
     <AssemblyName>AlxorCore.Informes</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlxorCore.Informes.Tests" />
+  </ItemGroup>
+
   <!-- Informes compone lecturas de Organización, Facturación, Gastos, Tesorería, Terceros, Compras e Inventario, y compone impresos con Documentos. Solo lectura, sin persistencia. -->
   <ItemGroup>
     <ProjectReference Include="..\AlxorCore.Nucleo\AlxorCore.Nucleo.csproj" />

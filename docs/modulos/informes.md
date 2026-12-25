@@ -135,8 +135,11 @@ los gastos, los dos modelos que un autónomo en estimación directa presenta cad
 - **Modelo 303 (IVA)** — por **trimestre**: `IVA repercutido` (el devengado en el trimestre)
   menos `IVA soportado` (cuota de los gastos) menos las **compensaciones del REAGP** pagadas a los
   agricultores (**casilla 42**, «Compensaciones régimen especial A.G. y P.»), que salen aparte con la base
-  de esas compras y no en el IVA deducible. `TotalADeducir` = IVA deducible + casilla 42. El
-  **resultado** positivo es *a ingresar*, negativo *a compensar/devolver*.
+  de esas compras y no en el IVA deducible. El **resultado** positivo es *a ingresar*, negativo *a compensar/devolver*.
+  Las compras en que la empresa **autoliquida** (C4a, `IvaDeCompras`) suman al devengado —intracomunitarias en 10/11, inversión
+  del sujeto pasivo en 12/13— y al deducible: las intracomunitarias en 36/37 y la inversión del sujeto pasivo con el interior,
+  28/29. De una compra deducible en parte se declara la base en la misma proporción. Lo exento, lo no sujeto y los suplidos no
+  suman base. `TotalDevengado` y `TotalADeducir` son los totales de cada lado. El 390 sigue el mismo criterio.
 - **Modelo 130 (IRPF)** — **acumulado** desde el 1 de enero: sobre el rendimiento neto acumulado
   (`ingresos − gastos`, en base imponible) se aplica el **20 %**, del que se descuentan las
   **retenciones soportadas** (el IRPF que los clientes retuvieron en tus facturas) y los **pagos
@@ -228,7 +231,13 @@ Cada registro identifica la **factura del proveedor**, no el gasto:
 
 El **libro de IVA soportado** usa los mismos datos: `Documento` es el nº de la factura del proveedor
 o el del recibo o la autofactura (o el concepto si el gasto no tiene ninguno) y `Nif`, el NIF guardado en
-el gasto.
+el gasto. Lleva **una fila por impuesto** de cada factura, con su nº de registro, las fechas de registro, expedición y
+operación, la cuota soportada, la deducible y el recargo de equivalencia (C4a).
+
+En el SII, la clave es la fecha de **expedición** y `FechaRegContable` la de registro; la inversión del sujeto pasivo va en su
+bloque y la clave de régimen 09 solo en lo intracomunitario: a un proveedor de la UE que cobra IVA español le toca la 01, y esa
+compra tampoco entra en el 349. El 347 deja fuera los suplidos, lo intracomunitario y las importaciones. En los informes de
+beneficio y en el 130 el gasto es la base más el IVA no deducible.
 
 ## Beneficio (margen bruto y neto)
 

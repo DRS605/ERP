@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -14,7 +15,7 @@ namespace AlxorCore.Informes.Aplicacion;
 /// </summary>
 /// <param name="IvaDeducibleBase">Base de los gastos del año con IVA (sin las compras con compensación).</param>
 /// <param name="IvaDeducibleCuota">IVA soportado de esos gastos.</param>
-/// <param name="Resultado">IVA devengado menos el total a deducir (IVA soportado + compensaciones).</param>
+/// <param name="Resultado">El total devengado menos el total a deducir.</param>
 /// <param name="ComprasReagpBase">Casilla 60: importe de las compras a agricultores del REAGP que originan las compensaciones.</param>
 /// <param name="CompensacionesReagp">Casilla 61: compensaciones satisfechas en el año (sin prorrata: la empresa deduce el 100 %).</param>
 public sealed record Modelo390Dto(
@@ -24,14 +25,32 @@ public sealed record Modelo390Dto(
     decimal Resultado,
     decimal ComprasReagpBase = 0m, decimal CompensacionesReagp = 0m)
 {
-    /// <summary>Total a deducir: IVA soportado más compensaciones del REAGP.</summary>
-    public decimal TotalADeducir => IvaDeducibleCuota + CompensacionesReagp;
+    /// <summary>Total devengado: el de las ventas más el que autoliquida la empresa en sus compras.</summary>
+    public decimal TotalDevengado => IvaDevengadoCuota + IntracomunitariaCuota + InversionCuota;
+
+    /// <summary>Total a deducir: IVA soportado en operaciones interiores e intracomunitarias más compensaciones del REAGP.</summary>
+    public decimal TotalADeducir => IvaDeducibleCuota + IntracomunitariaDeducibleCuota + CompensacionesReagp;
 
     /// <summary>Lo que ponen o quitan las rectificativas, que está en lo devengado y se declara aparte: casilla 29 (modificación de bases).</summary>
     public decimal RectificativasBase { get; init; }
 
     /// <summary>La cuota de esas rectificativas: casilla 30.</summary>
     public decimal RectificativasCuota { get; init; }
+
+    /// <summary>Lo que autoliquida la empresa por sus adquisiciones intracomunitarias del año.</summary>
+    public decimal IntracomunitariaBase { get; init; }
+
+    public decimal IntracomunitariaCuota { get; init; }
+
+    /// <summary>Lo que autoliquida por otras operaciones con inversión del sujeto pasivo.</summary>
+    public decimal InversionBase { get; init; }
+
+    public decimal InversionCuota { get; init; }
+
+    /// <summary>Lo que se deduce de las adquisiciones intracomunitarias.</summary>
+    public decimal IntracomunitariaDeducibleBase { get; init; }
+
+    public decimal IntracomunitariaDeducibleCuota { get; init; }
 }
 
 /// <summary>
@@ -160,18 +179,16 @@ public sealed class GenerarDeclaracionAnual
 
     private static Modelo390Dto Calcular390(int anio, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos, CompensacionesReagp compensaciones)
     {
-        var conIva = gastos.Where(g => !compensaciones.Es(g) && !ImpuestoIndirecto.EsIgic(g)).ToList();
-        var reagp = gastos.Where(compensaciones.Es).ToList();
+        var compras = IvaDeCompras.Sumar(gastos, compensaciones);
         var devBase = Redondeo.Dos(facturas.Sum(f => f.BaseSinIgic));
         var devCuota = Redondeo.Dos(facturas.Sum(f => f.CuotaSinIgic));
-        var dedBase = Redondeo.Dos(conIva.Sum(g => g.BaseImponible));
-        var dedCuota = Redondeo.Dos(conIva.Sum(g => g.CuotaIva));
-        var reagpBase = Redondeo.Dos(reagp.Sum(g => g.BaseImponible));
-        var reagpCompensacion = Redondeo.Dos(reagp.Sum(g => g.CuotaIva));
-        return new Modelo390Dto(anio, devBase, devCuota, dedBase, dedCuota, Redondeo.Dos(devCuota - dedCuota - reagpCompensacion), reagpBase, reagpCompensacion)
+        return new Modelo390Dto(anio, devBase, devCuota, compras.InteriorBase, compras.InteriorCuota, Redondeo.Dos(devCuota + compras.Devengado - compras.Deducible), compras.ReagpBase, compras.ReagpCompensacion)
         {
             RectificativasBase = Redondeo.Dos(facturas.Where(f => f.EsRectificativa).Sum(f => f.BaseSinIgic)),
             RectificativasCuota = Redondeo.Dos(facturas.Where(f => f.EsRectificativa).Sum(f => f.CuotaSinIgic)),
+            IntracomunitariaBase = compras.IntracomunitariaBase, IntracomunitariaCuota = compras.IntracomunitariaCuota,
+            InversionBase = compras.InversionBase, InversionCuota = compras.InversionCuota,
+            IntracomunitariaDeducibleBase = compras.IntracomunitariaDeducibleBase, IntracomunitariaDeducibleCuota = compras.IntracomunitariaDeducibleCuota,
         };
     }
 
@@ -238,9 +255,11 @@ public sealed class GenerarDeclaracionAnual
         // Proveedores: se agrupan por su id (nombre, NIF y domicilio de la ficha); los gastos sin
         // proveedor dado de alta, por el NIF guardado en el gasto o, si no lo hay, por el texto libre.
         var mapa = proveedores.ToDictionary(p => p.Id);
-        var compras = new List<(GastoDto Gasto, ProveedorDto? Ficha)>();
+        // Las adquisiciones intracomunitarias se declaran en el 349 y las importaciones, en la aduana. Lo que el proveedor cobra por cuenta ajena no es de sus operaciones.
+        var compras = new List<(GastoDto Gasto, ProveedorDto? Ficha, decimal Importe)>();
         foreach (var g in gastos)
         {
+            var importe = Redondeo.Dos(g.Total + g.RetencionIrpf - g.Suplidos - g.PorImpuesto().Where(d => d.Operacion is OperacionCompra.Intracomunitaria or OperacionCompra.Importacion).Sum(d => d.Base));
             var ficha = g.ProveedorId is { } id && mapa.TryGetValue(id, out var prov) ? prov : null;
             if (g.RetencionIrpf != 0m)
             {
@@ -256,7 +275,7 @@ public sealed class GenerarDeclaracionAnual
             }
             else
             {
-                compras.Add((g, ficha));
+                compras.Add((g, ficha, importe));
             }
         }
 
@@ -270,9 +289,9 @@ public sealed class GenerarDeclaracionAnual
                 var ficha = primero.Ficha;
                 var nombre = ficha?.Nombre ?? primero.Gasto.ProveedorTexto ?? "Sin proveedor";
                 var nif = ficha is not null ? ficha.NifFiscal : primero.Gasto.ProveedorNif;
-                var (t1, t2, t3, t4) = PorTrimestre(g.Select(c => (c.Gasto.Fecha, c.Gasto.Total)));
+                var (t1, t2, t3, t4) = PorTrimestre(g.Select(c => (c.Gasto.Fecha, c.Importe)));
                 return new Modelo347LineaDto(g.Key, nombre, string.IsNullOrWhiteSpace(nif) ? null : nif, "Proveedor", "A",
-                    Redondeo.Dos(g.Sum(c => c.Gasto.Total)), t1, t2, t3, t4,
+                    Redondeo.Dos(g.Sum(c => c.Importe)), t1, t2, t3, t4,
                     ProvinciasAeat.Resolver(ficha?.CodigoPostal, ficha?.Provincia));
             })
             .Where(l => l.ImporteAnual > Umbral347)

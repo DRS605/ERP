@@ -5439,7 +5439,8 @@
       const fila=(l,v,fuerte)=>`<tr><td class="${fuerte?'':'muted'}">${l}</td><td class="num">${fuerte?'<strong>':''}${eur(v)}${fuerte?'</strong>':''}</td></tr>`;
       const t390=`<table><tbody>
         ${fila('IVA repercutido (año)',m9.ivaDevengadoCuota)}
-        ${fila('IVA soportado (año)',m9.ivaDeducibleCuota)}
+        ${(m9.intracomunitariaCuota||m9.inversionCuota)?fila('IVA autoliquidado en compras (año)',m9.intracomunitariaCuota+m9.inversionCuota):''}
+        ${fila('IVA soportado (año)',m9.ivaDeducibleCuota+(m9.intracomunitariaDeducibleCuota||0))}
         ${m9.compensacionesReagp?fila('Compensaciones REAGP (casillas 60 y 61: '+eur(m9.comprasReagpBase)+' de compras)',m9.compensacionesReagp):''}
         <tr><td><strong>Resultado anual</strong> <span class="pill ${cls}">${signo}</span></td><td class="num"><strong>${eur(Math.abs(m9.resultado))}</strong></td></tr>
         </tbody></table>`;
@@ -5522,7 +5523,8 @@
       const t303=`<table><tbody>
         ${fila('IVA repercutido (facturas)',c3.ivaDevengadoCuota)}
         ${c3.rectificativasCuota?fila('De ello, rectificativas (casilla 15)',c3.rectificativasCuota):''}
-        ${fila('IVA soportado (gastos)',c3.ivaDeducibleCuota)}
+        ${(c3.intracomunitariaCuota||c3.inversionCuota)?fila('IVA autoliquidado en compras (casillas 11 y 13)',c3.intracomunitariaCuota+c3.inversionCuota):''}
+        ${fila('IVA soportado (gastos)',c3.ivaDeducibleCuota+(c3.intracomunitariaDeducibleCuota||0))}
         ${c3.compensacionesReagp?fila('Compensaciones REAGP (casilla 42)',c3.compensacionesReagp):''}
         <tr><td><strong>Resultado</strong> <span class="pill ${cls303}">${signo303}</span></td><td class="num"><strong>${eur(Math.abs(c3.resultado))}</strong></td></tr>
         </tbody></table>`;
@@ -5593,7 +5595,7 @@
       const filas=series.map(s=>`<tr style="cursor:pointer" onclick="abrirFichaReact('serie','${s.id}')"><td>${cpEscapar(nombreDocSerie(s.tipoDocumento))}</td><td><strong class="mono">${cpEscapar(s.prefijo)}</strong></td><td>${cpEscapar(s.nombre)}${s.general?'<span class="pill part" style="margin-left:8px">General</span>':""}${s.activa?"":'<span class="pill err" style="margin-left:8px">De baja</span>'}</td><td class="mono">${cpEscapar(s.siguiente)}</td><td class="num">${s.documentos||""}</td><td class="num">${s.faltan?`<span class="pill err">${s.faltan}</span>`:""}</td></tr>`).join("");
       return panel("Series y numeración",`<table><thead><tr><th>Documento</th><th>Prefijo</th><th>Serie</th><th>El próximo</th><th class="num">Este año</th><th class="num">Le faltan</th></tr></thead><tbody>${filas}</tbody></table>`,nueva);
     }
-    const nombreDocSerie=d=>({Factura:"Facturas",Rectificativa:"Facturas rectificativas",Ticket:"Tickets",Presupuesto:"Presupuestos",PedidoVenta:"Pedidos de venta",AlbaranVenta:"Albaranes de venta",DevolucionVenta:"Devoluciones de clientes",ReclamacionVenta:"Reclamaciones de clientes",CartaPorte:"Cartas de porte",PedidoCompra:"Pedidos de compra",AlbaranCompra:"Albaranes de compra",ReciboCompensacion:"Recibos de compensación (REAGP)",Autofactura:"Autofacturas"}[d]||d);
+    const nombreDocSerie=d=>({Factura:"Facturas",Rectificativa:"Facturas rectificativas",Ticket:"Tickets",Presupuesto:"Presupuestos",PedidoVenta:"Pedidos de venta",AlbaranVenta:"Albaranes de venta",DevolucionVenta:"Devoluciones de clientes",ReclamacionVenta:"Reclamaciones de clientes",CartaPorte:"Cartas de porte",PedidoCompra:"Pedidos de compra",AlbaranCompra:"Albaranes de compra",FacturaCompra:"Facturas de compra",ReciboCompensacion:"Recibos de compensación (REAGP)",Autofactura:"Autofacturas"}[d]||d);
     const CLASES_IVA=[["Ordinario","Ordinario (repercute IVA)"],["Exento","Exento (art. 20 LIVA)"],["NoSujeto","No sujeto (art. 7 LIVA)"],["InversionSujetoPasivo","Inversión del sujeto pasivo"],["Importacion","Importación"],["Intracomunitario","Intracomunitario (exento)"],["Viajeros","Régimen de viajeros (DIVA)"],["BienesUsados","Bienes usados · REBU"],["AgenciasViajes","Agencias de viajes"],["OroInversion","Oro de inversión"],["CriterioCaja","Criterio de caja"],["AgriculturaCompensacion","Agricultura · REAGP"],["Exportacion","Exportación (exenta)"],["VentanillaUnicaOSS","Ventanilla única · OSS"],["Igic","IGIC (Canarias)"]];
     const claseIvaLabel=c=>(CLASES_IVA.find(x=>x[0]===c)||[c,c])[1];
     async function panelTiposIvaHtml(){
