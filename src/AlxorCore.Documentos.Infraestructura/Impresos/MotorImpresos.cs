@@ -1,14 +1,18 @@
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Documentos.Disenos;
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Nucleo.Formulas;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Drawing.Exceptions;
 using QuestPDF.Fluent;
+using QuestPDF.Infrastructure;
 
 namespace AlxorCore.Documentos.Infraestructura.Impresos;
 
 /// <summary>El motor de impresos sobre QuestPDF.</summary>
-internal sealed class MotorImpresos(ImpresorDeVenta impresor) : IMotorImpresos
+internal sealed class MotorImpresos(ImpresorDeVenta impresor, IReloj reloj) : IMotorImpresos
 {
     public Diseno Estandar(TipoImpreso tipo) => DisenosEstandar.De(tipo);
 
@@ -16,14 +20,16 @@ internal sealed class MotorImpresos(ImpresorDeVenta impresor) : IMotorImpresos
 
     public DocumentoParaVer Ejemplo(TipoImpreso tipo, EmpresaDto emisor) => EjemplosDeImpreso.De(tipo, emisor);
 
-    public IReadOnlyList<ReparoDiseno> Revisar(TipoImpreso tipo, Diseno diseno, IReadOnlyList<CampoPropio> propios, IReadOnlyDictionary<Guid, byte[]> imagenes)
+    public IReadOnlyList<TipoElemento> Elementos(TipoImpreso tipo) => Enum.GetValues<TipoElemento>().Where(e => RevisorDeDisenos.Admite(tipo, e)).ToList();
+
+    public IReadOnlyList<ReparoDiseno> Revisar(TipoImpreso tipo, Diseno diseno, IReadOnlyList<CampoPropio> propios, IReadOnlyDictionary<Guid, byte[]> imagenes, bool comoQueda = true)
     {
         ArgumentNullException.ThrowIfNull(diseno);
         ArgumentNullException.ThrowIfNull(imagenes);
         var reparos = RevisorDeDisenos.Revisar(tipo, diseno, propios, imagenes.Keys.ToList());
 
         // Con las fórmulas y las medidas bien, falta ver que cabe en la hoja: se dibuja uno de ejemplo, corto y largo.
-        return reparos.Any(r => r.Impide) || SeDibuja(tipo, new AjusteImpreso(string.Empty, diseno, imagenes, DatosDeApoyo.Ninguno with { CamposPropios = propios })) ? reparos
+        return !comoQueda || reparos.Any(r => r.Impide) || SeDibuja(tipo, new AjusteImpreso(string.Empty, diseno, imagenes, DatosDeApoyo.Ninguno with { CamposPropios = propios })) ? reparos
             : [.. reparos, new(null, "El contenido no cabe en la hoja: hay elementos más anchos o más altos que el hueco que tienen.")];
     }
 
@@ -32,11 +38,55 @@ internal sealed class MotorImpresos(ImpresorDeVenta impresor) : IMotorImpresos
         ArgumentNullException.ThrowIfNull(ajuste);
         var visto = Ver(documento, ajuste);
         var (papel, marcas) = (DibujanteDeImpreso.Papel(ajuste.Diseno.Hoja), new MarcasDeZona());
-        return Paginas(visto, ajuste, marcas).Take(maximoPaginas).Select(svg =>
+        try
         {
-            var (limpio, zonas) = marcas.Leer(svg);
-            return new PaginaPrevia(GeneradorPdfFacturaQuestPdf.ConMedidas(limpio[limpio.IndexOf("<svg", StringComparison.Ordinal)..]), decimal.Round((decimal)papel.Width, 2), decimal.Round((decimal)papel.Height, 2), zonas);
-        }).ToList();
+            return Paginas(visto, ajuste, marcas).Take(maximoPaginas).Select(svg =>
+            {
+                var (limpio, zonas) = marcas.Leer(svg);
+                return new PaginaPrevia(GeneradorPdfFacturaQuestPdf.ConMedidas(limpio[limpio.IndexOf("<svg", StringComparison.Ordinal)..]), decimal.Round((decimal)papel.Width, 2), decimal.Round((decimal)papel.Height, 2), zonas);
+            }).ToList();
+        }
+        catch (DocumentLayoutException)
+        {
+            return [];
+        }
+    }
+
+    public PruebaFormula Probar(DocumentoParaVer documento, AjusteImpreso ajuste, string texto, bool esCondicion, string? tabla)
+    {
+        ArgumentNullException.ThrowIfNull(ajuste);
+        if (string.IsNullOrWhiteSpace(texto))
+        {
+            return new PruebaFormula(null, []);
+        }
+
+        var campos = CamposDeImpreso.Diccionario(documento.Tipo, ajuste.Apoyo.CamposPropios);
+        var error = esCondicion ? DeCondicion(Formula.Leer(texto, campos, tabla)) : Plantilla.Leer(texto, campos, tabla) is { EsFallo: true } mala ? mala.Error.Mensaje : null;
+        if (error is not null)
+        {
+            return new PruebaFormula(error, []);
+        }
+
+        var visto = Ver(documento, ajuste);
+        var lector = new LectorDeDiseno(visto, ajuste.Apoyo.CamposPropios, ajuste.Diseno.Traducciones, reloj.Hoy);
+        var filas = tabla is null ? new FilaVista?[] { null } : visto.FilasDe(tabla).Take(3).ToArray();
+        return new PruebaFormula(null, filas.Select(f => esCondicion ? visto.Textos[lector.Cumple(texto, f, tabla) ? "Sí" : "No"] : Limpio(lector.Escribir(texto, f, tabla))).ToList());
+
+        static string? DeCondicion(Resultado<Formula> leida) => leida.EsFallo ? leida.Error.Mensaje : leida.Valor.Tipo != TipoValor.Logico ? "La condición tiene que dar sí o no." : null;
+
+        static string Limpio(string escrito) => escrito.Replace(CamposDeImpreso.MarcaPagina, '1').Replace(CamposDeImpreso.MarcaPaginas, '1');
+    }
+
+    public bool SePuedeImprimir(byte[] imagen)
+    {
+        try
+        {
+            return Image.FromBinaryData(imagen) is not null;
+        }
+        catch (DocumentComposeException)
+        {
+            return false;
+        }
     }
 
     public byte[] Pdf(DocumentoParaVer documento, AjusteImpreso ajuste) => impresor.Pdf([(Ver(documento, ajuste), ajuste)]);

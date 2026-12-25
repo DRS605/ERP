@@ -57,7 +57,16 @@ public sealed record AjusteImpreso(string Nombre, Diseno Diseno, IReadOnlyDictio
 /// <summary>Algo que hay que arreglar en un diseño, o que conviene saber.</summary>
 /// <param name="ElementoId">Dónde. Null = es del diseño entero.</param>
 /// <param name="Impide">No deja usarlo. Si no, es solo un aviso.</param>
-public sealed record ReparoDiseno(string? ElementoId, string Mensaje, bool Impide = true);
+public sealed record ReparoDiseno(string? ElementoId, string Mensaje, bool Impide = true)
+{
+    /// <summary>Ni siquiera se puede dibujar para verlo: una medida imposible, una tabla fuera del cuerpo.</summary>
+    public bool SinDibujo { get; init; }
+}
+
+/// <summary>Qué da un texto con campos y fórmulas, o una condición, con los datos de un documento.</summary>
+/// <param name="Error">Por qué no se entiende. Null si está bien escrito.</param>
+/// <param name="Valores">El que da el documento o, si es de una tabla, los de sus primeras filas.</param>
+public sealed record PruebaFormula(string? Error, IReadOnlyList<string> Valores);
 
 /// <summary>Una página de la vista previa.</summary>
 /// <param name="Svg">El dibujo, con el tamaño de la página en puntos.</param>
@@ -78,10 +87,21 @@ public interface IMotorImpresos
     /// <summary>Un documento con datos ficticios, para ver un diseño cuando la empresa no tiene ninguno de ese tipo.</summary>
     DocumentoParaVer Ejemplo(TipoImpreso tipo, EmpresaDto emisor);
 
-    /// <summary>Lo que está mal en un diseño: fórmulas, tamaños, lo que no cabe y, en una factura, lo que manda la ley.</summary>
-    IReadOnlyList<ReparoDiseno> Revisar(TipoImpreso tipo, Diseno diseno, IReadOnlyList<CampoPropio> propios, IReadOnlyDictionary<Guid, byte[]> imagenes);
+    /// <summary>Los elementos que admite ese documento.</summary>
+    IReadOnlyList<TipoElemento> Elementos(TipoImpreso tipo);
 
-    /// <summary>Las primeras páginas de un documento con ese diseño, con el sitio en el que queda cada elemento.</summary>
+    /// <summary>Lo que está mal en un diseño: fórmulas, tamaños, lo que no cabe y, en una factura, lo que manda la ley.</summary>
+    /// <param name="comoQueda">También si cabe en la hoja, dibujando un documento corto y otro largo. Sin ello es inmediato.</param>
+    IReadOnlyList<ReparoDiseno> Revisar(TipoImpreso tipo, Diseno diseno, IReadOnlyList<CampoPropio> propios, IReadOnlyDictionary<Guid, byte[]> imagenes, bool comoQueda = true);
+
+    /// <summary>Prueba un texto con campos y fórmulas, o una condición, con los datos de un documento.</summary>
+    /// <param name="tabla">De qué tabla son las filas. Null = del documento entero.</param>
+    PruebaFormula Probar(DocumentoParaVer documento, AjusteImpreso ajuste, string texto, bool esCondicion, string? tabla);
+
+    /// <summary>Si es una imagen que se puede imprimir.</summary>
+    bool SePuedeImprimir(byte[] imagen);
+
+    /// <summary>Las primeras páginas de un documento con ese diseño, con el sitio en el que queda cada elemento. Ninguna si el contenido no cabe en la hoja.</summary>
     IReadOnlyList<PaginaPrevia> VistaPrevia(DocumentoParaVer documento, AjusteImpreso ajuste, int maximoPaginas = 5);
 
     byte[] Pdf(DocumentoParaVer documento, AjusteImpreso ajuste);

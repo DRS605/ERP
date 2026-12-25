@@ -53,4 +53,12 @@ public static class DocumentosDeSerie
 
     /// <summary>El prefijo de las que tiene la empresa desde el primer día.</summary>
     public static string PrefijoDe(TipoDocumento tipo) => De(tipo).Prefijo;
+
+    /// <summary>La serie que se lee en un número: «FA» en «FA2026/000012». Vacío si se numeró sin nada delante.</summary>
+    public static string PrefijoDeNumero(string? numeroCompleto)
+    {
+        const int cifrasDelAnio = 4;
+        var barra = (numeroCompleto ?? string.Empty).LastIndexOf('/');
+        return barra > cifrasDelAnio ? numeroCompleto![..(barra - cifrasDelAnio)] : string.Empty;
+    }
 }

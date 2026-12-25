@@ -24,7 +24,7 @@ public sealed class ImpresosTests
 
     public static TheoryData<TipoImpreso> Tipos => new(Enum.GetValues<TipoImpreso>());
 
-    private MotorImpresos Motor => new(new ImpresorDeVenta(new RelojFijo(), _avisos));
+    private MotorImpresos Motor => new(new ImpresorDeVenta(new RelojFijo(), _avisos), new RelojFijo());
 
     private static AjusteImpreso Con(Diseno diseno, IReadOnlyDictionary<Guid, byte[]>? imagenes = null) => new("Propio", diseno, imagenes ?? SinImagenes, DatosDeApoyo.Ninguno with { CamposPropios = Propios });
 

@@ -92,6 +92,7 @@ public static class Permisos
 
     // Administración de la empresa
     public const string EmpresaAjustes = "empresa.ajustes";
+    public const string ImpresoDisenar = "impreso.disenar";
     public const string UsuarioGestionar = "usuario.gestionar";
 
     /// <summary>Todos los permisos definidos, para validación y semillas.</summary>
@@ -113,7 +114,7 @@ public static class Permisos
         AprobacionConfigurar, AprobacionAprobar,
         IntegracionGestionar,
         ActividadLeer, ActividadGestionar,
-        EmpresaAjustes, UsuarioGestionar,
+        EmpresaAjustes, ImpresoDisenar, UsuarioGestionar,
     };
 
     private const string SufijoGestionar = ".gestionar";

@@ -66,6 +66,47 @@ la empresa y del cliente con su domicilio; fecha de la operación; líneas con d
 menciones; contravalor en euros; y el QR tributario en la cabecera de la primera página, en una columna de 34 mm como mínimo. Cada bloque se puede sustituir por un texto o unos datos
 con los mismos campos.
 
+## Los diseños de una empresa
+
+Cada empresa da de alta los suyos: a partir del estándar, copiando otro o importando un fichero. Se guardan en Organización (`organizacion.diseno_impreso`) y los gestiona
+`GestionDisenos`.
+
+- **Versiones**. Guardar un contenido distinto crea una versión, con su autor y una nota. Se conservan las 30 últimas y cualquiera se puede recuperar, que queda como una nueva.
+- **Dos personas a la vez**. Se guarda indicando la versión que se abrió. Si entretanto alguien ha guardado otra, responde 409 `diseno.cambiado` y no se pierde ninguna.
+- **Con errores** se guarda para seguir más tarde, pero ni se asigna ni se imprime. Uno asignado no puede guardarse con errores ni eliminarse.
+- **Imágenes** propias: PNG o JPG, por su contenido y no por su extensión, hasta 2 MB y 5.000 píxeles de lado. Subir dos veces la misma no la repite, y una en uso no se elimina.
+- **Exportar e importar**: un fichero JSON con el diseño y sus imágenes, para llevarlo a otra empresa u otra instalación.
+
+### Asignación
+
+`organizacion.asignacion_diseno` dice con qué diseño se imprime cada tipo de documento. Se aplica el primero que haya:
+
+1. El del **cliente** del documento (en una factura, quien la paga; en los demás, quien recibe).
+2. El de su **serie**. Las rectificativas y los tickets impresos en A4 usan diseños de factura, y sus series pueden tener uno distinto.
+3. El de la **empresa**.
+4. El **estándar**.
+
+Una serie o un cliente pueden quedar fijados al estándar aunque la empresa tenga otro. Al imprimir se puede pedir otro solo por esa vez: `?diseno=<id>` o `?diseno=estandar` en
+los PDF, y `diseno` en las impresiones de varios. El correo y el portal usan el asignado.
+
+`SelectorDeDisenos` lo resuelve y lee solo las fichas que nombra el diseño, una vez por petición, para imprimir cientos de documentos sin repetir consultas. Un campo
+personalizado que se ha dado de baja después sale vacío.
+
+### API
+
+Bajo `/disenos-impresos`. Ver la lista, las asignaciones e imprimir requiere `factura.leer`; todo lo demás, el permiso `impreso.disenar` («Diseñar impresos»).
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /` · `GET /{id}` · `POST /` · `PUT /{id}` · `DELETE /{id}` | Lista, ficha con reparos y versiones, alta (`copiaDe` o `contenido`), cambios y baja |
+| `GET /{id}/versiones/{n}` · `POST /{id}/versiones/{n}/recuperar` | Contenido de una versión, y recuperarla |
+| `GET /{id}/exportar` · `POST /importar` | Fichero con sus imágenes (16 MB como máximo) |
+| `GET /asignaciones?clienteId=` · `PUT /asignaciones` | Asignar (`disenoId` null = estándar) o retirar la asignación (`quitar`) |
+| `GET·POST /imagenes` · `GET·PUT·DELETE /imagenes/{id}` | Imágenes |
+| `GET /definicion/{tipo}` | Elementos, campos, tablas, funciones y diseño estándar de un documento |
+| `POST /vista-previa` · `POST /pdf` | Páginas en SVG con el sitio de cada elemento, o el PDF, de un diseño sin guardar, con un documento real o con uno ficticio |
+| `POST /formula` | Resultado de un texto con campos, una fórmula o una condición con los datos de un documento |
+
 ## Al imprimir
 
 Un documento nunca se queda sin imprimir por su diseño. Si algo que tenía que ir junto no cabe en una página, se parte; y si aun así no cabe, sale con el estándar y se avisa.
@@ -78,3 +119,5 @@ quita.
 - `FormulasTests`: lectura, cálculo, formatos y errores con su posición.
 - `ImpresosTests`: los cinco estándar, todos los campos y todos los elementos impresos, cada reparo del revisor, lo obligatorio de una factura, el diseño que no cabe y los idiomas.
 - `FacturaImpresaLegalTests`: el texto del PDF real.
+- `DisenoImpresoTests` y `SelectorDeDisenosTests`: versiones, asignaciones, imágenes y qué diseño corresponde a cada documento.
+- `DisenosImpresosTests`: la API entera, leyendo el PDF que sale: cliente, serie y empresa, correo, varios a la vez, campos personalizados, dos personas guardando, otra empresa y permisos.

@@ -56,6 +56,14 @@ public sealed class OrganizacionDbContext : DbContextEmpresaBase, AlxorCore.Orga
 
     public DbSet<Aviso> Avisos => Set<Aviso>();
 
+    public DbSet<DisenoImpreso> Disenos => Set<DisenoImpreso>();
+
+    public DbSet<VersionDiseno> VersionesDiseno => Set<VersionDiseno>();
+
+    public DbSet<AsignacionDiseno> AsignacionesDiseno => Set<AsignacionDiseno>();
+
+    public DbSet<ImagenImpreso> ImagenesImpreso => Set<ImagenImpreso>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

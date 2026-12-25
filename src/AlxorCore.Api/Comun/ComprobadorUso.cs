@@ -46,6 +46,7 @@ public static class ReferenciasRegistros
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
                 ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
                 ("organizacion.asignacion_serie.tercero_id", "una serie de facturación asignada"),
+                ("organizacion.asignacion_diseno.cliente_id", "un diseño de impreso asignado"),
             ],
             [TiposRegistro.Proveedor] =
             [

@@ -20,6 +20,9 @@ public static class RegistroServicios
 
         servicios.AddScoped<ImpresorDeVenta>();
         servicios.AddScoped<IMotorImpresos, MotorImpresos>();
+        servicios.AddScoped<SelectorDeDisenos>();
+        servicios.AddScoped<GestionDisenos>();
+        servicios.AddScoped<VistaPreviaDeDisenos>();
         servicios.AddScoped<IGeneradorPdfFactura, GeneradorPdfFacturaQuestPdf>();
         servicios.AddScoped<IGeneradorPdfPresupuesto, GeneradorPdfPresupuestoQuestPdf>();
         servicios.AddScoped<IGeneradorPdfCartaPorte, GeneradorPdfCartaPorteQuestPdf>();

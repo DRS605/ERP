@@ -134,6 +134,9 @@ internal sealed class RepositorioPersonalizacion : IRepositorioPersonalizacion
     public async Task<IReadOnlyList<ValorCampoPersonalizado>> ListarValoresAsync(Guid empresaId, Guid entidadId, CancellationToken ct = default) =>
         await _ctx.Valores.Where(v => v.EmpresaId == empresaId && v.EntidadId == entidadId).ToListAsync(ct).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<ValorCampoPersonalizado>> ListarValoresAsync(Guid empresaId, IReadOnlyCollection<Guid> entidades, CancellationToken ct = default) =>
+        await _ctx.Valores.AsNoTracking().Where(v => v.EmpresaId == empresaId && entidades.Contains(v.EntidadId)).ToListAsync(ct).ConfigureAwait(false);
+
     public void AgregarValor(ValorCampoPersonalizado valor) => _ctx.Valores.Add(valor);
 
     public async Task<IReadOnlyList<ReglaCampoEstandar>> ListarReglasEstandarAsync(Guid empresaId, string? entidad, CancellationToken ct = default)

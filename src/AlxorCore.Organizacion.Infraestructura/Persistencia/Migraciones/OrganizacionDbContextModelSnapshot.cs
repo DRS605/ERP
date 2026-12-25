@@ -110,6 +110,69 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("ajuste", "organizacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.AsignacionDiseno", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Ambito")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("ambito");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("DisenoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("diseno_id");
+
+                    b.Property<string>("Documento")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("documento");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid?>("SerieId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serie_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DisenoId");
+
+                    b.HasIndex("SerieId");
+
+                    b.HasIndex("EmpresaId", "Documento")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asignacion_diseno_empresa")
+                        .HasFilter("ambito = 'Empresa'");
+
+                    b.HasIndex("EmpresaId", "Documento", "ClienteId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asignacion_diseno_cliente")
+                        .HasFilter("cliente_id IS NOT NULL");
+
+                    b.HasIndex("EmpresaId", "Documento", "SerieId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asignacion_diseno_serie")
+                        .HasFilter("serie_id IS NOT NULL");
+
+                    b.ToTable("asignacion_diseno", "organizacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.AsignacionSerie", b =>
                 {
                     b.Property<Guid>("Id")
@@ -297,6 +360,64 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ux_bloqueo_documento_empresa_tipo");
 
                     b.ToTable("bloqueo_documento", "organizacion");
+                });
+
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.DisenoImpreso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("CambiadoPor")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("cambiado_por");
+
+                    b.Property<string>("Contenido")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("contenido");
+
+                    b.Property<bool>("Correcto")
+                        .HasColumnType("boolean")
+                        .HasColumnName("correcto");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Documento")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("documento");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Documento", "Nombre")
+                        .IsUnique()
+                        .HasDatabaseName("ux_diseno_impreso_nombre");
+
+                    b.ToTable("diseno_impreso", "organizacion");
                 });
 
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Empresa", b =>
@@ -565,6 +686,58 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.HasKey("Id");
 
                     b.ToTable("grupo", "organizacion");
+                });
+
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.ImagenImpreso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Alto")
+                        .HasColumnType("integer")
+                        .HasColumnName("alto");
+
+                    b.Property<int>("Ancho")
+                        .HasColumnType("integer")
+                        .HasColumnName("ancho");
+
+                    b.Property<byte[]>("Contenido")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("contenido");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<int>("Tamano")
+                        .HasColumnType("integer")
+                        .HasColumnName("tamano");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId")
+                        .HasDatabaseName("ix_imagen_impreso_empresa");
+
+                    b.ToTable("imagen_impreso", "organizacion");
                 });
 
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Instalacion", b =>
@@ -875,6 +1048,53 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("serie_numeracion", "organizacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.VersionDiseno", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Contenido")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("contenido");
+
+                    b.Property<Guid>("DisenoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("diseno_id");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateTimeOffset>("GuardadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("guardado_en");
+
+                    b.Property<string>("GuardadoPor")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("guardado_por");
+
+                    b.Property<string>("Nota")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nota");
+
+                    b.Property<int>("Numero")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DisenoId", "Numero")
+                        .IsUnique()
+                        .HasDatabaseName("ux_version_diseno_impreso_numero");
+
+                    b.ToTable("version_diseno_impreso", "organizacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.VisibilidadActividad", b =>
                 {
                     b.Property<Guid>("Id")
@@ -979,6 +1199,19 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("vista_informe", "organizacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.AsignacionDiseno", b =>
+                {
+                    b.HasOne("AlxorCore.Organizacion.Dominio.DisenoImpreso", null)
+                        .WithMany()
+                        .HasForeignKey("DisenoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("AlxorCore.Organizacion.Dominio.SerieNumeracion", null)
+                        .WithMany()
+                        .HasForeignKey("SerieId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Empresa", b =>
                 {
                     b.OwnsOne("AlxorCore.Nucleo.Comun.Direccion", "Direccion", b1 =>
@@ -1025,6 +1258,15 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         });
 
                     b.Navigation("Direccion")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.VersionDiseno", b =>
+                {
+                    b.HasOne("AlxorCore.Organizacion.Dominio.DisenoImpreso", null)
+                        .WithMany()
+                        .HasForeignKey("DisenoId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618

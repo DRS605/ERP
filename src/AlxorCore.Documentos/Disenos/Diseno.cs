@@ -155,7 +155,7 @@ public sealed record Diseno
     [JsonIgnore]
     public IEnumerable<Elemento> Elementos => Franjas.SelectMany(f => f.Columnas).SelectMany(c => c.Elementos);
 
-    private static readonly JsonSerializerOptions Opciones = new(JsonSerializerDefaults.Web)
+    internal static JsonSerializerOptions Opciones { get; } = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,

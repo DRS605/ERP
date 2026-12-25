@@ -81,6 +81,7 @@ builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IPublicadorEventos, Alxor
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IComprobadorUso, AlxorCore.Api.Comun.ComprobadorUso>();
 builder.Services.AddScoped<AlxorCore.Facturacion.Aplicacion.IUsuariosDeEmpresa, AlxorCore.Api.Comun.UsuariosDeEmpresa>();
 builder.Services.AddScoped<AlxorCore.Facturacion.Aplicacion.IEnvioFacturas, AlxorCore.Api.Comun.EnvioFacturas>();
+builder.Services.AddScoped<AlxorCore.Documentos.Disenos.ICamposPropios, AlxorCore.Api.Comun.CamposPropiosDeImpresos>();
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IReferenciasCondicionesTercero, AlxorCore.Api.Comun.ReferenciasCondicionesTercero>();
 builder.Services.AddScoped<AlxorCore.Terceros.Aplicacion.IFamiliasArticulo, AlxorCore.Api.Comun.FamiliasArticulo>();
 builder.Services.AddScoped<AlxorCore.Catalogo.Aplicacion.IMaestrosDeFicha, AlxorCore.Api.Comun.MaestrosDeFichaCatalogo>();
@@ -369,6 +370,7 @@ app.MapearPersonal();
 app.MapearProyectos();
 app.MapearTesoreria();
 app.MapearDocumentos();
+app.MapearDisenosImpresos();
 app.MapearInformes();
 app.MapearComisiones();
 app.MapearVistasInforme();

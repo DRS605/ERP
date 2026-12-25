@@ -1,5 +1,6 @@
 using AlxorCore.Api.Comun;
 using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Documentos.Disenos;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Informes.Aplicacion;
@@ -100,8 +101,11 @@ public static class EndpointsDevolucionesVenta
                 c.EmpresaId is { } e ? (await caso.EjecutarAsync(e, id, d, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
             .WithSummary("Abona lo devuelto con una rectificativa por diferencias, o con varias si las facturas no se pueden corregir juntas.").RequierePermiso(Permisos.FacturaEmitir);
 
-        devoluciones.MapGet("/{id:guid}/pdf", async (Guid id, string? idioma, IContextoEmpresa c, GenerarPdfDevolucionVenta caso, CancellationToken ct) =>
-                c.EmpresaId is { } e ? Pdf(await caso.EjecutarAsync(e, id, idioma, ct).ConfigureAwait(false)) : SinEmpresa())
+        devoluciones.MapGet("/{id:guid}/pdf", async (Guid id, string? idioma, string? diseno, IContextoEmpresa c, GenerarPdfDevolucionVenta caso, CancellationToken ct) =>
+            {
+                var pedido = DisenoPedido.Leer(diseno);
+                return c.EmpresaId is not { } e ? SinEmpresa() : pedido.EsFallo ? ResultadosHttp.AProblema(pedido.Error) : Pdf(await caso.EjecutarAsync(e, id, idioma, pedido.Valor, ct).ConfigureAwait(false));
+            })
             .WithSummary("El justificante de la devolución en PDF, en el idioma del cliente si no se dice otro.").RequierePermiso(Permisos.FacturaLeer);
         devoluciones.MapGet("/{id:guid}/destinatarios", async (Guid id, IContextoEmpresa c, DestinatariosDocumento caso, CancellationToken ct) =>
                 c.EmpresaId is { } e ? (await caso.EjecutarAsync(e, DocumentoCorreo.DevolucionVenta, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())

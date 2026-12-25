@@ -55,6 +55,7 @@ public static class CatalogoPermisos
         new(Permisos.ActividadGestionar, "Gestionar actividades de negocio", "Administración"),
         new(Permisos.IntegracionGestionar, "Gestionar API y webhooks", "Administración"),
         new(Permisos.EmpresaAjustes, "Ajustes de la empresa", "Administración"),
+        new(Permisos.ImpresoDisenar, "Diseñar impresos", "Administración"),
         new(Permisos.UsuarioGestionar, "Gestionar usuarios y roles", "Administración"),
     ];
 

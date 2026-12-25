@@ -30,9 +30,12 @@ public sealed class GenerarPdfDevolucionVenta
     private readonly IConsultaEmpresas _empresas;
     private readonly IGeneradorPdfDevolucionVenta _generador;
     private readonly TraduccionDocumentos _traduccion;
+    private readonly SelectorDeDisenos _disenos;
 
-    public GenerarPdfDevolucionVenta(GestionDevoluciones devoluciones, IConsultaClientes clientes, IConsultaEmpresas empresas, IGeneradorPdfDevolucionVenta generador, TraduccionDocumentos traduccion)
+    public GenerarPdfDevolucionVenta(GestionDevoluciones devoluciones, IConsultaClientes clientes, IConsultaEmpresas empresas, IGeneradorPdfDevolucionVenta generador, TraduccionDocumentos traduccion,
+        SelectorDeDisenos disenos)
     {
+        _disenos = disenos;
         _devoluciones = devoluciones;
         _clientes = clientes;
         _empresas = empresas;
@@ -41,12 +44,13 @@ public sealed class GenerarPdfDevolucionVenta
     }
 
     /// <param name="idioma">En cuál. Null = en el del cliente; «es» = en español.</param>
-    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid devolucionId, string? idioma = null, CancellationToken ct = default)
+    /// <param name="diseno">Con cuál. Sin decirlo, con el que le corresponda.</param>
+    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid devolucionId, string? idioma = null, DisenoPedido diseno = default, CancellationToken ct = default)
     {
-        var devolucion = await _devoluciones.ObtenerAsync(empresaId, devolucionId, ct).ConfigureAwait(false);
-        if (devolucion.EsFallo)
+        var leida = await LeerAsync(empresaId, devolucionId, idioma, ct).ConfigureAwait(false);
+        if (leida.EsFallo)
         {
-            return Resultado.Fallo<DocumentoPdf>(devolucion.Error);
+            return Resultado.Fallo<DocumentoPdf>(leida.Error);
         }
 
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
@@ -55,19 +59,39 @@ public sealed class GenerarPdfDevolucionVenta
             return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
+        var ajuste = await _disenos.ParaAsync(empresaId, leida.Valor.AImprimir(), diseno, ct).ConfigureAwait(false);
+        if (ajuste.EsFallo)
+        {
+            return Resultado.Fallo<DocumentoPdf>(ajuste.Error);
+        }
+
+        var t = TextosImpreso.De(leida.Valor.Idioma);
+        var numero = leida.Valor.Devolucion.NumeroCompleto;
+        return Resultado.Ok(new DocumentoPdf(t.Fichero("Devolución", numero), _generador.Generar(leida.Valor with { Ajuste = ajuste.Valor }, empresa), t.Con("Devolución {0}", numero))
+        {
+            Idioma = leida.Valor.Idioma,
+        });
+    }
+
+    /// <summary>La devolución como se imprime, en el idioma de su cliente o en el que se pida.</summary>
+    public async Task<Resultado<DevolucionImpresa>> LeerAsync(Guid empresaId, Guid devolucionId, string? idioma = null, CancellationToken ct = default)
+    {
+        var devolucion = await _devoluciones.ObtenerAsync(empresaId, devolucionId, ct).ConfigureAwait(false);
+        if (devolucion.EsFallo)
+        {
+            return Resultado.Fallo<DevolucionImpresa>(devolucion.Error);
+        }
+
         var elegido = Idiomas.Elegir(idioma, devolucion.Valor.Idioma);
         if (elegido.EsFallo)
         {
-            return Resultado.Fallo<DocumentoPdf>(elegido.Error);
+            return Resultado.Fallo<DevolucionImpresa>(elegido.Error);
         }
 
         var d = await _traduccion.EnAsync(empresaId, devolucion.Valor, elegido.Valor, ct).ConfigureAwait(false);
         var ficha = d.ClienteId is { } cliente ? await _clientes.ObtenerAsync(cliente, ct).ConfigureAwait(false) : null;
-        var facturarA = await DestinatarioImpreso.DelPagadorAsync(d.FacturarAId, d.FacturarANombre, _clientes, elegido.Valor, ct).ConfigureAwait(false);
-        var t = TextosImpreso.De(elegido.Valor);
-        return Resultado.Ok(new DocumentoPdf(t.Fichero("Devolución", d.NumeroCompleto),
-            _generador.Generar(new DevolucionImpresa(d, DestinatarioImpreso.De(d.ClienteNombre, ficha, elegido.Valor), facturarA, elegido.Valor), empresa),
-            t.Con("Devolución {0}", d.NumeroCompleto)) { Idioma = elegido.Valor });
+        return Resultado.Ok(new DevolucionImpresa(d, DestinatarioImpreso.De(d.ClienteNombre, ficha, elegido.Valor),
+            await DestinatarioImpreso.DelPagadorAsync(d.FacturarAId, d.FacturarANombre, _clientes, elegido.Valor, ct).ConfigureAwait(false), elegido.Valor));
     }
 }
 

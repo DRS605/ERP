@@ -47,13 +47,16 @@ internal sealed partial class RevisorDeDisenos
 
     private void Mal(string? elemento, string mensaje) => _reparos.Add(new(elemento, mensaje));
 
+    /// <summary>Tan mal que no se puede ni dibujar.</summary>
+    private void Roto(string? elemento, string mensaje) => _reparos.Add(new(elemento, mensaje) { SinDibujo = true });
+
     private void Aviso(string? elemento, string mensaje) => _reparos.Add(new(elemento, mensaje, Impide: false));
 
     private void Entre(string? elemento, string que, decimal? valor, decimal minimo, decimal maximo, string unidad)
     {
         if (valor is { } v && (v < minimo || v > maximo))
         {
-            Mal(elemento, $"{que}: entre {minimo:0.##} y {maximo:0.##} {unidad}.");
+            Roto(elemento, $"{que}: entre {minimo:0.##} y {maximo:0.##} {unidad}.");
         }
     }
 
@@ -62,7 +65,7 @@ internal sealed partial class RevisorDeDisenos
         var h = _diseno.Hoja;
         if (!Enum.IsDefined(h.Tamano))
         {
-            Mal(null, "El tamaño de la hoja no existe.");
+            Roto(null, "El tamaño de la hoja no existe.");
         }
 
         Entre(null, "Margen superior", h.MargenArriba, 4, 60, "mm");
@@ -70,10 +73,10 @@ internal sealed partial class RevisorDeDisenos
         Entre(null, "Margen izquierdo", h.MargenIzquierda, 4, 60, "mm");
         Entre(null, "Margen derecho", h.MargenDerecha, 4, 60, "mm");
         Entre(null, "Tamaño de letra", h.Letra, 6, 16, "puntos");
-        Entre(null, "Separación entre franjas", h.Separacion, 0, 60, "puntos");
+        Entre(null, "Separación entre bandas", h.Separacion, 0, 60, "puntos");
         if (!string.IsNullOrWhiteSpace(h.Color) && !EsColor(h.Color))
         {
-            Mal(null, "El color del documento no es válido.");
+            Roto(null, "El color del documento no es válido.");
         }
 
         Texto(null, "Marca de agua", h.MarcaDeAgua, null);
@@ -88,7 +91,7 @@ internal sealed partial class RevisorDeDisenos
         var elementos = _diseno.Elementos.ToList();
         if (elementos.Count > Diseno.MaximoElementos || _diseno.Franjas.Count() > Diseno.MaximoElementos)
         {
-            Mal(null, $"El diseño no puede superar {Diseno.MaximoElementos} elementos.");
+            Roto(null, $"El diseño no puede superar {Diseno.MaximoElementos} elementos.");
         }
 
         if (_diseno.Cuerpo.Count == 0)
@@ -124,12 +127,12 @@ internal sealed partial class RevisorDeDisenos
         foreach (var franja in franjas)
         {
             var primero = franja.Columnas.SelectMany(c => c.Elementos).FirstOrDefault()?.Id;
-            Condicion(primero, "Condición de la franja", franja.Condicion, null);
+            Condicion(primero, "Condición de la banda", franja.Condicion, null);
             Entre(primero, "Separación entre columnas", franja.Hueco, 0, 100, "puntos");
             Entre(primero, "Espacio superior", franja.Antes, 0, 200, "puntos");
             if (franja.Columnas.Count > MaximoColumnas)
             {
-                Mal(primero, $"Una franja no puede superar {MaximoColumnas} columnas.");
+                Roto(primero, $"Una banda no puede superar {MaximoColumnas} columnas.");
             }
 
             foreach (var columna in franja.Columnas)
@@ -147,7 +150,7 @@ internal sealed partial class RevisorDeDisenos
             {
                 if (!enCuerpo || franja.Junta || franja.Columnas.Count > 1 || franja.Columnas[0].Elementos.Count > 1)
                 {
-                    Mal(salto.Id, "El salto de página ocupa una franja del cuerpo para él solo, sin la opción de no partirla.");
+                    Roto(salto.Id, "El salto de página ocupa una banda del cuerpo para él solo, sin la opción de no partirla.");
                 }
             }
         }
@@ -157,7 +160,7 @@ internal sealed partial class RevisorDeDisenos
     {
         if (!Enum.IsDefined(e.Tipo))
         {
-            Mal(e.Id, "El tipo de elemento no existe.");
+            Roto(e.Id, "El tipo de elemento no existe.");
             return;
         }
 
@@ -199,7 +202,7 @@ internal sealed partial class RevisorDeDisenos
             case TipoElemento.Tabla:
                 if (!enCuerpo)
                 {
-                    Mal(e.Id, "Una tabla solo puede ir en el cuerpo del documento.");
+                    Roto(e.Id, "Una tabla solo puede ir en el cuerpo del documento.");
                 }
 
                 Tabla(e);
@@ -225,7 +228,7 @@ internal sealed partial class RevisorDeDisenos
         {
             if (!string.IsNullOrWhiteSpace(color) && color.Trim().ToLowerInvariant() is not ("tinta" or "gris" or "marca" or "rojo") && !EsColor(color.Trim()))
             {
-                Mal(e.Id, $"{que}: valor no válido.");
+                Roto(e.Id, $"{que}: valor no válido.");
             }
         }
 
@@ -255,13 +258,13 @@ internal sealed partial class RevisorDeDisenos
     {
         if (!CamposDeImpreso.TablasDe(_tipo).Contains(e.Origen))
         {
-            Mal(e.Id, "Este documento no tiene esa tabla.");
+            Roto(e.Id, "Este documento no tiene esa tabla.");
             return;
         }
 
         if (e.Columnas.Count is 0 or > MaximoColumnasTabla)
         {
-            Mal(e.Id, e.Columnas.Count == 0 ? "La tabla no tiene columnas." : $"Una tabla no puede superar {MaximoColumnasTabla} columnas.");
+            Roto(e.Id, e.Columnas.Count == 0 ? "La tabla no tiene columnas." : $"Una tabla no puede superar {MaximoColumnasTabla} columnas.");
         }
 
         Texto(e.Id, "Grupo", e.Grupo, e.Origen);

@@ -41,6 +41,9 @@ public interface IRepositorioPersonalizacion
 
     Task<IReadOnlyList<ValorCampoPersonalizado>> ListarValoresAsync(Guid empresaId, Guid entidadId, CancellationToken ct = default);
 
+    /// <summary>Los de varias fichas de una vez.</summary>
+    Task<IReadOnlyList<ValorCampoPersonalizado>> ListarValoresAsync(Guid empresaId, IReadOnlyCollection<Guid> entidades, CancellationToken ct = default);
+
     void AgregarValor(ValorCampoPersonalizado valor);
 
     Task<IReadOnlyList<ReglaCampoEstandar>> ListarReglasEstandarAsync(Guid empresaId, string? entidad, CancellationToken ct = default);

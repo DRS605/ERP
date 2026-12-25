@@ -1,5 +1,6 @@
 using AlxorCore.Api.Comun;
 using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Documentos.Disenos;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
@@ -9,12 +10,14 @@ namespace AlxorCore.Api.Endpoints;
 /// <summary>Petición para enviar una factura por correo. Sin email, va a los recomendados del cliente para facturas.</summary>
 public sealed record EnviarFacturaPeticion(string? Email = null);
 
-/// <summary>Las facturas que se imprimen juntas.</summary>
-public sealed record ImprimirFacturasPeticion(IReadOnlyList<Guid>? Ids);
+/// <summary>Los documentos que se imprimen juntos.</summary>
+/// <param name="Diseno">El identificador de un diseño o «estandar». Null = cada uno con el que tenga asignado.</param>
+public sealed record ImprimirFacturasPeticion(IReadOnlyList<Guid>? Ids, string? Diseno = null);
 
 /// <summary>Los albaranes que se imprimen juntos.</summary>
 /// <param name="Valorado">Con precios y totales. Null = como diga la ficha de cada cliente.</param>
-public sealed record ImprimirAlbaranesPeticion(IReadOnlyList<Guid>? Ids, bool? Valorado = null);
+/// <param name="Diseno">El identificador de un diseño o «estandar». Null = cada uno con el que tenga asignado.</param>
+public sealed record ImprimirAlbaranesPeticion(IReadOnlyList<Guid>? Ids, bool? Valorado = null, string? Diseno = null);
 
 /// <summary>Petición para enviar un presupuesto por correo. Sin email, va a los recomendados del cliente para presupuestos.</summary>
 public sealed record EnviarPresupuestoPeticion(string? Email = null);
@@ -66,7 +69,13 @@ public static class EndpointsDocumentos
                     return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
                 }
 
-                var pdf = await caso.VariasAsync(empresaId, peticion.Ids, ct).ConfigureAwait(false);
+                var diseno = DisenoPedido.Leer(peticion.Diseno);
+                if (diseno.EsFallo)
+                {
+                    return ResultadosHttp.AProblema(diseno.Error);
+                }
+
+                var pdf = await caso.VariasAsync(empresaId, peticion.Ids, diseno.Valor, ct).ConfigureAwait(false);
                 return pdf.EsCorrecto ? Results.File(pdf.Valor.Contenido, "application/pdf", pdf.Valor.NombreArchivo) : ResultadosHttp.AProblema(pdf.Error);
             })
             .WithTags("Documentos").WithSummary("Un solo PDF con varias facturas, en el orden en que se piden.")
@@ -87,7 +96,13 @@ public static class EndpointsDocumentos
                     return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
                 }
 
-                var pdf = await caso.VariosAsync(empresaId, peticion.Ids, ct: ct).ConfigureAwait(false);
+                var diseno = DisenoPedido.Leer(peticion.Diseno);
+                if (diseno.EsFallo)
+                {
+                    return ResultadosHttp.AProblema(diseno.Error);
+                }
+
+                var pdf = await caso.VariosAsync(empresaId, peticion.Ids, diseno: diseno.Valor, ct: ct).ConfigureAwait(false);
                 return pdf.EsCorrecto ? Results.File(pdf.Valor.Contenido, "application/pdf", pdf.Valor.NombreArchivo) : ResultadosHttp.AProblema(pdf.Error);
             })
             .WithTags("Documentos").WithSummary("Un solo PDF con varios presupuestos, en el orden en que se piden.")
@@ -108,7 +123,13 @@ public static class EndpointsDocumentos
                     return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
                 }
 
-                var pdf = await caso.VariosAsync(empresaId, peticion.Ids, ct: ct).ConfigureAwait(false);
+                var diseno = DisenoPedido.Leer(peticion.Diseno);
+                if (diseno.EsFallo)
+                {
+                    return ResultadosHttp.AProblema(diseno.Error);
+                }
+
+                var pdf = await caso.VariosAsync(empresaId, peticion.Ids, diseno: diseno.Valor, ct: ct).ConfigureAwait(false);
                 return pdf.EsCorrecto ? Results.File(pdf.Valor.Contenido, "application/pdf", pdf.Valor.NombreArchivo) : ResultadosHttp.AProblema(pdf.Error);
             })
             .WithTags("Documentos").WithSummary("Un solo PDF con varios pedidos de venta, en el orden en que se piden.")
@@ -129,7 +150,13 @@ public static class EndpointsDocumentos
                     return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
                 }
 
-                var pdf = await caso.VariosAsync(empresaId, peticion.Ids, peticion.Valorado, ct: ct).ConfigureAwait(false);
+                var diseno = DisenoPedido.Leer(peticion.Diseno);
+                if (diseno.EsFallo)
+                {
+                    return ResultadosHttp.AProblema(diseno.Error);
+                }
+
+                var pdf = await caso.VariosAsync(empresaId, peticion.Ids, peticion.Valorado, diseno: diseno.Valor, ct: ct).ConfigureAwait(false);
                 return pdf.EsCorrecto ? Results.File(pdf.Valor.Contenido, "application/pdf", pdf.Valor.NombreArchivo) : ResultadosHttp.AProblema(pdf.Error);
             })
             .WithTags("Documentos").WithSummary("Un solo PDF con varios albaranes de venta, en el orden en que se piden.")
@@ -165,14 +192,20 @@ public static class EndpointsDocumentos
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, documento, id, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> PdfAsync(Guid id, string? idioma, bool? rollo, IContextoEmpresa contexto, GenerarPdfFactura caso, CancellationToken ct)
+    private static async Task<IResult> PdfAsync(Guid id, string? idioma, bool? rollo, string? diseno, IContextoEmpresa contexto, GenerarPdfFactura caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, idioma, rollo == true, ct).ConfigureAwait(false);
+        var pedido = DisenoPedido.Leer(diseno);
+        if (pedido.EsFallo)
+        {
+            return ResultadosHttp.AProblema(pedido.Error);
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, idioma, rollo == true, pedido.Valor, ct).ConfigureAwait(false);
         return resultado.EsCorrecto
             ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
             : ResultadosHttp.AProblema(resultado.Error);
@@ -189,14 +222,20 @@ public static class EndpointsDocumentos
         return resultado.ASinContenido();
     }
 
-    private static async Task<IResult> PdfPresupuestoAsync(Guid id, string? idioma, IContextoEmpresa contexto, GenerarPdfPresupuesto caso, CancellationToken ct)
+    private static async Task<IResult> PdfPresupuestoAsync(Guid id, string? idioma, string? diseno, IContextoEmpresa contexto, GenerarPdfPresupuesto caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, idioma, ct).ConfigureAwait(false);
+        var pedido = DisenoPedido.Leer(diseno);
+        if (pedido.EsFallo)
+        {
+            return ResultadosHttp.AProblema(pedido.Error);
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, idioma, pedido.Valor, ct).ConfigureAwait(false);
         return resultado.EsCorrecto
             ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
             : ResultadosHttp.AProblema(resultado.Error);
@@ -213,14 +252,20 @@ public static class EndpointsDocumentos
         return resultado.ASinContenido();
     }
 
-    private static async Task<IResult> PdfPedidoVentaAsync(Guid id, string? idioma, IContextoEmpresa contexto, GenerarPdfPedidoVenta caso, CancellationToken ct)
+    private static async Task<IResult> PdfPedidoVentaAsync(Guid id, string? idioma, string? diseno, IContextoEmpresa contexto, GenerarPdfPedidoVenta caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, idioma, ct).ConfigureAwait(false);
+        var pedido = DisenoPedido.Leer(diseno);
+        if (pedido.EsFallo)
+        {
+            return ResultadosHttp.AProblema(pedido.Error);
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, idioma, pedido.Valor, ct).ConfigureAwait(false);
         return resultado.EsCorrecto
             ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
             : ResultadosHttp.AProblema(resultado.Error);
@@ -237,14 +282,20 @@ public static class EndpointsDocumentos
         return resultado.ASinContenido();
     }
 
-    private static async Task<IResult> PdfAlbaranVentaAsync(Guid id, bool? valorado, string? idioma, IContextoEmpresa contexto, GenerarPdfAlbaranVenta caso, CancellationToken ct)
+    private static async Task<IResult> PdfAlbaranVentaAsync(Guid id, bool? valorado, string? idioma, string? diseno, IContextoEmpresa contexto, GenerarPdfAlbaranVenta caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, valorado, idioma, ct).ConfigureAwait(false);
+        var pedido = DisenoPedido.Leer(diseno);
+        if (pedido.EsFallo)
+        {
+            return ResultadosHttp.AProblema(pedido.Error);
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, valorado, idioma, pedido.Valor, ct).ConfigureAwait(false);
         return resultado.EsCorrecto
             ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
             : ResultadosHttp.AProblema(resultado.Error);
