@@ -10,21 +10,27 @@ import { descargarListado } from "../lib/listadoTerceros";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 
-type Situacion = "Todo" | "Facturado" | "SinFacturar";
-const SITUACIONES: { valor: Situacion; nombre: string }[] = [{ valor: "Todo", nombre: "Todo" }, { valor: "Facturado", nombre: "Facturado" }, { valor: "SinFacturar", nombre: "Entregado sin facturar" }];
+type Situacion = "Todo" | "Facturado" | "SinFacturar" | "Compras";
+const SITUACIONES: { valor: Situacion; nombre: string }[] = [
+  { valor: "Todo", nombre: "Todo" }, { valor: "Facturado", nombre: "Ventas facturadas" }, { valor: "SinFacturar", nombre: "Ventas sin facturar" }, { valor: "Compras", nombre: "Compras recibidas" },
+];
+type Origen = "Factura" | "Albaran" | "Recepcion";
+/** De qué documento es: cómo se llama, dónde está su ficha y la de su cliente o proveedor. Una recepción se ve en su pedido. */
+const ORIGENES: Record<Origen, { nombre: string; ruta: string; tercero: string }> = {
+  Factura: { nombre: "", ruta: "/facturas", tercero: "/clientes" }, Albaran: { nombre: "Albarán ", ruta: "/albaranes", tercero: "/clientes" }, Recepcion: { nombre: "Recepción ", ruta: "/pedidos-compra", tercero: "/proveedores" },
+};
 /** Cómo se le ha cobrado al cliente. */
 const AL_CLIENTE: Record<DestinoCargo, string> = { Aparte: "Aparte", EnElPrecio: "En el precio", SoloCoste: "Sin repercutir", Suplido: "Suplido" };
 
 interface Cargo {
-  acreedorId: string;
+  origen: Origen;
   concepto: string;
   destino: DestinoCargo;
   documentoId: string;
-  esAlbaran: boolean;
   documento: string;
   fecha: string;
-  clienteId: string | null;
-  cliente: string;
+  terceroId: string | null;
+  tercero: string;
   importe: number;
 }
 interface Acreedor { acreedorId: string; acreedor: string; total: number; cargos: Cargo[] }
@@ -32,7 +38,7 @@ interface Acreedor { acreedorId: string; acreedor: string; total: number; cargos
 interface Informe { desde: string; hasta: string; total: number; acreedores: Acreedor[] }
 interface Proveedor { id: string; nombre: string; codigo?: string | null; activo?: boolean }
 
-/** Lo que hay que pagar a transportistas, aseguradoras, agentes… por los cargos de los documentos de venta. */
+/** Lo que hay que pagar a transportistas, aseguradoras, agentes… por los conceptos adicionales de las ventas y de las compras. */
 export function CargosAcreedor() {
   const toast = useToast();
   const [desde, setDesde] = useState(inicioDeMes(hoyIso()));
@@ -84,17 +90,17 @@ export function CargosAcreedor() {
           {acreedores.length === 0 ? <p className="vacio-ficha">Sin conceptos con acreedor en esas fechas.</p> : (
             <div className="tabla-desplazable">
               <table className="tabla-ficha tabla-riesgo" aria-label="Conceptos por acreedor">
-                <thead><tr><th>Fecha</th><th>Documento</th><th>Cliente</th><th>Concepto</th><th>Repercusión</th><th className="num">Importe</th></tr></thead>
+                <thead><tr><th>Fecha</th><th>Documento</th><th>Cliente o proveedor</th><th>Concepto</th><th>Repercusión</th><th className="num">Importe</th></tr></thead>
                 {acreedores.map((a) => (
                   <tbody key={a.acreedorId} aria-label={a.acreedor}>
                     <tr className="fila-grupo"><th colSpan={6} scope="rowgroup"><Enlace a={`/proveedores/${a.acreedorId}`}>{a.acreedor}</Enlace> <span className="cuenta-grupo">{a.cargos.length === 1 ? "1 concepto" : `${a.cargos.length} conceptos`}</span></th></tr>
                     {a.cargos.map((c, i) => (
                       <tr key={`${c.documentoId}|${i}`}>
                         <td data-titulo="Fecha">{fecha(c.fecha)}</td>
-                        <td data-titulo="Documento"><Enlace a={c.esAlbaran ? `/albaranes/${c.documentoId}` : `/facturas/${c.documentoId}`} className="mono">{c.esAlbaran ? `Albarán ${c.documento}` : c.documento}</Enlace>{c.esAlbaran && <span className="detalle-cliente">Sin facturar</span>}</td>
-                        <td data-titulo="Cliente">{c.clienteId ? <Enlace a={`/clientes/${c.clienteId}`}>{c.cliente}</Enlace> : c.cliente}</td>
+                        <td data-titulo="Documento"><Enlace a={`${ORIGENES[c.origen].ruta}/${c.documentoId}`} className="mono">{ORIGENES[c.origen].nombre}{c.documento}</Enlace>{c.origen === "Albaran" && <span className="detalle-cliente">Sin facturar</span>}</td>
+                        <td data-titulo="Cliente o proveedor">{c.terceroId ? <Enlace a={`${ORIGENES[c.origen].tercero}/${c.terceroId}`}>{c.tercero}</Enlace> : c.tercero}</td>
                         <td data-titulo="Concepto">{c.concepto}</td>
-                        <td data-titulo="Repercusión">{AL_CLIENTE[c.destino]}</td>
+                        <td data-titulo="Repercusión">{c.origen === "Recepcion" ? "Coste de la compra" : AL_CLIENTE[c.destino]}</td>
                         <td data-titulo="Importe" className="num">{eur(c.importe)}</td>
                       </tr>
                     ))}

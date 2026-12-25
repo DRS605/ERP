@@ -9,10 +9,10 @@ import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasCompra } from "../components/LineasCompra";
 import { useCampoSerie } from "../components/SelectorSerie";
 import type { Articulo } from "../lib/articulos";
-import { conPropuesta } from "../lib/cabeceraVenta";
+import { conPropuesta, NINGUNO } from "../lib/cabeceraVenta";
 import type { CargoEscrito } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
-import { useConceptosCompra } from "../lib/conceptosCompra";
+import { useConceptosCompra, useConceptosDeSiempre } from "../lib/conceptosCompra";
 import { eur, fecha } from "../lib/format";
 import { masDias } from "../lib/hoy";
 import { useImpuestos } from "../lib/impuestos";
@@ -58,6 +58,7 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaForm[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
   const [setConceptos] = useState(() => (cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => setForm((f) => ({ ...f, conceptos: cambio(f.conceptos) })));
   const conceptos = useConceptosCompra({ lista: form.conceptos, cambiar: setConceptos, proveedorId: proveedor?.id, lineas: lineasPorCalcular(form.lineas), fecha: form.fecha, moneda });
+  const conceptosSabidos = useConceptosDeSiempre(proveedor?.id ?? (sinFicha === null ? "" : NINGUNO), moneda, setConceptos);
   const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos, poner, moneda, fecha: form.fecha });
 
   /** Con el proveedor llegan lo habitual en él y lo que ya se le ha pedido. */
@@ -124,8 +125,9 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
     if (!proveedor && !sinFicha?.trim()) throw new ErrorFicha("Selecciona el proveedor.", "pedido");
     const falta = faltaEnCompra(form.lineas);
     if (falta) throw new ErrorFicha(falta, "pedido");
+    const cuerpo = cuerpoCompraNueva(form);
     onHecho(await api.post<Pedido>("/compras/pedidos", {
-      ...cuerpoCompraNueva(form), fechaPrevista: form.fechaPrevista || entregaPropuesta || null, proveedorId: proveedor?.id ?? null, proveedorTexto: proveedor?.nombre ?? sinFicha?.trim(),
+      ...cuerpo, conceptos: conceptosSabidos || cuerpo.conceptos.length > 0 ? cuerpo.conceptos : null, fechaPrevista: form.fechaPrevista || entregaPropuesta || null, proveedorId: proveedor?.id ?? null, proveedorTexto: proveedor?.nombre ?? sinFicha?.trim(),
       solicitudOrigenId: solicitud?.id ?? null, serie: numeracion.serie, confirmar,
     }));
   }

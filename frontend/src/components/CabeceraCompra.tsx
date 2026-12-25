@@ -44,8 +44,8 @@ export function useDivisaDeCompra({ lineas, setLineas, conceptos, ...resto }: {
   return usePasoADivisa({
     ...resto,
     hayImportes: () => {
-      const algunos = lineas.some(conPrecioPropio) || conceptos.lista.some(conValor);
-      return { algunos, avisar: algunos };
+      const precios = lineas.some(conPrecioPropio);
+      return { algunos: precios || conceptos.lista.some(conValor), avisar: precios || conceptos.lista.some((c) => conValor(c) && !c.porDefecto) };
     },
     convertir: (factor) => {
       setLineas((antes) => lineasCompraEnOtraMoneda(antes, factor));

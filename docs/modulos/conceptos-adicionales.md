@@ -87,14 +87,18 @@ imponible (art. 78.Tres.3.º de la Ley del IVA). Para que lo sea, la factura o e
 
 ### Conceptos por acreedor
 
-**Ventas › Análisis › Conceptos por acreedor** (`/cargos-acreedor`): lo que se le debe a cada uno entre dos fechas, para casarlo con sus facturas. Sale de los documentos:
+**Conceptos por acreedor** (`/cargos-acreedor`, en Ventas › Análisis y en Compras › Análisis): lo que se le debe a cada uno entre dos fechas, para casarlo con sus facturas.
+Sale de los documentos:
 
 - Las **facturas** de esos días: la línea del que va aparte, y lo que suman a cada línea los que van en el precio (con el descuento de la línea) o en el coste.
 - Los **albaranes** de esos días que aún no se han facturado, con su parte de los cargos del pedido o del presupuesto. Los de importe fijo, con el primero que quede por
   facturar. De un albarán que se cerró sin factura solo quedan los que son coste.
 - Una factura anulada, o sustituida por su rectificativa, no cuenta. Una rectificativa por diferencias resta lo suyo. Una factura por un ticket (F3) no lo repite.
+- Las **recepciones** de compra de esos días: su parte de los **costes de terceros** del pedido, al céntimo entre todas las recepciones y al cambio del pedido
+  (`ConceptosDeTerceros`, en Compras). Los que factura el mismo proveedor no son de otro acreedor y no salen.
 
-En euros y sin IVA. Se imprime y se exporta. Cruzarlo con la factura del acreedor y darlo por pagado es del módulo de **Compras**.
+Se puede ver todo, las ventas facturadas, las que están sin facturar o las compras recibidas. En euros y sin IVA. Se imprime y se exporta. Cruzarlo con la factura del
+acreedor y darlo por pagado va con la factura de compra (C4).
 
 ## Los que se guardan para elegirlos (V4c2)
 
@@ -114,6 +118,18 @@ o para una línea, ya con su importe, su IVA, su acreedor y su cuenta, y allí s
 - Cambiar uno solo vale para los documentos nuevos.
 - El **portal** enseña al cliente su precio con los que entran en él, salvo los de importe fijo, que dependen de cuánto pida.
 - Un **ticket** no lleva cargos ni abonos. Las facturas **periódicas** llevan los suyos, que se proponen al elegir el cliente como en una factura.
+
+### En compras (C2)
+
+**Compras › Conceptos adicionales** (`/conceptos-compra`): los que la empresa añade siempre a sus **pedidos de compra**, a los de **todos** los proveedores, a los de **un tipo** o
+a los de **uno**, y los guardados **solo a petición**. Son otros que los de ventas (tabla `compras.concepto_defecto`, `ConceptosDeLaEmpresa`), con los destinos y los datos de
+una compra: cuenta, acreedor y si se repercute en el coste de entrada. No hay suplidos.
+
+- Se añaden a todo pedido nuevo que no indique los suyos (`Conceptos` null), también a los que genera la **reposición**. Con la lista vacía (`[]`), ninguno.
+- A un proveedor sin ficha le llegan los de todos.
+- Sus importes están en **euros** y se pasan a la moneda del pedido. Sin **IVA** propio, el que corresponda a ese proveedor.
+- Uno que no se puede aplicar (por kilo a un artículo sin peso) no impide el pedido: se avisa y no se añade. Los que no suman nada no se guardan en él.
+- Cambiar uno solo vale para los pedidos nuevos. Un proveedor o un tipo en uso no se elimina; al renombrar un tipo se renombra también en ellos.
 
 ## De un documento a otro
 

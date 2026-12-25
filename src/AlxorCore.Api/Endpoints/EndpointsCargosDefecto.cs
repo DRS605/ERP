@@ -19,29 +19,29 @@ public static class EndpointsCargosDefecto
         var g = rutas.MapGroup("/parametros/cargos-defecto").WithTags("Parámetros");
 
         g.MapGet("", ListarAsync)
-            .WithSummary("Cargos/abonos por defecto de la empresa.")
+            .WithSummary("Los conceptos adicionales de venta por defecto de la empresa.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         g.MapGet("/{id:guid}", async (Guid id, IContextoEmpresa c, GestionCargosDefecto caso, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
                     : (await caso.ObtenerAsync(e, id, ct).ConfigureAwait(false)).AOk())
-            .WithSummary("Un cargo/abono por defecto.")
+            .WithSummary("Un concepto adicional de venta por defecto.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         g.MapPost("", CrearAsync)
-            .WithSummary("Crea un cargo/abono por defecto.")
+            .WithSummary("Crea un concepto adicional de venta por defecto.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         g.MapPut("/{id:guid}", ActualizarAsync)
-            .WithSummary("Actualiza un cargo/abono por defecto.")
+            .WithSummary("Actualiza un concepto adicional de venta por defecto.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         g.MapPut("/{id:guid}/activo", ActivarAsync)
-            .WithSummary("Activa o desactiva un cargo/abono por defecto.")
+            .WithSummary("Activa o desactiva un concepto adicional de venta por defecto.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         g.MapDelete("/{id:guid}", EliminarAsync)
-            .WithSummary("Elimina un cargo/abono por defecto.")
+            .WithSummary("Elimina un concepto adicional de venta por defecto.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         return rutas;

@@ -138,8 +138,8 @@ export const cargoNuevo = (codigoIva: string, deLinea?: string): CargoEscrito =>
 /** Un suplido no lleva IVA: si pasa a ir aparte, se le pone el general. */
 export const suIvaEscrito = (c: Pick<DatosCargo, "destino" | "codigoIva">) => (c.destino === "Suplido" ? "" : c.codigoIva);
 export const cargoEscrito = (c: DatosCargo & Pick<Partial<CargoVenta>, "lineaId">): CargoEscrito => ({
-  clave: clave(), concepto: c.concepto, valor: String(c.valor), codigoIva: suIvaEscrito(c), calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
-  cuenta: c.cuenta, acreedorId: c.acreedorId, acreedorNombre: c.acreedorNombre, sinComision: c.sinComision, justificante: c.justificante, deLinea: c.lineaId ?? undefined,
+  clave: clave(), concepto: c.concepto, valor: String(c.valor), codigoIva: suIvaEscrito(c) ?? "", calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
+  cuenta: c.cuenta, acreedorId: c.acreedorId, acreedorNombre: c.acreedorNombre, sinComision: c.sinComision, justificante: c.justificante, enCoste: c.enCoste, deLinea: c.lineaId ?? undefined,
 });
 const enBlanco = (c: CargoEscrito) => !c.concepto.trim() && !c.valor.trim();
 /** @param lineas Las claves de las líneas con las que se manda. */
@@ -283,10 +283,10 @@ interface Opciones {
   moneda?: MonedaEnUso;
 }
 
-/** Los que la empresa aplica siempre a un cliente, en la moneda del documento. Null mientras no se sabe. */
-export function useCargosDeSiempre(clienteId: string, moneda: MonedaEnUso = EN_EUROS): DatosCargo[] | null {
+/** Los que la empresa aplica siempre a un cliente o, al comprar, a un proveedor, en la moneda del documento. Null mientras no se sabe. */
+export function useCargosDeSiempre(clienteId: string, moneda: MonedaEnUso = EN_EUROS, de = "/ventas/cargos/cliente"): DatosCargo[] | null {
   const { divisa, cambio } = monedaParaCalcular(moneda);
-  const ruta = clienteId && cambio !== null ? `/ventas/cargos/cliente/${clienteId}${divisa ? `?divisa=${divisa}&cambio=${cambio}` : ""}` : "";
+  const ruta = clienteId && cambio !== null ? `${de}/${clienteId}${divisa ? `?divisa=${divisa}&cambio=${cambio}` : ""}` : "";
   const [suyos, setSuyos] = useState<{ de: string; lista: DatosCargo[] } | null>(null);
   useEffect(() => {
     if (!ruta) return;
@@ -298,9 +298,9 @@ export function useCargosDeSiempre(clienteId: string, moneda: MonedaEnUso = EN_E
 }
 
 /** Los que la empresa tiene guardados para elegirlos en un documento, en su moneda. */
-export function useCargosGuardados(moneda: MonedaEnUso, activo = true): DatosCargo[] {
+export function useCargosGuardados(moneda: MonedaEnUso, activo = true, de = "/ventas/cargos/guardados"): DatosCargo[] {
   const { divisa, cambio } = monedaParaCalcular(moneda);
-  const ruta = cambio === null || !activo ? "" : `/ventas/cargos/guardados${divisa ? `?divisa=${divisa}&cambio=${cambio}` : ""}`;
+  const ruta = cambio === null || !activo ? "" : `${de}${divisa ? `?divisa=${divisa}&cambio=${cambio}` : ""}`;
   const [guardados, setGuardados] = useState<DatosCargo[]>([]);
   useEffect(() => {
     if (!ruta) return;
@@ -312,7 +312,7 @@ export function useCargosGuardados(moneda: MonedaEnUso, activo = true): DatosCar
 }
 
 /** Los de siempre que siguen valiendo lo que valían, con lo que valen ahora. */
-const conLosDeHoy = (lista: CargoEscrito[], antes: DatosCargo[], ahora: DatosCargo[]): CargoEscrito[] => lista.map((c) => {
+export const conLosDeHoy = (lista: CargoEscrito[], antes: DatosCargo[], ahora: DatosCargo[]): CargoEscrito[] => lista.map((c) => {
   if (!c.porDefecto) return c;
   const suyo = (de: DatosCargo[]) => de.find((d) => d.concepto === c.concepto && d.calculo === c.calculo);
   const [valia, vale] = [suyo(antes)?.valor, suyo(ahora)?.valor];

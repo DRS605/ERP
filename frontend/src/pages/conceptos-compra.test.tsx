@@ -8,9 +8,11 @@ const { get, post, put, del, archivo, permisos } = vi.hoisted(() => ({ get: vi.f
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del, archivo } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => p !== permisos.sin, token: "t", usuario: null, empresa: null } }));
 
+import { CONCEPTOS_COMPRA } from "../lib/cargosDefecto";
 import type { ConceptoCompra } from "../lib/conceptosCompra";
 import type { Pedido } from "../lib/pedidosCompra";
 import { lineaCompra, pedidoCompra, rutasDePedidos } from "../lib/pedidosCompra.fixture";
+import { CargosDefecto } from "./CargosDefecto";
 import { PedidosCompra } from "./PedidosCompra";
 
 const concepto = (id: string, nombre: string, valor: number, mas: Partial<ConceptoCompra> = {}): ConceptoCompra => ({
@@ -193,5 +195,128 @@ describe("Conceptos adicionales de un pedido de compra", () => {
     await waitFor(() => expect(within(dialogo).getByRole("table")).toHaveTextContent("220,00"));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar factura" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos/pc1/facturar", expect.objectContaining({ sinConceptos: ["k2"] })));
+  });
+});
+
+describe("Los conceptos adicionales que la empresa añade siempre a un proveedor", () => {
+  const DE_SIEMPRE = [
+    { concepto: "Portes", valor: 40, codigoIva: null, esAbono: false, calculo: "Importe", destino: "Aparte", reparto: "PorImporte", base: "Neto", porDefecto: true, cuenta: "624", acreedorId: null, acreedorNombre: null, enCoste: true },
+    { concepto: "Flete", valor: 100, codigoIva: null, esAbono: false, calculo: "Importe", destino: "SoloCoste", reparto: "PorKilos", base: "Neto", porDefecto: true, cuenta: null, acreedorId: "pr9", acreedorNombre: "Transportes Vega", enCoste: false },
+  ];
+  const GUARDADO = { ...DE_SIEMPRE[0], concepto: "Grúa", valor: 25, porDefecto: false, cuenta: null };
+  const conSuyos = { "/compras/conceptos/proveedor/pr4": DE_SIEMPRE, "/compras/conceptos/guardados": [GUARDADO] };
+  async function conLinea() {
+    fireEvent.click(await screen.findByRole("button", { name: "Línea sin artículo" }));
+    escribir("Descripción de la línea 1", "Tomate");
+    escribir("Cantidad de Tomate", "10");
+    escribir("Precio de Tomate", "20");
+  }
+  const pedidos = () => post.mock.calls.filter(([r]) => r === "/compras/pedidos").map(([, c]) => c as { conceptos: Record<string, unknown>[] | null });
+
+  it("entran con el proveedor, se quitan los que no hagan falta y se eligen los guardados", async () => {
+    montar("/pedidos-compra/nuevo?proveedor=pr4", conSuyos);
+    await conLinea();
+    expect(await screen.findByLabelText("Valor de Portes")).toHaveValue(40);
+    expect(screen.getAllByText("Aplicación automática")).toHaveLength(2);
+    expect(screen.getByLabelText("IVA de Portes")).toHaveValue("");
+    pulsar("Quitar Flete");
+    fireEvent.change(screen.getByLabelText("Añadir concepto guardado"), { target: { value: "0" } });
+    await waitFor(() => expect(total("Base imponible")).toHaveTextContent("265,00"));
+    pulsar("Confirmar pedido");
+    await waitFor(() => expect(pedidos()).toHaveLength(1));
+    expect(pedidos()[0].conceptos).toEqual([
+      expect.objectContaining({ concepto: "Portes", valor: 40, codigoIva: null, cuenta: "624", enCoste: true, porDefecto: true }), expect.objectContaining({ concepto: "Grúa", valor: 25, enCoste: true, porDefecto: false }),
+    ]);
+  });
+
+  it("al cambiar de proveedor salen los del anterior y se quedan los escritos", async () => {
+    const OTRO = { ...PROVEEDOR, id: "pr5", sujetoId: "s5", codigo: "5", nombre: "Semillas del Sur" };
+    montar("/pedidos-compra/nuevo?proveedor=pr4", { ...conSuyos, "/proveedores/buscar": { elementos: [OTRO] }, "/proveedores/pr5": OTRO, "/compras/conceptos/proveedor/pr5": [{ ...DE_SIEMPRE[0], concepto: "Embalaje", valor: 5 }] });
+    await conLinea();
+    await screen.findByLabelText("Valor de Portes");
+    pulsar("+ Añadir concepto adicional");
+    escribir("Concepto 3", "Seguro");
+    pulsar("Cambiar");
+    fireEvent.change(screen.getByLabelText("Proveedor"), { target: { value: "sem" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Semillas del Sur/ }));
+    expect(await screen.findByLabelText("Valor de Embalaje")).toHaveValue(5);
+    expect(screen.queryByLabelText("Valor de Portes")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Valor de Seguro")).toBeInTheDocument();
+  });
+
+  it("si no se han podido leer, los pone el servidor", async () => {
+    get.mockImplementation((r: string) => (r.startsWith("/compras/conceptos/proveedor") ? Promise.reject(new Error("Sin conexión")) : Promise.resolve(datos[r.split("?")[0]] ?? [])));
+    montar("/pedidos-compra/nuevo?proveedor=pr4");
+    await conLinea();
+    pulsar("Confirmar pedido");
+    await waitFor(() => expect(pedidos()).toHaveLength(1));
+    expect(pedidos()[0].conceptos).toBeNull();
+  });
+
+  it("a quien vende sin ficha se le añaden los de todos los proveedores", async () => {
+    montar("/pedidos-compra/nuevo", { "/compras/conceptos/proveedor/00000000-0000-0000-0000-000000000000": [DE_SIEMPRE[0]] });
+    fireEvent.click(await screen.findByRole("button", { name: "Proveedor sin ficha" }));
+    await conLinea();
+    expect(await screen.findByLabelText("Valor de Portes")).toHaveValue(40);
+  });
+});
+
+describe("El maestro de conceptos adicionales de compra", () => {
+  const suyo = (id: string, mas: object) => ({
+    id, concepto: "Portes", valor: 40, codigoIva: null, esAbono: false, calculo: "Importe", destino: "Aparte", reparto: "PorImporte", base: "Neto", activo: true, orden: 10, ambito: "Global", tipoProveedorDestino: null, proveedorDestinoId: null,
+    conceptoEnIdiomas: {}, cuenta: null, acreedorId: null, acreedorNombre: null, enCoste: true, ...mas,
+  });
+  const LISTA = [suyo("d1", {}), suyo("d2", { concepto: "Flete", valor: 100, destino: "SoloCoste", orden: 20, ambito: "Proveedor", proveedorDestinoId: "pr4", acreedorId: "pr9", acreedorNombre: "Transportes Vega", enCoste: false })];
+  function abrir(ruta: string) {
+    montar("/otra", {});
+    Object.assign(datos, { "/parametros/conceptos-compra": LISTA, "/parametros/conceptos-compra/d2": LISTA[1], "/tipos-tercero": [{ id: "t1", nombre: "Transitario", ambito: "Proveedor", activo: true }] });
+    render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: "/conceptos-compra/:id?", element: <CargosDefecto modulo={CONCEPTOS_COMPRA} /> }, { path: "*", element: <p>otra más</p> }], { initialEntries: [ruta] })} /></ProveedorToast>);
+  }
+  const mandado = (f: typeof post) => f.mock.calls.filter(([r]) => (r as string).startsWith("/parametros/conceptos-compra")).pop();
+
+  it("la lista dice cuánto son, a quién se aplican, con qué IVA y si entran en el coste", async () => {
+    abrir("/conceptos-compra");
+    const fila = (texto: string) => screen.getByText(texto).closest("tr")!.textContent!.replace(/\u00a0/g, " ");
+    await screen.findByText("Portes");
+    expect(fila("Portes")).toContain("40,00 €Línea aparteSegún proveedor · En el coste de entradaTodos los proveedores");
+    await waitFor(() => expect(fila("Flete")).toContain("100,00 €Coste de tercerosRepartido por importeProveedor: Hortofrutícola SLTransportes Vega"));
+  });
+
+  it("uno nuevo va por defecto en línea aparte, con el IVA del proveedor y en el coste de entrada", async () => {
+    abrir("/conceptos-compra/nuevo");
+    await screen.findByRole("heading", { name: "Nuevo concepto adicional" });
+    await waitFor(() => expect(screen.getByLabelText("Orden de aplicación")).toHaveValue(30));
+    escribir(/^Concepto(?! en)/, "Aduana");
+    escribir(/^Valor/, "60");
+    expect(opciones("Impuesto")[0]).toBe("Según proveedor");
+    expect(opciones("Destino")).toEqual(["Línea aparte", "Incluido en el precio", "Coste de terceros"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Ámbito" }));
+    expect(opciones("Aplicación")).toEqual(["Todos los proveedores", "Tipo de proveedor", "Proveedor", "Solo a petición"]);
+    escribir("Aplicación", "TipoProveedor");
+    pulsar("Guardar");
+    expect(await screen.findByText("Selecciona el tipo de proveedor.")).toBeInTheDocument();
+    escribir(/^Tipo de proveedor/, "Transitario");
+    fireEvent.click(screen.getByRole("tab", { name: "Cuenta y coste de entrada" }));
+    expect(screen.getByLabelText("Repercutir en el coste de entrada")).toBeChecked();
+    escribir("Cuenta contable", "624");
+    pulsar("Guardar");
+    await waitFor(() => expect(mandado(post)?.[1]).toEqual({
+      concepto: "Aduana", conceptoEnIdiomas: {}, valor: 60, calculo: "Importe", esAbono: false, destino: "Aparte", reparto: "PorImporte", base: "Neto", codigoIva: null, orden: 30, ambito: "TipoProveedor", tipoProveedorDestino: "Transitario",
+      proveedorDestinoId: null, cuenta: "624", acreedorId: null, enCoste: true,
+    }));
+  });
+
+  it("el coste de terceros tiene su acreedor; lo incluido en el precio, ni cuenta ni acreedor", async () => {
+    abrir("/conceptos-compra/d2?pestana=a-quien");
+    expect(await screen.findByText("Hortofrutícola SL")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Acreedor" }));
+    expect(screen.queryByLabelText("Cuenta contable")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Acreedor" })).toHaveValue("pr9"));
+    fireEvent.click(screen.getByRole("tab", { name: "Datos" }));
+    expect(screen.getByText(/No figura en el pedido/)).toBeInTheDocument();
+    escribir("Destino", "EnElPrecio");
+    expect(screen.queryByRole("tab", { name: "Acreedor" })).not.toBeInTheDocument();
+    pulsar("Guardar");
+    await waitFor(() => expect(mandado(put)).toEqual(["/parametros/conceptos-compra/d2", expect.objectContaining({ destino: "EnElPrecio", ambito: "Proveedor", proveedorDestinoId: "pr4", acreedorId: null, enCoste: false })]));
   });
 });

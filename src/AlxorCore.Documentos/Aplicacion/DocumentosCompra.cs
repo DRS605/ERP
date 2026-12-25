@@ -43,7 +43,7 @@ public sealed record PedidoCompraImpreso(PedidoDto Pedido, DestinatarioImpreso P
 
 /// <summary>Caso de uso: generar el PDF de un pedido de compra, en el idioma de su proveedor.</summary>
 public sealed class GenerarPdfPedidoCompra(ObtenerPedido pedidos, IConsultaProveedores proveedores, IConsultaProductos articulos, IConsultaAlmacenes almacenes, IConsultaEmpresas empresas,
-    IGeneradorPdfPedidoCompra generador, TraduccionDocumentos traduccion, SelectorDeDisenos disenos, IReloj reloj)
+    IGeneradorPdfPedidoCompra generador, TraduccionDocumentos traduccion, IRepositorioConceptosPorDefecto conceptos, SelectorDeDisenos disenos, IReloj reloj)
 {
     /// <summary>Cuántos pedidos caben en un solo PDF.</summary>
     public const int MaximoVarios = GenerarPdfAlbaranVenta.MaximoVarios;
@@ -73,7 +73,8 @@ public sealed class GenerarPdfPedidoCompra(ObtenerPedido pedidos, IConsultaProve
         }
 
         var g = await traduccion.GlosarioAsync(empresaId, elegido.Valor, pedido.Lineas.Select(l => l.ProductoId),
-            [pedido.FormaPagoNombre, pedido.FormaPagoProveedor, .. pedido.Lineas.Select(l => l.Descripcion)], ct).ConfigureAwait(false);
+            [pedido.FormaPagoNombre, pedido.FormaPagoProveedor, .. pedido.Lineas.Select(l => l.Descripcion), .. pedido.Conceptos.Select(c => c.Concepto)],
+            Idiomas.Posicion(elegido.Valor) == 0 || pedido.Conceptos.Count == 0 ? [] : (await conceptos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(c => (c.Concepto, c.ConceptoEnIdiomas)), ct).ConfigureAwait(false);
 
         // Sin unidad de compra, la cantidad está en la del artículo: el proveedor tiene que saber de qué son las 500.
         var sinUnidad = pedido.Lineas.Where(l => l.Unidad is null).Select(l => l.ProductoId).OfType<Guid>().Distinct().ToList();
@@ -86,6 +87,7 @@ public sealed class GenerarPdfPedidoCompra(ObtenerPedido pedidos, IConsultaProve
             {
                 Descripcion = g.Descripcion(l.ProductoId, l.Descripcion), Unidad = l.Unidad ?? (l.ProductoId is { } articulo ? unidades.GetValueOrDefault(articulo) : null),
             }).ToList(),
+            Conceptos = pedido.Conceptos.Select(c => c with { Concepto = g.Texto(c.Concepto)! }).ToList(),
         };
 
         // Los pedidos anteriores a que se guardaran su NIF y su domicilio llevan los de la ficha.

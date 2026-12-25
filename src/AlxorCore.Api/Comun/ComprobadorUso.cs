@@ -54,6 +54,8 @@ public static class ReferenciasRegistros
                 ("recepcion.factura_recibida.proveedor_id", "facturas recibidas"),
                 ("compras.pedido_compra.proveedor_id", "pedidos de compra"),
                 ("compras.concepto_pedido_compra.acreedor_id", "conceptos de pedidos de compra de los que es acreedor"),
+                ("compras.concepto_defecto.proveedor_destino_id", "conceptos adicionales automáticos de sus pedidos"),
+                ("compras.concepto_defecto.acreedor_id", "conceptos adicionales de compra de los que es acreedor"),
                 ("organizacion.asignacion_diseno.proveedor_id", "un diseño de impreso asignado"),
                 ("facturacion.linea_factura.acreedor_id", "conceptos de facturas de los que es acreedor"),
                 ("facturacion.suplido_factura.acreedor_id", "suplidos de facturas de los que es acreedor"),

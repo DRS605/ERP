@@ -75,6 +75,15 @@ public static class EndpointsCompras
                 c.EmpresaId is not { } e ? SinEmpresa() : (await caso.EjecutarAsync(e, d, ct).ConfigureAwait(false)).AOk())
             .WithTags("Compras · Conceptos adicionales").WithSummary("Calcula un pedido sin guardarlo: los conceptos adicionales repartidos en el precio y en el coste de cada línea, los que van aparte y los totales.")
             .RequierePermiso(Permisos.CompraLeer);
+        rutas.MapGet("/compras/conceptos/proveedor/{id:guid}", async (Guid id, string? divisa, decimal? cambio, IContextoEmpresa c, ConceptosDeLaEmpresa caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.DeProveedorAsync(e, id, divisa, cambio, ct).ConfigureAwait(false)).AOk())
+            .WithTags("Compras · Conceptos adicionales").WithSummary("Los conceptos adicionales que la empresa añade siempre a los pedidos de un proveedor, en su orden. Sus importes, en la moneda dicha o en la del proveedor, al cambio dicho (unidades por euro) o al de hoy.")
+            .RequierePermiso(Permisos.CompraLeer);
+        rutas.MapGet("/compras/conceptos/guardados", async (string? divisa, decimal? cambio, IContextoEmpresa c, ConceptosDeLaEmpresa caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.GuardadosAsync(e, divisa, cambio, ct).ConfigureAwait(false)).AOk())
+            .WithTags("Compras · Conceptos adicionales").WithSummary("Los conceptos adicionales de compra guardados para elegirlos al hacer un pedido, en su orden. Con divisa, sus importes en esa moneda.")
+            .RequierePermiso(Permisos.CompraLeer);
+        MapearConceptosPorDefecto(rutas.MapGroup("/parametros/conceptos-compra").WithTags("Parámetros"));
 
         rutas.MapGet("/compras/precio", PrecioAsync).WithTags("Compras · Pedidos")
             .WithSummary("A cuánto se pide un artículo a un proveedor: unidad, precio de su tramo, descuentos, referencia, mínimo y plazo. Sin precio suyo, el de la ficha.")
@@ -219,6 +228,30 @@ public static class EndpointsCompras
         var r = await caso.EjecutarAsync(empresaId, comando ?? new GenerarEncargosComando(), actividades, ct).ConfigureAwait(false);
         return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
     }
+
+    /// <summary>El maestro de los conceptos adicionales de compra: los que se añaden siempre y los que se guardan para elegirlos.</summary>
+    private static void MapearConceptosPorDefecto(RouteGroupBuilder g)
+    {
+        g.MapGet("", async (IContextoEmpresa c, GestionConceptosPorDefecto caso, CancellationToken ct) => c.EmpresaId is not { } e ? SinEmpresa() : Results.Ok(await caso.ListarAsync(e, ct).ConfigureAwait(false)))
+            .WithSummary("Los conceptos adicionales de compra por defecto de la empresa, en el orden en que se aplican.").RequierePermiso(Permisos.EmpresaAjustes);
+        g.MapGet("/{id:guid}", async (Guid id, IContextoEmpresa c, GestionConceptosPorDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.ObtenerAsync(e, id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Un concepto adicional de compra por defecto.").RequierePermiso(Permisos.EmpresaAjustes);
+        g.MapPost("", async (ConceptoPorDefectoComando d, IContextoEmpresa c, GestionConceptosPorDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.CrearAsync(e, d, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Crea un concepto adicional de compra: para todos los proveedores, para los de un tipo, para uno o solo a petición.").RequierePermiso(Permisos.EmpresaAjustes);
+        g.MapPut("/{id:guid}", async (Guid id, ConceptoPorDefectoComando d, IContextoEmpresa c, GestionConceptosPorDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.CambiarAsync(e, id, d, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Cambia un concepto adicional de compra. Los pedidos ya hechos no cambian.").RequierePermiso(Permisos.EmpresaAjustes);
+        g.MapPut("/{id:guid}/activo", async (Guid id, ConceptoActivoPeticion d, IContextoEmpresa c, GestionConceptosPorDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.ActivarAsync(e, id, d.Activo, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Activa o desactiva un concepto adicional de compra.").RequierePermiso(Permisos.EmpresaAjustes);
+        g.MapDelete("/{id:guid}", async (Guid id, IContextoEmpresa c, GestionConceptosPorDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.EliminarAsync(e, id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina un concepto adicional de compra. Los pedidos ya hechos no cambian.").RequierePermiso(Permisos.EmpresaAjustes);
+    }
+
+    private sealed record ConceptoActivoPeticion(bool Activo);
 
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { Articulo } from "../lib/articulos";
-import type { CargoDeLinea, CargoVenta, DatosCargo } from "../lib/cargosVenta";
+import { useCargosGuardados, type CargoDeLinea, type CargoVenta } from "../lib/cargosVenta";
 import { conceptoCompraNuevo, type ConceptoCompra, type ControlConceptosCompra } from "../lib/conceptosCompra";
 import { cantidad, fecha } from "../lib/format";
 import { etiquetaCorta, impuestosDeCompra, nombreImpuesto } from "../lib/impuestos";
@@ -38,7 +38,6 @@ interface Props {
   minimo?: number | null;
   conceptos: ControlConceptosCompra;
 }
-const SIN_GUARDADOS: DatosCargo[] = [];
 
 /** Las líneas de un pedido de compra que se está haciendo o cambiando. Cada una toma la unidad, el precio, los descuentos y la referencia del proveedor, y se pueden cambiar. */
 export function LineasCompra({ lineas, onCambio, proveedorId, fecha: dia, almacenes, iva, conRecargo, minimo, conceptos }: Props) {
@@ -53,8 +52,9 @@ export function LineasCompra({ lineas, onCambio, proveedorId, fecha: dia, almace
   const deCompra = useMemo(() => impuestosDeCompra(iva.impuestos), [iva.impuestos]);
   const codigos = lineas.map((l) => ivaDeLineaCompra(l, articuloDe(l), iva));
   const totales = conceptos.previstos?.totales ?? totalesDeCompra(lineas.map((l, i) => ({ codigoIva: codigos[i], importe: importeLinea(l) })), iva.impuestos, conRecargo);
+  const guardados = useCargosGuardados(moneda, true, "/compras/conceptos/guardados");
   const nuevo = (deLinea?: string) => conceptoCompraNuevo(deLinea ? !lineas.find((l) => l.clave === deLinea)?.guardada?.conMovimiento : conceptos.enCoste, deLinea);
-  const paraEscribir = { control: conceptos, compra: { nuevo }, impuestos: iva.impuestos, guardados: SIN_GUARDADOS, lineas };
+  const paraEscribir = { control: conceptos, compra: { nuevo }, impuestos: iva.impuestos, guardados, lineas };
   const algoRecibido = lineas.some((l) => (l.guardada?.cantidadRecibida ?? 0) > 0);
 
   /** Un artículo con el precio de su ficha en la moneda del pedido, hasta que llegue el del proveedor. */

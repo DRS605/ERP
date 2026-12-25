@@ -126,7 +126,7 @@ public sealed class GestionCargosDefecto
 
     public async Task<Resultado<CargoAbonoDefectoDto>> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
         await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is { } cargo ? Resultado.Ok(CargoAbonoDefectoDto.Desde(cargo))
-            : Resultado.Fallo<CargoAbonoDefectoDto>(Error.NoEncontrado("cargo.no_encontrado", "El cargo/abono no existe."));
+            : Resultado.Fallo<CargoAbonoDefectoDto>(Error.NoEncontrado("cargo.no_encontrado", "El concepto adicional no existe."));
 
     public async Task<Resultado<CargoAbonoDefectoDto>> CrearAsync(Guid empresaId, CargoAbonoDefectoComando comando, CancellationToken ct = default)
     {
@@ -166,7 +166,7 @@ public sealed class GestionCargosDefecto
         var cargo = await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
         if (cargo is null)
         {
-            return Resultado.Fallo<CargoAbonoDefectoDto>(Error.NoEncontrado("cargo.no_encontrado", "El cargo/abono no existe."));
+            return Resultado.Fallo<CargoAbonoDefectoDto>(Error.NoEncontrado("cargo.no_encontrado", "El concepto adicional no existe."));
         }
 
         var tipo = await ResolverTipoAsync(comando, cargo.TipoClienteDestino, ct).ConfigureAwait(false);
@@ -202,7 +202,7 @@ public sealed class GestionCargosDefecto
         var cargo = await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
         if (cargo is null)
         {
-            return Resultado.Fallo(Error.NoEncontrado("cargo.no_encontrado", "El cargo/abono no existe."));
+            return Resultado.Fallo(Error.NoEncontrado("cargo.no_encontrado", "El concepto adicional no existe."));
         }
 
         cargo.Activar(activo, _reloj);
@@ -215,7 +215,7 @@ public sealed class GestionCargosDefecto
         var cargo = await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
         if (cargo is null)
         {
-            return Resultado.Fallo(Error.NoEncontrado("cargo.no_encontrado", "El cargo/abono no existe."));
+            return Resultado.Fallo(Error.NoEncontrado("cargo.no_encontrado", "El concepto adicional no existe."));
         }
 
         _repositorio.Eliminar(cargo);

@@ -125,7 +125,7 @@ public static class ComprobacionUsoSql
     /// <summary>
     /// <c>alxor_uso_tipo_tercero(nombre)</c>: dónde guardan otros módulos, por su nombre, un tipo de cliente/proveedor,
     /// en cada empresa del grupo: reglas de contabilización de ventas (<c>regla_venta</c>) y de compras
-    /// (<c>regla_compra</c>), cargos/abonos por defecto de ese tipo de cliente (<c>cargo_defecto</c>), cuentas de
+    /// (<c>regla_compra</c>), conceptos adicionales por defecto de ese tipo de cliente (<c>cargo_defecto</c>) o de proveedor (<c>concepto_compra</c>), cuentas de
     /// artículos y familias para ese tipo (<c>cuenta_venta</c>, <c>cuenta_compra</c>), sus precios especiales
     /// (<c>precio_especial</c>) y las referencias que da a los artículos (<c>referencia_articulo</c>), con la empresa
     /// «todas las empresas» si son del grupo. Una fila por
@@ -157,6 +157,11 @@ public static class ComprobacionUsoSql
                 SELECT count(*) INTO n FROM facturacion.cargo_abono_defecto c
                 WHERE c.empresa_id = emp.id AND c.ambito = 'TipoCliente' AND lower(c.tipo_cliente_destino) = lower(p_nombre);
                 IF n > 0 THEN o_origen := 'cargo_defecto'; o_empresa := emp.razon_social; o_cantidad := n; RETURN NEXT; END IF;
+                IF to_regclass('compras.concepto_defecto') IS NOT NULL THEN
+                    SELECT count(*) INTO n FROM compras.concepto_defecto c
+                    WHERE c.empresa_id = emp.id AND c.ambito = 'TipoProveedor' AND lower(c.tipo_proveedor_destino) = lower(p_nombre);
+                    IF n > 0 THEN o_origen := 'concepto_compra'; o_empresa := emp.razon_social; o_cantidad := n; RETURN NEXT; END IF;
+                END IF;
                 SELECT count(*) INTO n FROM catalogo.cuenta_articulo c
                 WHERE c.empresa_id = emp.id AND c.uso IN ('Ventas', 'DevolucionVentas') AND lower(c.tipo_tercero) = lower(p_nombre);
                 IF n > 0 THEN o_origen := 'cuenta_venta'; o_empresa := emp.razon_social; o_cantidad := n; RETURN NEXT; END IF;
@@ -211,6 +216,11 @@ public static class ComprobacionUsoSql
                 UPDATE facturacion.cargo_abono_defecto SET tipo_cliente_destino = p_nuevo
                 WHERE empresa_id = emp AND lower(tipo_cliente_destino) = lower(p_anterior);
                 GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
+                IF to_regclass('compras.concepto_defecto') IS NOT NULL THEN
+                    UPDATE compras.concepto_defecto SET tipo_proveedor_destino = p_nuevo
+                    WHERE empresa_id = emp AND lower(tipo_proveedor_destino) = lower(p_anterior);
+                    GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
+                END IF;
                 UPDATE catalogo.cuenta_articulo SET tipo_tercero = p_nuevo
                 WHERE empresa_id = emp AND tipo_tercero <> '' AND lower(tipo_tercero) = lower(p_anterior);
                 GET DIAGNOSTICS n = ROW_COUNT; total := total + n;

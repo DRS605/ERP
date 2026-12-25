@@ -123,6 +123,123 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                     b.ToTable("albaran_compra", "compras");
                 });
 
+            modelBuilder.Entity("AlxorCore.Compras.Dominio.ConceptoPorDefecto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AcreedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("acreedor_id");
+
+                    b.Property<string>("AcreedorNombre")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("acreedor_nombre");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Ambito")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("ambito");
+
+                    b.Property<string>("Base")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("base");
+
+                    b.Property<string>("Calculo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("calculo");
+
+                    b.Property<string>("CodigoIva")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("codigo_iva");
+
+                    b.Property<string>("Concepto")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("concepto");
+
+                    b.Property<string>("ConceptoEnIdiomas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("concepto_idiomas")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("CuentaContable")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("cuenta_contable");
+
+                    b.Property<string>("Destino")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("destino");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<bool>("EnCoste")
+                        .HasColumnType("boolean")
+                        .HasColumnName("en_coste");
+
+                    b.Property<bool>("EsAbono")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_abono");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.Property<Guid?>("ProveedorDestinoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_destino_id");
+
+                    b.Property<string>("Reparto")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reparto");
+
+                    b.Property<string>("TipoProveedorDestino")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("tipo_proveedor_destino");
+
+                    b.Property<decimal>("Valor")
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("valor");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Orden")
+                        .HasDatabaseName("ix_concepto_defecto_empresa");
+
+                    b.ToTable("concepto_defecto", "compras");
+                });
+
             modelBuilder.Entity("AlxorCore.Compras.Dominio.MensajeSalida", b =>
                 {
                     b.Property<Guid>("Id")

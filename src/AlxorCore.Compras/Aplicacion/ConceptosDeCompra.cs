@@ -91,19 +91,27 @@ public sealed class ConceptosDeCompra
 {
     private readonly DetallesDeCargos _detalles;
     private readonly IvaDePedido _iva;
+    private readonly ConceptosDeLaEmpresa _deLaEmpresa;
 
-    public ConceptosDeCompra(DetallesDeCargos detalles, IvaDePedido iva)
+    public ConceptosDeCompra(DetallesDeCargos detalles, IvaDePedido iva, ConceptosDeLaEmpresa deLaEmpresa)
     {
         _detalles = detalles;
         _iva = iva;
+        _deLaEmpresa = deLaEmpresa;
     }
 
     /// <summary>Las líneas y los conceptos con los que ha de quedar un pedido.</summary>
-    /// <param name="pedidos">Null = los que tiene, sin los de las líneas que se quitan.</param>
+    /// <param name="pedidos">Null = los que tiene, sin los de las líneas que se quitan; en un pedido nuevo, los que la empresa añade siempre a ese proveedor.</param>
     /// <param name="actual">El pedido que se cambia. Null si es nuevo.</param>
+    /// <param name="paraGuardar">Sin los que la empresa añade siempre y en este pedido no suman nada.</param>
     internal async Task<Resultado<PedidoConConceptos>> PonerAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<DatosLineaPedidoCompra> lineas, IReadOnlyList<ConceptoCompraComando>? pedidos, MonedaDocumento moneda,
-        PedidoCompra? actual, CancellationToken ct)
+        PedidoCompra? actual, bool paraGuardar, CancellationToken ct)
     {
+        if (actual is null)
+        {
+            pedidos ??= await _deLaEmpresa.DeSiempreAsync(empresaId, proveedor, moneda, ct).ConfigureAwait(false);
+        }
+
         var resueltos = pedidos is null ? Resultado.Ok(LosQueTiene(actual, lineas, moneda)) : await ResolverAsync(empresaId, proveedor, pedidos, lineas, actual, ct).ConfigureAwait(false);
         if (resueltos.EsFallo)
         {
@@ -112,7 +120,19 @@ public sealed class ConceptosDeCompra
 
         var conceptos = EnOrden(resueltos.Valor, lineas);
         var repartidos = ConceptosDePedido.Repartir(lineas, conceptos, actual);
-        return repartidos.EsFallo ? Resultado.Fallo<PedidoConConceptos>(repartidos.Error) : Resultado.Ok(new PedidoConConceptos(repartidos.Valor.Lineas, conceptos, repartidos.Valor.Avisos));
+        if (repartidos.EsFallo)
+        {
+            return Resultado.Fallo<PedidoConConceptos>(repartidos.Error);
+        }
+
+        var avisos = repartidos.Valor.Avisos;
+        if (paraGuardar && ConceptosDePedido.QueNoSuman(conceptos, repartidos.Valor.Lineas) is { Count: > 0 } sobran)
+        {
+            conceptos.RemoveAll(sobran.Contains);
+            repartidos = ConceptosDePedido.Repartir(lineas, conceptos, actual);
+        }
+
+        return repartidos.EsFallo ? Resultado.Fallo<PedidoConConceptos>(repartidos.Error) : Resultado.Ok(new PedidoConConceptos(repartidos.Valor.Lineas, conceptos, avisos));
     }
 
     private static List<DatosConceptoPedido> LosQueTiene(PedidoCompra? actual, IReadOnlyList<DatosLineaPedidoCompra> lineas, MonedaDocumento moneda)
@@ -253,7 +273,7 @@ public sealed class PreverPedidoCompra
             return Resultado.Ok(new PedidoCompraPrevisto([], (d.Conceptos ?? []).Select(SinCalcular).ToList(), 0m, new TotalesPedidoDto(0m, 0m, 0m, 0m, []), []));
         }
 
-        var puestos = await _conceptos.PonerAsync(empresaId, proveedor, lineas.Valor.Lineas, d.Conceptos, moneda.Valor, actual, ct).ConfigureAwait(false);
+        var puestos = await _conceptos.PonerAsync(empresaId, proveedor, lineas.Valor.Lineas, d.Conceptos, moneda.Valor, actual, paraGuardar: false, ct).ConfigureAwait(false);
         if (puestos.EsFallo)
         {
             return No(puestos.Error);

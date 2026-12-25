@@ -37,7 +37,7 @@ export interface TerceroDeTipo {
 
 /** Reglas de contabilización y cargos por defecto de una empresa del grupo que guardan el tipo. */
 export interface UsoTipoFuera {
-  origen: "regla_venta" | "regla_compra" | "cargo_defecto";
+  origen: "regla_venta" | "regla_compra" | "cargo_defecto" | "concepto_compra";
   descripcion: string;
   empresa: string;
   cantidad: number;

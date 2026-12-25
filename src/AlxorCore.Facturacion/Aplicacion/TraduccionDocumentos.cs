@@ -80,8 +80,10 @@ public sealed class TraduccionDocumentos
     }
 
     /// <summary>Para un documento de otro módulo: cómo se llaman en ese idioma sus artículos y sus demás textos, como la forma de pago.</summary>
-    public Task<GlosarioDocumento> GlosarioAsync(Guid empresaId, string? idioma, IEnumerable<Guid?> articulos, IEnumerable<string?> textos, CancellationToken ct = default) =>
-        GlosarioAsync(empresaId, idioma, articulos.Select(a => (a, (KitDeLinea?)null)), textos, ct);
+    /// <param name="conceptos">Los conceptos adicionales de ese módulo, con sus traducciones. Null = los de venta.</param>
+    public Task<GlosarioDocumento> GlosarioAsync(Guid empresaId, string? idioma, IEnumerable<Guid?> articulos, IEnumerable<string?> textos, IEnumerable<(string Nombre, IReadOnlyDictionary<string, string> NombreEnIdiomas)>? conceptos,
+        CancellationToken ct = default) =>
+        GlosarioAsync(empresaId, idioma, articulos.Select(a => (a, (KitDeLinea?)null)), textos, conceptos, ct);
 
     /// <summary>La factura en un idioma: si es el suyo, con los nombres que llevaba al emitirse; si no, con los que hay ahora en el catálogo.</summary>
     public async Task<FacturaDto> EnAsync(Guid empresaId, FacturaDto documento, string? idioma, CancellationToken ct = default)
@@ -111,7 +113,11 @@ public sealed class TraduccionDocumentos
 
     private static List<CargoVentaDto> Cargos(IReadOnlyList<CargoVentaDto> cargos, GlosarioDocumento g) => cargos.Select(c => c with { Concepto = g.Texto(c.Concepto)! }).ToList();
 
-    private async Task<GlosarioDocumento> GlosarioAsync(Guid empresaId, string? idioma, IEnumerable<(Guid? ProductoId, KitDeLinea? Kit)> lineas, IEnumerable<string?> textos, CancellationToken ct)
+    private Task<GlosarioDocumento> GlosarioAsync(Guid empresaId, string? idioma, IEnumerable<(Guid? ProductoId, KitDeLinea? Kit)> lineas, IEnumerable<string?> textos, CancellationToken ct) =>
+        GlosarioAsync(empresaId, idioma, lineas, textos, null, ct);
+
+    private async Task<GlosarioDocumento> GlosarioAsync(Guid empresaId, string? idioma, IEnumerable<(Guid? ProductoId, KitDeLinea? Kit)> lineas, IEnumerable<string?> textos, IEnumerable<(string Nombre, IReadOnlyDictionary<string, string> NombreEnIdiomas)>? conceptos,
+        CancellationToken ct)
     {
         if (Idiomas.Posicion(idioma) == 0)
         {
@@ -131,7 +137,7 @@ public sealed class TraduccionDocumentos
 
         // La forma de pago y los cargos se buscan por su nombre: es lo que guarda el documento.
         var otros = (await _formasPago.ListarAsync(empresaId, incluirInactivas: true, ct).ConfigureAwait(false)).Select(f => (f.Nombre, f.NombreEnIdiomas))
-            .Concat((await _cargos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(c => (Nombre: c.Concepto, NombreEnIdiomas: c.ConceptoEnIdiomas)))
+            .Concat(conceptos ?? (await _cargos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(c => (Nombre: c.Concepto, NombreEnIdiomas: c.ConceptoEnIdiomas)))
             .Where(o => o.NombreEnIdiomas.ContainsKey(idioma!)).ToLookup(o => o.Nombre, o => o.NombreEnIdiomas[idioma!], StringComparer.OrdinalIgnoreCase);
         return new GlosarioDocumento(articulos, textos.OfType<string>().Distinct(StringComparer.Ordinal).Select(t => (Espanol: t, Traducido: Buscar(otros, t)))
             .Where(t => t.Traducido is not null).ToDictionary(t => t.Espanol, t => t.Traducido!, StringComparer.Ordinal));

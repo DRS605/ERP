@@ -69,7 +69,7 @@ public sealed record CrearPedidoComando(string? ProveedorTexto, IReadOnlyList<Li
     /// <summary>Las unidades que se dan por un euro, si se ha acordado. Null = el cambio del día.</summary>
     public decimal? Cambio { get; init; }
 
-    /// <summary>Los conceptos adicionales: portes, envases, descuentos… Null = ninguno.</summary>
+    /// <summary>Los conceptos adicionales: portes, envases, descuentos… Null = los que la empresa añade siempre a ese proveedor; una lista vacía, ninguno.</summary>
     public IReadOnlyList<ConceptoCompraComando>? Conceptos { get; init; }
 
     /// <summary>Queda ya confirmado, o pendiente de aprobación si su importe la requiere.</summary>
@@ -196,7 +196,7 @@ public sealed class CrearPedido
             return No(lineas.Error);
         }
 
-        var conConceptos = await _conceptos.PonerAsync(empresaId, proveedor, lineas.Valor.Lineas, comando.Conceptos, moneda.Valor, null, ct).ConfigureAwait(false);
+        var conConceptos = await _conceptos.PonerAsync(empresaId, proveedor, lineas.Valor.Lineas, comando.Conceptos, moneda.Valor, null, paraGuardar: true, ct).ConfigureAwait(false);
         if (conConceptos.EsFallo)
         {
             return No(conConceptos.Error);
@@ -339,7 +339,7 @@ public sealed class ModificarPedidoCompra
         }
 
         var quedan = lineas is null && d.Conceptos is null && moneda.Valor.MismaDivisa(pedido.Moneda) ? null
-            : await _conceptos.PonerAsync(empresaId, proveedor, lineas?.Valor.Lineas ?? LineasDePedido.EnOtraMoneda(pedido, moneda.Valor), d.Conceptos, moneda.Valor, pedido, ct).ConfigureAwait(false);
+            : await _conceptos.PonerAsync(empresaId, proveedor, lineas?.Valor.Lineas ?? LineasDePedido.EnOtraMoneda(pedido, moneda.Valor), d.Conceptos, moneda.Valor, pedido, paraGuardar: true, ct).ConfigureAwait(false);
         if (quedan is { EsFallo: true })
         {
             return No(quedan.Error);

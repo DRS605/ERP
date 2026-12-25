@@ -156,4 +156,15 @@ public static class ConceptosDePedido
         }).ToList();
         return Resultado.Ok<(IReadOnlyList<DatosLineaPedidoCompra> Lineas, IReadOnlyList<string> Avisos)>((quedan, avisos));
     }
+
+    /// <summary>De los que se añaden, los que la empresa pone siempre y en este pedido no suman nada: porque no lleva mercancía, porque falta lo que pesa…</summary>
+    /// <param name="lineas">Con los conceptos ya repartidos.</param>
+    public static IReadOnlyList<DatosConceptoPedido> QueNoSuman(IReadOnlyList<DatosConceptoPedido> conceptos, IReadOnlyList<DatosLineaPedidoCompra> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(conceptos);
+        ArgumentNullException.ThrowIfNull(lineas);
+        var enLineas = lineas.SelectMany(l => l.Conceptos).Select(c => c.Orden).ToHashSet();
+        var aparte = CalculoCargos.Aparte(conceptos.Select(c => c.Datos).ToList(), lineas.Select(l => l.ParaConceptos()).ToList()).Where(c => c.Importe != 0m).Select(c => c.Orden).ToHashSet();
+        return conceptos.Where((c, i) => c is { Id: null, Datos.PorDefecto: true } && !enLineas.Contains(i + 1) && !aparte.Contains(i + 1)).ToList();
+    }
 }

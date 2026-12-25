@@ -8,7 +8,7 @@ using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Api.Endpoints;
 
-/// <summary>Lo que hay que pagar a cada acreedor por los cargos de los documentos de venta.</summary>
+/// <summary>Lo que hay que pagar a cada acreedor por los conceptos adicionales de las ventas y las compras.</summary>
 public static class EndpointsCargosAcreedor
 {
     public static IEndpointRouteBuilder MapearCargosAcreedor(this IEndpointRouteBuilder rutas)
@@ -17,7 +17,7 @@ public static class EndpointsCargosAcreedor
         var informes = rutas.MapGroup("/informes/cargos-acreedor").WithTags("Informes");
 
         informes.MapGet("", async ([AsParameters] Filtro q, Lector lector, CancellationToken ct) => (await lector.LeerAsync(q, ct).ConfigureAwait(false)).AOk())
-            .WithSummary("Lo que hay que pagar a cada acreedor (transportista, aseguradora, agente…) por los cargos de los documentos de venta entre dos días (el mes en curso): lo facturado, con lo que quitan las rectificativas, y lo entregado sin facturar. En euros y sin IVA.")
+            .WithSummary("Lo que hay que pagar a cada acreedor (transportista, aseguradora, agente…) por los conceptos adicionales de las ventas y las compras entre dos días (el mes en curso): lo facturado, con lo que quitan las rectificativas, lo entregado sin facturar y la mercancía recibida. En euros y sin IVA.")
             .Produces<CargosAcreedorDto>()
             .RequierePermiso(Permisos.InformeLeer);
 
@@ -34,7 +34,7 @@ public static class EndpointsCargosAcreedor
                     ? Results.File(documento.Valor.Contenido, "application/pdf", ImpresoCargosAcreedor.NombreArchivo(datos.Valor, "pdf"))
                     : ResultadosHttp.AProblema(documento.Error);
             })
-            .WithSummary("Impreso de los cargos por acreedor con los mismos filtros.")
+            .WithSummary("Impreso de los conceptos por acreedor con los mismos filtros.")
             .RequierePermiso(Permisos.InformeLeer);
 
         informes.MapGet("/csv", async ([AsParameters] Filtro q, Lector lector, CancellationToken ct) =>
@@ -44,7 +44,7 @@ public static class EndpointsCargosAcreedor
                     ? EndpointsPreciosCompra.Csv(ImpresoCargosAcreedor.Csv(datos.Valor), ImpresoCargosAcreedor.NombreArchivo(datos.Valor, "csv"))
                     : ResultadosHttp.AProblema(datos.Error);
             })
-            .WithSummary("Los cargos por acreedor en CSV, uno por fila.")
+            .WithSummary("Los conceptos por acreedor en CSV, uno por fila.")
             .RequierePermiso(Permisos.DatosExportar);
 
         return rutas;

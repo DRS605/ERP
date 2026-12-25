@@ -34,6 +34,8 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IOrigenGasto, OrigenGastoCompras>();
         servicios.AddScoped<IRepositorioAlbaranes, RepositorioAlbaranes>();
         servicios.AddScoped<IConsultaRecepciones, ConsultaRecepciones>();
+        servicios.AddScoped<IRepositorioConceptosPorDefecto, RepositorioConceptosPorDefecto>();
+        servicios.AddScoped<IConsultaConceptosDeTerceros, ConsultaConceptosDeTerceros>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IComprasPlastico, ComprasPlastico>();
         servicios.AddScoped<IRepositorioSalidaCompras, RepositorioSalidaCompras>();
         servicios.AddScoped<EncolarSalidaCompras>();
@@ -48,6 +50,8 @@ public static class RegistroServicios
         servicios.AddScoped<CabecerasDePedido>();
         servicios.AddScoped<LineasDePedido>();
         servicios.AddScoped<ConceptosDeCompra>();
+        servicios.AddScoped<ConceptosDeLaEmpresa>();
+        servicios.AddScoped<GestionConceptosPorDefecto>();
         servicios.AddScoped<PreverPedidoCompra>();
         servicios.AddScoped<CrearPedido>();
         servicios.AddScoped<ModificarPedidoCompra>();

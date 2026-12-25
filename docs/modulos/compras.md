@@ -168,6 +168,9 @@ Portes, envases, seguro, aranceles, descuento de campaña… de **todo el pedido
   (`pedido.concepto_tardio`); los de línea aparte sin coste, sí, mientras no estén facturados. Al quitar una línea se quitan los suyos.
 - **Provisión por albaranes.** El asiento de la recepción es solo de la mercancía; los conceptos se contabilizan con la factura.
 - Suplidos: en la factura de compra, no en el pedido (`cargo.suplido_compra`).
+- **Automáticos y guardados.** Los que se añaden siempre a todos los proveedores, a un tipo o a uno, y los que se guardan para elegirlos, en **Compras › Conceptos adicionales**
+  ([detalle](conceptos-adicionales.md#en-compras-c2)).
+- **Conceptos por acreedor** (`/informes/cargos-acreedor`): los costes de terceros salen a nombre de quien los factura al recibir la mercancía, junto con los de las ventas.
 - **Impreso.** Salen los que factura el proveedor, bajo su línea o al pie; los de terceros, la cuenta y el coste, no.
 
 `POST /compras/conceptos/calcular` da lo que sumaría un pedido sin guardarlo: precio, coste de cada línea, importe de cada concepto y totales.
@@ -236,6 +239,9 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `POST` | `/compras/pedidos/{id}/recibir` | `compra.gestionar` | Registra un albarán de recepción, con los lotes o números de serie de cada línea; `avisos` dice lo que no ha entrado en el almacén y por qué. **201** |
 | `GET` | `/compras/pedidos/{id}/propuesta-factura` | `compra.leer` | Lo que se registraría al facturar ahora, por tipo de IVA (`sinConceptos`: los que no trae la factura). |
 | `POST` | `/compras/conceptos/calcular` | `compra.leer` | Lo que suman los conceptos adicionales de un pedido sin guardarlo. |
+| `GET` | `/compras/conceptos/proveedor/{id}` | `compra.leer` | Los que la empresa añade siempre a sus pedidos, en la moneda que se indique (`divisa`, `cambio`). Con el id a cero, los de un proveedor sin ficha. |
+| `GET` | `/compras/conceptos/guardados` | `compra.leer` | Los guardados «Solo a petición». |
+| `GET` `POST` `PUT` `DELETE` | `/parametros/conceptos-compra` | `empresa.ajustes` | El maestro. `PUT /{id}/activo` lo activa o lo desactiva. |
 | `POST` | `/compras/pedidos/{id}/facturar` | `compra.gestionar` | Factura lo recibido sin facturar, o el pedido entero si no hay recepciones (genera gasto / asiento). |
 | `POST` | `/compras/pedidos/{id}/cancelar` | `compra.gestionar` | Cancela. |
 

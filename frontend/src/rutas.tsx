@@ -11,6 +11,7 @@ import { ListadoTerceros } from "./pages/ListadoTerceros";
 import { Transportistas } from "./pages/Transportistas";
 import { ZonasReparto } from "./pages/ZonasReparto";
 import { TiposTercero } from "./pages/TiposTercero";
+import { CONCEPTOS_COMPRA } from "./lib/cargosDefecto";
 import { CargosDefecto } from "./pages/CargosDefecto";
 import { EntidadesBancarias } from "./pages/EntidadesBancarias";
 import { Agricultores } from "./pages/Agricultores";
@@ -117,6 +118,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/zonas-reparto/:id?", element: <ZonasReparto /> },
   { path: "/tipos-tercero/:id?", element: <TiposTercero /> },
   { path: "/cargos-abonos/:id?", element: <CargosDefecto /> },
+  { path: "/conceptos-compra/:id?", element: <CargosDefecto key="compra" modulo={CONCEPTOS_COMPRA} /> },
   { path: "/agricultores/:id?", element: <Agricultores /> },
   { path: "/familias/:id?", element: <Familias /> },
   { path: "/productos/:id?", element: <Productos /> },

@@ -877,7 +877,10 @@ def main():
     paso(f"presupuesto {oferta['numeroCompleto']} a Bar La Plaza: avisa del impuesto del plástico que se añadirá en la factura")
     # Pedidos de compra: uno que debía haber llegado, repartido entre el almacén y la tienda, con sus portes y sus palés; otro en dólares a un proveedor de
     # Estados Unidos, enviado y cambiado después, con el flete que factura el transitario; y otro servido en parte, con lo que no va a llegar cerrado.
+    # Los portes de la papelería se añaden solos a sus pedidos, y la descarga con grúa está guardada para elegirla.
     print("Pedidos de compra")
+    llamar("POST", "/parametros/conceptos-compra", {"concepto": "Portes", "valor": 18, "destino": "Aparte", "cuenta": "624", "enCoste": True, "orden": 10, "ambito": "Proveedor", "proveedorDestinoId": proveedores["papeleria"], "conceptoEnIdiomas": {"en": "Shipping"}})
+    llamar("POST", "/parametros/conceptos-compra", {"concepto": "Descarga con grúa", "valor": 85, "destino": "Aparte", "enCoste": True, "orden": 20, "ambito": "AMano"})
     def pedir(datos, via=None, a=None):
         p = llamar("POST", "/compras/pedidos", {"confirmar": True, **datos})
         if via:

@@ -23,7 +23,7 @@ public sealed class DetalleDeCargosEndpointsTests : IClassFixture<FabricaApiPrue
     private sealed record CargoDeLineaDto(string Concepto, string Destino, decimal PorUnidad, AcreedorDeCargoDto? Acreedor);
     private sealed record LineaDto(Guid Id, string Descripcion, decimal Cantidad, decimal? PrecioUnitario, decimal Base, string? CuentaContable, string? AcreedorNombre, bool SinComision, List<CargoDeLineaDto>? Cargos);
     private sealed record DocumentoDto(Guid Id, string NumeroCompleto, decimal BaseImponible, List<LineaDto> Lineas, List<CargoDto>? Cargos);
-    private sealed record CargoAcreedorDto(string Concepto, string Destino, Guid DocumentoId, bool EsAlbaran, string Documento, string Cliente, decimal Importe);
+    private sealed record CargoAcreedorDto(string Concepto, string Destino, Guid DocumentoId, string Origen, string Documento, string Tercero, decimal Importe);
     private sealed record AcreedorDto(Guid AcreedorId, string Acreedor, decimal Total, List<CargoAcreedorDto> Cargos);
     private sealed record InformeDto(decimal Total, List<AcreedorDto> Acreedores);
     private sealed record ComisionesDto(decimal ComisionTotal);
@@ -91,7 +91,7 @@ public sealed class DetalleDeCargosEndpointsTests : IClassFixture<FabricaApiPrue
         var sinFacturar = await InformeAsync(c, "SinFacturar");
         De(sinFacturar, vega).Should().BeEquivalentTo(new[] { ("Transporte", "EnElPrecio", 10m), ("Montaje", "SoloCoste", 5m), ("Portes", "Aparte", 30m) });
         De(sinFacturar, seguros).Should().Equal(("Seguro", "Aparte", 1.1m));
-        sinFacturar.Acreedores.SelectMany(a => a.Cargos).Should().OnlyContain(x => x.EsAlbaran && x.DocumentoId == albaran && x.Cliente == "Frutas del Turia SL");
+        sinFacturar.Acreedores.SelectMany(a => a.Cargos).Should().OnlyContain(x => x.Origen == "Albaran" && x.DocumentoId == albaran && x.Tercero == "Frutas del Turia SL");
         (await InformeAsync(c, "Facturado")).Acreedores.Should().BeEmpty();
 
         var factura = await CrearAsync<DocumentoDto>(c, "/albaranes-venta/facturar", new { AlbaranIds = new[] { albaran } });
@@ -103,7 +103,7 @@ public sealed class DetalleDeCargosEndpointsTests : IClassFixture<FabricaApiPrue
         var facturado = await InformeAsync(c);
         facturado.Total.Should().Be(46.1m);
         facturado.Acreedores.Select(a => (a.Acreedor, a.Total)).Should().Equal(("Seguros Mar", 1.1m), ("Transportes Vega", 45m));
-        facturado.Acreedores[1].Cargos.Should().OnlyContain(x => !x.EsAlbaran && x.DocumentoId == factura.Id && x.Documento == factura.NumeroCompleto);
+        facturado.Acreedores[1].Cargos.Should().OnlyContain(x => x.Origen == "Factura" && x.DocumentoId == factura.Id && x.Documento == factura.NumeroCompleto);
         (await InformeAsync(c, acreedor: seguros)).Acreedores.Should().ContainSingle();
 
         // La comisión, el 5 % de 110 − 10 de transporte, 1,10 de seguro y 5 de gestión: sin los portes.

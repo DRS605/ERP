@@ -775,7 +775,10 @@ Paso "presupuesto $($oferta.numeroCompleto) a Bar La Plaza: avisa del impuesto d
 
 # Pedidos de compra: uno que debia haber llegado, repartido entre el almacen y la tienda, con sus portes y sus pales; otro en dolares a un proveedor de
 # Estados Unidos, enviado y cambiado despues, con el flete que factura el transitario; y otro servido en parte, con lo que no va a llegar cerrado.
+# Los portes de la papeleria se anaden solos a sus pedidos, y la descarga con grua esta guardada para elegirla.
 Write-Host "Pedidos de compra"
+$null = Call POST "/parametros/conceptos-compra" @{ concepto = "Portes"; valor = 18; destino = "Aparte"; cuenta = "624"; enCoste = $true; orden = 10; ambito = "Proveedor"; proveedorDestinoId = $proveedores.papeleria; conceptoEnIdiomas = @{ en = "Shipping" } }
+$null = Call POST "/parametros/conceptos-compra" @{ concepto = "Descarga con grua"; valor = 85; destino = "Aparte"; enCoste = $true; orden = 20; ambito = "AMano" }
 $hoyCompras = (Get-Date).Date
 $enTienda = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorId = $proveedores.papeleria; fecha = $hoyCompras.AddDays(-9).ToString("yyyy-MM-dd"); fechaPrevista = $hoyCompras.AddDays(-2).ToString("yyyy-MM-dd")
     almacenId = $general; referencia = "PRES-0448"; atencionDe = "Rosa Climent"; lineas = @(@{ productoId = $papel; cantidad = 20 }, @{ productoId = $papel; cantidad = 3; almacenId = $tienda })

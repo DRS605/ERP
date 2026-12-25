@@ -21,7 +21,7 @@ public sealed record DatosCategoriaTercero(
 public sealed record TerceroDeTipoDto(Guid Id, string? Codigo, string Nombre, string? NifFiscal, bool Activo, bool EsAcreedor);
 
 /// <summary>Un sitio de otro módulo que guarda el tipo por su nombre, en una empresa del grupo.</summary>
-/// <param name="Origen"><c>regla_venta</c>, <c>regla_compra</c>, <c>cargo_defecto</c>, <c>precio_especial</c>, <c>referencia_articulo</c>…</param>
+/// <param name="Origen"><c>regla_venta</c>, <c>regla_compra</c>, <c>cargo_defecto</c>, <c>concepto_compra</c>, <c>precio_especial</c>, <c>referencia_articulo</c>…</param>
 public sealed record UsoTipoFuera(string Origen, string Empresa, int Cantidad);
 
 /// <summary>Lo mismo, con la descripción para el usuario.</summary>
@@ -153,6 +153,8 @@ public static class UsoTiposTercero
         ("referencia_articulo", false) => "referencias de artículos para ese tipo de cliente",
         ("cargo_defecto", true) => "concepto adicional por defecto de ese tipo de cliente",
         ("cargo_defecto", false) => "conceptos adicionales por defecto de ese tipo de cliente",
+        ("concepto_compra", true) => "concepto adicional por defecto de ese tipo de proveedor",
+        ("concepto_compra", false) => "conceptos adicionales por defecto de ese tipo de proveedor",
         _ => origen,
     };
 
