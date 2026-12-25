@@ -12,6 +12,7 @@ import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasDevolucion } from "../components/LineasDevolucion";
 import { Modal } from "../components/Modal";
 import { TrazaDocumento } from "../components/TrazaDocumento";
+import { OtrosDisenos } from "../components/OtrosDisenos";
 import { api } from "../lib/cliente";
 import {
   cuerpoDevolucion, ESTADOS_DEVOLUCION, faltaEnDevolucion, formularioDeDevolucion, nombreDestino, useDevolvible, useMotivosIncidencia, type DevolucionAbonada, type DevolucionVenta, type FormularioDevolucion, type FuenteDevolvible, type LineaDevolvible,
@@ -114,6 +115,7 @@ function Devolucion({ devolucion: d, onCerrar, onCambio }: { devolucion: Devoluc
             {puede && d.estado !== "Anulada" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
             {nombreDeIdioma(d.idioma) && <button type="button" className="btn small terciario" onClick={() => void imprimir(EN_ESPANOL)}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={() => void imprimir()}>Imprimir</button>
+            <OtrosDisenos tipo="DevolucionVenta" onElegir={(diseno) => void imprimir(`?diseno=${diseno}`)} />
           </>
         }
         pestanas={[

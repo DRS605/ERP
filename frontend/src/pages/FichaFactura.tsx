@@ -15,6 +15,7 @@ import { metodoDeMedio, RegistrarCobro } from "../components/RegistrarCobro";
 import { RegistroFiscal } from "../components/RegistroFiscal";
 import { TotalesFactura } from "../components/TotalesFactura";
 import { TrazaDocumento } from "../components/TrazaDocumento";
+import { OtrosDisenos } from "../components/OtrosDisenos";
 import type { TicketCanjeable } from "../lib/canje";
 import { consultaDocumentos } from "../lib/cartasPorte";
 import { api } from "../lib/cliente";
@@ -153,6 +154,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
             {puede && f.estado !== "Anulada" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
             {nombreDeIdioma(f.idioma) && <button type="button" className="btn small terciario" onClick={() => bajar("pdf", EN_ESPANOL)}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={() => bajar("pdf")}>Imprimir</button>
+            <OtrosDisenos tipo="Factura" onElegir={(diseno) => bajar("pdf", `?diseno=${diseno}`)} />
           </>
         }
         pestanas={[

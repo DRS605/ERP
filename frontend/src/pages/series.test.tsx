@@ -132,13 +132,13 @@ describe("Series y numeración", () => {
     const router = montar("/series/s2");
     await screen.findByLabelText(/^Prefijo/);
     pestana("Asignada a");
-    const quienes = await screen.findByRole("table", { name: "Depositario" });
+    const quienes = await screen.findByRole("table", { name: "Titulares" });
     expect(quienes).toHaveTextContent("ClienteBar Sol");
     expect(screen.getByRole("table", { name: "Asignaciones" })).toHaveTextContent("CajaFeria");
     fireEvent.change(document.getElementById("se_quien")!, { target: { value: "pe" } });
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Pérez/ }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/series/asignaciones", { tipoDocumento: "Factura", ambito: "Cliente", terceroId: "c2", prefijo: "EXP" }));
-    escribir("A un", "Centro");
+    escribir("Ámbito", "Centro");
     fireEvent.change(document.getElementById("se_quien")!, { target: { value: "cc1" } });
     await waitFor(() => expect(put).toHaveBeenCalledWith("/series/asignaciones", { tipoDocumento: "Factura", ambito: "Centro", terceroId: "cc1", prefijo: "EXP" }));
     pulsar("Quitar a Bar Sol");
@@ -176,9 +176,9 @@ describe("Series y numeración", () => {
     expect(screen.queryByRole("button", { name: "Guardar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Dar de baja" })).toBeNull();
     pestana("Asignada a");
-    await screen.findByRole("table", { name: "Depositario" });
+    await screen.findByRole("table", { name: "Titulares" });
     expect(screen.queryByRole("button", { name: /Quitar/ })).toBeNull();
-    expect(screen.queryByText("Asignar a otro")).toBeNull();
+    expect(screen.queryByText("Nueva asignación")).toBeNull();
   });
 });
 

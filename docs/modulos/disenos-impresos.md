@@ -10,7 +10,7 @@ El ticket (80 mm), la carta de porte y el DeCA, los recibos y los listados no us
 `Documentos/Disenos/Diseno.cs`. Se guarda en JSON (`EnJson` / `DeJson`).
 
 - **Hoja**: A4, A5 o carta, vertical u horizontal, márgenes en milímetros, tamaño de letra, color de lo destacado (o el de la empresa) y marca de agua.
-- **Cabecera** y **pie**: franjas que salen en todas las páginas, solo en la primera o solo en las siguientes.
+- **Cabecera** y **pie**: franjas (en la pantalla, «bandas») que salen en todas las páginas, solo en la primera o solo en las siguientes.
 - **Cuerpo**: franjas que siguen a lo largo de las páginas. Una franja puede ir junta, sin partirse entre dos.
 - Cada **franja** tiene hasta 6 columnas, con su ancho en proporción o en milímetros, y cada columna, los elementos uno debajo de otro.
 - Cualquier franja o elemento puede llevar una **condición**: solo sale si se cumple.
@@ -92,6 +92,26 @@ los PDF, y `diseno` en las impresiones de varios. El correo y el portal usan el 
 `SelectorDeDisenos` lo resuelve y lee solo las fichas que nombra el diseño, una vez por petición, para imprimir cientos de documentos sin repetir consultas. Un campo
 personalizado que se ha dado de baja después sale vacío.
 
+### Pantalla
+
+**Ajustes › Diseño de impresos** (`/disenos-impresos`), en tres apartados: los diseños, su asignación y las imágenes. Un diseño se abre a página completa (`DisenadorImpreso`):
+
+- **En el centro, la página** tal como se imprime, dibujada por el servidor con el mismo motor del PDF. Se vuelve a pedir al dejar de cambiar. Cada elemento se selecciona con un clic y se
+  arrastra a otro sitio: encima o debajo de otro, a su lado (una columna nueva) o entre dos franjas. Arriba se elige el documento con el que se ve (uno ficticio o cualquiera de la
+  empresa), el idioma y el tamaño, y debajo salen los errores, con un enlace a su elemento.
+- **A la izquierda**, los elementos y los campos, que se arrastran o se añaden con un clic detrás del seleccionado, y la **estructura**: todas las franjas y columnas, también lo que
+  no sale con ese documento.
+- **A la derecha**, las propiedades del elemento, de su banda o de la página. Cualquier texto admite campos y fórmulas: el botón *fx* abre el editor, con los campos, las funciones y
+  el resultado con el documento de muestra.
+- **Teclado**: Ctrl S guarda, Ctrl Z y Ctrl Y deshacen y rehacen, Ctrl D duplica, Supr quita y Alt con las flechas sube y baja el elemento seleccionado.
+- **Más acciones**: asignación, versiones, traducciones (con la estándar a la vista), guardar con una nota o como otro diseño, exportar, volver al estándar y eliminar.
+
+El diseño de una serie y el de cada cliente se eligen también en su ficha, y «Imprimir con otro diseño», junto a *Imprimir* en los cinco documentos y en las impresiones en bloque,
+usa otro por esa vez. Mientras la empresa no tiene diseños propios, nada de esto aparece.
+
+En el código: `lib/disenosImpresos.ts` (el modelo y todos los cambios, sin pantalla), `lib/historialDiseno.ts` (deshacer), `lib/soltarEnPagina.ts` (dónde cae lo que se arrastra),
+`lib/svgPagina.ts` (el dibujo, sin código ni enlaces de fuera) y `lib/insertarFormula.ts`.
+
 ### API
 
 Bajo `/disenos-impresos`. Ver la lista, las asignaciones e imprimir requiere `factura.leer`; todo lo demás, el permiso `impreso.disenar` («Diseñar impresos»).
@@ -103,7 +123,7 @@ Bajo `/disenos-impresos`. Ver la lista, las asignaciones e imprimir requiere `fa
 | `GET /{id}/exportar` · `POST /importar` | Fichero con sus imágenes (16 MB como máximo) |
 | `GET /asignaciones?clienteId=` · `PUT /asignaciones` | Asignar (`disenoId` null = estándar) o retirar la asignación (`quitar`) |
 | `GET·POST /imagenes` · `GET·PUT·DELETE /imagenes/{id}` | Imágenes |
-| `GET /definicion/{tipo}` | Elementos, campos, tablas, funciones y diseño estándar de un documento |
+| `GET /definicion/{tipo}` | Elementos, campos, tablas, funciones, textos ya traducidos y diseño estándar de un documento |
 | `POST /vista-previa` · `POST /pdf` | Páginas en SVG con el sitio de cada elemento, o el PDF, de un diseño sin guardar, con un documento real o con uno ficticio |
 | `POST /formula` | Resultado de un texto con campos, una fórmula o una condición con los datos de un documento |
 
@@ -120,4 +140,5 @@ quita.
 - `ImpresosTests`: los cinco estándar, todos los campos y todos los elementos impresos, cada reparo del revisor, lo obligatorio de una factura, el diseño que no cabe y los idiomas.
 - `FacturaImpresaLegalTests`: el texto del PDF real.
 - `DisenoImpresoTests` y `SelectorDeDisenosTests`: versiones, asignaciones, imágenes y qué diseño corresponde a cada documento.
+- `disenosImpresos.test.ts` y `disenos-impresos.test.tsx`: los cambios de un diseño, deshacer, soltar en la página, el dibujo, y la pantalla entera.
 - `DisenosImpresosTests`: la API entera, leyendo el PDF que sale: cliente, serie y empresa, correo, varios a la vez, campos personalizados, dos personas guardando, otra empresa y permisos.

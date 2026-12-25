@@ -4,6 +4,7 @@ import { descargarListado } from "../lib/listadoTerceros";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
 import { Enlace } from "./Enlace";
+import { OtrosDisenos } from "./OtrosDisenos";
 
 export interface DocumentoElegido { id: string; numeroCompleto: string; clienteNombre: string }
 interface NoEnviado extends DocumentoElegido { motivo: string }
@@ -11,22 +12,22 @@ interface NoEnviado extends DocumentoElegido { motivo: string }
 /** De cada clase de documento, su ruta en la API y en la pantalla, y cómo se nombra. */
 const CLASES = {
   presupuesto: {
-    api: "/presupuestos", ficha: "/presupuestos", archivo: (n: string) => n, varios: "presupuestos", el: "el presupuesto", uno: "1 presupuesto enviado", muchos: "presupuestos enviados", juntos: "Imprimir en un PDF",
+    tipo: "Presupuesto", api: "/presupuestos", ficha: "/presupuestos", archivo: (n: string) => n, varios: "presupuestos", el: "el presupuesto", uno: "1 presupuesto enviado", muchos: "presupuestos enviados", juntos: "Imprimir en un PDF",
     fallo: "1 no enviado:", cada: "Cada presupuesto se envía a los emails para presupuestos de su cliente.", emails: "emails para presupuestos",
   },
   pedido: {
-    api: "/pedidos-venta", ficha: "/pedidos-venta", archivo: (n: string) => `pedido-${n}`, varios: "pedidos", el: "el pedido", uno: "1 pedido enviado", muchos: "pedidos enviados", juntos: "Imprimir en un PDF",
+    tipo: "PedidoVenta", api: "/pedidos-venta", ficha: "/pedidos-venta", archivo: (n: string) => `pedido-${n}`, varios: "pedidos", el: "el pedido", uno: "1 pedido enviado", muchos: "pedidos enviados", juntos: "Imprimir en un PDF",
     fallo: "1 no enviado:", cada: "Cada pedido se envía a los emails para pedidos de su cliente.", emails: "emails para pedidos",
   },
   factura: {
-    api: "/facturas", ficha: "/facturas", archivo: (n: string) => n, varios: "facturas", el: "la factura", uno: "1 factura enviada", muchos: "facturas enviadas", juntos: "Imprimir en un PDF",
+    tipo: "Factura", api: "/facturas", ficha: "/facturas", archivo: (n: string) => n, varios: "facturas", el: "la factura", uno: "1 factura enviada", muchos: "facturas enviadas", juntos: "Imprimir en un PDF",
     fallo: "1 no enviada:", cada: "Cada factura se envía a los emails para facturas de su cliente.", emails: "emails para facturas",
   },
   albaran: {
-    api: "/albaranes-venta", ficha: "/albaranes", archivo: (n: string) => `albaran-${n}`, varios: "albaranes", el: "el albarán", uno: "1 albarán enviado", muchos: "albaranes enviados", juntos: "Imprimir en un PDF",
+    tipo: "AlbaranVenta", api: "/albaranes-venta", ficha: "/albaranes", archivo: (n: string) => `albaran-${n}`, varios: "albaranes", el: "el albarán", uno: "1 albarán enviado", muchos: "albaranes enviados", juntos: "Imprimir en un PDF",
     fallo: "1 no enviado:", cada: "Cada albarán se envía a los emails para albaranes de su cliente.", emails: "emails para albaranes",
   },
-};
+} as const;
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : "No se ha podido generar.");
 
@@ -46,9 +47,9 @@ export function DocumentosJuntos({ clase, documentos, onEnviados }: { clase: key
     return () => { parar.current = true; };
   }, []);
 
-  async function imprimir() {
+  async function imprimir(diseno?: string) {
     setImprimiendo(true);
-    await descargarListado(`${c.api}/impresion`, `${documentos.length === 1 ? c.archivo(documentos[0].numeroCompleto.replace(/\//g, "-")) : c.varios}.pdf`, { ids: documentos.map((d) => d.id) })
+    await descargarListado(`${c.api}/impresion`, `${documentos.length === 1 ? c.archivo(documentos[0].numeroCompleto.replace(/\//g, "-")) : c.varios}.pdf`, { ids: documentos.map((d) => d.id), ...(diseno && { diseno }) })
       .catch((e: unknown) => toast(mensaje(e), "err"));
     setImprimiendo(false);
   }
@@ -76,6 +77,7 @@ export function DocumentosJuntos({ clase, documentos, onEnviados }: { clase: key
   return (
     <>
       <button type="button" className="btn small secondary" disabled={imprimiendo || documentos.length === 0} onClick={() => void imprimir()}>{imprimiendo ? "Preparando el PDF…" : documentos.length > 1 ? c.juntos : "Imprimir"}</button>
+      {documentos.length > 0 && <OtrosDisenos tipo={c.tipo} onElegir={(diseno) => void imprimir(diseno)} />}
       {enviando === null
         ? <button type="button" className="btn small secondary" disabled={documentos.length === 0} onClick={() => setPreguntando(true)}>Enviar por correo</button>
         : <span role="status">Enviando {enviando + 1} de {documentos.length}… <button type="button" className="btn small terciario" onClick={() => { parar.current = true; }}>Parar</button></span>}

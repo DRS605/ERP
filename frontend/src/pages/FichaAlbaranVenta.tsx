@@ -16,6 +16,7 @@ import { ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
 import { TrazaDocumento } from "../components/TrazaDocumento";
+import { OtrosDisenos } from "../components/OtrosDisenos";
 import { abierto, conAlgoFacturado, cuerpoAlbaran, ESTADOS_ALBARAN, facturable, formularioDeAlbaran, type AlbaranVenta, type FormularioAlbaran, type LineaAlbaran } from "../lib/albaranesVenta";
 import { cargosGuardados, useCargosDocumento } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
@@ -231,6 +232,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
             <button type="button" className="btn small terciario" onClick={() => void imprimir(!conPrecios)}>{conPrecios ? "Imprimir sin precios" : "Imprimir con precios"}</button>
             {nombreDeIdioma(a.idioma) && <button type="button" className="btn small terciario" onClick={() => void imprimir(conPrecios, EN_ESPANOL.replace("?", "&"))}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={() => void imprimir(conPrecios)}>Imprimir</button>
+            <OtrosDisenos tipo="AlbaranVenta" onElegir={(diseno) => void imprimir(conPrecios, `&diseno=${diseno}`)} />
           </>
         }
         pestanas={[

@@ -45,6 +45,10 @@ public sealed class TextosImpreso
     /// <summary>El texto en este idioma. Null si no está en las tablas.</summary>
     public string? Buscar(string espanol) => Textos.TryGetValue(espanol, out var fila) ? fila[_posicion] : null;
 
+    /// <summary>Los textos fijos ya traducidos, por su texto en español y por idioma. Sin los que llevan datos dentro.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Traducidos { get; } = Textos.Where(t => !t.Key.Contains("{0}", StringComparison.Ordinal))
+        .ToDictionary(t => t.Key, t => (IReadOnlyDictionary<string, string>)Enumerable.Range(1, t.Value.Length - 1).ToDictionary(i => Idiomas.Disponibles[i].Codigo, i => t.Value[i]));
+
     /// <summary>Con qué se separan los decimales y los miles.</summary>
     public NumberFormatInfo Formato => _formato;
 

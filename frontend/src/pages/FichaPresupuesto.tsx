@@ -13,6 +13,7 @@ import { EnviarDocumento } from "../components/EnviarDocumento";
 import { facturasEmitidas } from "../components/FacturarAlbaranes";
 import { Campo, Ficha, type Pestana } from "../components/Ficha";
 import { TrazaDocumento } from "../components/TrazaDocumento";
+import { OtrosDisenos } from "../components/OtrosDisenos";
 import { cargosGuardados } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
@@ -196,6 +197,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
             {(!edita && p.estado !== "Sustituido") && <button type="button" className="btn small terciario" onClick={avisando(alDia("enviar"))}>Enviar</button>}
             {nombreDeIdioma(p.idioma) && <button type="button" className="btn small terciario" onClick={avisando(() => imprimir(EN_ESPANOL))}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
+            <OtrosDisenos tipo="Presupuesto" onElegir={(diseno) => avisando(() => imprimir(`?diseno=${diseno}`))()} />
             {edita && <button type="button" className="btn small secondary" onClick={avisando(alDia("aceptar"))}>Aceptar</button>}
             {puede && falta && ir && <button type="button" className="btn small secondary" onClick={otraForma.onHacer}>{otraForma.texto}</button>}
           </>

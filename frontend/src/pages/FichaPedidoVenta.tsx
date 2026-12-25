@@ -14,6 +14,7 @@ import { ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
 import { TrazaDocumento } from "../components/TrazaDocumento";
+import { OtrosDisenos } from "../components/OtrosDisenos";
 import { cargosGuardados, useCargosDocumento } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
@@ -174,6 +175,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
             {p.estado !== "Cancelado" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
             {nombreDeIdioma(p.idioma) && <button type="button" className="btn small terciario" onClick={avisando(() => imprimir(EN_ESPANOL))}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
+            <OtrosDisenos tipo="PedidoVenta" onElegir={(diseno) => avisando(() => imprimir(`?diseno=${diseno}`))()} />
             {edita && p.hayQueFacturar && principal?.texto !== "Facturar" && <button type="button" className="btn small secondary" onClick={avisando(facturar)}>{entregado ? "Facturar entregas" : "Facturar"}</button>}
           </>
         }

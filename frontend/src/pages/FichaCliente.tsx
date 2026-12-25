@@ -13,6 +13,7 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
+import { SeccionDisenosCliente, useDisenosAsignados } from "../components/DisenosAsignados";
 import { CamposConcurso, concursoEscrito, cuerpoConcurso, revisarConcurso, type ConcursoEscrito } from "../components/ConcursoCliente";
 import { FacturadosAEl, SeFacturaA, useFacturadosA } from "../components/SeFacturaA";
 import { PreciosEspeciales } from "../components/PreciosEspeciales";
@@ -269,6 +270,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
   const facturados = useFacturadosA(editando?.id);
   const bloqueos = useBloqueos(editando?.sujetoId);
   const condiciones = useCondicionesEmpresa("cliente", editando?.id, bancos.filas);
+  const impresos = useDisenosAsignados("Cliente", editando?.id);
   const [especiales, setEspeciales] = useState(0);
   const [referencias, setReferencias] = useState(0);
   const puedeVerPrecios = sesion.tienePermiso("producto.leer");
@@ -355,6 +357,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
         [() => subcuenta.guardar(idCliente, form.nombre.trim(), editando?.nombre), "fiscal", "su subcuenta contable"],
         [() => adicionales.guardar(idCliente), "adicionales", "sus datos adicionales"],
         [() => condiciones.guardar(idCliente), "empresa", "sus condiciones en esta empresa"],
+        [() => impresos.guardar(idCliente), "empresa", "el diseño de sus impresos"],
       ] as const) {
         try {
           await paso();
@@ -695,15 +698,18 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
       id: "empresa",
       titulo: "Empresa",
       contenido: (
-        <PestanaCondicionesEmpresa
-          estado={condiciones}
-          prefijo="c"
-          formasPago={maestros.formasPago}
-          formaFichaId={form.formaPagoDefectoId}
-          cuentasSujeto={bancos.filas}
-          tarifas={maestros.tarifas}
-          tarifaFichaId={form.tarifaId}
-        />
+        <>
+          <PestanaCondicionesEmpresa
+            estado={condiciones}
+            prefijo="c"
+            formasPago={maestros.formasPago}
+            formaFichaId={form.formaPagoDefectoId}
+            cuentasSujeto={bancos.filas}
+            tarifas={maestros.tarifas}
+            tarifaFichaId={form.tarifaId}
+          />
+          <SeccionDisenosCliente estado={impresos} prefijo="c_emp" />
+        </>
       ),
     },
     ...(adicionales.campos.length > 0

@@ -8,7 +8,7 @@ namespace AlxorCore.Documentos.Disenos;
 /// <summary>Con qué se diseña un documento: lo que admite, sus datos y el diseño del que se parte.</summary>
 /// <param name="Tablas">Las que tiene el documento: «Linea», «Impuesto»…</param>
 public sealed record DefinicionImpreso(TipoImpreso Tipo, IReadOnlyList<TipoElemento> Elementos, IReadOnlyList<CampoImpreso> Campos, IReadOnlyList<string> Tablas, IReadOnlyList<FuncionFormula> Funciones,
-    Diseno Estandar);
+    Diseno Estandar, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Textos);
 
 /// <summary>Con qué documento se ve un diseño. Sin decir ninguno, con uno de datos ficticios.</summary>
 /// <param name="Idioma">Null = el del documento.</param>
@@ -28,7 +28,7 @@ public sealed class VistaPreviaDeDisenos(IMotorImpresos motor, ICamposPropios ca
     public async Task<DefinicionImpreso> DefinirAsync(Guid empresaId, TipoImpreso tipo, CancellationToken ct = default)
     {
         var datos = motor.Campos(tipo, await campos.ListarAsync(empresaId, ct).ConfigureAwait(false));
-        return new DefinicionImpreso(tipo, motor.Elementos(tipo), datos, datos.Select(c => c.Campo.Fila).OfType<string>().Distinct().ToList(), Funciones.Fichas, motor.Estandar(tipo));
+        return new DefinicionImpreso(tipo, motor.Elementos(tipo), datos, datos.Select(c => c.Campo.Fila).OfType<string>().Distinct().ToList(), Funciones.Fichas, motor.Estandar(tipo), TextosImpreso.Traducidos);
     }
 
     /// <summary>Las primeras páginas, con el sitio de cada elemento, y lo que hay que corregir.</summary>

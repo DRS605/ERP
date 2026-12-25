@@ -163,7 +163,9 @@ public sealed class DisenosImpresosTests : IClassFixture<FabricaApiPruebas>
         (await c.PutAsJsonAsync($"/personalizacion/valores/cliente/{cliente}", new { Valores = new Dictionary<string, string?> { ["num_socio"] = "1204" } })).IsSuccessStatusCode.Should().BeTrue();
         (await c.PutAsJsonAsync($"/personalizacion/valores/factura/{factura}", new { Valores = new Dictionary<string, string?> { ["obra"] = "Nave 3" } })).IsSuccessStatusCode.Should().BeTrue();
 
-        (await LeerAsync(c, "/disenos-impresos/definicion/Factura")).GetProperty("campos").EnumerateArray().Select(x => x.GetProperty("campo").GetProperty("clave").GetString())
+        var definicion = await LeerAsync(c, "/disenos-impresos/definicion/Factura");
+        definicion.GetProperty("textos").GetProperty("Forma de pago").GetProperty("en").GetString().Should().Be("Payment terms");
+        definicion.GetProperty("campos").EnumerateArray().Select(x => x.GetProperty("campo").GetProperty("clave").GetString())
             .Should().Contain(["Cliente.Campo.num_socio", "Campo.obra"]);
         var diseno = Id(await AltaAsync(c, "Con campos", "Socio {Cliente.Campo.num_socio + 1}, obra {Campo.obra}, {CONTAR(Linea.Cantidad > 0)} línea"));
         (await PdfAsync(c, $"/facturas/{factura}/pdf?diseno={diseno}")).Should().Contain(Compactar("Socio 1.205, obra Nave 3, 1 línea"));

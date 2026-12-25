@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Confirmacion } from "../components/BajaTercero";
 import { Buscador } from "../components/Buscador";
 import { BuscadorCliente } from "../components/BuscadorCliente";
+import { CampoDisenoSerie, useDisenosAsignados } from "../components/DisenosAsignados";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { Modal } from "../components/Modal";
@@ -50,6 +51,7 @@ export function FichaSerie({ serie, pestana, onCerrar, onGuardado, onCambio }: P
     api.get<FichaDeSerie>(`/series/${id}`).then((f) => { if (f?.serie) { setLeida(f); setActual(f.serie); } }).catch((e: Error) => toast(e.message, "err"));
   }, [id, toast]);
   useEffect(leer, [leer]);
+  const impresos = useDisenosAsignados("Serie", id);
 
   const numero = Number(form.primero) || 1;
   const proximo = actual && ((actual.documentos > 0) || (form.primero === formulario(actual, anio).primero && form.prefijo === actual.prefijo && form.tipo === actual.tipoDocumento)) ? actual.siguiente : numeroDeSerie(form.tipo, form.prefijo.trim(), anio, numero);
@@ -66,6 +68,13 @@ export function FichaSerie({ serie, pestana, onCerrar, onGuardado, onCambio }: P
       else await api.post("/series", datos);
     } catch (e) {
       throw new ErrorFicha(e instanceof Error ? e.message : "No se ha podido guardar.", "datos");
+    }
+    if (actual) {
+      try {
+        await impresos.guardar(actual.id);
+      } catch (e) {
+        throw new ErrorFicha(e instanceof Error ? e.message : "No se ha podido guardar el diseño de impreso.", "datos");
+      }
     }
     onGuardado(actual ? "Serie guardada." : `Serie ${datos.prefijo || nombreDeDocumentos(form.tipo).toLowerCase()} creada.`);
   }
@@ -90,6 +99,7 @@ export function FichaSerie({ serie, pestana, onCerrar, onGuardado, onCambio }: P
         <Campo etiqueta="Prefijo" id="se_prefijo" ancho={1} obligatorio={!SIN_PREFIJO.includes(form.tipo)}><input id="se_prefijo" className="mono" maxLength={10} disabled={actual?.numerada} value={form.prefijo} onChange={(e) => set("prefijo", e.target.value.toUpperCase())} /></Campo>
         <Campo etiqueta={`Primer número de ${anio}`} id="se_primero"><input id="se_primero" type="number" min={1} step={1} className="num" value={form.primero} onChange={(e) => set("primero", e.target.value)} /></Campo>
         <Campo etiqueta="Nombre" id="se_nombre" ancho={4}><input id="se_nombre" maxLength={80} value={form.nombre} onChange={(e) => set("nombre", e.target.value)} /></Campo>
+        {actual && <CampoDisenoSerie estado={impresos} documento={actual.tipoDocumento} id="se_diseno" />}
         <fieldset className="campo ancho-6 grupo-casillas como-numera">
           <label className="casilla"><input type="checkbox" checked={form.general} disabled={actual?.general || actual?.activa === false} onChange={(e) => set("general", e.target.checked)} />Serie general, para documentos sin serie asignada</label>
           <label className="casilla"><input type="checkbox" checked={form.reinicia} onChange={(e) => set("reinicia", e.target.checked)} />Reinicio anual</label>
@@ -238,12 +248,12 @@ function QuienLaUsa({ serie, ficha, gestiona, onCambio, onPasar }: { serie: Seri
     <>
       {serie.general && <p className="nota-campo" role="note">Serie general, para documentos sin serie asignada.</p>}
       {asignadas.length > 0 && (
-        <table className="tabla-ficha" aria-label="Depositario">
-          <thead><tr><th>Usuario</th><th>Nombre</th><th aria-label="Acciones" /></tr></thead>
+        <table className="tabla-ficha" aria-label="Titulares">
+          <thead><tr><th>Ámbito</th><th>Titular</th><th aria-label="Acciones" /></tr></thead>
           <tbody>
             {asignadas.map((a) => (
               <tr key={a.id}>
-                <td data-titulo="Usuario">{NOMBRE_AMBITO[a.ambito]}</td><td data-titulo="Nombre">{nombreDe(a)}</td>
+                <td data-titulo="Ámbito">{NOMBRE_AMBITO[a.ambito]}</td><td data-titulo="Titular">{nombreDe(a)}</td>
                 <td className="acciones-fila">{gestiona && <button type="button" className="btn small ghost" aria-label={`Quitar a ${a.nombre ?? "tercero eliminado"}`} onClick={() => void hacer(() => api.del(`/series/asignaciones/${a.id}`), `${a.nombre ?? "La asignación"} vuelve a la serie general.`)}>Quitar</button>}</td>
               </tr>
             ))}
@@ -259,10 +269,10 @@ function QuienLaUsa({ serie, ficha, gestiona, onCambio, onPasar }: { serie: Seri
       {asignadas.length + usos.length === 0 && !serie.general && <p className="vacio-ficha">Sin asignaciones{serie.seElige ? ": solo disponible por selección en el documento." : "."}</p>}
       {gestiona && serie.activa && elegido && (
         <>
-          <h3 className="seccion-ficha">Asignar a otro</h3>
+          <h3 className="seccion-ficha">Nueva asignación</h3>
           <div className="rejilla">
             {ambitos.length > 1 && (
-              <Campo etiqueta="A un" id="se_ambito"><select id="se_ambito" value={elegido} onChange={(e) => setAmbito(e.target.value as AmbitoSerie)}>{ambitos.map((a) => <option key={a} value={a}>{NOMBRE_AMBITO[a]}</option>)}</select></Campo>
+              <Campo etiqueta="Ámbito" id="se_ambito"><select id="se_ambito" value={elegido} onChange={(e) => setAmbito(e.target.value as AmbitoSerie)}>{ambitos.map((a) => <option key={a} value={a}>{NOMBRE_AMBITO[a]}</option>)}</select></Campo>
             )}
             <Campo etiqueta={NOMBRE_AMBITO[elegido]} id="se_quien" ancho={4}>
               {elegido === "Cliente" ? <BuscadorCliente key={asignadas.length} id="se_quien" onElegir={(c) => void poner(c.id, c.nombre)} />
