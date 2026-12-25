@@ -1,0 +1,81 @@
+{
+  "clienteId": "00000000-0000-0000-0000-000000000001",
+  "clienteNombre": "Distribuciones Ejemplo SL",
+  "divisa": "EUR",
+  "cambio": 1,
+  "cambioPactado": false,
+  "id": "00000000-0000-0000-0000-000000000069",
+  "numeroCompleto": "DV2026/00001",
+  "fecha": "2026-03-16",
+  "fechaRecepcion": "2026-03-17",
+  "estado": "PorAbonar",
+  "motivoNombre": "Error en el pedido",
+  "esDeEnvases": false,
+  "esFalta": false,
+  "referencia": "DEV-33",
+  "almacenNombre": "Almacén central",
+  "transportistaNombre": "Transportes Ejemplo SL",
+  "matricula": "1234 BCD",
+  "bultos": 3,
+  "observaciones": "Entrega en horario de mañana, de 8:00 a 13:00.",
+  "base": 112.9,
+  "lineas": [
+    {
+      "id": "00000000-0000-0000-0000-00000000003d",
+      "productoId": "00000000-0000-0000-0000-00000000001f",
+      "descripcion": "Aceite de oliva virgen extra, garrafa de 5 litros",
+      "cantidad": 2,
+      "destino": "Almacen",
+      "lote": "L-2601",
+      "precioUnitario": 31.5,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA4",
+      "base": 63.0,
+      "referenciaCliente": "REF-1041",
+      "albaranId": "00000000-0000-0000-0000-000000000067",
+      "albaranNumero": "AV2026/00001",
+      "albaranFecha": "2026-03-10"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000003e",
+      "productoId": "00000000-0000-0000-0000-000000000021",
+      "descripcion": "Lote de degustación",
+      "cantidad": 1,
+      "destino": "Revision",
+      "precioUnitario": 49.9,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA21",
+      "base": 49.9,
+      "kit": {
+        "desglosar": true,
+        "componentes": [
+          {
+            "productoId": "00000000-0000-0000-0000-000000000015",
+            "descripcion": "Aceite de oliva virgen extra, botella de 500 ml",
+            "cantidad": 2,
+            "unidad": "ud"
+          },
+          {
+            "productoId": "00000000-0000-0000-0000-000000000016",
+            "descripcion": "Vino tinto crianza 75 cl",
+            "cantidad": 1,
+            "unidad": "ud"
+          }
+        ]
+      },
+      "motivoNombre": "Mercancía dañada",
+      "albaranId": "00000000-0000-0000-0000-000000000067",
+      "albaranNumero": "AV2026/00001",
+      "albaranFecha": "2026-03-10"
+    }
+  ],
+  "albaranes": [
+    {
+      "id": "00000000-0000-0000-0000-000000000067",
+      "numero": "AV2026/00001",
+      "estado": "Facturado"
+    }
+  ],
+  "facturas": [],
+  "abonos": []
+}

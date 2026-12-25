@@ -1,4 +1,6 @@
 using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Documentos.Disenos;
+using AlxorCore.Documentos.Infraestructura.Impresos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -16,6 +18,8 @@ public static class RegistroServicios
         // Licencia Community de QuestPDF (gratuita para facturación de pequeño volumen).
         QuestPDF.Settings.License = LicenseType.Community;
 
+        servicios.AddScoped<ImpresorDeVenta>();
+        servicios.AddScoped<IMotorImpresos, MotorImpresos>();
         servicios.AddScoped<IGeneradorPdfFactura, GeneradorPdfFacturaQuestPdf>();
         servicios.AddScoped<IGeneradorPdfPresupuesto, GeneradorPdfPresupuestoQuestPdf>();
         servicios.AddScoped<IGeneradorPdfCartaPorte, GeneradorPdfCartaPorteQuestPdf>();

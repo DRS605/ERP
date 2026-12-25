@@ -1,4 +1,6 @@
 using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Documentos.Disenos;
+using AlxorCore.Documentos.Infraestructura.Impresos;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
@@ -12,13 +14,13 @@ using QuestPDF.Infrastructure;
 namespace AlxorCore.Documentos.Infraestructura;
 
 /// <summary>Genera el PDF de una factura con QuestPDF: en A4, o en rollo de 80 mm si es un ticket.</summary>
-internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
+internal sealed partial class GeneradorPdfFacturaQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfFactura
 {
-    public byte[] Generar(FacturaDto factura, EmpresaDto emisor, bool enRollo = false)
+    public byte[] Generar(FacturaDto factura, EmpresaDto emisor, bool enRollo = false, AjusteImpreso? ajuste = null)
     {
         ArgumentNullException.ThrowIfNull(factura);
         ArgumentNullException.ThrowIfNull(emisor);
-        return (enRollo && ContenidoLegalFactura.CabeEnRollo(factura) ? Rollo(factura, emisor) : Documento(factura, emisor)).GeneratePdf();
+        return EsTicket(factura) || (enRollo && ContenidoLegalFactura.CabeEnRollo(factura)) ? Rollo(factura, emisor).GeneratePdf() : impresor.Pdf([(VistasDeVenta.De(factura, emisor, ajuste), ajuste)]);
     }
 
     public string EnRollo(FacturaDto factura, EmpresaDto emisor)
@@ -35,18 +37,21 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
     [System.Text.RegularExpressions.GeneratedRegex("width=\"([0-9.]+)\" height=\"([0-9.]+)\"")]
     private static partial System.Text.RegularExpressions.Regex MedidasDelDibujo();
 
-    public byte[] GenerarVarias(IReadOnlyList<FacturaDto> facturas, EmpresaDto emisor)
+    public byte[] GenerarVarias(IReadOnlyList<FacturaDto> facturas, EmpresaDto emisor, IReadOnlyDictionary<Guid, AjusteImpreso>? ajustes = null)
     {
         ArgumentNullException.ThrowIfNull(facturas);
         ArgumentNullException.ThrowIfNull(emisor);
-        return Document.Merge(facturas.Select(f => Documento(f, emisor))).UseOriginalPageNumbers().GeneratePdf();
+        if (!facturas.Any(EsTicket))
+        {
+            return impresor.Pdf(facturas.Select(f => (VistasDeVenta.De(f, emisor, ajustes?.GetValueOrDefault(f.Id)), ajustes?.GetValueOrDefault(f.Id))).ToList());
+        }
+
+        // Los tickets van en su papel, entre las demás.
+        return Document.Merge(facturas.Select(f => EsTicket(f) ? Rollo(f, emisor) : impresor.Dibujar(VistasDeVenta.De(f, emisor, ajustes?.GetValueOrDefault(f.Id)), ajustes?.GetValueOrDefault(f.Id))))
+            .UseOriginalPageNumbers().GeneratePdf();
     }
 
-    // Un ticket (factura simplificada) se imprime en formato rollo de 80 mm; el resto en A4.
-    private static Document Documento(FacturaDto factura, EmpresaDto emisor) =>
-        string.Equals(factura.Tipo, "Simplificada", StringComparison.OrdinalIgnoreCase)
-            ? Rollo(factura, emisor)
-            : FacturaA4(factura, emisor);
+    private static bool EsTicket(FacturaDto factura) => string.Equals(factura.Tipo, "Simplificada", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Genera el PNG del QR de cotejo de la AEAT, o null si la factura aún no tiene registro (huella) o si la
@@ -69,224 +74,13 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         return new PngByteQRCode(datos).GetGraphic(12, drawQuietZones: false);
     }
 
-    private static Document FacturaA4(FacturaDto enEuros, EmpresaDto emisor)
-    {
-        // El cliente la ve en su moneda; el QR y el registro que comprueba la AEAT van en euros.
-        var factura = enEuros.EnSuMoneda();
-        var t = TextosImpreso.De(factura.Idioma);
-        var color = PlantillaImpreso.ColorMarca(emisor);
-        var hayDescuentos = ContenidoLegalFactura.HayDescuentos(factura);
-        var impuesto = t[ContenidoLegalFactura.NombreImpuesto(factura)];
-
-        var quienVende = ContenidoLegalFactura.EsDeLaUnionSinIva(factura) && IdentificacionDocumento.De(emisor.Nif) is { Tipo: TipoIdentificacion.Nif } nif
-            ? emisor with { Nif = "ES" + nif.Numero } : emisor;
-
-        return Document.Create(contenedor => contenedor.Page(pagina =>
-        {
-            PlantillaImpreso.Hoja(pagina);
-            var titulo = new TituloImpreso(t[ContenidoLegalFactura.Titulo(factura)], factura.NumeroCompleto, t.Dia(factura.FechaEmision))
-            {
-                Anulado = ContenidoLegalFactura.EsAnulada(factura) ? t["Anulada"] : null,
-            };
-            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, quienVende, color, titulo, QrDeCotejo(enEuros, emisor), t));
-
-            pagina.Content().PaddingTop(16).Column(col =>
-            {
-                col.Spacing(14);
-
-                // Destinatario: nombre, NIF y domicilio (art. 6.1 d y e del RD 1619/2012).
-                PlantillaImpreso.EscribirCliente(col, t, new DestinatarioImpreso(factura.ClienteNombre, factura.ClienteNif, ContenidoLegalFactura.DomicilioDestinatario(factura)), factura.DireccionEnvio, recibe: factura.EntregadoA);
-
-                PlantillaImpreso.EscribirDatos(col, color,
-                [
-                    (t["Fecha de la operación"], ContenidoLegalFactura.FechaOperacionDistinta(factura) ? t.Dia(factura.FechaOperacion) : null),
-                    (t["Periodo facturado"], factura is { PeriodoDesde: { } desde, PeriodoHasta: { } hasta } ? TextoPeriodico.EnPalabras(new Periodo(desde, hasta), factura.Idioma) : null),
-                    (t["Vencimiento"], factura.Total < 0m || factura.EsCanje || factura.Vencimientos is { Count: > 1 } ? null : t.Dia(factura.FechaVencimiento)),
-                    (t["Forma de pago"], factura.Total < 0m ? null : factura.FormaPagoNombre),
-                    (t["Pronto pago"], factura.DescuentoProntoPago > 0m ? t.Porcentaje(factura.DescuentoProntoPago) : null),
-                    (t["Su referencia"], factura.Referencia),
-                    (t["Devolución"], factura.DevolucionVentaNumero),
-                    (t["Comercial"], factura.ComercialNombre),
-                    (t["Almacén"], factura.AlmacenNombre),
-                    (t["Transportista"], factura.TransportistaNombre),
-                    (t["Incoterm"], factura.Incoterm),
-                    (t["Portes"], PlantillaImpreso.EscribirPortes(t, factura.Portes)),
-                    (t["Moneda"], t.Moneda(factura.Divisa)),
-                ]);
-
-                // La que se hace a cambio de tickets, cuáles son: es lo que dice que no es otra venta.
-                if (ContenidoLegalFactura.TicketsSustituidos(factura, t.Dia) is { } tickets)
-                {
-                    PlantillaImpreso.EscribirAviso(col, PlantillaImpreso.Tinta, aviso =>
-                        aviso.Span(t.Con(factura.Canjeados.Count == 1 ? "Emitida en sustitución de la factura simplificada {0}" : "Emitida en sustitución de las facturas simplificadas {0}", tickets)));
-                }
-
-                // Rectificativa: su condición, la factura que rectifica, la causa y el importe de la rectificación (art. 15 del RD 1619/2012).
-                if (ContenidoLegalFactura.EsRectificativa(factura))
-                {
-                    PlantillaImpreso.EscribirAviso(col, PlantillaImpreso.Tinta, aviso =>
-                    {
-                        var porDiferencias = factura.Rectificacion?.Metodo == MetodoRectificacion.Diferencias;
-                        if (factura.Rectificacion is { Facturas.Count: > 1 } varias)
-                        {
-                            // Hay que decir cuáles son todas (art. 15.4), y así se sabe cuánto le toca a cada una.
-                            aviso.Line(t["Rectifica a las facturas:"]).SemiBold();
-                            foreach (var f in varias.Facturas)
-                            {
-                                aviso.Line(t.Con("Factura {0} de {1}: {2}", f.Numero, t.Dia(f.Fecha), t.Importe((f.CambiaEnDivisa ?? f.Cambia ?? ImportesFactura.Cero).Total, factura.Divisa)));
-                            }
-                        }
-                        else
-                        {
-                            aviso.Line(string.IsNullOrWhiteSpace(factura.RectificaNumero) ? t["Rectifica a una factura anterior"]
-                                : factura.RectificaFecha is { } dia ? t.Con("Rectifica a la factura {0} de {1}", factura.RectificaNumero, t.Dia(dia))
-                                : t.Con("Rectifica a la factura {0}", factura.RectificaNumero)).SemiBold();
-                        }
-
-                        if (ContenidoLegalFactura.MotivoRectificacion(factura, causa => t[causa]) is { } motivo)
-                        {
-                            aviso.Line(t.Con("Motivo: {0}", motivo));
-                        }
-
-                        // Por diferencias, el importe de la rectificación es el de la propia factura.
-                        if (!porDiferencias && factura.Rectificacion is { } r)
-                        {
-                            aviso.Line(t.Con("Importe de la rectificación: {0}", ImporteRectificacion(t, impuesto, r.Importe, factura)));
-                        }
-
-                        // El total resta la base entera, pero lo único que cambia de lo que debe es el impuesto.
-                        if (ContenidoLegalFactura.ImpuestoDeImpago(factura) is { } suyo)
-                        {
-                            aviso.Line(t.Con(suyo < 0m ? "El importe pendiente se reduce solo en el impuesto: {0}" : "A pagar con esta factura: {0}", t.Importe(Math.Abs(suyo), factura.Divisa))).SemiBold();
-                        }
-
-                        aviso.Span(t[ContenidoLegalFactura.ModalidadRectificacion(factura)!]).FontSize(8.5f);
-                    });
-                }
-
-                if (ContenidoLegalFactura.EsAnulada(factura) && !string.IsNullOrWhiteSpace(factura.MotivoAnulacion))
-                {
-                    PlantillaImpreso.EscribirAviso(col, PlantillaImpreso.Rojo, aviso => aviso.Span(t.Con("Motivo de la anulación: {0}", factura.MotivoAnulacion)).FontColor(PlantillaImpreso.Rojo));
-                }
-
-                // Lo entregado, debajo de su albarán y de su pedido, y los conceptos de una línea con ella; los de toda la factura y el impuesto de los envases, que no son de ninguno, aparte.
-                var suyas = factura.Lineas.Select(l => l.Id).ToHashSet();
-                var conceptos = factura.Lineas.ToLookup(l => l.CargoDeLineaId is { } linea && suyas.Contains(linea) ? linea : (Guid?)null);
-                LineaImpresa Linea(LineaFacturaDto l) => new(
-                    c => PlantillaImpreso.EscribirDescripcion(c, t, l.Descripcion, l.ReferenciaCliente, l.Kit, l.Cantidad),
-                    [
-                        // Los kilos de plástico se declaran con tres decimales.
-                        t.Cantidad(l.Cantidad),
-                        t.Precio(l.PrecioUnitario),
-                        .. hayDescuentos ? [PlantillaImpreso.Descuento(t, l.PorcentajeDescuento)] : Array.Empty<string>(),
-                        t.Porcentaje(l.PorcentajeIva),
-                        t.Numero(l.Base),
-                    ],
-                    PlantillaImpreso.Origen(t, l, factura.EntregadoA is null));
-                LineasImpreso.Escribir(col.Item(), t,
-                    [
-                        new(t["Cantidad"], 60), new(t["Precio"], 70), .. hayDescuentos ? [new ColumnaImpresa(t["Dto."], 44)] : Array.Empty<ColumnaImpresa>(), new(impuesto, impuesto.Length > 4 ? 62 : 46), new(t["Base"], 72),
-                    ],
-                    conceptos[null].Select(l => Linea(l) with { Conceptos = conceptos[l.Id].Select(Linea).ToList() }));
-
-                // Cuadro de impuestos: base y cuota de cada tipo (art. 6.2).
-                PlantillaImpreso.EscribirCierre(col, t, color, ContenidoLegalFactura.CuadroImpuestos(factura),
-                    [
-                        (t["Base imponible"], factura.BaseImponible),
-                        (impuesto, factura.CuotaIva),
-                        .. factura.RecargoTotal != 0m ? [(t["Recargo de equivalencia"], factura.RecargoTotal)] : Array.Empty<(string, decimal)>(),
-                        .. factura.RetencionIrpf != 0m ? [(t.Con("Retención IRPF ({0})", t.Porcentaje(factura.PorcentajeIrpf)), -factura.RetencionIrpf)] : Array.Empty<(string, decimal)>(),
-                        .. factura.Suplidos.Select(s => (PlantillaImpreso.Suplido(t, s.Concepto, s.Justificante), s.Importe)),
-                    ],
-                    t["Total"], factura.Total, factura.Divisa);
-                if (factura.EnDivisa is not null)
-                {
-                    PlantillaImpreso.EscribirContravalor(col, t, enEuros, impuesto);
-                }
-
-                // Los plazos cuando son varios, con la fecha y el importe de cada uno, y la cuenta en la que tiene que ingresar.
-                var plazos = factura.Vencimientos is { Count: > 1 } ? factura.Vencimientos : [];
-                var cuenta = ContenidoLegalFactura.EsAnulada(factura) ? null : factura.CuentaCobro;
-                if (plazos.Count > 0 || cuenta is not null)
-                {
-                    col.Item().ShowEntire().Row(fila =>
-                    {
-                        fila.Spacing(24);
-                        if (plazos.Count > 0)
-                        {
-                            fila.RelativeItem().Column(venc =>
-                            {
-                                PlantillaImpreso.Rotulo(venc, t["Vencimientos"]);
-                                foreach (var plazo in plazos.OrderBy(p => p.Fecha).ThenBy(p => p.Numero))
-                                {
-                                    venc.Item().Text($"{t.Dia(plazo.Fecha)}: {t.Importe(plazo.Importe, factura.Divisa)}").FontSize(9);
-                                }
-                            });
-                        }
-
-                        if (cuenta is not null)
-                        {
-                            fila.RelativeItem().Column(ingreso =>
-                            {
-                                PlantillaImpreso.Rotulo(ingreso, t["Ingresar en"]);
-                                ingreso.Item().Text(cuenta.IbanFormateado).FontSize(9).SemiBold();
-                                if (cuenta.Banco is { } banco)
-                                {
-                                    ingreso.Item().Text(banco).FontSize(9);
-                                }
-
-                                if (cuenta.Bic is { } bic)
-                                {
-                                    ingreso.Item().Text($"BIC (SWIFT): {bic}").FontSize(9);
-                                }
-                            });
-                        }
-                    });
-                }
-
-                PlantillaImpreso.EscribirNota(col, t["Observaciones"], factura.Observaciones);
-
-                // Mención obligatoria (exención, inversión del sujeto pasivo, no sujeto, operación intracomunitaria…) cuando alguna línea la pide.
-                PlantillaImpreso.EscribirMencion(col, t.MencionFiscal(factura.MencionFiscal));
-
-                // Lo que la ley del impuesto sobre los envases de plástico manda decir (art. 82.9).
-                PlantillaImpreso.EscribirMencion(col, factura.MencionPlastico);
-            });
-
-            pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor, textos: t));
-        }));
-    }
-
-    /// <summary>Lo que cambian la base, el impuesto y el total con la rectificativa.</summary>
-    private static string ImporteRectificacion(TextosImpreso t, string impuesto, ImportesFactura importe, FacturaDto factura)
-    {
-        List<string> trozos = [$"{t["Base imponible"]} {t.Numero(importe.Base)}", $"{impuesto} {t.Numero(importe.Iva)}"];
-        if (importe.Recargo != 0m)
-        {
-            trozos.Add($"{t["Recargo de equivalencia"]} {t.Numero(importe.Recargo)}");
-        }
-
-        if (importe.Retencion != 0m)
-        {
-            trozos.Add($"{t.Con("Retención IRPF ({0})", t.Porcentaje(factura.PorcentajeIrpf))} {t.Numero(-importe.Retencion)}");
-        }
-
-        if (importe.Suplidos != 0m)
-        {
-            trozos.Add($"{t["Suplidos"]} {t.Numero(importe.Suplidos)}");
-        }
-
-        trozos.Add($"{t["Total"]} {t.Importe(importe.Total, factura.Divisa)}");
-        return string.Join(" · ", trozos);
-    }
-
     /// <summary>
     /// El QR de cotejo arriba, en el centro y antes que el contenido, como pide la AEAT. La leyenda solo la lleva un sistema VERI*FACTU
     /// (art. 20 de la Orden HAC/1177/2024); lo expedido para el servicio de pruebas dice que no tiene efectos.
     /// </summary>
     public QrImpreso? Qr(FacturaDto factura, EmpresaDto emisor) => QrDeCotejo(factura, emisor);
 
-    private static QrImpreso? QrDeCotejo(FacturaDto factura, EmpresaDto emisor)
+    internal static QrImpreso? QrDeCotejo(FacturaDto factura, EmpresaDto emisor)
     {
         if (GenerarQr(factura, emisor) is not { } qr)
         {
@@ -331,7 +125,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
     private static Document Rollo(FacturaDto factura, EmpresaDto emisor)
     {
         var impuesto = ContenidoLegalFactura.NombreImpuesto(factura);
-        var esTicket = string.Equals(factura.Tipo, "Simplificada", StringComparison.OrdinalIgnoreCase);
+        var esTicket = EsTicket(factura);
         return Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>

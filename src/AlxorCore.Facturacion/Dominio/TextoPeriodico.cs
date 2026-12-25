@@ -97,7 +97,8 @@ public static partial class TextoPeriodico
             : ConAnio($"{NombreMes(desde.Month, idioma)}-{NombreMes(hasta.Month, idioma)}", desde.Year, idioma);
     }
 
-    private static string NombreMes(int mes, string? idioma) => Meses[Idiomas.Posicion(idioma)][mes - 1];
+    /// <summary>«diciembre», «December». De 1 a 12.</summary>
+    public static string NombreMes(int mes, string? idioma) => Meses[Idiomas.Posicion(idioma)][mes - 1];
 
     private static string ConAnio(string meses, int anio, string? idioma) =>
         string.Create(CultureInfo.InvariantCulture, $"{meses}{(Idiomas.Posicion(idioma) is 0 or 5 ? " de " : " ")}{anio}");

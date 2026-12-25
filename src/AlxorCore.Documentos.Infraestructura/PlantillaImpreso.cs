@@ -113,54 +113,11 @@ internal static class PlantillaImpreso
                 else
                 {
                     fila.ConstantItem(8);
-                    fila.ConstantItem(LadoQr + 6, Unit.Millimetre).Column(centro =>
-                    {
-                        centro.Item().AlignCenter().Text(qr.Encima).FontSize(8.5f);
-                        centro.Item().PaddingTop(3).PaddingBottom(4).AlignCenter().Width(LadoQr, Unit.Millimetre).Image(qr.Imagen);
-                        if (qr.Destacado is not null)
-                        {
-                            centro.Item().AlignCenter().Text(qr.Destacado).Bold().FontSize(9.5f);
-                        }
-
-                        if (qr.Debajo is not null)
-                        {
-                            centro.Item().AlignCenter().Text(t =>
-                            {
-                                t.AlignCenter();
-                                t.Span(qr.Debajo).FontSize(8);
-                            });
-                        }
-                    });
+                    fila.ConstantItem(LadoQr + 6, Unit.Millimetre).Column(centro => EscribirQr(centro, qr));
                     fila.ConstantItem(8);
                 }
 
-                fila.RelativeItem().Column(derecha =>
-                {
-                    if (titulo.Numero is null)
-                    {
-                        derecha.Item().AlignRight().Text(t => Derecha(t, titulo.Documento).Bold().FontSize(15).FontColor(color));
-                    }
-                    else
-                    {
-                        derecha.Item().AlignRight().Text(t => Derecha(t, titulo.Documento).SemiBold().FontSize(10.5f));
-                        derecha.Item().AlignRight().Text(titulo.Numero).Bold().FontSize(16).FontColor(color);
-                    }
-
-                    if (titulo.Fecha is not null)
-                    {
-                        derecha.Item().AlignRight().Text(titulo.Fecha).FontSize(10);
-                    }
-
-                    if (titulo.Anulado is not null)
-                    {
-                        derecha.Item().AlignRight().Text(titulo.Anulado.ToUpperInvariant()).Bold().FontSize(12).FontColor(Rojo);
-                    }
-
-                    foreach (var nota in titulo.Notas)
-                    {
-                        derecha.Item().AlignRight().Text(t => Derecha(t, nota).FontSize(8.5f).FontColor(Gris));
-                    }
-                });
+                fila.RelativeItem().Column(derecha => EscribirTitulo(derecha, titulo, color, t => t.AlignRight()));
             });
             col.Item().SkipOnce().PaddingBottom(4).Row(fila =>
             {
@@ -169,6 +126,62 @@ internal static class PlantillaImpreso
             });
             col.Item().SkipOnce().LineHorizontal(0.75f).LineColor(Raya);
         });
+
+    /// <summary>Qué documento es, su número y su fecha.</summary>
+    /// <param name="alinear">A qué lado se escribe. Null = a la izquierda.</param>
+    public static void EscribirTitulo(ColumnDescriptor col, TituloImpreso titulo, Color color, Action<TextDescriptor>? alinear = null)
+    {
+        void Renglon(string texto, Action<TextSpanDescriptor> estilo) => col.Item().Text(t =>
+        {
+            alinear?.Invoke(t);
+            estilo(t.Span(texto));
+        });
+
+        if (titulo.Numero is null)
+        {
+            Renglon(titulo.Documento, s => s.Bold().FontSize(15).FontColor(color));
+        }
+        else
+        {
+            Renglon(titulo.Documento, s => s.SemiBold().FontSize(10.5f));
+            Renglon(titulo.Numero, s => s.Bold().FontSize(16).FontColor(color));
+        }
+
+        if (titulo.Fecha is not null)
+        {
+            Renglon(titulo.Fecha, s => s.FontSize(10));
+        }
+
+        if (titulo.Anulado is not null)
+        {
+            Renglon(titulo.Anulado.ToUpperInvariant(), s => s.Bold().FontSize(12).FontColor(Rojo));
+        }
+
+        foreach (var nota in titulo.Notas)
+        {
+            Renglon(nota, s => s.FontSize(8.5f).FontColor(Gris));
+        }
+    }
+
+    /// <summary>El código QR de la AEAT con su rótulo y su leyenda.</summary>
+    public static void EscribirQr(ColumnDescriptor col, QrImpreso qr)
+    {
+        col.Item().AlignCenter().Text(qr.Encima).FontSize(8.5f);
+        col.Item().PaddingTop(3).PaddingBottom(4).AlignCenter().Width(LadoQr, Unit.Millimetre).Image(qr.Imagen);
+        if (qr.Destacado is not null)
+        {
+            col.Item().AlignCenter().Text(qr.Destacado).Bold().FontSize(9.5f);
+        }
+
+        if (qr.Debajo is not null)
+        {
+            col.Item().AlignCenter().Text(t =>
+            {
+                t.AlignCenter();
+                t.Span(qr.Debajo).FontSize(8);
+            });
+        }
+    }
 
     private static TextSpanDescriptor Derecha(TextDescriptor t, string texto)
     {
@@ -442,25 +455,6 @@ internal static class PlantillaImpreso
             });
         });
 
-    /// <summary>El final de un documento con importes: el cuadro de impuestos a la izquierda y las sumas a la derecha. Entero en la misma página.</summary>
-    /// <param name="cuadro">Null = sin cuadro.</param>
-    /// <param name="moneda">El código de la moneda en la que están los importes. Null = en euros.</param>
-    public static void EscribirCierre(ColumnDescriptor col, TextosImpreso t, Color color, IReadOnlyList<LineaCuadroImpuestos>? cuadro, IEnumerable<(string Etiqueta, decimal Importe)> sumas, string etiquetaTotal,
-        decimal total, string? moneda = null) =>
-        col.Item().ShowEntire().Row(fila =>
-        {
-            var conCuadro = cuadro is { Count: > 0 };
-            fila.RelativeItem(conCuadro && cuadro!.Any(c => c.CuotaRecargo != 0m) ? 1.45f : 1.1f).Element(c =>
-            {
-                if (conCuadro)
-                {
-                    EscribirImpuestos(c, t, cuadro!);
-                }
-            });
-            fila.ConstantItem(26);
-            fila.RelativeItem().Element(c => EscribirTotales(c, color, sumas, etiquetaTotal, total, moneda, t));
-        });
-
     /// <summary>
     /// Lo que suma en euros una factura que está en otra moneda, y a qué cambio: la ley deja ponerla en cualquier moneda si el impuesto se dice también en
     /// euros (art. 12.1 del RD 1619/2012).
@@ -523,14 +517,6 @@ internal static class PlantillaImpreso
         return aparte[true].Any() ? [(t["Suma de las líneas"], lineas + aparte[false].Sum(c => c.Importe)), .. aparte[true].Select(c => (Cargo(t, c), c.Importe))] : [];
     }
 
-    /// <summary>Los conceptos adicionales de una línea, para debajo de ella: cada uno con su impuesto y su importe, que son las dos últimas columnas.</summary>
-    /// <param name="columnas">Las columnas de cifras de la tabla.</param>
-    /// <param name="porcentaje">El tanto por ciento de un código de impuesto. Null = no se sabe.</param>
-    public static IReadOnlyList<LineaImpresa> ConceptosDe(TextosImpreso t, Guid lineaId, IEnumerable<CargoVentaDto> cargos, int columnas, Func<string, decimal?> porcentaje) =>
-        Aparte(cargos).Where(c => c.LineaId == lineaId).Select(c => new LineaImpresa(
-            hueco => hueco.Text(Cargo(t, c)),
-            [.. Enumerable.Repeat(string.Empty, columnas - 2), (c.PorcentajeIva ?? porcentaje(c.CodigoIva)) is { } iva ? t.Porcentaje(iva) : string.Empty, t.Numero(c.Importe)])).ToList();
-
     /// <summary>Lo pagado por cuenta del cliente, detrás de los impuestos: está en el total, pero no en la base.</summary>
     public static IEnumerable<(string Etiqueta, decimal Importe)> Suplidos(TextosImpreso t, IEnumerable<CargoVentaDto> cargos) =>
         cargos.Where(c => c.Destino == DestinoCargo.Suplido && c.Importe != 0m).Select(c => (Suplido(t, c.Concepto, c.Justificante), c.Importe));
@@ -539,7 +525,7 @@ internal static class PlantillaImpreso
     public static string Suplido(TextosImpreso t, string concepto, string? justificante) => t.Con("Suplido: {0}", justificante is null ? concepto : $"{concepto} ({justificante})");
 
     /// <summary>«Seguro (2%)», «Envases (12 bultos a 0,50)».</summary>
-    private static string Cargo(TextosImpreso t, CargoVentaDto c)
+    public static string Cargo(TextosImpreso t, CargoVentaDto c)
     {
         var como = c.Calculo switch
         {
@@ -552,9 +538,6 @@ internal static class PlantillaImpreso
         return como is not null ? $"{c.Concepto} ({t.Con(como, t.Cantidad(c.Cantidad), t.Precio(c.Valor))})"
             : c.Calculo == CalculoCargo.Porcentaje ? $"{c.Concepto} ({t.Porcentaje(c.Valor)})" : c.Concepto;
     }
-
-    /// <summary>«10%», o nada si no lleva descuento.</summary>
-    public static string Descuento(TextosImpreso t, decimal porcentaje) => porcentaje == 0m ? string.Empty : t.Porcentaje(porcentaje);
 
     /// <summary>«03/12/2026». Null = no hay fecha.</summary>
     public static string? Dia(DateOnly? fecha) => fecha?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);

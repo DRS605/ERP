@@ -1,3 +1,4 @@
+using AlxorCore.Documentos.Disenos;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
@@ -16,7 +17,11 @@ public interface IGeneradorPdfPedidoVenta
 
 /// <param name="FacturarA">El cliente al que se factura, si no es el que lo recibe.</param>
 /// <param name="Idioma">En el que se imprime. Null = en español.</param>
-public sealed record PedidoImpreso(PedidoVentaDto Pedido, DestinatarioImpreso Cliente, DestinatarioImpreso? FacturarA = null, string? Idioma = null);
+public sealed record PedidoImpreso(PedidoVentaDto Pedido, DestinatarioImpreso Cliente, DestinatarioImpreso? FacturarA = null, string? Idioma = null)
+{
+    /// <summary>El diseño con el que se imprime. Null = el estándar.</summary>
+    public AjusteImpreso? Ajuste { get; init; }
+}
 
 /// <summary>A quién va un documento, tal como se imprime.</summary>
 public sealed record DestinatarioImpreso(string Nombre, string? Nif, IReadOnlyList<string> Domicilio)
@@ -47,7 +52,11 @@ public interface IGeneradorPdfAlbaranVenta
 /// <param name="Valorado">Con precios y totales.</param>
 /// <param name="FacturarA">El cliente al que se factura, si no es el que lo recibe.</param>
 /// <param name="Idioma">En el que se imprime. Null = en español.</param>
-public sealed record AlbaranImpreso(AlbaranVentaDto Albaran, DestinatarioImpreso Cliente, bool Valorado, DestinatarioImpreso? FacturarA = null, string? Idioma = null);
+public sealed record AlbaranImpreso(AlbaranVentaDto Albaran, DestinatarioImpreso Cliente, bool Valorado, DestinatarioImpreso? FacturarA = null, string? Idioma = null)
+{
+    /// <summary>El diseño con el que se imprime. Null = el estándar.</summary>
+    public AjusteImpreso? Ajuste { get; init; }
+}
 
 /// <summary>Caso de uso: generar el PDF de un pedido de venta.</summary>
 public sealed class GenerarPdfPedidoVenta

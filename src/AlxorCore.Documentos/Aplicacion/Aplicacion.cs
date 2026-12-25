@@ -1,3 +1,4 @@
+using AlxorCore.Documentos.Disenos;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -18,10 +19,12 @@ public interface IGeneradorPdfFactura
 {
     /// <summary>Genera el PDF de la factura con los datos del emisor (la empresa), en el idioma de la factura.</summary>
     /// <param name="enRollo">Una factura hecha en el mostrador, en el papel de 80 mm y en español, como los tickets.</param>
-    byte[] Generar(FacturaDto factura, EmpresaDto emisor, bool enRollo = false);
+    /// <param name="ajuste">El diseño con el que se imprime. Null = el estándar. El papel de 80 mm no lo usa.</param>
+    byte[] Generar(FacturaDto factura, EmpresaDto emisor, bool enRollo = false, AjusteImpreso? ajuste = null);
 
     /// <summary>Un solo PDF con esas facturas, una detrás de otra. Cada una numera sus propias páginas.</summary>
-    byte[] GenerarVarias(IReadOnlyList<FacturaDto> facturas, EmpresaDto emisor);
+    /// <param name="ajustes">El diseño de cada una, por su identificador. Las que no están salen con el estándar.</param>
+    byte[] GenerarVarias(IReadOnlyList<FacturaDto> facturas, EmpresaDto emisor, IReadOnlyDictionary<Guid, AjusteImpreso>? ajustes = null);
 
     /// <summary>El papel de 80 mm de un ticket, o de una factura hecha en el mostrador, para mandarlo a la impresora desde el navegador sin pasar por un visor de PDF.</summary>
     string EnRollo(FacturaDto factura, EmpresaDto emisor);
@@ -39,7 +42,11 @@ public interface IGeneradorPdfPresupuesto
 
 /// <param name="FacturarA">El cliente al que se facturaría, si no es el que lo recibe.</param>
 /// <param name="Idioma">En el que se imprime. Null = en español.</param>
-public sealed record PresupuestoImpreso(PresupuestoDto Presupuesto, DestinatarioImpreso Cliente, DestinatarioImpreso? FacturarA = null, string? Idioma = null);
+public sealed record PresupuestoImpreso(PresupuestoDto Presupuesto, DestinatarioImpreso Cliente, DestinatarioImpreso? FacturarA = null, string? Idioma = null)
+{
+    /// <summary>El diseño con el que se imprime. Null = el estándar.</summary>
+    public AjusteImpreso? Ajuste { get; init; }
+}
 
 /// <summary>Puerto de generación del impreso de un mandato SEPA (la orden de domiciliación que firma el deudor).</summary>
 public interface IGeneradorPdfMandato

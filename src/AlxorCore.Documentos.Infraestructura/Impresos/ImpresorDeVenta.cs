@@ -1,0 +1,91 @@
+using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Documentos.Disenos;
+using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Modelos;
+using QuestPDF.Drawing.Exceptions;
+using QuestPDF.Fluent;
+
+namespace AlxorCore.Documentos.Infraestructura.Impresos;
+
+/// <summary>Imprime los documentos de venta, cada uno con su diseño o, si no tiene, con el estándar.</summary>
+internal sealed class ImpresorDeVenta(IReloj reloj, IAvisosPeticion avisos)
+{
+    /// <summary>Un solo PDF con esos documentos, uno detrás de otro. Cada uno numera sus propias páginas.</summary>
+    public byte[] Pdf(IReadOnlyList<(DocumentoVisto Documento, AjusteImpreso? Ajuste)> documentos)
+    {
+        try
+        {
+            return Unir(documentos.Select(d => Dibujar(d.Documento, d.Ajuste)).ToList());
+        }
+        catch (DocumentLayoutException)
+        {
+            return Unir(documentos.Select(d => QueQuepa(d.Documento, d.Ajuste)).ToList());
+        }
+    }
+
+    public Document Dibujar(DocumentoVisto documento, AjusteImpreso? ajuste, MarcasDeZona? marcas = null, bool sinJuntar = false) => new DibujanteDeImpreso(
+        ajuste?.Diseno ?? DisenosEstandar.De(documento.Tipo), documento, ajuste?.Imagenes ?? new Dictionary<Guid, byte[]>(), ajuste?.Apoyo.CamposPropios ?? [], reloj.Hoy, marcas, sinJuntar).Documento();
+
+    private static byte[] Unir(List<Document> documentos) => documentos is [var solo] ? solo.GeneratePdf() : Document.Merge(documentos).UseOriginalPageNumbers().GeneratePdf();
+
+    /// <summary>Un documento no puede quedarse sin imprimir porque su diseño no quepa en la página: se parte lo que iba junto y, si aun así no cabe, sale con el estándar.</summary>
+    private Document QueQuepa(DocumentoVisto documento, AjusteImpreso? ajuste)
+    {
+        foreach (var (suyo, sinJuntar) in new[] { (ajuste, false), (ajuste, true), (null, false) })
+        {
+            var dibujado = Dibujar(documento, suyo, sinJuntar: sinJuntar);
+            if (!Cabe(dibujado))
+            {
+                continue;
+            }
+
+            if (ajuste is not null && suyo is null)
+            {
+                avisos.Avisar($"{documento.Titulo.Documento} {documento.Titulo.Numero}: impreso con el diseño estándar. El contenido no cabe en la página con el diseño «{ajuste.Nombre}».");
+            }
+
+            return dibujado;
+        }
+
+        return Dibujar(documento, null, sinJuntar: true);
+    }
+
+    private static bool Cabe(Document documento)
+    {
+        try
+        {
+            documento.GeneratePdf();
+            return true;
+        }
+        catch (DocumentLayoutException)
+        {
+            return false;
+        }
+    }
+}
+
+/// <summary>Los presupuestos, con sus precios, sus impuestos y hasta cuándo valen.</summary>
+internal sealed class GeneradorPdfPresupuestoQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfPresupuesto
+{
+    public byte[] Generar(IReadOnlyList<PresupuestoImpreso> presupuestos, EmpresaDto emisor) => impresor.Pdf(presupuestos.Select(p => (VistasDeVenta.De(p, emisor), p.Ajuste)).ToList());
+}
+
+/// <summary>Los pedidos de venta: la confirmación que recibe el cliente.</summary>
+internal sealed class GeneradorPdfPedidoVentaQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfPedidoVenta
+{
+    public byte[] Generar(IReadOnlyList<PedidoImpreso> pedidos, EmpresaDto emisor) => impresor.Pdf(pedidos.Select(p => (VistasDeVenta.De(p, emisor), p.Ajuste)).ToList());
+}
+
+/// <summary>Los albaranes: lo entregado con sus lotes y el transporte. Sin importes o, si se piden valorados, con los precios y los totales con IVA.</summary>
+internal sealed class GeneradorPdfAlbaranVentaQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfAlbaranVenta
+{
+    public byte[] Generar(IReadOnlyList<AlbaranImpreso> albaranes, EmpresaDto emisor) => impresor.Pdf(albaranes.Select(a => (VistasDeVenta.De(a, emisor), a.Ajuste)).ToList());
+}
+
+/// <summary>El justificante de una devolución: lo que vuelve y por qué. No lleva importes.</summary>
+internal sealed class GeneradorPdfDevolucionVentaQuestPdf(ImpresorDeVenta impresor) : IGeneradorPdfDevolucionVenta
+{
+    public byte[] Generar(DevolucionImpresa devolucion, EmpresaDto emisor) => impresor.Pdf([(VistasDeVenta.De(devolucion, emisor), devolucion.Ajuste)]);
+}

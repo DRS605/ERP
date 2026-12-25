@@ -28,7 +28,9 @@ lee del PDF sale entero. `FacturaImpresaLegalTests` comprueba el texto del PDF r
 
 ## Aspecto de los impresos
 
-Todos comparten el mismo aspecto, que vive en `PlantillaImpreso` (y la tabla de líneas de los documentos de venta, en `LineasImpreso`):
+Los documentos de venta se dibujan con un diseño que se puede cambiar: ver `disenos-impresos.md`. Lo que sigue es el estándar.
+
+Todos comparten el mismo aspecto, que vive en `PlantillaImpreso`:
 presupuesto, pedido, albarán, factura, recibo de compensación y autofactura, carta de porte y DeCA, liquidación de comisiones, mandato
 SEPA, listados, fichas y catálogo.
 

@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\src\AlxorCore.Nucleo\AlxorCore.Nucleo.csproj" />
     <ProjectReference Include="..\..\src\AlxorCore.Facturacion\AlxorCore.Facturacion.csproj" />
     <ProjectReference Include="..\..\src\AlxorCore.Documentos\AlxorCore.Documentos.csproj" />
+    <ProjectReference Include="..\..\src\AlxorCore.Documentos.Infraestructura\AlxorCore.Documentos.Infraestructura.csproj" />
   </ItemGroup>
 
   <ItemGroup>

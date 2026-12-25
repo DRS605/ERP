@@ -1,0 +1,87 @@
+using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Documentos.Disenos;
+using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Organizacion.Aplicacion.Modelos;
+using QuestPDF.Drawing.Exceptions;
+using QuestPDF.Fluent;
+
+namespace AlxorCore.Documentos.Infraestructura.Impresos;
+
+/// <summary>El motor de impresos sobre QuestPDF.</summary>
+internal sealed class MotorImpresos(ImpresorDeVenta impresor) : IMotorImpresos
+{
+    public Diseno Estandar(TipoImpreso tipo) => DisenosEstandar.De(tipo);
+
+    public IReadOnlyList<CampoImpreso> Campos(TipoImpreso tipo, IReadOnlyList<CampoPropio> propios) => CamposDeImpreso.De(tipo, propios);
+
+    public DocumentoParaVer Ejemplo(TipoImpreso tipo, EmpresaDto emisor) => EjemplosDeImpreso.De(tipo, emisor);
+
+    public IReadOnlyList<ReparoDiseno> Revisar(TipoImpreso tipo, Diseno diseno, IReadOnlyList<CampoPropio> propios, IReadOnlyDictionary<Guid, byte[]> imagenes)
+    {
+        ArgumentNullException.ThrowIfNull(diseno);
+        ArgumentNullException.ThrowIfNull(imagenes);
+        var reparos = RevisorDeDisenos.Revisar(tipo, diseno, propios, imagenes.Keys.ToList());
+
+        // Con las fórmulas y las medidas bien, falta ver que cabe en la hoja: se dibuja uno de ejemplo, corto y largo.
+        return reparos.Any(r => r.Impide) || SeDibuja(tipo, new AjusteImpreso(string.Empty, diseno, imagenes, DatosDeApoyo.Ninguno with { CamposPropios = propios })) ? reparos
+            : [.. reparos, new(null, "El contenido no cabe en la hoja: hay elementos más anchos o más altos que el hueco que tienen.")];
+    }
+
+    public IReadOnlyList<PaginaPrevia> VistaPrevia(DocumentoParaVer documento, AjusteImpreso ajuste, int maximoPaginas = 5)
+    {
+        ArgumentNullException.ThrowIfNull(ajuste);
+        var visto = Ver(documento, ajuste);
+        var (papel, marcas) = (DibujanteDeImpreso.Papel(ajuste.Diseno.Hoja), new MarcasDeZona());
+        return Paginas(visto, ajuste, marcas).Take(maximoPaginas).Select(svg =>
+        {
+            var (limpio, zonas) = marcas.Leer(svg);
+            return new PaginaPrevia(GeneradorPdfFacturaQuestPdf.ConMedidas(limpio[limpio.IndexOf("<svg", StringComparison.Ordinal)..]), decimal.Round((decimal)papel.Width, 2), decimal.Round((decimal)papel.Height, 2), zonas);
+        }).ToList();
+    }
+
+    public byte[] Pdf(DocumentoParaVer documento, AjusteImpreso ajuste) => impresor.Pdf([(Ver(documento, ajuste), ajuste)]);
+
+    private IEnumerable<string> Paginas(DocumentoVisto visto, AjusteImpreso ajuste, MarcasDeZona marcas)
+    {
+        try
+        {
+            return impresor.Dibujar(visto, ajuste, marcas).GenerateSvg();
+        }
+        catch (DocumentLayoutException)
+        {
+            return impresor.Dibujar(visto, ajuste, marcas, sinJuntar: true).GenerateSvg();
+        }
+    }
+
+    private bool SeDibuja(TipoImpreso tipo, AjusteImpreso ajuste)
+    {
+        try
+        {
+            foreach (var veces in new[] { 1, 25 })
+            {
+                impresor.Dibujar(Ver(EjemplosDeImpreso.De(tipo, EjemplosDeImpreso.Empresa, veces), ajuste), ajuste).GeneratePdf();
+            }
+
+            return true;
+        }
+        catch (DocumentLayoutException)
+        {
+            return false;
+        }
+    }
+
+    internal static DocumentoVisto Ver(DocumentoParaVer d, AjusteImpreso? ajuste)
+    {
+        // Los datos de las fichas, ficticios como los del documento.
+        ajuste = d.EsEjemplo && ajuste is not null ? ajuste with { Apoyo = EjemplosDeImpreso.Fichas(ajuste.Apoyo.CamposPropios) } : ajuste;
+        return d.Documento switch
+        {
+            PresupuestoImpreso presupuesto => VistasDeVenta.De(presupuesto with { Ajuste = ajuste }, d.Emisor),
+            PedidoImpreso pedido => VistasDeVenta.De(pedido with { Ajuste = ajuste }, d.Emisor),
+            AlbaranImpreso albaran => VistasDeVenta.De(albaran with { Ajuste = ajuste }, d.Emisor),
+            FacturaDto factura => VistasDeVenta.De(factura, d.Emisor, ajuste),
+            DevolucionImpresa devolucion => VistasDeVenta.De(devolucion with { Ajuste = ajuste }, d.Emisor),
+            _ => throw new ArgumentOutOfRangeException(nameof(d), d.Tipo, null),
+        };
+    }
+}

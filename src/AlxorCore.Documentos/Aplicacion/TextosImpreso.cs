@@ -42,6 +42,12 @@ public sealed class TextosImpreso
     /// <summary>El texto en este idioma. Se busca por el texto en español, que es el que sale si no está traducido.</summary>
     public string this[string espanol] => Textos.TryGetValue(espanol, out var fila) ? fila[_posicion] : espanol;
 
+    /// <summary>El texto en este idioma. Null si no está en las tablas.</summary>
+    public string? Buscar(string espanol) => Textos.TryGetValue(espanol, out var fila) ? fila[_posicion] : null;
+
+    /// <summary>Con qué se separan los decimales y los miles.</summary>
+    public NumberFormatInfo Formato => _formato;
+
     /// <summary>El texto en este idioma con sus datos en los huecos: Con("Válido hasta el {0}", "03/12/2026").</summary>
     public string Con(string espanol, params object?[] datos) => string.Format(CultureInfo.InvariantCulture, this[espanol], datos);
 

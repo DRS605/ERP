@@ -1,3 +1,4 @@
+using AlxorCore.Documentos.Disenos;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
@@ -15,7 +16,11 @@ public interface IGeneradorPdfDevolucionVenta
 
 /// <param name="FacturarA">El cliente al que se factura, si no es el que lo devuelve.</param>
 /// <param name="Idioma">En el que se imprime. Null = en español.</param>
-public sealed record DevolucionImpresa(DevolucionVentaDto Devolucion, DestinatarioImpreso Cliente, DestinatarioImpreso? FacturarA = null, string? Idioma = null);
+public sealed record DevolucionImpresa(DevolucionVentaDto Devolucion, DestinatarioImpreso Cliente, DestinatarioImpreso? FacturarA = null, string? Idioma = null)
+{
+    /// <summary>El diseño con el que se imprime. Null = el estándar.</summary>
+    public AjusteImpreso? Ajuste { get; init; }
+}
 
 /// <summary>Caso de uso: generar el PDF de una devolución de venta. Sirve de justificante para el cliente y para quien la trae.</summary>
 public sealed class GenerarPdfDevolucionVenta

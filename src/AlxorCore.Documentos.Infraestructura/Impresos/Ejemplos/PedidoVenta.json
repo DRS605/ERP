@@ -1,0 +1,145 @@
+{
+  "clienteId": "00000000-0000-0000-0000-000000000001",
+  "clienteNombre": "Distribuciones Ejemplo SL",
+  "divisa": "EUR",
+  "cambio": 1,
+  "cambioPactado": false,
+  "comercialNombre": "Marta Sanz",
+  "almacenNombre": "Almacén central",
+  "transportistaNombre": "Transportes Ejemplo SL",
+  "incoterm": "CPT",
+  "portes": "Pagados",
+  "id": "00000000-0000-0000-0000-000000000066",
+  "estado": "Confirmado",
+  "ejercicio": 2026,
+  "numero": 1,
+  "numeroCompleto": "PV2026/00001",
+  "fecha": "2026-03-05",
+  "fechaEntrega": "2026-03-10",
+  "total": 703.48,
+  "totalCargos": 31.0,
+  "referencia": "PC-20118",
+  "solicitadoPor": "Luis Romero",
+  "direccionEnvio": "Polígono Industrial Norte, nave 7\n44002 Teruel",
+  "formaPagoNombre": "Transferencia a 30 y 60 días",
+  "observaciones": "Entrega en horario de mañana, de 8:00 a 13:00.",
+  "lineas": [
+    {
+      "id": "00000000-0000-0000-0000-00000000000b",
+      "productoId": "00000000-0000-0000-0000-00000000001f",
+      "descripcion": "Aceite de oliva virgen extra, garrafa de 5 litros",
+      "cantidad": 12,
+      "precioUnitario": 31.5,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA4",
+      "base": 378.0,
+      "referenciaCliente": "REF-1041",
+      "cantidadServida": 0,
+      "cantidadFacturada": 0,
+      "cantidadAnulada": 0
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000c",
+      "productoId": "00000000-0000-0000-0000-000000000020",
+      "descripcion": "Vino tinto crianza 75 cl",
+      "cantidad": 24,
+      "precioUnitario": 6.35,
+      "porcentajeDescuento": 5,
+      "codigoIva": "IVA21",
+      "base": 144.78,
+      "cantidadServida": 0,
+      "cantidadFacturada": 0,
+      "cantidadAnulada": 0
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000d",
+      "productoId": "00000000-0000-0000-0000-000000000021",
+      "descripcion": "Lote de degustación",
+      "cantidad": 3,
+      "precioUnitario": 49.9,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA21",
+      "base": 149.7,
+      "kit": {
+        "desglosar": true,
+        "componentes": [
+          {
+            "productoId": "00000000-0000-0000-0000-000000000015",
+            "descripcion": "Aceite de oliva virgen extra, botella de 500 ml",
+            "cantidad": 2,
+            "unidad": "ud"
+          },
+          {
+            "productoId": "00000000-0000-0000-0000-000000000016",
+            "descripcion": "Vino tinto crianza 75 cl",
+            "cantidad": 1,
+            "unidad": "ud"
+          }
+        ]
+      },
+      "cantidadServida": 0,
+      "cantidadFacturada": 0,
+      "cantidadAnulada": 0
+    }
+  ],
+  "cargos": [
+    {
+      "id": "00000000-0000-0000-0000-000000000029",
+      "concepto": "Envases",
+      "valor": 0.5,
+      "codigoIva": "IVA21",
+      "porcentaje": false,
+      "esAbono": false,
+      "calculo": "PorBulto",
+      "destino": "Aparte",
+      "reparto": "PorImporte",
+      "base": "Neto",
+      "porDefecto": false,
+      "porcentajeIva": 21,
+      "cantidad": 12,
+      "importe": 6.0,
+      "lineaId": "00000000-0000-0000-0000-00000000000b"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000002a",
+      "concepto": "Portes",
+      "valor": 25,
+      "codigoIva": "IVA21",
+      "porcentaje": false,
+      "esAbono": false,
+      "calculo": "Importe",
+      "destino": "Aparte",
+      "reparto": "PorImporte",
+      "base": "Neto",
+      "porDefecto": false,
+      "porcentajeIva": 21,
+      "cantidad": 1,
+      "importe": 25.0
+    }
+  ],
+  "totales": {
+    "base": 703.48,
+    "iva": 83.47,
+    "recargo": 0,
+    "total": 786.95,
+    "desglose": [
+      {
+        "codigoIva": "IVA21",
+        "porcentaje": 21,
+        "base": 325.48,
+        "cuota": 68.35,
+        "porcentajeRecargo": 0,
+        "recargo": 0
+      },
+      {
+        "codigoIva": "IVA4",
+        "porcentaje": 4,
+        "base": 378.0,
+        "cuota": 15.12,
+        "porcentajeRecargo": 0,
+        "recargo": 0
+      }
+    ],
+    "suplidos": 0
+  }
+}

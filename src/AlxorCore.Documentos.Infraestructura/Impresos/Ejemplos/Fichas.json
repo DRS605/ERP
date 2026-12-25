@@ -1,0 +1,61 @@
+{
+  "cliente": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "codigo": "430001",
+    "nombre": "Distribuciones Ejemplo SL",
+    "nombreComercial": "Ejemplo Distribución",
+    "nifFiscal": "B00000000",
+    "email": "compras@ejemplo.es",
+    "calle": "Calle Mayor 1",
+    "codigoPostal": "44001",
+    "poblacion": "Teruel",
+    "provincia": "Teruel",
+    "pais": "ES",
+    "tipo": "Mayorista",
+    "observacionesDocumentos": "Indicar siempre el número de pedido."
+  },
+  "articulos": [
+    {
+      "id": "00000000-0000-0000-0000-00000000001f",
+      "referencia": "ACE-5L",
+      "nombre": "Aceite de oliva virgen extra, garrafa de 5 litros",
+      "descripcion": "Aceite de oliva virgen extra, primera prensada en frío",
+      "codigoBarras": "8410000000016",
+      "marca": "Marca Ejemplo",
+      "fabricante": "Almazara Ejemplo SL",
+      "familia": "Aceites",
+      "variante": "5 l",
+      "unidad": "ud",
+      "pesoNeto": 4.58,
+      "pesoBruto": 4.9,
+      "paisOrigen": "ES",
+      "codigoIntrastat": "15092000"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000020",
+      "referencia": "VIN-075",
+      "nombre": "Vino tinto crianza 75 cl",
+      "descripcion": "Vino tinto, 12 meses en barrica",
+      "codigoBarras": "8410000000023",
+      "marca": "Marca Ejemplo",
+      "fabricante": "Bodega Ejemplo SL",
+      "familia": "Vinos",
+      "unidad": "ud",
+      "pesoNeto": 0.75,
+      "pesoBruto": 1.25,
+      "paisOrigen": "ES",
+      "codigoIntrastat": "22042142"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000021",
+      "referencia": "LOT-01",
+      "nombre": "Lote de degustación",
+      "codigoBarras": "8410000000030",
+      "familia": "Lotes",
+      "unidad": "ud",
+      "pesoNeto": 2.1,
+      "pesoBruto": 2.6,
+      "paisOrigen": "ES"
+    }
+  ]
+}

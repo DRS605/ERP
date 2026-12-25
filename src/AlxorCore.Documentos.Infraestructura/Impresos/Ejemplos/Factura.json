@@ -1,0 +1,194 @@
+{
+  "clienteId": "00000000-0000-0000-0000-000000000001",
+  "clienteNombre": "Distribuciones Ejemplo SL",
+  "divisa": "EUR",
+  "cambio": 1,
+  "cambioPactado": false,
+  "comercialNombre": "Marta Sanz",
+  "almacenNombre": "Almacén central",
+  "transportistaNombre": "Transportes Ejemplo SL",
+  "incoterm": "CPT",
+  "portes": "Pagados",
+  "id": "00000000-0000-0000-0000-000000000068",
+  "numeroCompleto": "FV2026/000001",
+  "fechaEmision": "2026-03-12",
+  "fechaOperacion": "2026-03-10",
+  "fechaDevengo": "2026-03-10",
+  "fechaVencimiento": "2026-04-11",
+  "clienteNif": "B00000000",
+  "clienteCalle": "Calle Mayor 1",
+  "clienteCodigoPostal": "44001",
+  "clientePoblacion": "Teruel",
+  "clienteProvincia": "Teruel",
+  "clientePais": "ES",
+  "baseImponible": 703.48,
+  "cuotaIva": 83.47,
+  "porcentajeIrpf": 0,
+  "retencionIrpf": 0,
+  "recargoEquivalencia": false,
+  "recargoTotal": 0,
+  "total": 804.95,
+  "estado": "Emitida",
+  "tipo": "Ordinaria",
+  "codigoTipo": "F1",
+  "huella": "0000000000000000000000000000000000000000000000000000000000000000",
+  "importeRegistrado": 786.95,
+  "cuotaRegistrada": 83.47,
+  "modalidadRegistro": "Verifactu",
+  "registroDePruebas": true,
+  "lineas": [
+    {
+      "id": "00000000-0000-0000-0000-00000000000b",
+      "productoId": "00000000-0000-0000-0000-00000000001f",
+      "descripcion": "Aceite de oliva virgen extra, garrafa de 5 litros",
+      "cantidad": 12,
+      "precioUnitario": 31.5,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA4",
+      "porcentajeIva": 4,
+      "base": 378.0,
+      "cuotaIva": 15.12,
+      "referenciaCliente": "REF-1041",
+      "albaranId": "00000000-0000-0000-0000-000000000067",
+      "albaranNumero": "AV2026/00001",
+      "albaranFecha": "2026-03-10",
+      "pedidoId": "00000000-0000-0000-0000-000000000066",
+      "pedidoNumero": "PV2026/00001",
+      "suReferencia": "PC-20118"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000e",
+      "descripcion": "Envases",
+      "cantidad": 12,
+      "precioUnitario": 0.5,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA21",
+      "porcentajeIva": 21,
+      "base": 6.0,
+      "cuotaIva": 1.26,
+      "calculoCargo": "PorBulto",
+      "cargoDeLineaId": "00000000-0000-0000-0000-00000000000b",
+      "albaranId": "00000000-0000-0000-0000-000000000067",
+      "albaranNumero": "AV2026/00001",
+      "albaranFecha": "2026-03-10",
+      "pedidoId": "00000000-0000-0000-0000-000000000066",
+      "pedidoNumero": "PV2026/00001",
+      "suReferencia": "PC-20118"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000c",
+      "productoId": "00000000-0000-0000-0000-000000000020",
+      "descripcion": "Vino tinto crianza 75 cl",
+      "cantidad": 24,
+      "precioUnitario": 6.35,
+      "porcentajeDescuento": 5,
+      "codigoIva": "IVA21",
+      "porcentajeIva": 21,
+      "base": 144.78,
+      "cuotaIva": 30.4,
+      "albaranId": "00000000-0000-0000-0000-000000000067",
+      "albaranNumero": "AV2026/00001",
+      "albaranFecha": "2026-03-10",
+      "pedidoId": "00000000-0000-0000-0000-000000000066",
+      "pedidoNumero": "PV2026/00001",
+      "suReferencia": "PC-20118"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000d",
+      "productoId": "00000000-0000-0000-0000-000000000021",
+      "descripcion": "Lote de degustación",
+      "cantidad": 3,
+      "precioUnitario": 49.9,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA21",
+      "porcentajeIva": 21,
+      "base": 149.7,
+      "cuotaIva": 31.44,
+      "kit": {
+        "desglosar": true,
+        "componentes": [
+          {
+            "productoId": "00000000-0000-0000-0000-000000000015",
+            "descripcion": "Aceite de oliva virgen extra, botella de 500 ml",
+            "cantidad": 2,
+            "unidad": "ud"
+          },
+          {
+            "productoId": "00000000-0000-0000-0000-000000000016",
+            "descripcion": "Vino tinto crianza 75 cl",
+            "cantidad": 1,
+            "unidad": "ud"
+          }
+        ]
+      },
+      "albaranId": "00000000-0000-0000-0000-000000000067",
+      "albaranNumero": "AV2026/00001",
+      "albaranFecha": "2026-03-10",
+      "pedidoId": "00000000-0000-0000-0000-000000000066",
+      "pedidoNumero": "PV2026/00001",
+      "suReferencia": "PC-20118"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000f",
+      "descripcion": "Portes",
+      "cantidad": 1,
+      "precioUnitario": 25,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA21",
+      "porcentajeIva": 21,
+      "base": 25.0,
+      "cuotaIva": 5.25,
+      "calculoCargo": "Importe"
+    }
+  ],
+  "referencia": "PC-20118",
+  "direccionEnvio": "Polígono Industrial Norte, nave 7\n44002 Teruel",
+  "observaciones": "Entrega en horario de mañana, de 8:00 a 13:00.",
+  "formaPagoNombre": "Transferencia a 30 y 60 días",
+  "descuentoProntoPago": 0,
+  "vencimientos": [
+    {
+      "numero": 1,
+      "fecha": "2026-04-11",
+      "importe": 402.48
+    },
+    {
+      "numero": 2,
+      "fecha": "2026-05-11",
+      "importe": 402.47
+    }
+  ],
+  "suplidos": [
+    {
+      "id": "00000000-0000-0000-0000-000000000033",
+      "concepto": "Tasas de inspección",
+      "importe": 18.0,
+      "justificante": "T-551"
+    }
+  ],
+  "totalSuplidos": 18.0,
+  "cuentaCobro": {
+    "iban": "ES0000000000000000000000",
+    "banco": "Banco de ejemplo",
+    "ibanFormateado": "ES00 0000 0000 0000 0000 0000",
+    "bic": "EJEMESXX"
+  },
+  "impuestos": [
+    {
+      "porcentajeIva": 21,
+      "base": 325.48,
+      "cuotaIva": 68.35,
+      "porcentajeRecargo": 0,
+      "cuotaRecargo": 0,
+      "esIgic": false
+    },
+    {
+      "porcentajeIva": 4,
+      "base": 378.0,
+      "cuotaIva": 15.12,
+      "porcentajeRecargo": 0,
+      "cuotaRecargo": 0,
+      "esIgic": false
+    }
+  ]
+}

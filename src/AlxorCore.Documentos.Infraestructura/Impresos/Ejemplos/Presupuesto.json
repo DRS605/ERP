@@ -1,0 +1,149 @@
+{
+  "clienteId": "00000000-0000-0000-0000-000000000001",
+  "clienteNombre": "Distribuciones Ejemplo SL",
+  "divisa": "EUR",
+  "cambio": 1,
+  "cambioPactado": false,
+  "id": "00000000-0000-0000-0000-000000000065",
+  "numeroCompleto": "P2026/00001",
+  "fecha": "2026-03-02",
+  "validez": "2026-04-01",
+  "estado": "Enviado",
+  "baseImponible": 703.48,
+  "cuotaIva": 83.47,
+  "total": 786.95,
+  "lineas": [
+    {
+      "id": "00000000-0000-0000-0000-00000000000b",
+      "productoId": "00000000-0000-0000-0000-00000000001f",
+      "descripcion": "Aceite de oliva virgen extra, garrafa de 5 litros",
+      "cantidad": 12,
+      "precioUnitario": 31.5,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA4",
+      "porcentajeIva": 4,
+      "base": 378.0,
+      "cuotaIva": 15.12,
+      "referenciaCliente": "REF-1041"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000c",
+      "productoId": "00000000-0000-0000-0000-000000000020",
+      "descripcion": "Vino tinto crianza 75 cl",
+      "cantidad": 24,
+      "precioUnitario": 6.35,
+      "porcentajeDescuento": 5,
+      "codigoIva": "IVA21",
+      "porcentajeIva": 21,
+      "base": 144.78,
+      "cuotaIva": 30.4
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000d",
+      "productoId": "00000000-0000-0000-0000-000000000021",
+      "descripcion": "Lote de degustación",
+      "cantidad": 3,
+      "precioUnitario": 49.9,
+      "porcentajeDescuento": 0,
+      "codigoIva": "IVA21",
+      "porcentajeIva": 21,
+      "base": 149.7,
+      "cuotaIva": 31.44,
+      "kit": {
+        "desglosar": true,
+        "componentes": [
+          {
+            "productoId": "00000000-0000-0000-0000-000000000015",
+            "descripcion": "Aceite de oliva virgen extra, botella de 500 ml",
+            "cantidad": 2,
+            "unidad": "ud"
+          },
+          {
+            "productoId": "00000000-0000-0000-0000-000000000016",
+            "descripcion": "Vino tinto crianza 75 cl",
+            "cantidad": 1,
+            "unidad": "ud"
+          }
+        ]
+      }
+    }
+  ],
+  "cargos": [
+    {
+      "id": "00000000-0000-0000-0000-000000000029",
+      "concepto": "Envases",
+      "valor": 0.5,
+      "codigoIva": "IVA21",
+      "porcentaje": false,
+      "esAbono": false,
+      "calculo": "PorBulto",
+      "destino": "Aparte",
+      "reparto": "PorImporte",
+      "base": "Neto",
+      "porDefecto": false,
+      "porcentajeIva": 21,
+      "cantidad": 12,
+      "importe": 6.0,
+      "lineaId": "00000000-0000-0000-0000-00000000000b"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000002a",
+      "concepto": "Portes",
+      "valor": 25,
+      "codigoIva": "IVA21",
+      "porcentaje": false,
+      "esAbono": false,
+      "calculo": "Importe",
+      "destino": "Aparte",
+      "reparto": "PorImporte",
+      "base": "Neto",
+      "porDefecto": false,
+      "porcentajeIva": 21,
+      "cantidad": 1,
+      "importe": 25.0
+    }
+  ],
+  "netoLineas": 672.48,
+  "situacion": "Enviado",
+  "abierto": true,
+  "version": 1,
+  "versiones": [],
+  "cabecera": {
+    "comercialNombre": "Marta Sanz",
+    "almacenNombre": "Almacén central",
+    "transportistaNombre": "Transportes Ejemplo SL",
+    "incoterm": "CPT",
+    "portes": "Pagados",
+    "referencia": "SOL-2026-118",
+    "atencionDe": "Departamento de compras",
+    "plazoEntrega": "10 días",
+    "direccionEnvio": "Polígono Industrial Norte, nave 7\n44002 Teruel",
+    "formaPagoNombre": "Transferencia a 30 y 60 días",
+    "observaciones": "Entrega en horario de mañana, de 8:00 a 13:00."
+  },
+  "totales": {
+    "base": 703.48,
+    "iva": 83.47,
+    "recargo": 0,
+    "total": 786.95,
+    "desglose": [
+      {
+        "codigoIva": "IVA21",
+        "porcentaje": 21,
+        "base": 325.48,
+        "cuota": 68.35,
+        "porcentajeRecargo": 0,
+        "recargo": 0
+      },
+      {
+        "codigoIva": "IVA4",
+        "porcentaje": 4,
+        "base": 378.0,
+        "cuota": 15.12,
+        "porcentajeRecargo": 0,
+        "recargo": 0
+      }
+    ],
+    "suplidos": 0
+  }
+}
