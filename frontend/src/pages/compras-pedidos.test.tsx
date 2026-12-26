@@ -1,50 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true } }));
 
-import { SolicitudesCompra } from "./SolicitudesCompra";
 import { Reposicion } from "./Reposicion";
 import { reposicion } from "../lib/reposicion.fixture";
 
 function montar(C: () => React.JSX.Element) {
   return render(<MemoryRouter><ProveedorToast><C /></ProveedorToast></MemoryRouter>);
 }
-describe("Compras: solicitudes y reposición", () => {
+describe("Compras: reposición", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); });
-
-  it("Solicitudes de compra crea una solicitud", async () => {
-    get.mockImplementation((r: string) => Promise.resolve(r === "/compras/solicitudes" ? [] : []));
-    post.mockResolvedValue({ id: "s1" });
-    montar(SolicitudesCompra);
-    await screen.findByText("No hay solicitudes de compra.");
-    fireEvent.click(screen.getByText("Nueva solicitud"));
-    fireEvent.change(await screen.findByLabelText("Descripción"), { target: { value: "Material oficina" } });
-    fireEvent.click(screen.getByText("Crear"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/solicitudes", expect.objectContaining({ lineas: [expect.objectContaining({ descripcion: "Material oficina" })] })));
-  });
-
-  const Donde = () => { const l = useLocation(); return <p>{l.pathname + l.search}</p>; };
-  const enRutas = (ruta: string, element: React.JSX.Element) =>
-    render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: ruta, element }, { path: "*", element: <Donde /> }], { initialEntries: [ruta] })} /></ProveedorToast>);
-
-  it("de una solicitud aprobada se crea el pedido; la que no se puede aprobar no se da por aprobada", async () => {
-    const s = (id: string, estado: string, notas: string) => ({ id, estado, creadoEn: "2026-12-01T10:00:00Z", proveedorSugerido: null, notas, lineas: [{ id: "x", descripcion: "Taladro", cantidad: 2 }] });
-    get.mockImplementation((r: string) => Promise.resolve(r === "/compras/solicitudes" ? [s("s1", "Aprobada", "Taller"), s("s2", "Borrador", "Oficina")] : []));
-    post.mockRejectedValue(new Error("Permiso insuficiente."));
-    enRutas("/solicitudes-compra", <SolicitudesCompra />);
-    fireEvent.click(await screen.findByText("Oficina"));
-    fireEvent.click(screen.getByText("Aprobar"));
-    expect(await screen.findByText("Permiso insuficiente.")).toBeInTheDocument();
-    expect(screen.queryByText("Solicitud aprobada.")).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByText("Taller"));
-    fireEvent.click(screen.getByText("Crear pedido"));
-    expect(await screen.findByText("/pedidos-compra/nuevo?solicitud=s1")).toBeInTheDocument();
-  });
 
   const TARIFA = {
     referencia: "PA-80", unidad: "caja", factor: 5, precio: 18, descuento: 10, descuento2: 5, precioNeto: 15.39, origen: "Proveedor", divisa: null, faltaCambio: false, precioDesde: "2026-01-01",

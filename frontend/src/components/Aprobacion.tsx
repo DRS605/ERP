@@ -59,7 +59,7 @@ export function useFirma(solicitud: SolicitudAprobacion | undefined, onResuelta:
 }
 
 const EFECTO_RECHAZO: Record<string, string> = {
-  Factura: "La factura no se emite.", Gasto: "La factura de compra queda anulada y sus albaranes, pendientes de facturar.", Pedido: "El pedido queda cancelado.",
+  Factura: "La factura no se emite.", Gasto: "La factura de compra queda anulada y sus albaranes, pendientes de facturar.", Pedido: "El pedido queda cancelado.", SolicitudCompra: "El solicitante puede corregirla y volver a enviarla.",
 };
 
 /** En la ficha del documento, mientras espera la aprobación: qué firma falta y, para quien la puede dar, los botones. */

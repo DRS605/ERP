@@ -13,21 +13,12 @@ using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Api.Endpoints;
 
-/// <summary>Motivo de rechazo de una solicitud.</summary>
-public sealed record RechazarSolicitudPeticion(string? Motivo = null);
-
 /// <summary>Endpoints REST del módulo Compras (solicitud → pedido → albarán → factura).</summary>
 public static class EndpointsCompras
 {
     public static IEndpointRouteBuilder MapearCompras(this IEndpointRouteBuilder rutas)
     {
         ArgumentNullException.ThrowIfNull(rutas);
-
-        var sol = rutas.MapGroup("/compras/solicitudes").WithTags("Compras · Solicitudes");
-        sol.MapGet("", ListarSolicitudesAsync).WithSummary("Lista las solicitudes de compra.").RequierePermiso(Permisos.CompraLeer);
-        sol.MapPost("", CrearSolicitudAsync).WithSummary("Crea una solicitud de compra.").RequierePermiso(Permisos.CompraGestionar);
-        sol.MapPost("/{id:guid}/aprobar", AprobarSolicitudAsync).WithSummary("Aprueba una solicitud.").RequierePermiso(Permisos.CompraGestionar);
-        sol.MapPost("/{id:guid}/rechazar", RechazarSolicitudAsync).WithSummary("Rechaza una solicitud.").RequierePermiso(Permisos.CompraGestionar);
 
         var ped = rutas.MapGroup("/compras/pedidos").WithTags("Compras · Pedidos");
         ped.MapGet("", ListarPedidosAsync).WithSummary("Lista los pedidos de compra.").RequierePermiso(Permisos.CompraLeer);
@@ -120,25 +111,6 @@ public static class EndpointsCompras
     }
 
     private static Guid? Empresa(IContextoEmpresa c) => c.EmpresaId;
-
-    private static async Task<IResult> ListarSolicitudesAsync(IContextoEmpresa contexto, ListarSolicitudes caso, CancellationToken ct)
-    {
-        if (Empresa(contexto) is null) return SinEmpresa();
-        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId!.Value, ct).ConfigureAwait(false));
-    }
-
-    private static async Task<IResult> CrearSolicitudAsync(CrearSolicitudComando comando, IContextoEmpresa contexto, CrearSolicitud caso, CancellationToken ct)
-    {
-        if (Empresa(contexto) is null) return SinEmpresa();
-        var r = await caso.EjecutarAsync(contexto.EmpresaId!.Value, comando, ct).ConfigureAwait(false);
-        return r.EsCorrecto ? r.ACreado($"/compras/solicitudes") : ResultadosHttp.AProblema(r.Error);
-    }
-
-    private static async Task<IResult> AprobarSolicitudAsync(Guid id, DecidirSolicitud caso, CancellationToken ct)
-        => (await caso.AprobarAsync(id, ct).ConfigureAwait(false)).AOk();
-
-    private static async Task<IResult> RechazarSolicitudAsync(Guid id, RechazarSolicitudPeticion peticion, DecidirSolicitud caso, CancellationToken ct)
-        => (await caso.RechazarAsync(id, peticion?.Motivo, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> ListarPedidosAsync(IContextoEmpresa contexto, ListarPedidos caso, CancellationToken ct)
     {

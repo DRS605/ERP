@@ -43,6 +43,7 @@ public static class DocumentosDeSerie
         new(TipoDocumento.DevolucionVenta, "DV", "Devoluciones de clientes", 5),
         new(TipoDocumento.ReclamacionVenta, "RC", "Reclamaciones de clientes", 5),
         new(TipoDocumento.CartaPorte, "CP", "Cartas de porte", 5) { PuedeIrSinPrefijo = true, TieneTercero = false },
+        new(TipoDocumento.SolicitudCompra, "SC", "Solicitudes de compra", 5) { DeCompra = true, TieneTercero = false },
         new(TipoDocumento.PedidoCompra, "PC", "Pedidos de compra", 5) { PuedeIrSinPrefijo = true, DeCompra = true },
         new(TipoDocumento.AlbaranCompra, "AC", "Albaranes de compra", 5) { PuedeIrSinPrefijo = true, DeCompra = true },
         new(TipoDocumento.DevolucionCompra, "DP", "Devoluciones a proveedor", 5) { DeCompra = true },

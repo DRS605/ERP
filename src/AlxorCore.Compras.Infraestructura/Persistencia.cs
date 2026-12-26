@@ -41,33 +41,6 @@ public sealed class ComprasDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCom
     }
 }
 
-internal sealed class ConfiguracionSolicitud : IEntityTypeConfiguration<SolicitudCompra>
-{
-    public void Configure(EntityTypeBuilder<SolicitudCompra> builder)
-    {
-        builder.ToTable("solicitud_compra");
-        builder.HasKey(s => s.Id);
-        builder.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
-        builder.Property(s => s.EmpresaId).HasColumnName("empresa_id").IsRequired();
-        builder.Property(s => s.ProveedorSugerido).HasColumnName("proveedor_sugerido").HasMaxLength(SolicitudCompra.LongitudMaximaTexto);
-        builder.Property(s => s.Notas).HasColumnName("notas").HasMaxLength(500);
-        builder.Property(s => s.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
-        builder.Property(s => s.CreadoEn).HasColumnName("creado_en").IsRequired();
-        builder.OwnsMany(s => s.Lineas, l =>
-        {
-            l.ToTable("linea_solicitud");
-            l.WithOwner().HasForeignKey("solicitud_id");
-            l.HasKey(x => x.Id);
-            l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
-            l.Property(x => x.Orden).HasColumnName("orden").IsRequired();
-            l.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(SolicitudCompra.LongitudMaximaTexto).IsRequired();
-            l.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
-        });
-        builder.HasIndex(s => new { s.EmpresaId, s.Estado }).HasDatabaseName("ix_solicitud_empresa_estado");
-        builder.Ignore(s => s.EventosDominio);
-    }
-}
-
 internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompra>
 {
     public void Configure(EntityTypeBuilder<PedidoCompra> builder)
@@ -83,7 +56,6 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
         builder.Property(p => p.Numero).HasColumnName("numero").IsRequired();
         builder.Property(p => p.Serie).HasColumnName("serie").HasMaxLength(10);
         builder.Ignore(p => p.NumeroCompleto);
-        builder.Property(p => p.SolicitudOrigenId).HasColumnName("solicitud_origen_id");
         builder.Property(p => p.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
 
@@ -124,6 +96,8 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             l.Property(x => x.CantidadAnulada).HasColumnName("cantidad_anulada").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
             l.Property(x => x.MotivoAnulada).HasColumnName("motivo_anulada").HasMaxLength(PedidoCompra.LongitudMaximaMotivo);
             l.Property(x => x.FechaPrevista).HasColumnName("fecha_prevista");
+            l.Property(x => x.LineaSolicitudId).HasColumnName("linea_solicitud_id");
+            l.HasIndex(x => x.LineaSolicitudId).HasDatabaseName("ix_linea_pedido_solicitud").HasFilter("linea_solicitud_id IS NOT NULL");
         });
 
         builder.OwnsMany(p => p.Conceptos, c =>
@@ -157,30 +131,6 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             .IsUnique().AreNullsDistinct(false).HasFilter("proveedor_id IS NOT NULL").HasDatabaseName("ux_pedido_serie_proveedor");
         builder.HasIndex(p => new { p.EmpresaId, p.Fecha }).HasDatabaseName("ix_pedido_empresa_fecha");
         builder.Ignore(p => p.EventosDominio);
-    }
-}
-
-internal sealed class RepositorioSolicitudes : IRepositorioSolicitudes
-{
-    private readonly ComprasDbContext _contexto;
-    public RepositorioSolicitudes(ComprasDbContext contexto) => _contexto = contexto;
-
-    public Task<SolicitudCompra?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
-        _contexto.Solicitudes.SingleOrDefaultAsync(s => s.Id == id, ct);
-
-    public void Agregar(SolicitudCompra solicitud) => _contexto.Solicitudes.Add(solicitud);
-
-    public async Task<IReadOnlyList<SolicitudDto>> ListarAsync(Guid empresaId, CancellationToken ct = default)
-    {
-        var lista = await _contexto.Solicitudes.AsNoTracking().Where(s => s.EmpresaId == empresaId)
-            .OrderByDescending(s => s.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
-        return lista.Select(SolicitudDto.Desde).ToList();
-    }
-
-    public async Task<SolicitudDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default)
-    {
-        var s = await _contexto.Solicitudes.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
-        return s is null ? null : SolicitudDto.Desde(s);
     }
 }
 

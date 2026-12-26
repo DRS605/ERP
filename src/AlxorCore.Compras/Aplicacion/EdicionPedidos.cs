@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AlxorCore.Compras.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -31,9 +32,17 @@ public sealed record LineaPedidoComando(string? Descripcion, decimal Cantidad, d
 
     /// <summary>Cuándo se espera. Null = el día del pedido.</summary>
     public DateOnly? FechaPrevista { get; init; }
+
+    /// <summary>La línea de una solicitud de compra aprobada que se pide con ella.</summary>
+    public Guid? LineaSolicitudId { get; init; }
+
+    /// <summary>Lo que se estimó en su solicitud, en euros: vale si no se sabe a cuánto se compra.</summary>
+    [JsonIgnore]
+    public decimal? PrecioEstimado { get; init; }
 }
 
 /// <summary>Un pedido nuevo. Lo que se deja sin decir (null) lo pone la ficha del proveedor; una cadena vacía o un identificador vacío dejan el pedido sin ello.</summary>
+/// <param name="SolicitudOrigenId">La solicitud de compra que se pide: cada línea que no lo diga se liga a la suya por el artículo o la descripción.</param>
 public sealed record CrearPedidoComando(string? ProveedorTexto, IReadOnlyList<LineaPedidoComando> Lineas,
     Guid? ProveedorId = null, DateOnly? Fecha = null, Guid? SolicitudOrigenId = null,
     Guid? AlmacenId = null, string? AlmacenNombre = null,
@@ -128,7 +137,7 @@ public sealed class EmpezarPedidoCompra
 public sealed class CrearPedido
 {
     private readonly IRepositorioPedidos _pedidos;
-    private readonly IRepositorioSolicitudes _solicitudes;
+    private readonly LineasSolicitadas _solicitadas;
     private readonly CabecerasDePedido _cabeceras;
     private readonly LineasDePedido _lineas;
     private readonly ConceptosDeCompra _conceptos;
@@ -140,12 +149,12 @@ public sealed class CrearPedido
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, CabecerasDePedido cabeceras, LineasDePedido lineas, ConceptosDeCompra conceptos, MonedasDeDocumento monedas, DecidirPedido decidir,
+    public CrearPedido(IRepositorioPedidos pedidos, LineasSolicitadas solicitadas, CabecerasDePedido cabeceras, LineasDePedido lineas, ConceptosDeCompra conceptos, MonedasDeDocumento monedas, DecidirPedido decidir,
         IResolverSerie resolverSerie, ImputacionCentros centros, IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
         _conceptos = conceptos;
         _pedidos = pedidos;
-        _solicitudes = solicitudes;
+        _solicitadas = solicitadas;
         _cabeceras = cabeceras;
         _lineas = lineas;
         _monedas = monedas;
@@ -171,10 +180,10 @@ public sealed class CrearPedido
             return No(noSeLePide);
         }
 
-        SolicitudCompra? solicitud = null;
-        if (comando.SolicitudOrigenId is { } solId && (solicitud = await _solicitudes.ObtenerPorIdAsync(solId, ct).ConfigureAwait(false)) is null)
+        var pedidas = await _solicitadas.LigarAsync(empresaId, comando.SolicitudOrigenId, comando.Lineas ?? [], ct).ConfigureAwait(false);
+        if (pedidas.EsFallo)
         {
-            return No(Error.NoEncontrado("solicitud.no_encontrada", "No se encontró la solicitud de origen."));
+            return No(pedidas.Error);
         }
 
         var fecha = comando.Fecha ?? _reloj.Hoy;
@@ -190,7 +199,7 @@ public sealed class CrearPedido
             return No(moneda.Error);
         }
 
-        var lineas = await _lineas.PrepararAsync(empresaId, proveedor, moneda.Valor, fecha, comando.Lineas ?? [], null, ct).ConfigureAwait(false);
+        var lineas = await _lineas.PrepararAsync(empresaId, proveedor, moneda.Valor, fecha, pedidas.Valor, null, ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return No(lineas.Error);
@@ -209,7 +218,7 @@ public sealed class CrearPedido
         }
 
         var numero = await _pedidos.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
-        var creado = PedidoCompra.Crear(empresaId, comando.ProveedorId, proveedor?.Nombre ?? comando.ProveedorTexto, fecha, numero, comando.SolicitudOrigenId, conConceptos.Valor.Lineas, _reloj, serie.Valor.PrefijoONulo);
+        var creado = PedidoCompra.Crear(empresaId, comando.ProveedorId, proveedor?.Nombre ?? comando.ProveedorTexto, fecha, numero, conConceptos.Valor.Lineas, _reloj, serie.Valor.PrefijoONulo);
         if (creado.EsFallo)
         {
             return No(creado.Error);
@@ -230,11 +239,6 @@ public sealed class CrearPedido
         if (cabecera.Valor.Aplicar(pedido) is { EsFallo: true } noVale)
         {
             return No(noVale.Error);
-        }
-
-        if (solicitud?.MarcarConvertida() is { EsFallo: true } noConvertida)
-        {
-            return No(noConvertida.Error);
         }
 
         var aprobacion = comando.Confirmar ? await _decidir.ConfirmarSinGuardarAsync(pedido, proveedor, ct).ConfigureAwait(false) : Resultado.Ok(false);
@@ -266,6 +270,7 @@ public sealed class ModificarPedidoCompra
     private readonly IRepositorioPedidos _pedidos;
     private readonly CabecerasDePedido _cabeceras;
     private readonly LineasDePedido _lineas;
+    private readonly LineasSolicitadas _solicitadas;
     private readonly ConceptosDeCompra _conceptos;
     private readonly MonedasDeDocumento _monedas;
     private readonly DecidirPedido _decidir;
@@ -275,10 +280,11 @@ public sealed class ModificarPedidoCompra
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public ModificarPedidoCompra(IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, LineasDePedido lineas, ConceptosDeCompra conceptos, MonedasDeDocumento monedas, DecidirPedido decidir, ImputacionCentros centros,
+    public ModificarPedidoCompra(IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, LineasDePedido lineas, LineasSolicitadas solicitadas, ConceptosDeCompra conceptos, MonedasDeDocumento monedas, DecidirPedido decidir, ImputacionCentros centros,
         CosteDeAlbaranes coste, IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
         _coste = coste;
+        _solicitadas = solicitadas;
         _conceptos = conceptos;
         _pedidos = pedidos;
         _cabeceras = cabeceras;
@@ -326,7 +332,13 @@ public sealed class ModificarPedidoCompra
             return No(moneda.Error);
         }
 
-        var lineas = d.Lineas is null ? null : await _lineas.PrepararAsync(empresaId, proveedor, moneda.Valor, fecha, d.Lineas, DocumentoDeAntes.De(pedido), ct).ConfigureAwait(false);
+        var pedidas = d.Lineas is null ? null : await _solicitadas.LigarAsync(empresaId, null, d.Lineas, ct).ConfigureAwait(false);
+        if (pedidas is { EsFallo: true })
+        {
+            return No(pedidas.Error);
+        }
+
+        var lineas = pedidas is null ? null : await _lineas.PrepararAsync(empresaId, proveedor, moneda.Valor, fecha, pedidas.Valor, DocumentoDeAntes.De(pedido), ct).ConfigureAwait(false);
         if (lineas is { EsFallo: true })
         {
             return No(lineas.Error);

@@ -29,6 +29,7 @@ public static class CatalogoPermisos
         new(Permisos.RecepcionContabilizar, "Contabilizar facturas recibidas", "Compras y gastos"),
         new(Permisos.CompraLeer, "Ver compras", "Compras y gastos"),
         new(Permisos.CompraGestionar, "Gestionar compras", "Compras y gastos"),
+        new(Permisos.CompraSolicitar, "Solicitar compras", "Compras y gastos"),
         new(Permisos.PagoRegistrar, "Registrar pagos", "Compras y gastos"),
 
         new(Permisos.ProductoLeer, "Ver artículos", "Artículos y almacén"),

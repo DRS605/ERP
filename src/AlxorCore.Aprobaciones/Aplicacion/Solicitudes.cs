@@ -136,6 +136,13 @@ public sealed class ConsultaSolicitudes
         await ConFirmasAsync(empresaId, await _solicitudes.DeDocumentoAsync(empresaId, TiposAprobacion.Normalizar(tipoDocumento) ?? string.Empty, documentoId, ct).ConfigureAwait(false),
             await YoAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
+    /// <summary>Las de un documento que ha solicitado quien pregunta.</summary>
+    public async Task<IReadOnlyList<SolicitudAprobacionDto>> MiasDeDocumentoAsync(Guid empresaId, string tipoDocumento, Guid documentoId, CancellationToken ct = default)
+    {
+        var yo = await YoAsync(ct).ConfigureAwait(false);
+        return (await DeDocumentoAsync(empresaId, tipoDocumento, documentoId, ct).ConfigureAwait(false)).Where(s => s.SolicitanteUsuarioId == yo).ToList();
+    }
+
     private async Task<Guid> YoAsync(CancellationToken ct) => (await _usuarios.ActualAsync(ct).ConfigureAwait(false)).Id ?? Guid.Empty;
 
     internal async Task<IReadOnlyList<SolicitudAprobacionDto>> ConFirmasAsync(Guid empresaId, IReadOnlyList<SolicitudAprobacion> lista, Guid yo, CancellationToken ct)

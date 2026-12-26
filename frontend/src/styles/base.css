@@ -4025,6 +4025,7 @@ td .contacto-lote {
 .lineas-albaran .acciones-fila {
   white-space: nowrap;
 }
+td input.num.corto,
 .tabla-lineas input.num.corto {
   width: 5em;
 }

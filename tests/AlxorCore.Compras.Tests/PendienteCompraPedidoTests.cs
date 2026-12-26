@@ -16,7 +16,7 @@ public sealed class PendienteCompraPedidoTests
 
     private static PedidoCompra Pedido(bool confirmar = true)
     {
-        var p = PedidoCompra.Crear(Guid.NewGuid(), Guid.NewGuid(), "Envases SL", new DateOnly(2026, 8, 1), 1, null,
+        var p = PedidoCompra.Crear(Guid.NewGuid(), Guid.NewGuid(), "Envases SL", new DateOnly(2026, 8, 1), 1,
             new (Guid?, string, decimal, decimal)[] { (null, "Caja", 10m, 2m), (null, "Palé", 4m, 25m) }, Reloj).Valor;
         if (confirmar)
         {

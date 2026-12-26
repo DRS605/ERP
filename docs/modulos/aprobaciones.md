@@ -1,6 +1,6 @@
 # Módulo Aprobaciones (firmas por importe y segregación de funciones)
 
-Un documento por encima de cierto importe no surte efecto hasta que lo aprueba **otra persona**. Vale para los **pedidos de compra**, las
+Un documento por encima de cierto importe no surte efecto hasta que lo aprueba **otra persona**. Vale para las **solicitudes** y los **pedidos de compra**, las
 **facturas de compra** (también las que entran por el buzón y los DUA) y las **facturas de venta**. Quien solicita la aprobación nunca firma.
 
 El módulo es transversal: los demás lo consultan por el puerto `IFlujoAprobaciones` (núcleo) y aplican la decisión con
@@ -8,7 +8,7 @@ El módulo es transversal: los demás lo consultan por el puerto `IFlujoAprobaci
 
 ## Reglas
 
-`ReglaAprobacion` por empresa: documento (`Pedido`, `Gasto`, `Factura`), **centro de coste** (vacío = todos), activa y de 1 a 6 **niveles**.
+`ReglaAprobacion` por empresa: documento (`SolicitudCompra`, `Pedido`, `Gasto`, `Factura`), **centro de coste** (vacío = todos), activa y de 1 a 6 **niveles**.
 Cada nivel tiene su importe desde, un nombre («Gerencia») y hasta 20 **aprobadores designados**; sin ninguno firma cualquier usuario con
 `aprobacion.aprobar`.
 
@@ -67,6 +67,8 @@ Dos del mismo aprobador no se solapan. `GET`, `POST /aprobaciones/sustituciones`
 
 ## Qué pasa con cada documento
 
+- **Solicitud de compra** (`SolicitudCompra`). Se compara su total estimado sin impuestos al enviarla. Aprobada, se puede pedir; rechazada, el solicitante la
+  corrige y la vuelve a enviar. Sin regla que la alcance, la aprueba quien gestiona las compras ([ver](compras.md#solicitudes-de-compra-c7b)).
 - **Pedido de compra** (`Pedido`). El control está en la **confirmación**: queda `PendienteAprobacion` y no se recibe ni se factura. Aprobado,
   `Confirmado`; rechazado, `Cancelado`. Se compara su base imponible en euros.
 - **Factura de compra** (`Gasto`). Se compara su total. Se registra `PendienteAprobacion`: ni se paga ni se contabiliza. Aprobada, pasa a registrada y se contabiliza;

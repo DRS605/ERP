@@ -6,7 +6,7 @@ export const lineaCompra = (id: string, descripcion: string, mas: Partial<LineaP
 });
 export const pedidoCompra = (mas: Partial<Pedido> = {}): Pedido => ({
   id: "pc1", estado: "Confirmado", situacion: mas.estado ?? "Confirmado", ejercicio: 2026, numero: 1, numeroCompleto: "PC2026/00001", proveedorId: null, proveedorTexto: "Suministros SA", fecha: "2026-12-10",
-  solicitudOrigenId: null, total: 121, recibidoCompleto: false, lineas: [lineaCompra("l1", "Cajas")], gastoIds: [], hayQueFacturar: true, puedeCambiarse: true, conMovimiento: false,
+  total: 121, recibidoCompleto: false, lineas: [lineaCompra("l1", "Cajas")], gastoIds: [], hayQueFacturar: true, puedeCambiarse: true, conMovimiento: false,
   totales: { base: 121, iva: 25.41, recargo: 0, total: 146.41, desglose: [{ codigoIva: "IVA21", nombre: "IVA general", porcentaje: 21, porcentajeRecargo: 0, base: 121, cuota: 25.41, recargo: 0 }] }, ...mas,
 });
 export const resumenCompra = (p: Pedido, mas: Partial<ResumenPedidoCompra> = {}): ResumenPedidoCompra => ({

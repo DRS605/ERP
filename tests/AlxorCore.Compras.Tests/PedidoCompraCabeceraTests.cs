@@ -18,7 +18,7 @@ public class PedidoCompraCabeceraTests
     private static PedidoCompra Nuevo()
     {
         var lineas = new[] { ((Guid?)Guid.NewGuid(), "Material", 10m, 100m) };
-        var r = PedidoCompra.Crear(Empresa, Guid.NewGuid(), "Proveedor SL", new DateOnly(2026, 3, 1), 1, null, lineas, Reloj, "A");
+        var r = PedidoCompra.Crear(Empresa, Guid.NewGuid(), "Proveedor SL", new DateOnly(2026, 3, 1), 1, lineas, Reloj, "A");
         r.EsCorrecto.Should().BeTrue();
         return r.Valor;
     }

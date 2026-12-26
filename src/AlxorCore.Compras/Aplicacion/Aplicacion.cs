@@ -12,25 +12,7 @@ using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Compras.Aplicacion;
 
-// ---------------------------------------------------------------------------- DTOs
-public sealed record LineaSolicitudDto(Guid Id, string Descripcion, decimal Cantidad);
-
-public sealed record SolicitudDto(Guid Id, string Estado, string? ProveedorSugerido, string? Notas,
-    DateTimeOffset CreadoEn, IReadOnlyList<LineaSolicitudDto> Lineas)
-{
-    public static SolicitudDto Desde(SolicitudCompra s) => new(s.Id, s.Estado.ToString(), s.ProveedorSugerido, s.Notas,
-        s.CreadoEn, s.Lineas.Select(l => new LineaSolicitudDto(l.Id, l.Descripcion, l.Cantidad)).ToList());
-}
-
 // ---------------------------------------------------------------------------- Puertos
-public interface IRepositorioSolicitudes
-{
-    Task<SolicitudCompra?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
-    void Agregar(SolicitudCompra solicitud);
-    Task<IReadOnlyList<SolicitudDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
-    Task<SolicitudDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
-}
-
 /// <summary>Un artículo que un proveedor suele suministrar (aprendido del histórico de pedidos). El último precio, con sus descuentos y en euros.</summary>
 public sealed record SugerenciaArticuloCompra(Guid ProductoId, string Descripcion, int Veces, decimal UltimoPrecio, DateOnly UltimaFecha, string? Unidad = null);
 
@@ -154,9 +136,6 @@ public interface IEntradaInventarioCompras
 }
 
 // ---------------------------------------------------------------------------- Comandos
-public sealed record LineaSolicitudComando(string Descripcion, decimal Cantidad);
-public sealed record CrearSolicitudComando(IReadOnlyList<LineaSolicitudComando> Lineas, string? ProveedorSugerido = null, string? Notas = null);
-
 /// <summary>Un lote de lo recibido en una línea, o un número de serie.</summary>
 /// <param name="Cantidad">En la unidad del pedido. Null con un solo lote (toda la línea) y con números de serie (una unidad cada uno).</param>
 /// <param name="Caducidad">Null = la que salga de la vida útil del artículo.</param>
@@ -208,73 +187,6 @@ public sealed record FacturarPedidoComando(
 
     /// <summary>La de registro, que dice el periodo en el que se deduce el IVA. Null = la de la factura.</summary>
     public DateOnly? FechaRegistro { get; init; }
-}
-
-// ---------------------------------------------------------------------------- Solicitudes
-public sealed class CrearSolicitud
-{
-    private readonly IRepositorioSolicitudes _repo;
-    private readonly IUnidadDeTrabajoCompras _unidad;
-    private readonly IReloj _reloj;
-
-    public CrearSolicitud(IRepositorioSolicitudes repo, IUnidadDeTrabajoCompras unidad, IReloj reloj)
-    {
-        _repo = repo; _unidad = unidad; _reloj = reloj;
-    }
-
-    public async Task<Resultado<SolicitudDto>> EjecutarAsync(Guid empresaId, CrearSolicitudComando comando, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(comando);
-        var lineas = (comando.Lineas ?? Array.Empty<LineaSolicitudComando>()).Select(l => (l.Descripcion, l.Cantidad)).ToList();
-        var solicitud = SolicitudCompra.Crear(empresaId, comando.ProveedorSugerido, comando.Notas, lineas, _reloj);
-        if (solicitud.EsFallo)
-        {
-            return Resultado.Fallo<SolicitudDto>(solicitud.Error);
-        }
-
-        _repo.Agregar(solicitud.Valor);
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(SolicitudDto.Desde(solicitud.Valor));
-    }
-}
-
-public sealed class DecidirSolicitud
-{
-    private readonly IRepositorioSolicitudes _repo;
-    private readonly IUnidadDeTrabajoCompras _unidad;
-
-    public DecidirSolicitud(IRepositorioSolicitudes repo, IUnidadDeTrabajoCompras unidad) { _repo = repo; _unidad = unidad; }
-
-    public async Task<Resultado<SolicitudDto>> AprobarAsync(Guid id, CancellationToken ct = default)
-        => await CambiarAsync(id, s => s.Aprobar(), ct).ConfigureAwait(false);
-
-    public async Task<Resultado<SolicitudDto>> RechazarAsync(Guid id, string? motivo, CancellationToken ct = default)
-        => await CambiarAsync(id, s => s.Rechazar(motivo), ct).ConfigureAwait(false);
-
-    private async Task<Resultado<SolicitudDto>> CambiarAsync(Guid id, Func<SolicitudCompra, Resultado> accion, CancellationToken ct)
-    {
-        var solicitud = await _repo.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
-        if (solicitud is null)
-        {
-            return Resultado.Fallo<SolicitudDto>(Error.NoEncontrado("solicitud.no_encontrada", "No se encontró la solicitud."));
-        }
-
-        var r = accion(solicitud);
-        if (r.EsFallo)
-        {
-            return Resultado.Fallo<SolicitudDto>(r.Error);
-        }
-
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(SolicitudDto.Desde(solicitud));
-    }
-}
-
-public sealed class ListarSolicitudes
-{
-    private readonly IRepositorioSolicitudes _repo;
-    public ListarSolicitudes(IRepositorioSolicitudes repo) => _repo = repo;
-    public Task<IReadOnlyList<SolicitudDto>> EjecutarAsync(Guid empresaId, CancellationToken ct = default) => _repo.ListarAsync(empresaId, ct);
 }
 
 // ---------------------------------------------------------------------------- Recepción (albarán)

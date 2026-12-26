@@ -287,7 +287,7 @@ public sealed class PreverPedidoCompra
         }
 
         // Un pedido que no se guarda: así suma lo mismo que sumará.
-        var pedido = actual is null ? PedidoCompra.Crear(empresaId, null, proveedor?.Nombre ?? "—", fecha, 1, null, puestos.Valor.Lineas, _reloj) : Resultado.Ok(actual);
+        var pedido = actual is null ? PedidoCompra.Crear(empresaId, null, proveedor?.Nombre ?? "—", fecha, 1, puestos.Valor.Lineas, _reloj) : Resultado.Ok(actual);
         if (pedido.EsFallo)
         {
             return No(pedido.Error);

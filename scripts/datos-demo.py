@@ -26,8 +26,9 @@ BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3400").rstrip("/
 EMAIL = "demo@coreevolution.es"
 NOMBRE = "Dueño Demo"
 PASS = "Demo1234!"
-# El resto del equipo: quien compra y quien aprueba lo que compra.
+# El resto del equipo: quien solicita, quien compra y quien aprueba lo que se compra.
 EQUIPO = {
+    "almacen": ("almacen@coreevolution.es", "Laura Gil", "Almacén", ["compra.solicitar", "producto.leer", "inventario.gestionar"]),
     "compras": ("compras@coreevolution.es", "Marta Ruiz", "Compras", ["compra.gestionar", "gasto.gestionar", "producto.leer", "inventario.gestionar", "contabilidad.leer"]),
     "administracion": ("administracion@coreevolution.es", "Luis Prieto", "Administración", ["aprobacion.aprobar", "compra.leer", "gasto.gestionar", "factura.leer", "cliente.leer", "producto.leer",
                        "contabilidad.gestionar", "cobro.registrar", "pago.registrar", "informe.leer"]),
@@ -1487,6 +1488,8 @@ def main():
     gerencia = {"nombre": "Gerencia", "aprobadores": [login["usuario"]["id"]]}
     llamar("PUT", "/aprobaciones/reglas", {"tipoDocumento": "Pedido", "activa": True, "niveles": [
         {"desde": 2500, "nombre": "Administración", "aprobadores": [miembros["administracion"]]}, {"desde": 10000, **gerencia}]})
+    llamar("PUT", "/aprobaciones/reglas", {"tipoDocumento": "SolicitudCompra", "activa": True, "niveles": [
+        {"desde": 1000, "nombre": "Administración", "aprobadores": [miembros["administracion"]]}]})
     llamar("PUT", "/aprobaciones/reglas", {"tipoDocumento": "Gasto", "activa": True, "niveles": [{"desde": 3000, **gerencia}]})
     llamar("PUT", "/aprobaciones/reglas", {"tipoDocumento": "Factura", "activa": True, "niveles": [{"desde": 25000}]})
     dueno = _token
@@ -1505,9 +1508,30 @@ def main():
     entrar("administracion")
     pendiente = next(s for s in llamar("GET", "/aprobaciones/solicitudes?porFirmar=true") if s["documentoId"] == campana["id"])
     llamar("POST", f"/aprobaciones/solicitudes/{pendiente['id']}/aprobar", {"comentario": "Dentro del presupuesto de la campaña."})
+
+    # Solicitudes de compra: el almacén solicita y compras aprueba y pide. La de más de 1.000 € espera la firma de administración.
+    def solicitar(lineas, enviar=True, **mas):
+        return llamar("POST", "/compras/solicitudes", {"lineas": lineas, "enviar": enviar, **mas})
+    entrar("almacen")
+    consumibles = solicitar([{"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 6, "unidad": "caja"}, {"productoId": film, "descripcion": "Film estirable 500 mm", "cantidad": 24},
+                             {"descripcion": "Etiquetas térmicas 100 × 150", "cantidad": 10, "unidad": "rollo", "precioEstimado": 7.8, "proveedorTexto": "Etiquetas Levante SL"}],
+                            fechaNecesaria=(HOY + timedelta(days=10)).isoformat(), centroCosteId=centros["ADM"], justificacion="Consumibles de expedición")
+    guantes = solicitar([{"descripcion": "Guantes de protección, talla 9", "cantidad": 40, "unidad": "par", "precioEstimado": 2.35, "proveedorTexto": "Protección Laboral Turia SL"},
+                         {"descripcion": "Chaleco reflectante", "cantidad": 8, "precioEstimado": 6.9, "proveedorTexto": "Protección Laboral Turia SL"}],
+                        urgente=True, fechaNecesaria=(HOY + timedelta(days=4)).isoformat(), justificacion="Reposición de los equipos de protección individual")
+    transpaleta = solicitar([{"descripcion": "Transpaleta eléctrica de 1.500 kg", "cantidad": 1, "precioEstimado": 1850, "proveedorTexto": "Elevación Huerta SL"}],
+                            fechaNecesaria=(HOY + timedelta(days=30)).isoformat(), justificacion="Sustitución de la transpaleta averiada", notas="Presupuesto de reparación: 1.120 €.")
+    sillas = solicitar([{"descripcion": "Silla de oficina", "cantidad": 2, "precioEstimado": 180}], centroCosteId=centros["ADM"])
+    solicitar([{"descripcion": "Báscula de suelo de 600 kg", "cantidad": 1}], enviar=False, justificacion="Control de peso en la recepción")
+    entrar("compras")
+    for s in (consumibles, guantes):
+        llamar("POST", f"/compras/solicitudes/{s['id']}/aprobar", {})
+    llamar("POST", f"/compras/solicitudes/{sillas['id']}/rechazar", {"motivo": "Hay dos sillas disponibles en la sala de juntas"})
+    pedido = llamar("POST", "/compras/solicitudes/pedidos", {"confirmar": True, "lineas": [{"lineaId": consumibles["lineas"][0]["id"]}]})[0]
     _token = dueno
-    paso("3 reglas: pedidos de compra desde 2.500 € (dos firmas desde 10.000 €), facturas de compra desde 3.000 € y facturas de venta desde 25.000 €")
-    paso(f"3 documentos por aprobar; el {campana['numeroCompleto']}, ya con la firma de administración")
+    paso("4 reglas: pedidos de compra desde 2.500 € (dos firmas desde 10.000 €), solicitudes de compra desde 1.000 €, facturas de compra desde 3.000 € y facturas de venta desde 25.000 €")
+    paso(f"4 documentos por aprobar; el {campana['numeroCompleto']}, ya con la firma de administración")
+    paso(f"5 solicitudes de compra: la {consumibles['numero']} pedida en parte con el {pedido['numero']}, la {guantes['numero']} por pedir, la {transpaleta['numero']} pendiente de firma, una rechazada y otra en borrador")
 
     print("\n¡Listo! Datos de demo cargados.")
     credenciales()

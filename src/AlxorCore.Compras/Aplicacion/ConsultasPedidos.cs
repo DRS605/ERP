@@ -26,9 +26,11 @@ public sealed class ObtenerPedido
     private readonly IRepositorioPedidos _repo;
     private readonly IvaDePedido _iva;
     private readonly CabecerasDePedido _cabeceras;
+    private readonly IRepositorioSolicitudes _solicitudes;
 
-    public ObtenerPedido(IRepositorioPedidos repo, IvaDePedido iva, CabecerasDePedido cabeceras)
+    public ObtenerPedido(IRepositorioPedidos repo, IvaDePedido iva, CabecerasDePedido cabeceras, IRepositorioSolicitudes solicitudes)
     {
+        _solicitudes = solicitudes;
         _repo = repo;
         _iva = iva;
         _cabeceras = cabeceras;
@@ -48,8 +50,11 @@ public sealed class ObtenerPedido
     private async Task<PedidoDto> CompletarAsync(Guid empresaId, PedidoDto pedido, CancellationToken ct)
     {
         var proveedor = await _cabeceras.ProveedorAsync(pedido.ProveedorId, ct).ConfigureAwait(false);
+        var pedidas = pedido.Lineas.Select(l => l.LineaSolicitudId).OfType<Guid>().ToList();
         return pedido with
         {
+            Solicitudes = pedidas.Count == 0 ? []
+                : (await _solicitudes.DeLineasAsync(empresaId, pedidas, ct).ConfigureAwait(false)).Select(s => new DocumentoDeFacturaDto(s.Id, s.NumeroCompleto, s.Fecha)).ToList(),
             Totales = await _iva.TotalesAsync(empresaId, proveedor, pedido.Lineas, pedido.Conceptos, ct).ConfigureAwait(false),
             FormaPagoProveedor = proveedor is null ? null : (await _cabeceras.FormaPagoHabitualAsync(empresaId, proveedor, ct).ConfigureAwait(false)).Nombre,
             Idioma = proveedor?.Idioma,

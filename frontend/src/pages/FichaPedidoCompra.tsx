@@ -7,7 +7,7 @@ import { CamposNotas, nombreIncoterm } from "../components/CabeceraVenta";
 import { CerrarPendienteCompra } from "../components/DarPorServido";
 import { usePersonas } from "../components/DatosPedido";
 import { DatosDocumento } from "../components/DocumentoLeido";
-import { Enlace } from "../components/Enlace";
+import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
 import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
 import { ErrorFicha, Ficha } from "../components/Ficha";
@@ -152,6 +152,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
       ["A la atención de", p.atencionDe], ["Comprador", p.compradorNombre], ["Almacén", p.almacenId && <Enlace a={`/almacenes/${p.almacenId}`}>{p.almacenNombre ?? "Almacén"}</Enlace>],
       ["Forma de pago", p.formaPagoNombre ?? p.formaPagoProveedor], ["Divisa", textoMoneda(p, "el proveedor")], ["Centro de coste", centro && textoCentro(centro)],
     ] as [string, ReactNode][]),
+    [p.solicitudes && p.solicitudes.length > 1 ? "Solicitudes de compra" : "Solicitud de compra", !!p.solicitudes?.length && <DocumentosEnlazados documentos={p.solicitudes.map((s) => ({ id: s.id, numero: s.numeroCompleto }))} base="/solicitudes-compra" />],
     ["Idioma", nombreDeIdioma(p.idioma).toLowerCase()], ["Enviado", p.enviadoEn && <>{fechaHora(p.enviadoEn)}{p.cambiadoTrasEnviar && <> <span className="pill warn">Modificado tras el envío</span></>}{puede && enCurso && <> <button type="button" className="enlace" onClick={avisando(sinEnviar)}>Anular envío</button></>}</>],
     ["Medio de envío", p.enviadoEn && [nombreViaEnvio(p.enviadoPor), p.enviadoA].filter(Boolean).join(" · ")],
   ];

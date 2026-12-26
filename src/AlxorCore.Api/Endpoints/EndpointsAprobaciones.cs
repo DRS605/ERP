@@ -43,7 +43,9 @@ public static class EndpointsAprobaciones
             .WithSummary("La factura de venta que espera la aprobación, con sus líneas y sus importes: hasta que se aprueba no existe como factura.").RequireAuthorization();
         g.MapGet("/documento", async (string tipo, Guid id, IContextoEmpresa c, ConsultaSolicitudes caso, IPermisosUsuario permisos, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? SinEmpresa()
-                    : !permisos.Tiene(PermisoDe(tipo)) ? Results.Forbid() : Results.Ok(await caso.DeDocumentoAsync(e, tipo, id, ct).ConfigureAwait(false)))
+                    : permisos.Tiene(PermisoDe(tipo)) ? Results.Ok(await caso.DeDocumentoAsync(e, tipo, id, ct).ConfigureAwait(false))
+                    : TiposAprobacion.Normalizar(tipo) is TiposAprobacion.SolicitudCompra && permisos.Tiene(Permisos.CompraSolicitar) ? Results.Ok(await caso.MiasDeDocumentoAsync(e, tipo, id, ct).ConfigureAwait(false))
+                    : Results.Forbid())
             .WithSummary("Las solicitudes de un documento, de la más antigua a la más reciente.").RequireAuthorization();
 
         g.MapPost("/solicitudes/{id:guid}/aprobar", async (Guid id, PeticionAprobacion? d, IContextoEmpresa c, ResolverSolicitud caso, CancellationToken ct) =>

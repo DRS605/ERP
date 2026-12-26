@@ -362,6 +362,7 @@ app.MapearInmovilizado();
 app.MapearCompras();
 app.MapearAlbaranesCompra();
 app.MapearDevolucionesCompra();
+app.MapearSolicitudesCompra();
 app.MapearImportaciones();
 app.MapearFacturasCompra();
 app.MapearImpresosCompra();

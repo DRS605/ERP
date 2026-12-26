@@ -96,6 +96,7 @@ public sealed class LineasDePedido
             preparadas.Add(datos.Valor.Datos with
             {
                 LineaId = l.Id, NuevoId = l.Id is null ? Guid.NewGuid() : null, CodigoIva = iva.Valor, AlmacenId = almacen.Valor.Id, AlmacenNombre = almacen.Valor.Nombre, FechaPrevista = l.FechaPrevista,
+                LineaSolicitudId = l.Id is null ? l.LineaSolicitudId : null,
                 Medidas = datos.Valor.Datos.Medidas ?? (datos.Valor.Datos.ProductoId is { } suArticulo ? PorUnidad(medidas.GetValueOrDefault(suArticulo), datos.Valor.Datos.Factor) : null),
             });
             plazo = Math.Max(plazo, datos.Valor.Plazo);
@@ -126,6 +127,8 @@ public sealed class LineasDePedido
         new(suya.ProductoId, string.IsNullOrWhiteSpace(l.Descripcion) ? suya.Descripcion : l.Descripcion, l.Cantidad, l.PrecioUnitario ?? moneda.PrecioDesde(suya.PrecioSinConceptos, anterior),
             suya.ProductoId is null && l.Unidad is not null ? l.Unidad : suya.Unidad, suya.FactorUnidad, l.Descuento ?? suya.Descuento, l.Descuento2 ?? suya.Descuento2, l.ReferenciaProveedor ?? suya.ReferenciaProveedor) { Medidas = suya.Medidas };
 
+    private static decimal Estimado(LineaPedidoComando l, MonedaDocumento moneda) => l.PrecioEstimado is { } euros ? moneda.PrecioDeEuros(euros) : 0m;
+
     // Completa la línea con lo que deja sin decir. Una sin artículo se queda como se escriba.
     private async Task<Resultado<(DatosLineaCompra Datos, int Plazo)>> NuevaAsync(Guid empresaId, Guid? proveedorId, MonedaDocumento moneda, DateOnly fecha, LineaPedidoComando l, LineaDeCompra? suya, ProductoDto? producto,
         CancellationToken ct)
@@ -133,7 +136,7 @@ public sealed class LineasDePedido
         var texto = string.IsNullOrWhiteSpace(l.Descripcion) ? producto?.Nombre ?? suya?.Descripcion ?? string.Empty : l.Descripcion;
         if (producto is null)
         {
-            return Resultado.Ok((new DatosLineaCompra(l.ProductoId, texto, l.Cantidad, l.PrecioUnitario ?? 0m, l.Unidad, 1m, l.Descuento ?? 0m, l.Descuento2 ?? 0m, l.ReferenciaProveedor), 0));
+            return Resultado.Ok((new DatosLineaCompra(l.ProductoId, texto, l.Cantidad, l.PrecioUnitario ?? Estimado(l, moneda), l.Unidad, 1m, l.Descuento ?? 0m, l.Descuento2 ?? 0m, l.ReferenciaProveedor), 0));
         }
 
         var unidad = await UnidadesDePedido.ResolverAsync(_unidades, _contexto.GrupoId, producto, l.Unidad, ct).ConfigureAwait(false);
@@ -144,7 +147,7 @@ public sealed class LineasDePedido
 
         var propuesta = await _precios.ProponerAsync(empresaId, producto, proveedorId, unidad.Valor, l.Cantidad, fecha, moneda, ct).ConfigureAwait(false);
         var propuesto = l.PrecioUnitario is null ? propuesta : null;
-        return Resultado.Ok((new DatosLineaCompra(producto.Id, texto, l.Cantidad, l.PrecioUnitario ?? propuesta.Precio, propuesta.Unidad, producto.FactorDe(propuesta.Unidad),
+        return Resultado.Ok((new DatosLineaCompra(producto.Id, texto, l.Cantidad, l.PrecioUnitario ?? (propuesta.Precio > 0m ? propuesta.Precio : Estimado(l, moneda)), propuesta.Unidad, producto.FactorDe(propuesta.Unidad),
             l.Descuento ?? propuesto?.Descuento ?? 0m, l.Descuento2 ?? propuesto?.Descuento2 ?? 0m, l.ReferenciaProveedor ?? propuesta.Referencia), propuesta.PlazoEntregaDias));
     }
 }

@@ -37,6 +37,9 @@ public static class Permisos
     public const string CompraLeer = "compra.leer";
     public const string CompraGestionar = "compra.gestionar";
 
+    /// <summary>Hacer solicitudes de compra y ver las suyas, sin acceso al resto de las compras.</summary>
+    public const string CompraSolicitar = "compra.solicitar";
+
     // Inventario (multi-almacén, ubicaciones, movimientos)
     public const string InventarioLeer = "inventario.leer";
     public const string InventarioGestionar = "inventario.gestionar";
@@ -103,7 +106,7 @@ public static class Permisos
         RecepcionLeer, RecepcionGestionar, RecepcionContabilizar,
         CobroRegistrar, PagoRegistrar, CajaGestionar,
         ContabilidadLeer, ContabilidadGestionar,
-        CompraLeer, CompraGestionar,
+        CompraLeer, CompraGestionar, CompraSolicitar,
         InventarioLeer, InventarioGestionar,
         ProduccionLeer, ProduccionGestionar,
         PersonalLeer, PersonalGestionar,

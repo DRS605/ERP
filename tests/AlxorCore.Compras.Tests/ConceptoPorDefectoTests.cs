@@ -79,7 +79,7 @@ public sealed class ConceptoPorDefectoTests
             new(null, new DatosCargo("Seguro propio", 9m, "IVA21", Destino: DestinoCargo.SoloCoste)), new(null, new DatosCargo("Portes", 40m, "IVA21")),
         ];
         var moneda = tasa == 1 ? MonedaDocumento.Euro : new MonedaDocumento("USD", (decimal)tasa);
-        var p = PedidoCompra.Crear(Guid.NewGuid(), Guid.NewGuid(), "Midwest Seeds Inc", new DateOnly(2026, 8, 1), 7, null, ConceptosDePedido.Repartir(lineas, conceptos, null).Valor.Lineas, Reloj, "PC").Valor;
+        var p = PedidoCompra.Crear(Guid.NewGuid(), Guid.NewGuid(), "Midwest Seeds Inc", new DateOnly(2026, 8, 1), 7, ConceptosDePedido.Repartir(lineas, conceptos, null).Valor.Lineas, Reloj, "PC").Valor;
         p.EstablecerMoneda(moneda).EsCorrecto.Should().BeTrue();
         p.EstablecerConceptos(conceptos).EsCorrecto.Should().BeTrue();
         AlbaranCompra Recepcion(int n) => AlbaranCompra.Crear(p.EmpresaId, new ProveedorDelAlbaran(p.ProveedorId, p.ProveedorTexto), new DateOnly(2026, 8, n), n, moneda,

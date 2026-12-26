@@ -26,7 +26,7 @@ public sealed class ConceptosDePedidoTests
     {
         var repartidos = ConceptosDePedido.Repartir(lineas, conceptos, null);
         repartidos.EsCorrecto.Should().BeTrue();
-        var p = PedidoCompra.Crear(Guid.NewGuid(), Guid.NewGuid(), "Suministros Ebro SL", Fecha, 7, null, repartidos.Valor.Lineas, Reloj, "PC").Valor;
+        var p = PedidoCompra.Crear(Guid.NewGuid(), Guid.NewGuid(), "Suministros Ebro SL", Fecha, 7, repartidos.Valor.Lineas, Reloj, "PC").Valor;
         p.EstablecerConceptos(conceptos).EsCorrecto.Should().BeTrue();
         p.Confirmar().EsCorrecto.Should().BeTrue();
         return p;

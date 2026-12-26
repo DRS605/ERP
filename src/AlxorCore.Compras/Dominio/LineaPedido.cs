@@ -11,10 +11,13 @@ public sealed class LineaPedido : LineaDeCompra
     }
 
     internal LineaPedido(int orden, DatosLineaCompra datos)
-        : base(orden, datos) => FechaPrevista = datos.FechaPrevista;
+        : base(orden, datos) => (FechaPrevista, LineaSolicitudId) = (datos.FechaPrevista, datos.LineaSolicitudId);
 
     /// <summary>Cuándo se espera, si no es el día del pedido entero.</summary>
     public DateOnly? FechaPrevista { get; private set; }
+
+    /// <summary>La línea de la solicitud de compra que se pide con ella.</summary>
+    public Guid? LineaSolicitudId { get; private set; }
 
     /// <summary>Lo que ha entrado de ella. Puede ser más de lo pedido, si se ha admitido el exceso.</summary>
     public decimal CantidadRecibida { get; private set; }
@@ -50,6 +53,7 @@ public sealed class LineaPedido : LineaDeCompra
     {
         base.Cambiar(orden, datos);
         FechaPrevista = datos.FechaPrevista;
+        LineaSolicitudId = datos.LineaSolicitudId ?? LineaSolicitudId;
     }
 
     internal Error? NoVaConLoRecibido(DatosLineaCompra l)

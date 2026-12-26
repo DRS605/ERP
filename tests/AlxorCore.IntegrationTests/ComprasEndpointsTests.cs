@@ -13,7 +13,7 @@ public sealed class ComprasEndpointsTests : IClassFixture<FabricaApiPruebas>
     public ComprasEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
     private sealed record LineaSolResp(Guid Id, string Descripcion, decimal Cantidad);
-    private sealed record SolicitudResp(Guid Id, string Estado, List<LineaSolResp> Lineas);
+    private sealed record SolicitudResp(Guid Id, string Estado, string Situacion, List<LineaSolResp> Lineas);
     private sealed record LineaPedResp(Guid Id, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal CantidadRecibida, decimal CantidadFacturada);
     private sealed record PedidoResp(Guid Id, string Estado, int Ejercicio, int Numero, Guid? ProveedorId, string ProveedorTexto, decimal Total, bool RecibidoCompleto, List<LineaPedResp> Lineas);
     private sealed record AlbaranResp(Guid Id, Guid PedidoId, int Numero, List<object> Lineas);
@@ -50,9 +50,9 @@ public sealed class ComprasEndpointsTests : IClassFixture<FabricaApiPruebas>
         var pedido = (await pedidoResp.Content.ReadFromJsonAsync<PedidoResp>())!;
         pedido.Total.Should().Be(40m);
 
-        // La solicitud queda convertida.
+        // La solicitud queda pedida.
         var sol2 = await cliente.GetFromJsonAsync<List<SolicitudResp>>("/compras/solicitudes");
-        sol2!.Single(s => s.Id == sol.Id).Estado.Should().Be("Convertida");
+        sol2!.Single(s => s.Id == sol.Id).Situacion.Should().Be("Pedida");
 
         // 4) Confirmar y recibir mercancía (albarán total).
         (await cliente.PostAsync($"/compras/pedidos/{pedido.Id}/confirmar", null)).StatusCode.Should().Be(HttpStatusCode.OK);

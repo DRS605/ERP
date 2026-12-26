@@ -5,7 +5,7 @@ import { DatosDocumento } from "../components/DocumentoLeido";
 import { Enlace } from "../components/Enlace";
 import { Ficha } from "../components/Ficha";
 import { TotalesPrevistos } from "../components/TotalesPrevistos";
-import { rutaDelDocumento, type FacturaPorAprobar, type SolicitudAprobacion } from "../lib/aprobaciones";
+import { importeQueSeFirma, rutaDelDocumento, type FacturaPorAprobar, type SolicitudAprobacion } from "../lib/aprobaciones";
 import { api } from "../lib/cliente";
 import { cantidad, eur, fecha, fechaHora, tantoPorCiento } from "../lib/format";
 import { ContextoMoneda, dineroEn, monedaDe } from "../lib/moneda";
@@ -53,7 +53,7 @@ export function FichaSolicitudAprobacion({ id, onCerrar, onCambio }: Props) {
   };
   const ruta = factura?.facturaId ? `/facturas/${factura.facturaId}` : rutaDelDocumento(s);
   const datos: [string, ReactNode][] = [
-    ["Documento", s.tipoNombre], ["Referencia", ruta ? <Enlace a={ruta}>{s.referencia}</Enlace> : s.referencia], [s.tipoDocumento === "Pedido" ? "Base imponible" : "Total", eur(s.importe)], ["Centro de coste", s.centroCoste],
+    ["Documento", s.tipoNombre], ["Referencia", ruta ? <Enlace a={ruta}>{s.referencia}</Enlace> : s.referencia], [importeQueSeFirma(s.tipoDocumento), eur(s.importe)], ["Centro de coste", s.centroCoste],
     ["Solicitada por", s.solicitanteNombre], ["Fecha de la solicitud", fechaHora(s.creadoEn)], ["Resuelta", s.resueltaEn && fechaHora(s.resueltaEn)], ["Motivo", s.motivo],
   ];
   return (

@@ -17,7 +17,7 @@ public sealed class EdicionPedidoCompraTests
 
     private static PedidoCompra Pedido(bool confirmado = true, Guid? producto = null)
     {
-        var p = PedidoCompra.Crear(Guid.NewGuid(), Guid.NewGuid(), "Suministros Ebro SL", Fecha, 7, null, [Linea("Tornillos", 10m, 2m, producto: producto), Linea("Tuercas", 20m, 1m)], Reloj, "PC").Valor;
+        var p = PedidoCompra.Crear(Guid.NewGuid(), Guid.NewGuid(), "Suministros Ebro SL", Fecha, 7, [Linea("Tornillos", 10m, 2m, producto: producto), Linea("Tuercas", 20m, 1m)], Reloj, "PC").Valor;
         if (confirmado)
         {
             p.Confirmar().EsCorrecto.Should().BeTrue();
@@ -228,7 +228,7 @@ public sealed class EdicionPedidoCompraTests
     public void Cada_linea_con_su_almacen_y_su_dia()
     {
         var (central, otro) = (Guid.NewGuid(), Guid.NewGuid());
-        var p = PedidoCompra.Crear(Guid.NewGuid(), null, "Ebro", Fecha, 1, null,
+        var p = PedidoCompra.Crear(Guid.NewGuid(), null, "Ebro", Fecha, 1,
             [Linea("A", 1m, 1m), Linea("B", 1m, 1m) with { AlmacenId = otro, AlmacenNombre = "Norte", FechaPrevista = Fecha.AddDays(9) }], Reloj).Valor;
         p.EstablecerAlmacen(central, "Central");
         p.EstablecerEntrega(Fecha.AddDays(2), null);

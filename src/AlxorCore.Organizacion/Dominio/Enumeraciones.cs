@@ -120,6 +120,9 @@ public enum TipoDocumento
 
     /// <summary>Devolución de mercancía a un proveedor.</summary>
     DevolucionCompra = 16,
+
+    /// <summary>Solicitud interna de compra.</summary>
+    SolicitudCompra = 17,
 }
 
 /// <summary>De quién es la serie: general de la empresa, o de los documentos de alguien. Gana la de quien está más cerca del documento: cliente o proveedor, centro y empresa.</summary>

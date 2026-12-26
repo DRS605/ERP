@@ -170,7 +170,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     private PedidoCompra(Guid id) : base(id, Guid.Empty) { ProveedorTexto = null!; }
 
     private PedidoCompra(Guid id, Guid empresaId, Guid? proveedorId, string proveedorTexto, DateOnly fecha,
-        int ejercicio, int numero, string? serie, Guid? solicitudOrigenId, DateTimeOffset ahora)
+        int ejercicio, int numero, string? serie, DateTimeOffset ahora)
         : base(id, empresaId)
     {
         ProveedorId = proveedorId;
@@ -179,7 +179,6 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
         Ejercicio = ejercicio;
         Numero = numero;
         Serie = string.IsNullOrWhiteSpace(serie) ? null : serie.Trim().ToUpperInvariant();
-        SolicitudOrigenId = solicitudOrigenId;
         Estado = EstadoPedido.Borrador;
         CreadoEn = ahora;
     }
@@ -204,8 +203,6 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
 
     public static string NumeroDe(string? serie, int ejercicio, int numero) =>
         serie is { Length: > 0 } ? $"{serie}{ejercicio}/{numero:D5}" : numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    public Guid? SolicitudOrigenId { get; private set; }
 
     public EstadoPedido Estado { get; private set; }
 
@@ -572,15 +569,15 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
     }
 
     public static Resultado<PedidoCompra> Crear(Guid empresaId, Guid? proveedorId, string? proveedorTexto,
-        DateOnly fecha, int numero, Guid? solicitudOrigenId, IReadOnlyList<(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio)> lineas, IReloj reloj, string? serie = null)
+        DateOnly fecha, int numero, IReadOnlyList<(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio)> lineas, IReloj reloj, string? serie = null)
     {
         ArgumentNullException.ThrowIfNull(lineas);
-        return Crear(empresaId, proveedorId, proveedorTexto, fecha, numero, solicitudOrigenId,
+        return Crear(empresaId, proveedorId, proveedorTexto, fecha, numero,
             lineas.Select(l => new DatosLineaCompra(l.ProductoId, l.Descripcion, l.Cantidad, l.Precio)).ToList(), reloj, serie);
     }
 
     public static Resultado<PedidoCompra> Crear(Guid empresaId, Guid? proveedorId, string? proveedorTexto,
-        DateOnly fecha, int numero, Guid? solicitudOrigenId, IReadOnlyList<DatosLineaCompra> lineas, IReloj reloj, string? serie = null)
+        DateOnly fecha, int numero, IReadOnlyList<DatosLineaCompra> lineas, IReloj reloj, string? serie = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(lineas);
@@ -599,7 +596,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
             return Resultado.Fallo<PedidoCompra>(noVale);
         }
 
-        var pedido = new PedidoCompra(Guid.NewGuid(), empresaId, proveedorId, proveedorTexto.Trim(), fecha, fecha.Year, numero, serie, solicitudOrigenId, reloj.AhoraUtc);
+        var pedido = new PedidoCompra(Guid.NewGuid(), empresaId, proveedorId, proveedorTexto.Trim(), fecha, fecha.Year, numero, serie, reloj.AhoraUtc);
         pedido._lineas.AddRange(lineas.Select((l, i) => new LineaPedido(i + 1, l)));
 
         return Resultado.Ok(pedido);

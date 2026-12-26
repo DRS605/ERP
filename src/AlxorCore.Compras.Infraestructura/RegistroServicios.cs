@@ -45,9 +45,11 @@ public static class RegistroServicios
         servicios.AddScoped<IEntradaInventarioCompras, EntradaInventarioCompras>();
         servicios.AddScoped<ISalidaInventarioCompras, SalidaInventarioCompras>();
 
-        servicios.AddScoped<CrearSolicitud>();
+        servicios.AddScoped<PrepararSolicitud>();
+        servicios.AddScoped<LineasSolicitadas>();
+        servicios.AddScoped<PedirSolicitudes>();
         servicios.AddScoped<DecidirSolicitud>();
-        servicios.AddScoped<ListarSolicitudes>();
+        servicios.AddScoped<ConsultarSolicitudes>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.MonedasDeDocumento>();
         servicios.AddScoped<CabecerasDePedido>();
         servicios.AddScoped<LineasDePedido>();
@@ -69,6 +71,7 @@ public static class RegistroServicios
         servicios.AddScoped<GenerarEncargosCompra>();
         servicios.AddScoped<DecidirPedido>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion, AplicadorResolucionPedidos>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion, AplicadorResolucionSolicitudes>();
         servicios.AddScoped<ListarPedidos>();
         servicios.AddScoped<ObtenerPedido>();
         servicios.AddScoped<ObtenerAlbaranCompra>();

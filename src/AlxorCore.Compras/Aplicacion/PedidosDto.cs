@@ -19,6 +19,9 @@ public sealed record LineaPedidoDto(Guid Id, Guid? ProductoId, string Descripcio
     /// <summary>Cuándo se espera, si no es el día del pedido entero.</summary>
     public DateOnly? FechaPrevista { get; init; }
 
+    /// <summary>La línea de la solicitud de compra que se pide con ella.</summary>
+    public Guid? LineaSolicitudId { get; init; }
+
     /// <summary>Lo que ya no se va a recibir.</summary>
     public decimal CantidadAnulada { get; init; }
 
@@ -46,6 +49,7 @@ public sealed record LineaPedidoDto(Guid Id, Guid? ProductoId, string Descripcio
             AlmacenId = l.AlmacenId,
             AlmacenNombre = l.AlmacenNombre,
             FechaPrevista = l.FechaPrevista,
+            LineaSolicitudId = l.LineaSolicitudId,
             CantidadAnulada = l.CantidadAnulada,
             MotivoAnulada = l.MotivoAnulada,
             ConMovimiento = l.ConMovimiento,
@@ -65,7 +69,7 @@ public sealed record TotalesPedidoDto(decimal Base, decimal Iva, decimal Recargo
 
 /// <summary>Un pedido de compra. Los importes van en su moneda.</summary>
 public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero, string NumeroCompleto, Guid? ProveedorId, string ProveedorTexto, DateOnly Fecha,
-    Guid? SolicitudOrigenId, decimal Total, bool RecibidoCompleto,
+    decimal Total, bool RecibidoCompleto,
     Guid? AlmacenId, string? AlmacenNombre, string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesCompra Portes,
     Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaPedidoDto> Lineas,
     IReadOnlyList<Guid> GastoIds, bool HayQueFacturar)
@@ -142,6 +146,9 @@ public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero
 
     public DateTimeOffset CreadoEn { get; init; }
 
+    /// <summary>Las solicitudes de compra que se piden con él. Solo al consultar uno.</summary>
+    public IReadOnlyList<DocumentoDeFacturaDto> Solicitudes { get; init; } = [];
+
     /// <summary>Con su IVA y su recargo. Solo al consultar uno.</summary>
     public TotalesPedidoDto? Totales { get; init; }
 
@@ -149,7 +156,7 @@ public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero
     {
         ArgumentNullException.ThrowIfNull(p);
         return new PedidoDto(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ProveedorId, p.ProveedorTexto,
-            p.Fecha, p.SolicitudOrigenId, p.Total, p.RecibidoCompleto,
+            p.Fecha, p.Total, p.RecibidoCompleto,
             p.AlmacenId, p.AlmacenNombre, p.Incoterm, p.TransportistaId, p.TransportistaNombre, p.Portes,
             p.CentroCosteId, p.Observaciones, p.Lineas.Select(LineaPedidoDto.De).ToList(), p.GastoIds,
             (p.Estado is EstadoPedido.Confirmado or EstadoPedido.Recibido) && p.PendienteDeFacturar().Count > 0)

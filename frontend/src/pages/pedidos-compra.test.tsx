@@ -12,6 +12,7 @@ import { NINGUNO } from "../lib/cabeceraVenta";
 import { hoyIso, masDias } from "../lib/hoy";
 import type { ParaPedidoCompra, Pedido } from "../lib/pedidosCompra";
 import { lineaCompra, pedidoCompra, resumenCompra, rutasDePedidos } from "../lib/pedidosCompra.fixture";
+import { lineaSolicitud, solicitudCompra } from "../lib/solicitudesCompra.fixture";
 import { PedidosCompra } from "./PedidosCompra";
 
 const PAPEL = {
@@ -210,16 +211,16 @@ describe("Pedido de compra nuevo", () => {
   });
 
   it("sin ficha basta el nombre; una solicitud aprobada trae sus líneas", async () => {
-    montar("/pedidos-compra/nuevo?solicitud=s1", { "/compras/solicitudes": [{ id: "s1", estado: "Aprobada", proveedorSugerido: "Ferretería Gómez", lineas: [{ id: "x", descripcion: "Taladro", cantidad: 2 }] }] });
-    expect(await screen.findByText(/Proveedor sugerido: Ferretería Gómez/)).toBeInTheDocument();
+    montar("/pedidos-compra/nuevo?solicitud=s1", { "/compras/solicitudes/s1": solicitudCompra({ almacenId: "a2", lineas: [
+      lineaSolicitud("x", "Taladro", { cantidad: 3, pedida: 1, pendiente: 2, precioEstimado: 80, proveedorTexto: "Ferretería Gómez" }), lineaSolicitud("y", "Brocas", { pendiente: 0, pedida: 1 }),
+    ] }) });
+    expect(await screen.findByRole("button", { name: "SC2026/00001" })).toBeInTheDocument();
+    expect([valor("Nombre del proveedor"), valor("Cantidad de Taladro"), valor("Precio de Taladro"), valor("Almacén")]).toEqual(["Ferretería Gómez", "2", "80", "a2"]);
+    expect(screen.queryByLabelText("Cantidad de Brocas")).toBeNull();
     escribir("Precio de Taladro", "90");
     pulsar("Confirmar pedido");
-    expect(await screen.findByText("Selecciona el proveedor.")).toBeInTheDocument();
-    pulsar("Proveedor sin ficha");
-    escribir("Nombre del proveedor", "Ferretería Gómez");
-    pulsar("Confirmar pedido");
     await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos", expect.objectContaining({
-      proveedorId: null, proveedorTexto: "Ferretería Gómez", solicitudOrigenId: "s1", lineas: [expect.objectContaining({ descripcion: "Taladro", cantidad: 2, precioUnitario: 90 })],
+      proveedorId: null, proveedorTexto: "Ferretería Gómez", lineas: [expect.objectContaining({ lineaSolicitudId: "x", descripcion: "Taladro", cantidad: 2, precioUnitario: 90 })],
     })));
   });
 

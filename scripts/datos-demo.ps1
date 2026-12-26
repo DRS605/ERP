@@ -24,6 +24,7 @@ $Nombre = "Dueno Demo"
 $Pass = "Demo1234!"
 # El resto del equipo: quien compra y quien aprueba lo que compra.
 $Equipo = @(
+    @{ Correo = "almacen@coreevolution.es"; Nombre = "Laura Gil"; Rol = "Almacen"; Permisos = @("compra.solicitar", "producto.leer", "inventario.gestionar") },
     @{ Correo = "compras@coreevolution.es"; Nombre = "Marta Ruiz"; Rol = "Compras"; Permisos = @("compra.gestionar", "gasto.gestionar", "producto.leer", "inventario.gestionar", "contabilidad.leer") },
     @{ Correo = "administracion@coreevolution.es"; Nombre = "Luis Prieto"; Rol = "Administracion"; Permisos = @("aprobacion.aprobar", "compra.leer", "gasto.gestionar", "factura.leer", "cliente.leer", "producto.leer",
         "contabilidad.gestionar", "cobro.registrar", "pago.registrar", "informe.leer") }
@@ -1437,6 +1438,7 @@ foreach ($m in $Equipo) {
 }
 $null = Call PUT "/aprobaciones/reglas" @{ tipoDocumento = "Pedido"; activa = $true; niveles = @(
     @{ desde = 2500; nombre = "Administracion"; aprobadores = @($miembros["Administracion"]) }, @{ desde = 10000; nombre = "Gerencia"; aprobadores = @($login.usuario.id) }) }
+$null = Call PUT "/aprobaciones/reglas" @{ tipoDocumento = "SolicitudCompra"; activa = $true; niveles = @(@{ desde = 1000; nombre = "Administracion"; aprobadores = @($miembros["Administracion"]) }) }
 $null = Call PUT "/aprobaciones/reglas" @{ tipoDocumento = "Gasto"; activa = $true; niveles = @(@{ desde = 3000; nombre = "Gerencia"; aprobadores = @($login.usuario.id) }) }
 $null = Call PUT "/aprobaciones/reglas" @{ tipoDocumento = "Factura"; activa = $true; niveles = @(@{ desde = 25000 }) }
 $dueno = $script:token
@@ -1453,9 +1455,32 @@ $null = Call POST "/compras/facturas" @{ proveedorTexto = "Talleres Huerta Sur S
 Entrar "Administracion"
 $pendiente = @(Call GET "/aprobaciones/solicitudes?porFirmar=true") | ForEach-Object { $_ } | Where-Object { $_.documentoId -eq $campana.id }
 $null = Call POST "/aprobaciones/solicitudes/$($pendiente.id)/aprobar" @{ comentario = "Dentro del presupuesto de la campana." }
+
+# Solicitudes de compra: el almacen solicita y compras aprueba y pide. La de mas de 1.000 EUR espera la firma de administracion.
+function Solicitar($lineas, [bool]$enviar = $true, $mas = @{}) {
+    $cuerpo = @{ lineas = @($lineas); enviar = $enviar }
+    foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
+    return Call POST "/compras/solicitudes" $cuerpo
+}
+Entrar "Almacen"
+$consumibles = Solicitar @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 6; unidad = "caja" }, @{ productoId = $film; descripcion = "Film estirable 500 mm"; cantidad = 24 },
+    @{ descripcion = "Etiquetas termicas 100 x 150"; cantidad = 10; unidad = "rollo"; precioEstimado = 7.8; proveedorTexto = "Etiquetas Levante SL" }) $true @{
+    fechaNecesaria = (Get-Date).AddDays(10).ToString("yyyy-MM-dd"); centroCosteId = $centros["ADM"]; justificacion = "Consumibles de expedicion" }
+$guantes = Solicitar @(@{ descripcion = "Guantes de proteccion, talla 9"; cantidad = 40; unidad = "par"; precioEstimado = 2.35; proveedorTexto = "Proteccion Laboral Turia SL" },
+    @{ descripcion = "Chaleco reflectante"; cantidad = 8; precioEstimado = 6.9; proveedorTexto = "Proteccion Laboral Turia SL" }) $true @{
+    urgente = $true; fechaNecesaria = (Get-Date).AddDays(4).ToString("yyyy-MM-dd"); justificacion = "Reposicion de los equipos de proteccion individual" }
+$transpaleta = Solicitar @(@{ descripcion = "Transpaleta electrica de 1.500 kg"; cantidad = 1; precioEstimado = 1850; proveedorTexto = "Elevacion Huerta SL" }) $true @{
+    fechaNecesaria = (Get-Date).AddDays(30).ToString("yyyy-MM-dd"); justificacion = "Sustitucion de la transpaleta averiada"; notas = "Presupuesto de reparacion: 1.120 EUR." }
+$sillas = Solicitar @(@{ descripcion = "Silla de oficina"; cantidad = 2; precioEstimado = 180 }) $true @{ centroCosteId = $centros["ADM"] }
+$null = Solicitar @(@{ descripcion = "Bascula de suelo de 600 kg"; cantidad = 1 }) $false @{ justificacion = "Control de peso en la recepcion" }
+Entrar "Compras"
+foreach ($s in @($consumibles, $guantes)) { $null = Call POST "/compras/solicitudes/$($s.id)/aprobar" @{} }
+$null = Call POST "/compras/solicitudes/$($sillas.id)/rechazar" @{ motivo = "Hay dos sillas disponibles en la sala de juntas" }
+$pedidoSolicitado = @(Call POST "/compras/solicitudes/pedidos" @{ confirmar = $true; lineas = @(@{ lineaId = $consumibles.lineas[0].id }) }) | ForEach-Object { $_ } | Select-Object -First 1
 $script:token = $dueno
-Paso "3 reglas: pedidos de compra desde 2.500 EUR (dos firmas desde 10.000 EUR), facturas de compra desde 3.000 EUR y facturas de venta desde 25.000 EUR"
-Paso "3 documentos por aprobar; el $($campana.numeroCompleto), ya con la firma de administracion"
+Paso "4 reglas: pedidos de compra desde 2.500 EUR (dos firmas desde 10.000 EUR), solicitudes de compra desde 1.000 EUR, facturas de compra desde 3.000 EUR y facturas de venta desde 25.000 EUR"
+Paso "4 documentos por aprobar; el $($campana.numeroCompleto), ya con la firma de administracion"
+Paso "5 solicitudes de compra: la $($consumibles.numero) pedida en parte con el $($pedidoSolicitado.numero), la $($guantes.numero) por pedir, la $($transpaleta.numero) pendiente de firma, una rechazada y otra en borrador"
 
 Write-Host "`nListo! Datos de demo cargados."
 Credenciales

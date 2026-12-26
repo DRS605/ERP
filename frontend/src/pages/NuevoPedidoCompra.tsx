@@ -14,13 +14,14 @@ import type { CargoEscrito } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { useConceptosCompra, useConceptosDeSiempre } from "../lib/conceptosCompra";
 import { eur, fecha } from "../lib/format";
-import { masDias } from "../lib/hoy";
+import { hoyIso, masDias } from "../lib/hoy";
 import { useImpuestos } from "../lib/impuestos";
 import { ContextoMoneda, useMonedaDeVenta } from "../lib/moneda";
 import {
   cabeceraDelProveedor, conArticulo, copiaDeCompra, cuerpoCompraNueva, faltaEnCompra, formularioCompraVacio, lineasPorCalcular, lineaVacia, situacionDeCompra, type FormularioPedidoCompra, type LineaForm, type ParaPedidoCompra, type Pedido,
 } from "../lib/pedidosCompra";
 import { useEmpresaEnRecargo, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { pedidoDeSolicitud, type SolicitudCompra } from "../lib/solicitudesCompra";
 import type { Proveedor } from "../lib/tipos";
 
 interface Props {
@@ -29,8 +30,6 @@ interface Props {
   onHecho: (pedido: Pedido) => void;
   onCerrar: () => void;
 }
-/** Una solicitud de compra, de la que solo se sabe qué hace falta. */
-interface Solicitud { id: string; proveedorSugerido: string | null; lineas: { descripcion: string; cantidad: number }[] }
 
 const SIN_PROPUESTA: Partial<FormularioPedidoCompra> = cabeceraDelProveedor({
   propuesta: { incoterm: null, portes: "NoAplica", transportista: null, formaPago: null, observaciones: null, divisa: null, plazoEntregaDias: null, fechaPrevista: null, pedidoMinimo: null, idioma: null, comprador: null }, abiertos: [], aviso: null,
@@ -44,7 +43,7 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
   const [para, setPara] = useState<ParaPedidoCompra | null>(null);
   const [form, setForm] = useState<FormularioPedidoCompra>(formularioCompraVacio);
   const [copiado, setCopiado] = useState<Pedido | null>(null);
-  const [solicitud, setSolicitud] = useState<Solicitud | null>(null);
+  const [solicitud, setSolicitud] = useState<SolicitudCompra | null>(null);
   const [error, setError] = useState("");
   const maestros = useMaestrosCompra(true);
   const { impuestos } = useImpuestos(true);
@@ -79,11 +78,13 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
     const [suProveedor, copia, suSolicitud, articulo] = ["proveedor", "copia", "solicitud", "articulo"].map((k) => consulta.get(k));
     async function abrir() {
       if (suSolicitud) {
-        // No hay una lectura de una sola: sale de la lista.
-        const s = (await api.get<Solicitud[]>("/compras/solicitudes")).find((x) => x.id === suSolicitud);
-        if (!s) throw new Error("La solicitud no existe.");
+        const s = await api.get<SolicitudCompra>(`/compras/solicitudes/${suSolicitud}`);
+        const { cabecera, lineas, proveedorId, proveedorTexto } = pedidoDeSolicitud(s, hoyIso());
         setSolicitud(s);
-        setLineas(s.lineas.map((l) => ({ ...lineaVacia(), descripcion: l.descripcion, cantidad: String(l.cantidad) })));
+        poner(cabecera);
+        setLineas(lineas);
+        if (proveedorId) await empezar(await api.get<Proveedor>(`/proveedores/${proveedorId}`));
+        else if (proveedorTexto) setSinFicha(proveedorTexto);
       }
       if (copia) {
         const p = await api.get<Pedido>(`/compras/pedidos/${copia}`);
@@ -128,7 +129,7 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
     const cuerpo = cuerpoCompraNueva(form);
     onHecho(await api.post<Pedido>("/compras/pedidos", {
       ...cuerpo, conceptos: conceptosSabidos || cuerpo.conceptos.length > 0 ? cuerpo.conceptos : null, fechaPrevista: form.fechaPrevista || entregaPropuesta || null, proveedorId: proveedor?.id ?? null, proveedorTexto: proveedor?.nombre ?? sinFicha?.trim(),
-      solicitudOrigenId: solicitud?.id ?? null, serie: numeracion.serie, confirmar,
+      serie: numeracion.serie, confirmar,
     }));
   }
 
@@ -146,7 +147,7 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
             contenido: (
               <>
                 {error && <p className="aviso error" role="alert">{error}</p>}
-                {solicitud && <p className="aviso" role="note">Solicitud de compra aprobada{solicitud.proveedorSugerido && `. Proveedor sugerido: ${solicitud.proveedorSugerido}`}.</p>}
+                {solicitud && <p className="aviso" role="note"><span>Solicitud de compra <Enlace a={`/solicitudes-compra/${solicitud.id}`}>{solicitud.numero}</Enlace> · {solicitud.solicitante}</span></p>}
                 {proveedor ? <ProveedorDocumento proveedor={proveedor} onOtro={otroProveedor} /> : sinFicha !== null ? (
                   <div className="rejilla">
                     <Campo etiqueta="Nombre del proveedor" id="pc_provtxt" ancho={4}><input id="pc_provtxt" maxLength={200} autoFocus={!copiado} value={sinFicha} onChange={(e) => setSinFicha(e.target.value)} /></Campo>

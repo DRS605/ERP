@@ -74,7 +74,9 @@ export interface TotalesPedido {
 }
 export interface Pedido extends ConMoneda {
   id: string; estado: string; ejercicio: number; numero: number; numeroCompleto: string;
-  proveedorId: string | null; proveedorTexto: string; fecha: string; solicitudOrigenId: string | null;
+  proveedorId: string | null; proveedorTexto: string; fecha: string;
+  /** Las solicitudes de compra que se piden con él. */
+  solicitudes?: { id: string; numeroCompleto: string; fecha: string }[];
   total: number; recibidoCompleto: boolean; lineas: LineaPedido[]; centroCosteId?: string | null;
   incoterm?: string | null; portes?: CondicionPortes; transportistaId?: string | null; transportistaNombre?: string | null; observaciones?: string | null;
   /** Gastos (facturas del proveedor) que han facturado el pedido, del primero al último. */
@@ -183,6 +185,8 @@ export interface LineaForm extends LineaEscrita {
   guardada?: LineaPedido;
   /** Cuándo entra. Vacío: como el pedido. */
   fechaPrevista?: string;
+  /** La línea de la solicitud de compra que se pide con ella. */
+  lineaSolicitudId?: string;
 }
 
 export const lineaVacia = (): LineaEscrita => ({
@@ -289,7 +293,7 @@ export function cuerpoLinea(l: LineaForm, n: number) {
   const sinPrecio = l.precioUnitario.trim() === "";
   return {
     productoId: l.productoId || null, descripcion: l.descripcion.trim(), cantidad: Number(l.cantidad) || 0,
-    ...(l.guardada && { id: l.guardada.id }),
+    ...(l.guardada && { id: l.guardada.id }), ...(l.lineaSolicitudId && { lineaSolicitudId: l.lineaSolicitudId }),
     unidad: (l.leyendo && !l.aMano.unidad ? null : l.unidad) || null,
     precioUnitario: porDecir || (sinPrecio && l.productoId) ? null : Number(l.precioUnitario) || 0,
     descuento: porDecir ? null : descuento[0], descuento2: porDecir ? null : descuento[1],

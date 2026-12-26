@@ -194,7 +194,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/analisis-ventas", element: <AnalisisVentas /> },
   { path: "/impuesto-plastico", element: <ImpuestoPlastico /> },
   { path: "/iva-impagados", element: <IvaImpagados /> },
-  { path: "/solicitudes-compra", element: <SolicitudesCompra /> },
+  { path: "/solicitudes-compra/:id?", element: <SolicitudesCompra /> },
   { path: "/reposicion", element: <Reposicion /> },
   { path: "/aprovisionamiento", element: <Navigate to="/reposicion" replace /> },
   { path: "/niveles-stock", element: <NivelesDeStock /> },

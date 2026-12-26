@@ -17,7 +17,7 @@ public sealed class PedidoCompraTests
     private static readonly DateOnly Fecha = new(2026, 8, 1);
 
     private static PedidoCompra Pedido() =>
-        PedidoCompra.Crear(Empresa, null, "Suministros Ebro SL", Fecha, 1, null,
+        PedidoCompra.Crear(Empresa, null, "Suministros Ebro SL", Fecha, 1,
             new (Guid?, string, decimal, decimal)[] { (null, "Tornillos", 10m, 2m), (null, "Tuercas", 20m, 1m) }, Reloj).Valor;
 
     [Fact]
@@ -117,17 +117,6 @@ public sealed class PedidoCompraTests
     }
 
     [Fact]
-    public void Solicitud_aprobar_y_convertir()
-    {
-        var s = SolicitudCompra.Crear(Empresa, "Ebro", null, new[] { ("Material", 5m) }, Reloj).Valor;
-        s.Estado.Should().Be(EstadoSolicitud.Borrador);
-        s.MarcarConvertida().EsFallo.Should().BeTrue(); // hay que aprobar antes
-        s.Aprobar().EsCorrecto.Should().BeTrue();
-        s.MarcarConvertida().EsCorrecto.Should().BeTrue();
-        s.Estado.Should().Be(EstadoSolicitud.Convertida);
-    }
-
-    [Fact]
     public void Pendiente_de_aprobacion_solo_desde_borrador()
     {
         var p = Pedido();
@@ -177,7 +166,7 @@ public sealed class PrecioPedidoCompraTests
     [Fact]
     public void La_linea_conserva_cuatro_decimales_y_el_importe_se_redondea_a_dos()
     {
-        var p = PedidoCompra.Crear(Guid.NewGuid(), null, "Tornillería Ebro SL", new DateOnly(2026, 8, 1), 1, null,
+        var p = PedidoCompra.Crear(Guid.NewGuid(), null, "Tornillería Ebro SL", new DateOnly(2026, 8, 1), 1,
             new (Guid?, string, decimal, decimal)[] { (null, "Tornillo M4", 1000m, 0.1234m), (null, "Arandela", 333m, 0.0333m) }, new RelojFijo()).Valor;
 
         p.Lineas[0].PrecioUnitario.Should().Be(0.1234m); // antes 0,12

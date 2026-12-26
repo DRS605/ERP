@@ -64,6 +64,7 @@ concreto en vez de aceptar a cualquier usuario autenticado:
   actividades de negocio → `actividad.leer`; centros de coste → `contabilidad.leer`; reglas de
   aprobación → `aprobacion.configurar`. Las divisas y sus tipos de cambio los lee cualquiera: hacen falta en
   tarifas, proveedores y documentos.
+- `compra.solicitar` permite hacer solicitudes de compra y ver las propias, sin leer las compras ni los proveedores.
 
 Para no retirar accesos que los roles ya tenían de hecho, la resolución de permisos aplica una regla de
 **lectura implícita** (`Permisos.ConLecturaImplicita`): quien puede **gestionar** un área puede también

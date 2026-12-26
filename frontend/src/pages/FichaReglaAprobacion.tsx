@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Confirmacion } from "../components/BajaTercero";
 import { SelectorCentroCoste } from "../components/CentroCoste";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
-import { TIPOS_APROBACION, type Aprobador, type ReglaAprobacion } from "../lib/aprobaciones";
+import { importeQueSeFirma, TIPOS_APROBACION, type Aprobador, type ReglaAprobacion } from "../lib/aprobaciones";
 import { useCentrosCoste } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { identificador } from "../lib/identificador";
@@ -29,8 +29,7 @@ export function FichaReglaAprobacion({ regla, reglas, aprobadores, onCerrar, onH
   const [form, setForm] = useState(() => ({ tipo: regla?.tipoDocumento ?? "Factura", centro: regla?.centroCosteId ?? "", activa: regla?.activa ?? true }));
   const [niveles, setNiveles] = useState<NivelEscrito[]>(() => regla?.niveles.map((n) => ({ clave: identificador(), desde: String(n.desde), nombre: n.nombre ?? "", aprobadores: n.aprobadores })) ?? [nivel("0")]);
   const [eliminando, setEliminando] = useState(false);
-  /** El pedido se compara sin impuestos y las facturas, con su total. */
-  const importe = form.tipo === "Pedido" ? "Base imponible desde (€)" : "Total desde (€)";
+  const importe = `${importeQueSeFirma(form.tipo)} desde (€)`;
   const cambiar = (clave: string, cambio: Partial<NivelEscrito>) => setNiveles((l) => l.map((n) => (n.clave === clave ? { ...n, ...cambio } : n)));
 
   async function guardar() {

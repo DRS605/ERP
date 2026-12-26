@@ -25,7 +25,7 @@ public sealed class Rol
             Permisos.GastoLeer, Permisos.GastoGestionar,
             Permisos.RecepcionLeer, Permisos.RecepcionGestionar, Permisos.RecepcionContabilizar,
             Permisos.ContabilidadLeer, Permisos.ContabilidadGestionar,
-            Permisos.CompraLeer, Permisos.CompraGestionar,
+            Permisos.CompraLeer, Permisos.CompraGestionar, Permisos.CompraSolicitar,
             Permisos.InventarioLeer, Permisos.InventarioGestionar,
             Permisos.ProduccionLeer, Permisos.ProduccionGestionar,
             Permisos.PersonalLeer, Permisos.PersonalGestionar,

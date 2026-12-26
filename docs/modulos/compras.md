@@ -6,11 +6,11 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 
 ## La cadena
 
-1. **Solicitud de compra** (`SolicitudCompra`) — petición interna de aprovisionamiento (qué se
-   necesita y cuánto). Estados: `Borrador → Aprobada → Convertida` / `Rechazada`.
+1. **Solicitud de compra** (`SolicitudCompra`) — petición interna de aprovisionamiento, con su [aprobación](#solicitudes-de-compra-c7b)
+   y las cantidades pedidas y pendientes de cada línea.
 
 2. **Pedido de compra** (`PedidoCompra`) — pedido a un proveedor, con toda su [cabecera](#el-pedido-completo-c1). Se puede crear
-   desde una solicitud aprobada (que queda `Convertida`). Estados: `Borrador → (PendienteAprobacion →) Confirmado →
+   desde una o varias solicitudes aprobadas. Estados: `Borrador → (PendienteAprobacion →) Confirmado →
    Recibido → Facturado` / `Cancelado`. Cada línea lleva **cantidad**, **cantidad recibida**,
    **cantidad facturada** y, opcionalmente, el **artículo del catálogo** (`ProductoId`) que habilita
    la entrada automática al almacén, con la **unidad en la que se pide** (`unidad`; por defecto, la de
@@ -68,6 +68,31 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 - El total del pedido = Σ(cantidad × precio × (1 − dto1) × (1 − dto2)) por línea, redondeada cada una al céntimo.
 - Un descuento va de 0 a 100 (400 `pedido.descuento_no_valido`); con el 100, la línea es sin cargo.
 - Numeración **sin huecos por serie y año**. Hasta V4d cada proveedor llevaba su cuenta y había varios pedidos «1».
+
+## Solicitudes de compra (C7b)
+
+`SolicitudCompra`: número de su serie (`SC2026/00001`), solicitante, fecha, **fecha necesaria**, prioridad urgente, centro de coste, almacén de
+entrega, justificación y notas. Cada línea lleva un artículo del catálogo o una descripción, cantidad y unidad, **precio estimado** neto en euros,
+**proveedor sugerido** (con ficha o solo su nombre) y, si es distinta, su fecha necesaria. Sin indicarlos, el proveedor es el habitual del artículo
+y el precio, el que resulta de sus condiciones.
+
+**Estados**: `Borrador → PendienteAprobacion → Aprobada`, `Rechazada` o `Anulada`. Lo que se muestra es su **situación**, que añade lo pedido: `PorPedir`,
+`PedidaParcial`, `Pedida` y `Cerrada` (con lo pendiente cerrado).
+
+- **Permiso `compra.solicitar`**: hacer solicitudes y ver las propias, sin acceso al resto de las compras. Con `compra.leer` se ven todas y con
+  `compra.gestionar` se aprueban y se piden. Los centros y almacenes del formulario salen de `GET /opciones`, sin permisos sobre esos maestros.
+- **Aprobación**: con una [regla](aprobaciones.md) para `SolicitudCompra`, se firma por niveles sobre el total estimado sin impuestos. Sin regla, la aprueba
+  quien gestiona las compras, que recibe un aviso; la que envía quien ya gestiona las compras queda aprobada. El solicitante recibe un aviso con la decisión.
+- **Rechazar y anular** exigen un motivo. Una rechazada se corrige y se vuelve a enviar. Una pendiente o aprobada sin pedidos vuelve a borrador con
+  «Modificar»; con pedidos, ya no se modifica ni se anula: se **cierra** su pendiente, entero o por línea, y se puede reabrir.
+- **Pedidos**: cada línea de pedido guarda la de la solicitud (`linea_solicitud_id`). Pedido no es lo solicitado menos lo que falta: se suma de los pedidos
+  vigentes, así que al **cancelar** uno o cerrar su pendiente la línea vuelve a estar por pedir. Se admite pedir más de lo solicitado; no, pedir una línea ya completa.
+- **Pendiente de pedir** (`GET /por-pedir`, `POST /pedidos`): las líneas pendientes de todas las solicitudes, con cantidad y proveedor ajustables. Sale **un pedido
+  por proveedor y centro de coste**, en borrador o confirmado. Un proveedor bloqueado no impide los demás: el resultado indica el motivo.
+- **Impreso** interno con sus importes, sus pedidos y las firmas. No usa el diseñador.
+
+**Pantalla** (`/solicitudes-compra`): vistas «Solicitudes» y «Pendiente de pedir», filtros por situación, centro, fechas, urgentes y propias, y ficha con pestañas
+Solicitud, Notas y Aprobación. «Crear pedidos» los hace sin salir de la ficha y «Nuevo pedido» abre el pedido completo con las líneas pendientes.
 
 ## El pedido completo (C1)
 
@@ -127,7 +152,7 @@ la lista entera de antes.
 - **Lista**: los filtros de arriba van en la dirección, así que se puede guardar o enviar. Señala lo retrasado, lo que falta por enviar y lo que ha cambiado
   después de enviarlo; los seleccionados se imprimen en un PDF y se envía cada uno a su proveedor. El comprador se enseña cuando hay más de uno
   (`GET /compras/pedidos/compradores`: los usuarios activos de la empresa).
-- **Alta** (`/pedidos-compra/nuevo`): admite `proveedor`, `copia` (repite otro pedido, a los precios de hoy), `solicitud` (una aprobada) y `articulo`. Enseña lo que ya se
+- **Alta** (`/pedidos-compra/nuevo`): admite `proveedor`, `copia` (repite otro pedido, a los precios de hoy), `solicitud` (el pendiente de una aprobada) y `articulo`. Enseña lo que ya se
   le ha pedido, lo que falta para su pedido mínimo y sus **artículos habituales**, que se añaden de una vez. Sin ficha basta el nombre del proveedor.
 - **Ficha** (`/pedidos-compra/{id}`): pestañas Pedido, Entrega, Recepciones y facturas, y Notas. El botón principal es lo siguiente que toca: confirmar, recibir o facturar;
   lo escrito se guarda antes. El almacén y la fecha de una línea se cambian con **Entrega**, debajo de su artículo. En **Enviar** se puede anotar un envío por otro medio.
@@ -277,10 +302,16 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/compras/solicitudes` | `compra.leer` | Lista solicitudes. |
-| `POST` | `/compras/solicitudes` | `compra.gestionar` | Crea una solicitud. **201** |
-| `POST` | `/compras/solicitudes/{id}/aprobar` | `compra.gestionar` | Aprueba. |
-| `POST` | `/compras/solicitudes/{id}/rechazar` | `compra.gestionar` | Rechaza. |
+| `GET` | `/compras/solicitudes` | `compra.leer` · `compra.solicitar` | Las visibles para el usuario, con sus líneas (interfaz clásica). |
+| `GET` | `/compras/solicitudes/lista` | `compra.leer` · `compra.solicitar` | Con `desde`, `hasta`, `situacion`, `centroCosteId`, `texto`, `pendientes`, `urgentes` y `mias`. Hasta 500. |
+| `GET` | `/compras/solicitudes/{id}` · `/{id}/pdf` | `compra.leer` · `compra.solicitar` | Una, con los pedidos de cada línea, y su impreso. |
+| `GET` | `/compras/solicitudes/opciones` | `compra.solicitar` · `compra.leer` | Centros de coste y almacenes activos. |
+| `GET` | `/compras/solicitudes/por-pedir` | `compra.leer` | Las líneas aprobadas pendientes de pedir. |
+| `POST` | `/compras/solicitudes` | `compra.solicitar` · `compra.gestionar` | La crea y, con `enviar`, la envía. **201** |
+| `PUT` | `/compras/solicitudes/{id}` | `compra.solicitar` · `compra.gestionar` | Cambia una en borrador o rechazada, entera. |
+| `POST` | `/{id}/enviar` · `/borrador` · `/anular` · `/cerrar` · `/reabrir` | `compra.solicitar` · `compra.gestionar` | `anular` y `cerrar` con `motivo`; `cerrar` y `reabrir`, con `lineaIds` si no es entera. |
+| `POST` | `/{id}/aprobar` · `/rechazar` | `compra.gestionar` | Sin regla de aprobación; con ella, 409 `solicitud.requiere_firma`. |
+| `POST` | `/compras/solicitudes/pedidos` | `compra.gestionar` | `{lineas:[{lineaId, cantidad?, proveedorId?, proveedorTexto?}], confirmar}`: un resultado por proveedor. |
 
 **Pedidos** (`/compras/pedidos`)
 
@@ -302,7 +333,7 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `POST` | `/compras/pedidos/enviar` | `compra.gestionar` | Manda varios (`ids`, hasta 100): a quién ha ido cada uno o por qué no. |
 | `GET` | `/compras/pedidos/{id}/albaranes` | `compra.leer` | Albaranes del pedido. |
 | `GET` | `/compras/precio` | `compra.leer` | A cuánto se pide un artículo: `productoId` y, opcionales, `proveedorId`, `unidad`, `cantidad`, `fecha`, `divisa` y `cambio`. |
-| `POST` | `/compras/pedidos` | `compra.gestionar` | Crea un pedido (opcional `solicitudOrigenId`) y, con `confirmar`, lo confirma. **201** |
+| `POST` | `/compras/pedidos` | `compra.gestionar` | Crea un pedido (cada línea admite `lineaSolicitudId`) y, con `confirmar`, lo confirma. **201** |
 | `GET` | `/compras/pedidos/{id}/cambios-precio` | `compra.leer` | Precios por recibir que no son los que tenía el proveedor. |
 | `POST` | `/compras/pedidos/{id}/confirmar` | `compra.gestionar` | Confirma. |
 | `GET` | `/compras/pedidos/{id}/por-recibir` | `compra.leer` | Lo pendiente de recibir y cómo se llevan los lotes de cada artículo. |
@@ -392,6 +423,9 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - `AjustesDeCoste` (C4d): lo que cambian las facturas el coste de cada línea del albarán.
   - `ConceptosDePedidoDeCompra` (C2): `concepto_pedido_compra`; lo que pone cada concepto por unidad y las medidas, en la línea; y la facturación de un concepto, que no lleva línea.
 
+  - `SolicitudesDeCompra` (C7b): cabecera, numeración y decisión de la solicitud; precio, proveedor y cierre por línea; y `linea_solicitud_id` en las líneas de pedido. Las que
+    había se numeran por fecha con la serie `SC`; las convertidas se enlazan con las líneas de su pedido por descripción o por posición.
+
 ## Tests
 
 - **Unitarios**:
@@ -399,10 +433,10 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - recepción: no sin confirmar, parcial o total, sin recibir de más;
   - facturación: sin recepciones se factura todo y no dos veces; con recepciones solo lo recibido, y el
     resto queda pendiente; un pedido facturado antes de llegar la mercancía admite la recepción;
-  - estados de la solicitud: aprobar → convertir;
+  - `SolicitudCompraTests` (C7b): estados, situación según lo pedido, cierre y reapertura;
   - `EdicionPedidoCompraTests` (C1): cambiar líneas y fecha, cerrar y reabrir, enviado, divisa y límites.
 - **Integración**: la **cadena completa** solicitud → aprobar → pedido (desde la solicitud, que queda
-  Convertida) → confirmar → recibir (albarán total) → facturar, comprobando que genera el gasto que
+  Pedida) → confirmar → recibir (albarán total) → facturar, comprobando que genera el gasto que
   cuadra (40 base + 21 % = 48,40); que no se recibe un pedido sin confirmar (409); la **numeración seguida**
   de los pedidos, sean del proveedor que sean; y la **entrada automática** al recibir con
   almacén, que cae en la ubicación por defecto del proveedor (no en la general).
@@ -413,6 +447,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   `CosteDeEntradaEndpointsTests` (C4d): precio, cambio, IVA no deducible, conceptos, acreedores e imputaciones, con el almacén, al corregir y al anular; aprobación; y lo recibido sin precio.
   Unitarios, `AjustesDeCosteTests`.
   `ImpresoPedidoCompraTests` (C1) lee el PDF real y el correo: idioma, varios almacenes, varios a la vez, el servidor que falla y el diseño de un proveedor.
+  `SolicitudesCompraEndpointsTests` (C7b): quién ve y hace qué, aprobación con y sin regla, varios pedidos de varias solicitudes, cancelación, cierre, impreso y validaciones.
   `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
   gasto deja el pedido otra vez pendiente de facturar.
 

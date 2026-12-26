@@ -9,7 +9,7 @@ namespace AlxorCore.Compras.Tests;
 public sealed class DescuentosPedidoCompraTests
 {
     private static AlxorCore.Nucleo.Resultados.Resultado<PedidoCompra> Crear(params DatosLineaCompra[] lineas) =>
-        PedidoCompra.Crear(Guid.NewGuid(), null, "Distribuciones Albufera SL", new DateOnly(2026, 8, 1), 1, null, lineas, new RelojFijo());
+        PedidoCompra.Crear(Guid.NewGuid(), null, "Distribuciones Albufera SL", new DateOnly(2026, 8, 1), 1, lineas, new RelojFijo());
 
     [Fact]
     public void El_segundo_descuento_se_aplica_a_lo_que_queda_tras_el_primero()
