@@ -51,6 +51,7 @@ public static class ReferenciasRegistros
             [TiposRegistro.Proveedor] =
             [
                 ("gastos.gasto.proveedor_id", "facturas de gasto"),
+                ("tesoreria.cuenta_bancaria.acreedor_id", "cuentas bancarias de las que es la entidad"),
                 ("recepcion.factura_recibida.proveedor_id", "facturas recibidas"),
                 ("compras.pedido_compra.proveedor_id", "pedidos de compra"),
                 ("compras.concepto_pedido_compra.acreedor_id", "conceptos de pedidos de compra de los que es acreedor"),
@@ -224,6 +225,12 @@ public static class ReferenciasRegistros
                 ("facturacion.linea_devolucion_venta.motivo_id", "devoluciones de venta"),
                 ("facturacion.reclamacion_venta.motivo_id", "reclamaciones de clientes"),
                 ("facturacion.linea_reclamacion_venta.motivo_id", "reclamaciones de clientes"),
+            ],
+            [TiposRegistro.CuentaBancaria] =
+            [
+                ("tesoreria.remesa_adeudos.cuenta_bancaria_id", "remesas"),
+                ("facturacion.factura.cuenta_cobro_id", "facturas que se cobran en ella"),
+                ("terceros.condiciones_tercero_empresa.cuenta_bancaria_empresa_id", "clientes o proveedores que la tienen como banco propio"),
             ],
         };
 

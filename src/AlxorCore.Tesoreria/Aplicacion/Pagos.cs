@@ -31,6 +31,12 @@ public sealed record CuentaCargoPago(Guid? Id, string Iban, string? BicCuenta = 
 {
     /// <summary>BIC del banco: el de la cuenta o, si no lo tiene escrito, el que corresponde a su IBAN.</summary>
     public string? Bic => string.IsNullOrWhiteSpace(BicCuenta) ? EntidadesBancarias.DeIban(Iban)?.Bic : BicCuenta.Trim();
+
+    /// <summary>El sufijo que dio la entidad para esa cuenta. Null = 000.</summary>
+    public string? Sufijo { get; init; }
+
+    /// <summary>Con lo que la entidad reconoce al ordenante: su NIF y el sufijo.</summary>
+    public string NifSufijo(string nif) => nif + (Sufijo ?? "000");
 }
 
 /// <summary>
@@ -87,7 +93,7 @@ internal static class Pagos
         {
             var cuenta = bancos is null ? null : await bancos.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
             return cuenta is { Activa: true }
-                ? Resultado.Ok(new CuentaCargoPago(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic))
+                ? Resultado.Ok(new CuentaCargoPago(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic) { Sufijo = cuenta.SufijoOrdenante })
                 : Resultado.Fallo<CuentaCargoPago>(Error.Validacion("pagos.cuenta_cargo_no_valida", "La cuenta de cargo seleccionada no es una cuenta bancaria activa de la empresa."));
         }
 

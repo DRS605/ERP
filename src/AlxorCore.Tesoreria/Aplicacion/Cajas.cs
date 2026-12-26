@@ -21,7 +21,11 @@ public sealed record TurnoAbiertoDto(Guid Id, int Numero, DateTimeOffset Abierto
 /// <param name="Cierres">Las veces que se ha cerrado.</param>
 /// <param name="UltimoCierre">Cuándo se cerró por última vez.</param>
 public sealed record CajaDto(Guid Id, string Codigo, string Nombre, Guid? AlmacenId, string? Almacen, Guid? CentroCosteId, string? SerieTickets, string? SerieFacturas, decimal FondoHabitual, decimal? EfectivoMaximo,
-    IReadOnlyList<string> Metodos, bool ArqueoCiego, string? Observaciones, bool Activa, TurnoAbiertoDto? Turno, decimal FondoPropuesto, int Cierres, DateTimeOffset? UltimoCierre);
+    IReadOnlyList<string> Metodos, bool ArqueoCiego, string? Observaciones, bool Activa, TurnoAbiertoDto? Turno, decimal FondoPropuesto, int Cierres, DateTimeOffset? UltimoCierre)
+{
+    /// <summary>Su cuenta en el plan contable.</summary>
+    public string? Subcuenta { get; init; }
+}
 
 /// <summary>Un apunte del cajón que no es de una venta.</summary>
 public sealed record ApunteCajaDto(Guid Id, TipoApunteCaja Tipo, MotivoApunteCaja Motivo, decimal Importe, string? Concepto, string Quien, DateTimeOffset En);
@@ -135,13 +139,15 @@ public sealed class GestionCajas : ICajasMostrador
     private readonly IConsultaGastos _gastos;
     private readonly IUsuariosDeEmpresa _usuarios;
     private readonly IResolverSerie _series;
+    private readonly IPlanCuentasTesoreria _plan;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IReloj _reloj;
 
     public GestionCajas(IRepositorioCajas cajas, IConsultaAlmacenes almacenes, ImputacionCentros centros, IConsultaMostrador ventas, IConsultaGastos gastos, IUsuariosDeEmpresa usuarios, IResolverSerie series,
-        IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
+        IPlanCuentasTesoreria plan, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
     {
         _cajas = cajas;
+        _plan = plan;
         _almacenes = almacenes;
         _centros = centros;
         _ventas = ventas;
@@ -176,7 +182,7 @@ public sealed class GestionCajas : ICajasMostrador
             var abierto = suya.Ultimo is { Abierto: true } t
                 ? new TurnoAbiertoDto(t.Id, t.Numero, t.AbiertoEn, t.AbiertoPor, t.Fondo, t.EfectivoSinVentas + efectivo.GetValueOrDefault(t.Id) > c.EfectivoMaximo) : null;
             return new CajaDto(c.Id, c.Codigo, c.Nombre, c.AlmacenId, c.AlmacenId is { } a ? almacenes[a] : null, c.CentroCosteId, c.SerieTickets, c.SerieFacturas, c.FondoHabitual, c.EfectivoMaximo, c.Metodos,
-                c.ArqueoCiego, c.Observaciones, c.Activa, abierto, suya.Ultimo is { Abierto: false } cerrado ? cerrado.FondoFinal : c.FondoHabitual, suya.Cierres, suya.UltimoCierre);
+                c.ArqueoCiego, c.Observaciones, c.Activa, abierto, suya.Ultimo is { Abierto: false } cerrado ? cerrado.FondoFinal : c.FondoHabitual, suya.Cierres, suya.UltimoCierre) { Subcuenta = c.Subcuenta };
         }).ToList();
     }
 
@@ -524,9 +530,15 @@ public sealed class GestionCajas : ICajasMostrador
     private async Task<Error?> ComprobarAsync(Caja caja, Guid? almacenActual, Guid? centroActual, CancellationToken ct)
     {
         await _unidad.BloquearAsync(Turnos.De("cajas", caja.EmpresaId), ct).ConfigureAwait(false);
-        if ((await _cajas.ListarAsync(caja.EmpresaId, ct).ConfigureAwait(false)).Any(c => c.Id != caja.Id && string.Equals(c.Codigo, caja.Codigo, StringComparison.OrdinalIgnoreCase)))
+        var otras = (await _cajas.ListarAsync(caja.EmpresaId, ct).ConfigureAwait(false)).Where(c => c.Id != caja.Id).ToList();
+        if (otras.Exists(c => string.Equals(c.Codigo, caja.Codigo, StringComparison.OrdinalIgnoreCase)))
         {
             return Error.Conflicto("caja.codigo_repetido", $"Ya hay una caja con el código «{caja.Codigo}».");
+        }
+
+        if (caja.Subcuenta is { } sub && otras.Find(c => c.Subcuenta == sub) is { } mismaSubcuenta)
+        {
+            return Error.Conflicto("caja.subcuenta_repetida", $"La cuenta contable {sub} ya es de la caja «{mismaSubcuenta.Nombre}».");
         }
 
         if (caja.AlmacenId is { } almacen && almacen != almacenActual && await _almacenes.ParaServirAsync(almacen, ct).ConfigureAwait(false) is { EsFallo: true } noSirve)
@@ -548,6 +560,13 @@ public sealed class GestionCajas : ICajasMostrador
             }
         }
 
+        var subcuenta = await _plan.AsegurarSubcuentaAsync(caja.EmpresaId, Caja.RaizContable, caja.Subcuenta, caja.Nombre, otras.Select(c => c.Subcuenta).OfType<string>().ToList(), ct).ConfigureAwait(false);
+        if (subcuenta.EsFallo)
+        {
+            return subcuenta.Error;
+        }
+
+        caja.PonerSubcuenta(subcuenta.Valor);
         return null;
     }
 }

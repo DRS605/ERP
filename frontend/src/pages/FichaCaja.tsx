@@ -30,7 +30,7 @@ interface Props {
 const METODOS = ["Efectivo", "Tarjeta", "Bizum", "Transferencia", "Cheque"];
 const formulario = (c: Caja | null, codigo: string) => ({
   codigo: c?.codigo ?? codigo, nombre: c?.nombre ?? "", almacenId: c?.almacenId ?? "", centroCosteId: c?.centroCosteId ?? "", serieTickets: c?.serieTickets ?? "", serieFacturas: c?.serieFacturas ?? "",
-  fondoHabitual: String(c?.fondoHabitual ?? 0), efectivoMaximo: c?.efectivoMaximo == null ? "" : String(c.efectivoMaximo), metodos: c?.metodos ?? [], arqueoCiego: c?.arqueoCiego ?? false, observaciones: c?.observaciones ?? "",
+  fondoHabitual: String(c?.fondoHabitual ?? 0), efectivoMaximo: c?.efectivoMaximo == null ? "" : String(c.efectivoMaximo), metodos: c?.metodos ?? [], arqueoCiego: c?.arqueoCiego ?? false, observaciones: c?.observaciones ?? "", subcuenta: c?.subcuenta ?? "",
 });
 
 /** Ficha de una caja: qué es, cómo se cobra en ella y sus cierres. */
@@ -56,7 +56,7 @@ export function FichaCaja({ caja, codigo, pestana, onCerrar, onGuardado, onCambi
     if (!form.codigo.trim() || !form.nombre.trim()) throw new ErrorFicha("Indica el código y el nombre.", "datos");
     const datos = {
       codigo: form.codigo.trim(), nombre: form.nombre.trim(), almacenId: form.almacenId || null, centroCosteId: form.centroCosteId || null, serieTickets: form.serieTickets.trim() || null, serieFacturas: form.serieFacturas.trim() || null,
-      fondoHabitual: cifra(form.fondoHabitual) ?? 0, efectivoMaximo: cifra(form.efectivoMaximo), metodos: form.metodos, arqueoCiego: form.arqueoCiego, observaciones: form.observaciones.trim() || null,
+      fondoHabitual: cifra(form.fondoHabitual) ?? 0, efectivoMaximo: cifra(form.efectivoMaximo), metodos: form.metodos, arqueoCiego: form.arqueoCiego, observaciones: form.observaciones.trim() || null, subcuenta: form.subcuenta.trim() || null,
     };
     try {
       if (actual) await api.put(`/cajas/${actual.id}`, datos);
@@ -93,6 +93,7 @@ export function FichaCaja({ caja, codigo, pestana, onCerrar, onGuardado, onCambi
           <Campo etiqueta="Almacén de venta" id="cj_almacen">
             <SelectorMaestro id="cj_almacen" valor={form.almacenId} onCambio={(v) => set("almacenId", v)} vacioTexto="El principal" opciones={almacenes.map((a) => ({ id: a.id, nombre: a.nombre }))} />
           </Campo>
+          <Campo etiqueta="Cuenta contable" id="cj_cuenta"><input id="cj_cuenta" className="mono" maxLength={12} placeholder="Automático" value={form.subcuenta} onChange={(e) => set("subcuenta", e.target.value)} /></Campo>
           {(centros.length > 0 || form.centroCosteId) && (
             <Campo etiqueta="Centro de coste" id="cj_centro" ancho={3}>
               <SelectorMaestro id="cj_centro" valor={form.centroCosteId} onCambio={(v) => set("centroCosteId", v)} vacioTexto="Según artículo" opciones={centros.map((c) => ({ id: c.id, nombre: textoCentro(c) }))} />

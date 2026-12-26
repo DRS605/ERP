@@ -205,7 +205,7 @@ public sealed class GenerarConfirming
         var hoy = _reloj.Hoy;
         var fecha = (comando.FechaPago ?? hoy.AddDays(1)).ToString("ddMMyy", CultureInfo.InvariantCulture);
         var total = Redondeo.Dos(pagos.Sum(p => p.Importe));
-        var nif = empresa.Nif;
+        var nif = cargo.Sufijo is null ? empresa.Nif : cargo.NifSufijo(empresa.Nif);
 
         var lineas = new List<string>
         {

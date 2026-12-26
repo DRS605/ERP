@@ -26,6 +26,27 @@ internal static class AltaCuentas
             return DeHacienda(cuentas, plan, empresaId, codigo, deHacienda);
         }
 
+        // Las de Tesorería cuelgan de su cuenta oficial, que se da de alta con ellas: la 52010001, de la 5201, y esta, de la 520.
+        foreach (var oficialDeTesoreria in new[] { 3, 4 }.Where(n => n <= codigo.Length).Select(n => codigo[..n]).Distinct(StringComparer.Ordinal))
+        {
+            if (!plan.Contains(oficialDeTesoreria) && PlanGeneralContable.CuentasDeTesoreria.TryGetValue(oficialDeTesoreria, out var suNombre))
+            {
+                var cuenta = Cuenta.Crear(empresaId, oficialDeTesoreria, suNombre);
+                if (cuenta.EsFallo)
+                {
+                    return Resultado.Fallo<string?>(cuenta.Error);
+                }
+
+                cuentas.Agregar(cuenta.Valor);
+                if (oficialDeTesoreria == codigo)
+                {
+                    return Resultado.Ok<string?>(suNombre);
+                }
+
+                plan = await cuentas.CodigosExistentesAsync(empresaId, ct).ConfigureAwait(false);
+            }
+        }
+
         string nombreMadre;
         if (PlanContable.CuentaOPadre(plan, codigo) is { } madre)
         {
@@ -71,7 +92,7 @@ internal static class AltaCuentas
     public static async Task<Dictionary<string, string>> NombresAsync(IRepositorioCuentas cuentas, Guid empresaId, CancellationToken ct)
     {
         var nombres = (await cuentas.ListarAsync(empresaId, ct).ConfigureAwait(false)).ToDictionary(c => c.Codigo, c => c.Nombre, StringComparer.Ordinal);
-        foreach (var (codigo, nombre) in PlanBasico.Cuentas.Concat(PlanGeneralContable.Cuentas.Concat(PlanGeneralContable.CuentasDeHacienda).Select(c => (c.Key, c.Value))))
+        foreach (var (codigo, nombre) in PlanBasico.Cuentas.Concat(PlanGeneralContable.Cuentas.Concat(PlanGeneralContable.CuentasDeHacienda).Concat(PlanGeneralContable.CuentasDeTesoreria).Select(c => (c.Key, c.Value))))
         {
             nombres.TryAdd(codigo, nombre);
         }
@@ -103,5 +124,5 @@ internal static class AltaCuentas
 
     private static string? NombreOficial(string codigo) =>
         PlanBasico.Cuentas.Where(c => c.Codigo == codigo).Select(c => c.Nombre).FirstOrDefault() ?? PlanGeneralContable.Cuentas.GetValueOrDefault(codigo)
-        ?? PlanGeneralContable.CuentasDeHacienda.GetValueOrDefault(codigo);
+        ?? PlanGeneralContable.CuentasDeHacienda.GetValueOrDefault(codigo) ?? PlanGeneralContable.CuentasDeTesoreria.GetValueOrDefault(codigo);
 }

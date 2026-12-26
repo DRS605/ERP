@@ -95,6 +95,11 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(10)")
                         .HasColumnName("serie_tickets");
 
+                    b.Property<string>("Subcuenta")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("subcuenta");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmpresaId", "Codigo")
@@ -109,6 +114,10 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("AcreedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("acreedor_id");
 
                     b.Property<bool>("Activa")
                         .HasColumnType("boolean")
@@ -130,19 +139,61 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("bic");
 
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("codigo");
+
+                    b.Property<string>("Condiciones")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("condiciones")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly?>("FechaSaldoInicial")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_saldo_inicial");
+
+                    b.Property<string>("Gestor")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("gestor");
 
                     b.Property<string>("Iban")
                         .IsRequired()
                         .HasMaxLength(34)
                         .HasColumnType("character varying(34)")
                         .HasColumnName("iban");
+
+                    b.Property<string>("IdentificadorAcreedor")
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)")
+                        .HasColumnName("identificador_acreedor");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<string>("Oficina")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("oficina");
 
                     b.Property<bool>("Predeterminada")
                         .HasColumnType("boolean")
@@ -158,10 +209,40 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("saldo_actualizado_en");
 
+                    b.Property<decimal>("SaldoInicial")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("saldo_inicial");
+
+                    b.Property<string>("Subcuenta")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("subcuenta");
+
+                    b.Property<string>("SufijoOrdenante")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("sufijo_ordenante");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("telefono");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Corriente")
+                        .HasColumnName("tipo");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId")
-                        .HasDatabaseName("ix_cuenta_bancaria_empresa");
+                    b.HasIndex("EmpresaId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cuenta_bancaria_codigo");
 
                     b.ToTable("cuenta_bancaria", "tesoreria");
                 });

@@ -29,6 +29,7 @@ internal sealed class ConfiguracionCaja : IEntityTypeConfiguration<Caja>
             .HasConversion(ConversionJson.Lista<string>(), ConversionJson.ComparadorLista<string>());
         builder.Property(c => c.ArqueoCiego).HasColumnName("arqueo_ciego").IsRequired();
         builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(Caja.LongitudMaximaObservaciones);
+        builder.Property(c => c.Subcuenta).HasColumnName("subcuenta").HasMaxLength(CuentaBancaria.LongitudMaximaSubcuenta);
         builder.Property(c => c.Activa).HasColumnName("activa").IsRequired();
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.HasIndex(c => new { c.EmpresaId, c.Codigo }).IsUnique().HasDatabaseName("ux_caja_codigo");

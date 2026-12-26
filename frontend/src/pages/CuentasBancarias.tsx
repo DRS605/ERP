@@ -1,142 +1,69 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
+import { FichaEnPagina } from "../components/Ficha";
 import { api } from "../lib/cliente";
+import { nombreTipoCuenta, RUTA_CUENTAS, type CuentaBancaria } from "../lib/cuentasBancarias";
+import { eur, fechaHora } from "../lib/format";
+import { formatearIban } from "../lib/iban";
+import { RutaFicha, useFichaDeLista } from "../lib/ruta";
 import { useToast } from "../lib/toast";
-import { eur } from "../lib/format";
-import { DataTable, type Columna } from "../components/DataTable";
-import { Modal } from "../components/Modal";
+import { FichaCuentaBancaria } from "./FichaCuentaBancaria";
 
-interface Cuenta {
-  id: string;
-  alias: string;
-  iban: string;
-  bic: string | null;
-  banco: string | null;
-  predeterminada: boolean;
-  activa: boolean;
-  saldoActual: number;
-}
-interface Form {
-  alias: string;
-  iban: string;
-  bic: string;
-  banco: string;
-}
-const vacio: Form = { alias: "", iban: "", bic: "", banco: "" };
-const RUTA = "/tesoreria/cuentas-bancarias";
-
+/** Las cuentas bancarias y pólizas de la empresa. Cada una se abre a página completa (/cuentas-bancarias/{id}). */
 export function CuentasBancarias() {
   const toast = useToast();
-  const [cuentas, setCuentas] = useState<Cuenta[] | null>(null);
+  const [cuentas, setCuentas] = useState<CuentaBancaria[] | null>(null);
   const [error, setError] = useState("");
-  const [editando, setEditando] = useState<Cuenta | null>(null);
-  const [abierto, setAbierto] = useState(false);
-  const [form, setForm] = useState<Form>(vacio);
-
-  const cargar = useCallback(() => {
-    api.get<Cuenta[]>(RUTA).then(setCuentas).catch((e: Error) => setError(e.message));
+  const [verBajas, setVerBajas] = useState(false);
+  const leer = useCallback(() => {
+    api.get<CuentaBancaria[]>(RUTA_CUENTAS).then((l) => setCuentas(Array.isArray(l) ? l : [])).catch((e: Error) => setError(e.message));
   }, []);
-  useEffect(cargar, [cargar]);
+  useEffect(leer, [leer]);
+  // La lista no trae el acreedor ni el saldo contable: la ficha se lee entera.
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista<CuentaBancaria>(cuentas, { cargar: (id) => api.get<CuentaBancaria>(`${RUTA_CUENTAS}/${id}`), completar: (c) => api.get<CuentaBancaria>(`${RUTA_CUENTAS}/${c.id}`), alFallar: (m) => toast(m, "err") });
+  const filas = useMemo(() => (cuentas ?? []).filter((c) => verBajas || c.activa), [cuentas, verBajas]);
+  const bajas = (cuentas ?? []).filter((c) => !c.activa).length;
+  const siguiente = String((cuentas ?? []).reduce((n, c) => Math.max(n, Number(c.codigo) || 0), 0) + 1).padStart(2, "0");
 
-  function abrirNuevo() {
-    setForm(vacio);
-    setEditando(null);
-    setAbierto(true);
-  }
-  function abrirEdicion(c: Cuenta) {
-    setForm({ alias: c.alias, iban: c.iban, bic: c.bic ?? "", banco: c.banco ?? "" });
-    setEditando(c);
-    setAbierto(true);
-  }
-  async function guardar() {
-    const cuerpo = { alias: form.alias.trim(), iban: form.iban.trim(), bic: form.bic.trim() || null, banco: form.banco.trim() || null };
-    if (editando) await api.put(`${RUTA}/${editando.id}`, cuerpo);
-    else await api.post(RUTA, cuerpo);
-    setAbierto(false);
-    toast("Cuenta guardada.", "ok");
-    cargar();
-  }
-  async function predeterminada() {
-    if (!editando) return;
-    try {
-      await api.post(`${RUTA}/${editando.id}/predeterminada`, {});
-      setAbierto(false);
-      toast("Cuenta marcada como predeterminada.", "ok");
-      cargar();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo.", "err");
-    }
-  }
-  async function ajustarSaldo() {
-    if (!editando) return;
-    const txt = window.prompt("Nuevo saldo de la cuenta (€):", String(editando.saldoActual));
-    if (txt == null) return;
-    try {
-      await api.put(`${RUTA}/${editando.id}/saldo`, { saldo: Number(txt) || 0 });
-      setAbierto(false);
-      toast("Saldo actualizado.", "ok");
-      cargar();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo actualizar el saldo.", "err");
-    }
-  }
-  async function eliminar() {
-    if (!editando || !window.confirm(`¿Eliminar la cuenta «${editando.alias}»?`)) return;
-    try {
-      await api.del(`${RUTA}/${editando.id}`);
-      setAbierto(false);
-      toast("Cuenta eliminada.", "ok");
-      cargar();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo eliminar.", "err");
-    }
-  }
-
-  const columnas: Columna<Cuenta>[] = [
-    { clave: "alias", titulo: "Alias", render: (c) => (<span><strong>{c.alias}</strong>{c.predeterminada && <span className="pill ok" style={{ marginLeft: 8 }}>Predeterminada</span>}</span>) },
-    { clave: "iban", titulo: "IBAN", render: (c) => <span className="mono muted">{c.iban}</span> },
-    { clave: "banco", titulo: "Banco", render: (c) => c.banco ?? <span className="muted">—</span> },
-    { clave: "saldo", titulo: "Saldo", suma: (t) => eur(t), numerica: true, render: (c) => <strong>{eur(c.saldoActual)}</strong> },
+  const columnas: Columna<CuentaBancaria>[] = [
+    { clave: "codigo", titulo: "Código", valor: (c) => c.codigo, render: (c) => <span className="mono">{c.codigo}</span> },
+    { clave: "alias", titulo: "Cuenta", valor: (c) => c.alias, render: (c) => <><strong>{c.alias}</strong>{c.predeterminada && <span className="pill ok marca-baja">Predeterminada</span>}{!c.activa && <span className="pill err marca-baja">De baja</span>}</> },
+    { clave: "tipo", titulo: "Tipo", filtro: "opciones", valor: (c) => nombreTipoCuenta(c.tipo), render: (c) => nombreTipoCuenta(c.tipo) },
+    { clave: "banco", titulo: "Entidad", filtro: "opciones", valor: (c) => c.banco ?? "", render: (c) => c.banco },
+    { clave: "iban", titulo: "IBAN", valor: (c) => formatearIban(c.iban), render: (c) => <span className="mono entero">{formatearIban(c.iban)}</span> },
+    { clave: "subcuenta", titulo: "Cuenta contable", valor: (c) => c.subcuenta ?? "", render: (c) => <span className="mono">{c.subcuenta}</span> },
+    { clave: "saldo", titulo: "Saldo del banco", numerica: true, suma: (t) => eur(t), valor: (c) => c.saldoActual, render: (c) => <><strong>{eur(c.saldoActual)}</strong>{c.saldoActualizadoEn && <span className="dato-menor">{fechaHora(c.saldoActualizadoEn)}</span>}</> },
   ];
+  const tabla = useTabla(columnas, filas);
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Cuentas bancarias</h1>
-        <button className="btn small" onClick={abrirNuevo}>+ Nueva cuenta</button>
-      </div>
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {cuentas === null && !error && <p className="muted">Cargando…</p>}
-      {cuentas && (
-        <div className="tarjeta-lista">
-          <DataTable nombres={["cuenta", "cuentas"]} exportarComo="cuentas-bancarias" columnas={columnas} filas={cuentas} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="No hay cuentas bancarias." />
-        </div>
-      )}
-
-      {abierto && (
-        <Modal titulo={editando ? `Editar ${editando.alias}` : "Nueva cuenta bancaria"} onGuardar={guardar} onCerrar={() => setAbierto(false)}>
-          <label htmlFor="cb_alias">Alias</label>
-          <input id="cb_alias" value={form.alias} onChange={(e) => setForm({ ...form, alias: e.target.value })} />
-          <label htmlFor="cb_iban">IBAN</label>
-          <input id="cb_iban" className="mono" value={form.iban} onChange={(e) => setForm({ ...form, iban: e.target.value })} />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>
-              <label htmlFor="cb_bic">BIC / SWIFT</label>
-              <input id="cb_bic" value={form.bic} onChange={(e) => setForm({ ...form, bic: e.target.value })} />
-            </div>
-            <div>
-              <label htmlFor="cb_banco">Banco</label>
-              <input id="cb_banco" value={form.banco} onChange={(e) => setForm({ ...form, banco: e.target.value })} />
+    <>
+      <RutaFicha base="/cuentas-bancarias" {...ruta} />
+      {ficha ? (
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
+          <FichaCuentaBancaria key={ficha.apertura} cuenta={ficha.registro} siguienteCodigo={siguiente} pestana={ficha.consulta.get("pestana") ?? undefined} onCerrar={cerrar} onCambio={leer}
+            onGuardado={(mensaje) => { cerrar(); toast(mensaje, "ok"); leer(); }} />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>Cuentas bancarias</h1>
+            <div className="acciones-lista">
+              {(bajas > 0 || verBajas) && (
+                <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>{verBajas ? "Mostrando las de baja" : "Incluir las de baja"} <span className="cuenta">{bajas}</span></button>
+              )}
+              <button type="button" className="btn small" onClick={() => abrir(null)}>+ Nueva cuenta</button>
             </div>
           </div>
-          {editando && (
-            <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap", justifyContent: "flex-end" }}>
-              <button type="button" className="btn small secondary" onClick={eliminar} style={{ color: "var(--neg)" }}>Eliminar</button>
-              <button type="button" className="btn small secondary" onClick={ajustarSaldo}>Ajustar saldo</button>
-              {!editando.predeterminada && <button type="button" className="btn small secondary" onClick={predeterminada}>Marcar como predeterminada</button>}
+          {error && <p className="aviso error" role="alert">{error}</p>}
+          {cuentas === null && !error && <p className="muted">Cargando…</p>}
+          {cuentas && (
+            <div className="tarjeta-lista">
+              <DataTable tabla={tabla} nombres={["cuenta", "cuentas"]} exportarComo="cuentas-bancarias" claveFila={(c) => c.id} onFila={(c) => abrir(c)} vacio="No hay cuentas bancarias." />
             </div>
           )}
-        </Modal>
+        </div>
       )}
-    </div>
+    </>
   );
 }

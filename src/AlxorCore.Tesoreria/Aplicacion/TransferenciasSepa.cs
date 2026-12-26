@@ -5,6 +5,7 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Tesoreria.Dominio;
@@ -64,13 +65,14 @@ public sealed class GenerarTransferenciasSepa
 
         var (empresa, cargo, pagos, omitidos) = recogida.Valor;
         var fechaPago = comando.FechaPago ?? _reloj.Hoy.AddDays(1);
-        var xml = Construir(empresa.RazonSocial, cargo, fechaPago, pagos);
+        var xml = Construir(empresa, cargo, fechaPago, pagos);
         var total = Redondeo.Dos(pagos.Sum(p => p.Importe));
         return Resultado.Ok(new RemesaPagoDto(xml, $"transferencias-{fechaPago:yyyyMMdd}.xml", pagos.Count, total, omitidos, CuentaIban.Formatear(cargo.Iban)));
     }
 
-    private string Construir(string ordenanteNombre, CuentaCargoPago cargo, DateOnly fechaPago, IReadOnlyList<PagoProveedor> pagos)
+    private string Construir(EmpresaDto empresa, CuentaCargoPago cargo, DateOnly fechaPago, IReadOnlyList<PagoProveedor> pagos)
     {
+        var ordenanteNombre = empresa.RazonSocial;
         var total = Redondeo.Dos(pagos.Sum(p => p.Importe)).ToString("F2", CultureInfo.InvariantCulture);
         var numero = pagos.Count.ToString(CultureInfo.InvariantCulture);
         var ahora = _reloj.Ahora.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
@@ -99,7 +101,8 @@ public sealed class GenerarTransferenciasSepa
                         new XElement(Ns + "CreDtTm", ahora),
                         new XElement(Ns + "NbOfTxs", numero),
                         new XElement(Ns + "CtrlSum", total),
-                        new XElement(Ns + "InitgPty", new XElement(Ns + "Nm", Limitar(ordenanteNombre, 70)))),
+                        new XElement(Ns + "InitgPty", new XElement(Ns + "Nm", Limitar(ordenanteNombre, 70)),
+                            new XElement(Ns + "Id", new XElement(Ns + "OrgId", new XElement(Ns + "Othr", new XElement(Ns + "Id", cargo.NifSufijo(empresa.Nif))))))),
                     new XElement(
                         Ns + "PmtInf",
                         new XElement(Ns + "PmtInfId", mensajeId),

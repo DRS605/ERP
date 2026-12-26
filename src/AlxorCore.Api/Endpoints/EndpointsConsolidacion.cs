@@ -38,7 +38,7 @@ public static class EndpointsConsolidacion
         IConsultasOrganizacion organizacion,
         IConsultaFacturas facturas,
         IConsultaGastos gastos,
-        ObtenerPosicionTesoreria posicion,
+        GestionCuentasBancarias bancos,
         CancellationToken ct)
     {
         if (ctx.GrupoId is null)
@@ -73,7 +73,7 @@ public static class EndpointsConsolidacion
 
                 var ventas = (await facturas.TotalesPorCentroAsync(soc.Id, desde, hasta, ct).ConfigureAwait(false)).Sum(x => x.Base);
                 var gasto = (await gastos.TotalesPorCentroAsync(soc.Id, desde, hasta, ct).ConfigureAwait(false)).Sum(x => x.Base);
-                var tesoreria = (await posicion.EjecutarAsync(soc.Id, ct).ConfigureAwait(false)).Total;
+                var tesoreria = (await bancos.PosicionAsync(soc.Id, ct).ConfigureAwait(false)).Total;
 
                 filas.Add(new FilaSociedadConsolidada(soc.Id, soc.RazonSocial, ventas, gasto, ventas - gasto, tesoreria));
             }

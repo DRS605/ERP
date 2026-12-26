@@ -10,6 +10,8 @@ export interface TurnoAbierto { id: string; numero: number; abiertoEn: string; a
 export interface Caja {
   id: string; codigo: string; nombre: string; almacenId: string | null; almacen: string | null; centroCosteId: string | null; serieTickets: string | null; serieFacturas: string | null;
   fondoHabitual: number; efectivoMaximo: number | null; metodos: string[]; arqueoCiego: boolean; observaciones: string | null; activa: boolean;
+  /** Su cuenta en el plan contable. */
+  subcuenta?: string | null;
   /** Null si está cerrada. */
   turno: TurnoAbierto | null;
   /** Con lo que se propone abrirla. */

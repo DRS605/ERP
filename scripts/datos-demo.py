@@ -126,6 +126,22 @@ def main():
         llamar("PUT", "/empresas/actual/cobro", {"iban": "ES20 0081 0200 2800 0123 4567", "identificadorAcreedor": "ES34000B44531218"})
         paso("datos de cobro SEPA (identificador de acreedor ES34000B44531218)")
 
+        # Las cuentas de la empresa: dos corrientes, con lo pactado con cada entidad, y una póliza de crédito.
+        principio = f"{HOY.year - 1}-01-01"
+        llamar("POST", "/tesoreria/cuentas-bancarias", {
+            "alias": "Sabadell operativa", "iban": "ES20 0081 0200 2800 0123 4567", "saldoInicial": 42000, "fechaSaldoInicial": principio,
+            "oficina": "0200 Alcañiz", "gestor": "Pilar Monreal", "telefono": "978 830 100", "email": "empresas.alcaniz@sabadell.example",
+            "condiciones": {"gastoRemesa": 6, "gestionPorcentaje": 0.2, "gestionMinimo": 0.6, "descuentoLimite": 60000, "descuentoInteres": 5.25,
+                            "descuentoDiasMinimos": 15, "descuentoPorcentaje": 0.3, "descuentoMinimo": 3, "devolucionPorcentaje": 3, "devolucionMinimo": 6,
+                            "transferencia": 0.45, "ivaComisiones": 21}})
+        llamar("POST", "/tesoreria/cuentas-bancarias", {
+            "alias": "CaixaBank pagos", "iban": "ES91 2100 0418 4502 0005 1332", "saldoInicial": 15000, "fechaSaldoInicial": principio, "sufijoOrdenante": "001",
+            "condiciones": {"transferencia": 0.3}})
+        llamar("POST", "/tesoreria/cuentas-bancarias", {
+            "alias": "Póliza Ibercaja", "iban": "ES17 2085 2066 6234 5678 9011", "tipo": "Credito", "fechaSaldoInicial": principio,
+            "condiciones": {"creditoLimite": 30000, "creditoVencimiento": f"{HOY.year + 1}-06-30", "creditoInteres": 4.9, "creditoNoDispuesto": 0.5}})
+        paso("3 cuentas bancarias: dos corrientes y una póliza de crédito")
+
     # Plan «Empresa»: habilita todas las pantallas (personal, proyectos, producción, API…)
     # para que la demo se pueda probar completa, no solo el núcleo de la Pyme.
     try:

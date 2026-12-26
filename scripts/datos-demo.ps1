@@ -96,6 +96,22 @@ if ($creada) {
     # Datos de cobro: cuenta de la empresa e identificador de acreedor SEPA (ES + control + sufijo 000 + NIF).
     $null = Call PUT "/empresas/actual/cobro" @{ iban = "ES20 0081 0200 2800 0123 4567"; identificadorAcreedor = "ES34000B44531218" }
     Paso "datos de cobro SEPA (identificador de acreedor ES34000B44531218)"
+
+    # Las cuentas de la empresa: dos corrientes, con lo pactado con cada entidad, y una poliza de credito.
+    $principio = "$((Get-Date).Year - 1)-01-01"
+    $null = Call POST "/tesoreria/cuentas-bancarias" @{
+        alias = "Sabadell operativa"; iban = "ES20 0081 0200 2800 0123 4567"; saldoInicial = 42000; fechaSaldoInicial = $principio
+        oficina = "0200 Alcaniz"; gestor = "Pilar Monreal"; telefono = "978 830 100"; email = "empresas.alcaniz@sabadell.example"
+        condiciones = @{ gastoRemesa = 6; gestionPorcentaje = 0.2; gestionMinimo = 0.6; descuentoLimite = 60000; descuentoInteres = 5.25
+            descuentoDiasMinimos = 15; descuentoPorcentaje = 0.3; descuentoMinimo = 3; devolucionPorcentaje = 3; devolucionMinimo = 6
+            transferencia = 0.45; ivaComisiones = 21 } }
+    $null = Call POST "/tesoreria/cuentas-bancarias" @{
+        alias = "CaixaBank pagos"; iban = "ES91 2100 0418 4502 0005 1332"; saldoInicial = 15000; fechaSaldoInicial = $principio; sufijoOrdenante = "001"
+        condiciones = @{ transferencia = 0.3 } }
+    $null = Call POST "/tesoreria/cuentas-bancarias" @{
+        alias = "Poliza Ibercaja"; iban = "ES17 2085 2066 6234 5678 9011"; tipo = "Credito"; fechaSaldoInicial = $principio
+        condiciones = @{ creditoLimite = 30000; creditoVencimiento = "$((Get-Date).Year + 1)-06-30"; creditoInteres = 4.9; creditoNoDispuesto = 0.5 } }
+    Paso "3 cuentas bancarias: dos corrientes y una poliza de credito"
 }
 
 # Si ya hay facturas, no volvemos a sembrar (evita duplicados al reejecutar).

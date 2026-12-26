@@ -160,6 +160,34 @@ public static class PlanGeneralContable
         [PlanBasico.CuentaImpuestoPlastico] = PlanBasico.NombreImpuestoPlastico,
     };
 
+    /// <summary>
+    /// Las que usa Tesorería, de tres y de cuatro cifras: se dan de alta la primera vez que hacen falta. No se le pueden poner a un artículo ni a un proveedor.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> CuentasDeTesoreria { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["401"] = "Proveedores, efectos comerciales a pagar",
+        ["407"] = "Anticipos a proveedores",
+        ["411"] = "Acreedores, efectos comerciales a pagar",
+        ["431"] = "Clientes, efectos comerciales a cobrar",
+        ["4310"] = "Efectos comerciales en cartera",
+        ["4311"] = "Efectos comerciales descontados",
+        ["4312"] = "Efectos comerciales en gestión de cobro",
+        ["4315"] = "Efectos comerciales impagados",
+        ["436"] = "Clientes de dudoso cobro",
+        ["438"] = "Anticipos de clientes",
+        ["460"] = "Anticipos de remuneraciones",
+        ["490"] = "Deterioro de valor de créditos por operaciones comerciales",
+        ["520"] = "Deudas a corto plazo con entidades de crédito",
+        ["5201"] = "Deudas a corto plazo por crédito dispuesto",
+        ["5208"] = "Deudas por efectos descontados",
+        [PlanBasico.CuentaSuplidos] = "Partidas pendientes de aplicación",
+        ["570"] = "Caja",
+        ["572"] = "Bancos",
+        ["768"] = "Diferencias positivas de cambio",
+        ["769"] = "Otros ingresos financieros",
+        ["794"] = "Reversión del deterioro de créditos por operaciones comerciales",
+    };
+
     /// <summary>Las que pueden ser de un proveedor, un artículo o una familia.</summary>
     public static IReadOnlyDictionary<string, string> Cuentas { get; } =
         CuentasGastoEInversion.Concat(CuentasExistenciasEIngresos).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);

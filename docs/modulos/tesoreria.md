@@ -42,6 +42,9 @@ del **saldo** de cada documento.
 | `GET` | `/facturas/{id}/cobro` | permiso `factura.leer` | Lo que falta de cada vencimiento, en qué remesa va y los cobros. |
 | `GET` | `/tesoreria/diferencias-cambio?desde=&hasta=` | permiso `factura.leer` | Los cobros con diferencia de cambio de un periodo, con su cuenta, lo ganado y lo perdido (V2d2c). |
 | `GET` | `/gastos/{id}/saldo` | permiso `gasto.leer` | Total, liquidado, pendiente y estado. |
+| `GET` · `POST` | `/tesoreria/cuentas-bancarias` | permiso `empresa.ajustes` | Las cuentas de la empresa y dar de alta una. |
+| `GET` · `PUT` · `DELETE` | `/tesoreria/cuentas-bancarias/{id}` | permiso `empresa.ajustes` | La ficha, con el saldo contable. Eliminar: 409 `cuenta.en_uso` si se ha usado. |
+| `POST` | `/tesoreria/cuentas-bancarias/{id}/baja` · `/reactivar` · `/predeterminada` | permiso `empresa.ajustes` | Su estado. |
 | `GET` | `/tesoreria/pagos/pendientes?cuenta=&hasta=` | permiso `pago.registrar` | Gastos que se pueden pagar desde un banco de cargo: primer plazo, cuenta del proveedor y motivo de lo que no (T6c2b; ver `ficheros-bancarios.md`). |
 | `POST` | `/tesoreria/transferencias` · `/tesoreria/confirming` | permiso `pago.registrar` | Ficheros de pago desde el banco de cargo elegido (`cuentaBancariaId`), a la cuenta de las condiciones del proveedor. |
 | `POST` | `/tesoreria/conciliacion` | permiso `cobro.registrar` | Lee un extracto Norma 43 y propone casaciones. |
@@ -164,6 +167,26 @@ que conmuta entre ambas sin perder el saldo de partida ni el escenario elegido.
 escenarios aplicando sobre los **cobros** (no los pagos) un retraso y un recorte por impago. La interfaz
 ofrece tres presets: Realista (0, 0 %), Prudente (+15 días, 5 %) y Pesimista (+30 días, 10 %), para ver
 cómo se agrava el descubierto si los clientes pagan tarde y parte no cobra.
+
+## Cuentas bancarias (TS1)
+
+El maestro de cuentas de la empresa (`/cuentas-bancarias`, a página completa). Cada una lleva:
+
+| Pestaña | Datos |
+|---|---|
+| Datos | Código (único; sin escribirlo, el siguiente), alias, tipo (**cuenta corriente** o **póliza de crédito**), IBAN (único y con sus dígitos de control), BIC y entidad; **cuenta contable**; saldo inicial y su fecha; identificador de acreedor SEPA y sufijo del ordenante propios de esa cuenta; observaciones |
+| Condiciones | Lo pactado con la entidad: gestión de cobro (comisión por efecto, mínimo y gasto fijo por remesa), descuento (límite de la línea, interés, días mínimos, comisión y mínimo), devoluciones, transferencias e IVA de las comisiones; en una póliza, su límite, vencimiento, interés y comisión de no disponibilidad. Lo no pactado queda vacío y no se propone |
+| Contacto | La entidad como acreedor (con ella se registran las facturas de sus comisiones), oficina, gestor, teléfono y email |
+
+- **Cuenta contable**: sin escribirla se da de alta la siguiente libre (`57200001`…; una póliza, `52010001`…) en el plan de la empresa, con el
+  alias. Dos cuentas no comparten subcuenta. En las dadas de alta antes de esta versión se asigna al guardarlas o al usarlas en un asiento.
+  Las cajas del mostrador llevan la suya igual (`57000001`…). Puerto: `IPlanCuentasTesoreria`, que implementa Contabilidad.
+- **Saldos**: el **del banco** es el último que se conoce (escrito o del extracto) y el **contable**, el de su subcuenta hoy (solo con
+  contabilidad completa). Al actualizar de versión, el saldo inicial es el último del banco, con su fecha. Mientras no
+  se actualice, el saldo del banco es el inicial.
+- **Baja**: una cuenta con remesas, facturas que se cobran en ella o terceros que la tienen como banco propio no se elimina
+  (`cuenta.en_uso`); se da de baja y deja de ofrecerse. La predeterminada no se da de baja mientras haya otra activa.
+- `PUT /tesoreria/cuentas-bancarias/{id}` admite solo lo que cambia.
 
 ## Posición de tesorería consolidada
 

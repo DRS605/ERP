@@ -33,12 +33,18 @@ public sealed record DatosCaja(string? Codigo, string? Nombre)
     /// <summary>Quien la cierra cuenta lo que hay sin ver lo que debería haber.</summary>
     public bool ArqueoCiego { get; init; }
 
+    /// <summary>Su cuenta en el plan contable (570). Null = la que tenía o, si no tiene, la siguiente libre.</summary>
+    public string? Subcuenta { get; init; }
+
     public string? Observaciones { get; init; }
 }
 
 /// <summary>Un puesto en el que se cobra: el cajón con su dinero, el almacén del que vende y las series con las que emite.</summary>
 public sealed class Caja : RaizAgregadoEmpresa<Guid>
 {
+    /// <summary>Caja, euros.</summary>
+    public const string RaizContable = "570";
+
     public const int LongitudMaximaCodigo = 20;
     public const int LongitudMaximaNombre = 80;
     public const int LongitudMaximaObservaciones = 1000;
@@ -84,6 +90,9 @@ public sealed class Caja : RaizAgregadoEmpresa<Guid>
     public bool ArqueoCiego { get; private set; }
 
     public string? Observaciones { get; private set; }
+
+    /// <summary>Su cuenta en el plan contable. Null = todavía no la ha necesitado.</summary>
+    public string? Subcuenta { get; private set; }
 
     /// <summary>De baja no se abre, pero sus cierres se conservan.</summary>
     public bool Activa { get; private set; }
@@ -148,7 +157,13 @@ public sealed class Caja : RaizAgregadoEmpresa<Guid>
             return Fallo("caja.metodos_no_validos", $"Una caja admite {MetodosMaximos} formas de cobro como máximo, con nombres de hasta {LongitudMaximaMetodo} caracteres.");
         }
 
-        (Codigo, Nombre, Observaciones) = (codigo, nombre, observaciones);
+        var subcuenta = Limpio(datos.Subcuenta);
+        if (subcuenta is not null && (subcuenta.Length > CuentaBancaria.LongitudMaximaSubcuenta || !subcuenta.All(char.IsAsciiDigit) || !subcuenta.StartsWith(RaizContable, StringComparison.Ordinal)))
+        {
+            return Fallo("caja.subcuenta_no_valida", $"La cuenta contable de una caja cuelga de la {RaizContable}.");
+        }
+
+        (Codigo, Nombre, Observaciones, Subcuenta) = (codigo, nombre, observaciones, subcuenta ?? Subcuenta);
         (AlmacenId, CentroCosteId) = (Alguno(datos.AlmacenId), Alguno(datos.CentroCosteId));
         (SerieTickets, SerieFacturas) = (tickets, facturas);
         (FondoHabitual, EfectivoMaximo) = (fondo, maximo);
@@ -157,6 +172,13 @@ public sealed class Caja : RaizAgregadoEmpresa<Guid>
     }
 
     public void Activar(bool activa) => Activa = activa;
+
+    /// <summary>La cuenta que le ha dado el plan contable.</summary>
+    public void PonerSubcuenta(string subcuenta)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subcuenta);
+        Subcuenta = subcuenta;
+    }
 
     /// <summary>¿Se puede cobrar así en ella?</summary>
     public bool Admite(string metodo) => Metodos.Count == 0 || Metodos.Contains(metodo, StringComparer.OrdinalIgnoreCase);

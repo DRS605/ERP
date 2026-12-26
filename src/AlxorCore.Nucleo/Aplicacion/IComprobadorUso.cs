@@ -40,6 +40,7 @@ public static class TiposRegistro
     public const string Ubicacion = "ubicacion";
     public const string MotivoAlmacen = "motivo_almacen";
     public const string MotivoIncidencia = "motivo_incidencia";
+    public const string CuentaBancaria = "cuenta_bancaria";
 }
 
 /// <summary>Reglas comunes para eliminar un maestro: solo si no se ha usado; si se ha usado, se da de baja.</summary>

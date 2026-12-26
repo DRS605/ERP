@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Persistencia;
@@ -175,8 +176,24 @@ internal sealed class ConfiguracionCuentaBancaria : IEntityTypeConfiguration<Cue
         builder.Property(c => c.SaldoActual).HasColumnName("saldo_actual").HasColumnType("numeric(14,2)").IsRequired().HasDefaultValue(0m);
         builder.Property(c => c.SaldoActualizadoEn).HasColumnName("saldo_actualizado_en");
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
-        builder.HasIndex(c => c.EmpresaId).HasDatabaseName("ix_cuenta_bancaria_empresa");
+        builder.Property(c => c.Codigo).HasColumnName("codigo").HasMaxLength(CuentaBancaria.LongitudMaximaCodigo).IsRequired();
+        builder.Property(c => c.Tipo).HasColumnName("tipo").HasMaxLength(20).HasConversion<string>().IsRequired().HasDefaultValue(TipoCuentaBancaria.Corriente).HasSentinel((TipoCuentaBancaria)0);
+        builder.Property(c => c.Subcuenta).HasColumnName("subcuenta").HasMaxLength(CuentaBancaria.LongitudMaximaSubcuenta);
+        builder.Property(c => c.IdentificadorAcreedor).HasColumnName("identificador_acreedor").HasMaxLength(CuentaBancaria.LongitudMaximaIdentificador);
+        builder.Property(c => c.SufijoOrdenante).HasColumnName("sufijo_ordenante").HasMaxLength(CuentaBancaria.LongitudSufijo);
+        builder.Property(c => c.AcreedorId).HasColumnName("acreedor_id");
+        builder.Property(c => c.Oficina).HasColumnName("oficina").HasMaxLength(CuentaBancaria.LongitudMaximaTexto);
+        builder.Property(c => c.Gestor).HasColumnName("gestor").HasMaxLength(CuentaBancaria.LongitudMaximaTexto);
+        builder.Property(c => c.Telefono).HasColumnName("telefono").HasMaxLength(CuentaBancaria.LongitudMaximaTelefono);
+        builder.Property(c => c.Email).HasColumnName("email").HasMaxLength(CorreoElectronico.LongitudMaxima);
+        builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(CuentaBancaria.LongitudMaximaObservaciones);
+        builder.Property(c => c.Condiciones).HasColumnName("condiciones").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'{}'::jsonb")
+            .HasConversion(ConversionJson.Objeto<CondicionesBancarias>()!);
+        builder.Property(c => c.SaldoInicial).HasColumnName("saldo_inicial").HasColumnType("numeric(14,2)").IsRequired().HasDefaultValue(0m);
+        builder.Property(c => c.FechaSaldoInicial).HasColumnName("fecha_saldo_inicial");
+        builder.HasIndex(c => new { c.EmpresaId, c.Codigo }).IsUnique().HasDatabaseName("ux_cuenta_bancaria_codigo");
         builder.Ignore(c => c.EventosDominio);
+        builder.Ignore(c => c.Raiz);
     }
 }
 

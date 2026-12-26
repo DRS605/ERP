@@ -92,6 +92,7 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IColaContabilizacion>(sp => sp.GetRequiredService<EncolarDocumento>());
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IReversionContable, ReversionDocumento>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.ICotejoContable, CotejoContable>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IPlanCuentasTesoreria, PlanCuentasTesoreria>();
         servicios.AddScoped<ObtenerAsientoDeDocumento>();
         servicios.AddScoped<ObtenerConfigContabilidad>();
         servicios.AddScoped<CambiarContabilizacionAutomatica>();

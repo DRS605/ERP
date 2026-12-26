@@ -157,7 +157,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/entregas-bloque", element: <EntregasEnBloque /> },
   { path: "/facturacion-bloque", element: <FacturacionEnBloque /> },
   { path: "/recepcion/:id?", element: <Recepcion /> },
-  { path: "/cuentas-bancarias", element: <CuentasBancarias /> },
+  { path: "/cuentas-bancarias/:id?", element: <CuentasBancarias /> },
   { path: "/cobros", element: <Cobros /> },
   { path: "/diferencias-cambio", element: <DiferenciasCambio /> },
   { path: "/pagos", element: <Pagos /> },

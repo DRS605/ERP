@@ -123,7 +123,7 @@ public sealed record VencimientoRemesableDto(
 internal sealed record BancoPropioRemesa(Guid Id, string Alias, string Iban);
 
 /// <summary>La cuenta de la empresa en la que se abona una remesa.</summary>
-internal sealed record CuentaAbonoRemesa(Guid? Id, string Iban, string? Bic);
+internal sealed record CuentaAbonoRemesa(Guid? Id, string Iban, string? Bic, string? IdentificadorAcreedor = null);
 
 /// <summary>
 /// Cartera remesable: los vencimientos de cobro (facturas emitidas y cartera inicial de clientes) con lo
@@ -533,22 +533,24 @@ public sealed class GenerarRemesaAdeudos
                 return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.cuenta_abono_no_valida", "La cuenta de abono seleccionada no es una cuenta bancaria activa de la empresa."));
             }
 
-            abono = new CuentaAbonoRemesa(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic);
+            abono = new CuentaAbonoRemesa(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic, cuenta.IdentificadorAcreedor);
         }
         else if (!string.IsNullOrWhiteSpace(empresa.Iban))
         {
             abono = new CuentaAbonoRemesa(null, CuentaIban.Normalizar(empresa.Iban) ?? empresa.Iban, null);
         }
 
-        if (abono is null || string.IsNullOrWhiteSpace(empresa.IdentificadorAcreedor))
+        // El identificador con el que se cobra en esa cuenta; si no tiene uno propio, el de la empresa.
+        var idAcreedor = abono?.IdentificadorAcreedor ?? empresa.IdentificadorAcreedor;
+        if (abono is null || string.IsNullOrWhiteSpace(idAcreedor))
         {
             return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.empresa_sin_datos_cobro", "Configura el IBAN y el identificador de acreedor de la empresa (Ajustes → Datos de cobro)."));
         }
 
-        if (formato == FormatoRemesa.SepaXml && !IdentificadorAcreedorSepa.EsValido(empresa.IdentificadorAcreedor))
+        if (formato == FormatoRemesa.SepaXml && !IdentificadorAcreedorSepa.EsValido(idAcreedor))
         {
             return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.identificador_acreedor_invalido",
-                $"El identificador de acreedor de la empresa ({empresa.IdentificadorAcreedor}) no es válido: corrígelo en Ajustes → Datos de cobro antes de remesar."));
+                $"El identificador de acreedor de la empresa ({idAcreedor}) no es válido: corrígelo en Ajustes → Datos de cobro antes de remesar."));
         }
 
         // Antes de mirar lo que está sin remesar: el mismo recibo no puede ir en dos remesas hechas a la vez.
@@ -749,7 +751,7 @@ public sealed class GenerarRemesaAdeudos
         }
 
         remesa.Valor.EstablecerCuentaAbono(abono.Id, abono.Iban);
-        var acreedor = new AcreedorRemesa(empresa.RazonSocial, empresa.Nif, abono.Iban, empresa.IdentificadorAcreedor!, abono.Bic);
+        var acreedor = new AcreedorRemesa(empresa.RazonSocial, empresa.Nif, abono.Iban, idAcreedor, abono.Bic);
         return Resultado.Ok(new RemesaPreparada(remesa.Valor, acreedor, adeudos, omitidas));
     }
 
@@ -894,7 +896,8 @@ public sealed class GenerarRemesaSepa
                         new XElement(Ns + "CreDtTm", ahora.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)),
                         new XElement(Ns + "NbOfTxs", adeudos.Count.ToString(CultureInfo.InvariantCulture)),
                         new XElement(Ns + "CtrlSum", Importe(adeudos.Sum(a => a.Adeudo.Importe))),
-                        new XElement(Ns + "InitgPty", new XElement(Ns + "Nm", Limitar(acreedor.RazonSocial, 70)))),
+                        new XElement(Ns + "InitgPty", new XElement(Ns + "Nm", Limitar(acreedor.RazonSocial, 70)),
+                            new XElement(Ns + "Id", new XElement(Ns + "OrgId", new XElement(Ns + "Othr", new XElement(Ns + "Id", acreedor.IdentificadorAcreedor)))))),
                     bloques)));
 
         return documento.Declaration + Environment.NewLine + documento.ToString();
