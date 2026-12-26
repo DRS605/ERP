@@ -21,7 +21,10 @@ public sealed record DesgloseGasto(string CodigoIva, decimal PorcentajeIva, deci
     /// <summary>Lo que se quita de la factura a la que sustituye una rectificativa, en negativo. No está escrito en ella.</summary>
     public bool DeRectificada { get; init; }
 
-    public bool Autoliquidada => ImpuestoDeLinea.EsAutoliquidada(Operacion);
+    /// <summary>IVA a la importación que no se paga en la aduana: se ingresa con la autoliquidación.</summary>
+    public bool Diferida { get; init; }
+
+    public bool Autoliquidada => Diferida || ImpuestoDeLinea.EsAutoliquidada(Operacion);
 
     /// <summary>Lo que el proveedor cobra de impuestos.</summary>
     public decimal Cobrada => Autoliquidada ? 0m : Cuota + Recargo;
@@ -109,6 +112,44 @@ public sealed record ImportesGasto(IReadOnlyList<DesgloseGasto> Desglose, decima
                 - Redondeo.Dos(desglose.Sum(d => d.BaseDivisa!.Value) * porcentajeIrpf / 100m);
         return Resultado.Ok(new ImportesGasto([.. desglose.OrderByDescending(d => d.PorcentajeIva).ThenBy(d => d.CodigoIva, StringComparer.Ordinal).ThenByDescending(d => d.PorcentajeDeducible)],
             baseTotal, cobrada, desglose.Where(d => d.Autoliquidada).Sum(d => d.Cuota), recargoTotal, retencion, deSuplidos, total, enDivisa));
+    }
+
+    /// <summary>
+    /// Los de una declaración de importación: las líneas son los aranceles, y las bases del impuesto —que ya los incluyen— no se pagan. Lo que ha pagado el representante aduanero no se le debe
+    /// a la aduana: sale como un suplido en negativo, que se salda con la factura de él.
+    /// </summary>
+    internal static Resultado<ImportesGasto> DeDua(IReadOnlyList<LineaGasto> lineas, DatosDua dua, IReadOnlyList<ImpuestoDua> impuestos)
+    {
+        var desglose = new List<DesgloseGasto>();
+        foreach (var i in impuestos)
+        {
+            var suma = Redondeo.Dos(i.Base);
+            var (cuota, recargo) = (Redondeo.Dos(suma * i.PorcentajeIva / 100m), Redondeo.Dos(suma * i.PorcentajeRecargo / 100m));
+            var (suya, suyo) = (Redondeo.Dos(i.Cuota ?? cuota), Redondeo.Dos(i.Recargo ?? recargo));
+            if (Math.Abs(suya - cuota) > MaximoAjuste || Math.Abs(suyo - recargo) > MaximoAjuste)
+            {
+                return Resultado.Fallo<ImportesGasto>(Error.Validacion("gasto.cuota_no_cuadra",
+                    $"La cuota de {i.CodigoIva} ({suya:0.00}) no corresponde a su base: la calculada es {cuota:0.00}. Revisa la base o el tipo de IVA."));
+            }
+
+            desglose.Add(new DesgloseGasto(i.CodigoIva, i.PorcentajeIva, i.PorcentajeRecargo, OperacionCompra.Importacion, i.PorcentajeDeducible, suma, suya, suyo, Redondeo.Dos(suya * i.PorcentajeDeducible / 100m))
+                { Diferida = dua.Diferido });
+        }
+
+        // Lo que no se deduce es más coste de la mercancía: se reparte entre los aranceles.
+        var bases = lineas.Select(l => l.Importe).ToList();
+        var (aranceles, noDeducible) = (bases.Sum(), desglose.Sum(d => d.NoDeducible));
+        for (var i = 0; i < lineas.Count; i++)
+        {
+            lineas[i].EnEuros(bases[i], Redondeo.Parte(noDeducible, bases.Exists(b => b != 0m) ? bases : bases.ConvertAll(_ => 1m), i));
+        }
+
+        var (cuotas, recargos) = (desglose.Sum(d => d.Cuota), desglose.Sum(d => d.Recargo));
+        var enAduana = dua.Diferido ? 0m : cuotas;
+        var liquidado = aranceles + enAduana + (dua.Diferido ? 0m : recargos);
+        var anticipado = dua.Pago == PagoDua.Representante ? -liquidado : 0m;
+        return Resultado.Ok(new ImportesGasto([.. desglose.OrderByDescending(d => d.PorcentajeIva).ThenBy(d => d.CodigoIva, StringComparer.Ordinal)],
+            aranceles, enAduana, dua.Diferido ? cuotas : 0m, dua.Diferido ? 0m : recargos, 0m, anticipado, liquidado + anticipado, liquidado + anticipado));
     }
 
     /// <summary>Lo que cambia al sustituir unas facturas por esta: lo suyo menos lo que decían ellas, con el cambio de moneda que tuvo cada una.</summary>

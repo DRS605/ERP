@@ -27,6 +27,8 @@ public static class ExportadorModelosCsv
         Fila(sb, "Total devengado", m.TotalDevengado);
         Fila(sb, "IVA deducible en operaciones interiores — base (casilla 28)", m.IvaDeducibleBase);
         Fila(sb, "IVA deducible en operaciones interiores — cuota (casilla 29)", m.IvaDeducibleCuota);
+        Fila(sb, "IVA deducible en importaciones — base (casilla 32)", m.ImportacionBase);
+        Fila(sb, "IVA deducible en importaciones — cuota (casilla 33)", m.ImportacionCuota);
         Fila(sb, "IVA deducible en adquisiciones intracomunitarias — base (casilla 36)", m.IntracomunitariaDeducibleBase);
         Fila(sb, "IVA deducible en adquisiciones intracomunitarias — cuota (casilla 37)", m.IntracomunitariaDeducibleCuota);
         Fila(sb, "Rectificación de deducciones — base (casilla 40)", m.DeduccionesRectificadasBase);
@@ -34,6 +36,7 @@ public static class ExportadorModelosCsv
         Fila(sb, "Compras a agricultores del REAGP — base", m.ComprasReagpBase);
         Fila(sb, "Compensaciones régimen especial A.G. y P. (casilla 42)", m.CompensacionesReagp);
         Fila(sb, "Total a deducir", m.TotalADeducir);
+        Fila(sb, "IVA a la importación liquidado por la aduana pendiente de ingreso (casilla 77)", m.ImportacionDiferida);
         Fila(sb, "Resultado", m.Resultado);
         return sb.ToString();
     }
@@ -55,6 +58,8 @@ public static class ExportadorModelosCsv
         Fila(sb, "Total devengado", m.TotalDevengado);
         Fila(sb, "IVA deducible en operaciones interiores — base", m.IvaDeducibleBase);
         Fila(sb, "IVA deducible en operaciones interiores — cuota", m.IvaDeducibleCuota);
+        Fila(sb, "IVA deducible en importaciones — base", m.ImportacionBase);
+        Fila(sb, "IVA deducible en importaciones — cuota", m.ImportacionCuota);
         Fila(sb, "IVA deducible en adquisiciones intracomunitarias — base", m.IntracomunitariaDeducibleBase);
         Fila(sb, "IVA deducible en adquisiciones intracomunitarias — cuota", m.IntracomunitariaDeducibleCuota);
         Fila(sb, "Rectificación de deducciones — base (casilla 639)", m.DeduccionesRectificadasBase);
@@ -62,6 +67,7 @@ public static class ExportadorModelosCsv
         Fila(sb, "Compras que originan compensaciones REAGP (casilla 60)", m.ComprasReagpBase);
         Fila(sb, "Compensaciones REAGP (casilla 61)", m.CompensacionesReagp);
         Fila(sb, "Total a deducir", m.TotalADeducir);
+        Fila(sb, "IVA a la importación liquidado por la aduana pendiente de ingreso", m.ImportacionDiferida);
         Fila(sb, "Resultado anual", m.Resultado);
         return sb.ToString();
     }

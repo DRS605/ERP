@@ -314,6 +314,12 @@ public sealed record FacturaCompraDto(GastoDto Factura, DeMaestro FormaPago, IRe
 
     /// <summary>En una rectificativa, las devoluciones que abona; en las demás, las de la mercancía que factura.</summary>
     public IReadOnlyList<DocumentoDeDevolucion> Devoluciones { get; init; } = [];
+
+    /// <summary>De la factura de una importación, sus declaraciones aduaneras; de una declaración, sus rectificaciones y sus liquidaciones complementarias. También las anuladas.</summary>
+    public IReadOnlyList<DuaDeFactura> Declaraciones { get; init; } = [];
+
+    /// <summary>De una declaración aduanera, las facturas del representante que recogen lo que pagó.</summary>
+    public IReadOnlyList<FacturaQueLiquida> Liquidaciones { get; init; } = [];
 }
 
 public sealed class ObtenerFacturaCompra
@@ -326,9 +332,12 @@ public sealed class ObtenerFacturaCompra
     private readonly AdjuntosDeGasto _adjuntos;
     private readonly CabecerasDePedido _cabeceras;
     private readonly IRepositorioDevolucionesCompra _devoluciones;
+    private readonly IConsultaDuas _duas;
+    private readonly IConsultaConceptosLiquidados _liquidados;
 
-    public ObtenerFacturaCompra(IConsultaGastos gastos, IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, AdjuntosDeGasto adjuntos, CabecerasDePedido cabeceras, IRepositorioDevolucionesCompra devoluciones) =>
-        (_gastos, _albaranes, _pedidos, _adjuntos, _cabeceras, _devoluciones) = (gastos, albaranes, pedidos, adjuntos, cabeceras, devoluciones);
+    public ObtenerFacturaCompra(IConsultaGastos gastos, IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, AdjuntosDeGasto adjuntos, CabecerasDePedido cabeceras, IRepositorioDevolucionesCompra devoluciones,
+        IConsultaDuas duas, IConsultaConceptosLiquidados liquidados) =>
+        (_gastos, _albaranes, _pedidos, _adjuntos, _cabeceras, _devoluciones, _duas, _liquidados) = (gastos, albaranes, pedidos, adjuntos, cabeceras, devoluciones, duas, liquidados);
 
     public async Task<Resultado<FacturaCompraDto>> EjecutarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
     {
@@ -345,6 +354,8 @@ public sealed class ObtenerFacturaCompra
             await _adjuntos.ListarAsync(empresaId, id, ct).ConfigureAwait(false))
         {
             Rectificativas = await _gastos.RectificativasDeAsync(empresaId, [id], ct).ConfigureAwait(false),
+            Declaraciones = factura.Dua is null ? await _duas.DeFacturasAsync(empresaId, [id], ct).ConfigureAwait(false) : await _duas.PosterioresAsync(empresaId, id, ct).ConfigureAwait(false),
+            Liquidaciones = factura.Dua is null ? [] : (await _liquidados.ListarAsync(empresaId, null, [id], ct).ConfigureAwait(false)).Select(l => l.Factura).Distinct().ToList(),
             Devoluciones = (await DevolucionesAsync(empresaId, factura, albaranes, ct).ConfigureAwait(false))
                 .Select(d => new DocumentoDeDevolucion(d.Id, d.NumeroCompleto, d.Estado.ToString(), null, d.Fecha)).ToList(),
         });

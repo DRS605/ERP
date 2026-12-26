@@ -2,14 +2,15 @@
 import type { DestinoCargo } from "./cargosVenta";
 import { identificador } from "./identificador";
 
-export type OrigenConcepto = "Factura" | "Albaran" | "Recepcion";
+export type OrigenConcepto = "Factura" | "Albaran" | "Recepcion" | "Dua";
 /** De qué documento es: cómo se llama, dónde está su ficha y la de su cliente o proveedor. */
 export const ORIGENES: Record<OrigenConcepto, { nombre: string; ruta: string; tercero: string }> = {
   Factura: { nombre: "", ruta: "/facturas", tercero: "/clientes" }, Albaran: { nombre: "Albarán ", ruta: "/albaranes", tercero: "/clientes" }, Recepcion: { nombre: "Albarán de compra ", ruta: "/albaranes-compra", tercero: "/proveedores" },
+  Dua: { nombre: "DUA ", ruta: "/importaciones", tercero: "/proveedores" },
 };
 /** Cómo se le ha cobrado al cliente. */
 const AL_CLIENTE: Record<DestinoCargo, string> = { Aparte: "Aparte", EnElPrecio: "En el precio", SoloCoste: "Sin repercutir", Suplido: "Suplido" };
-export const repercusion = (c: Pick<ConceptoALiquidar, "origen" | "destino">) => (c.origen === "Recepcion" ? "Coste de la compra" : AL_CLIENTE[c.destino]);
+export const repercusion = (c: Pick<ConceptoALiquidar, "origen" | "destino">) => (c.origen === "Recepcion" ? "Coste de la compra" : c.origen === "Dua" ? "Liquidación de aduana" : AL_CLIENTE[c.destino]);
 
 /** Con qué se identifica un concepto de un documento. */
 export interface ConceptoALiquidar { origen: OrigenConcepto; documentoId: string; fecha: string; concepto: string; destino: DestinoCargo }

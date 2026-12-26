@@ -361,6 +361,7 @@ app.MapearInmovilizado();
 app.MapearCompras();
 app.MapearAlbaranesCompra();
 app.MapearDevolucionesCompra();
+app.MapearImportaciones();
 app.MapearFacturasCompra();
 app.MapearImpresosCompra();
 app.MapearInventario();

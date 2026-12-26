@@ -5,6 +5,7 @@ import type { DocumentoDeDevolucion } from "./devolucionesCompra";
 import type { DocumentoExpedido } from "./documentosCompra";
 import { plazoEscrito, type PlazoEscrito } from "./facturas";
 import { hoyIso } from "./hoy";
+import type { DatosDua, DuaDeFactura, FacturaQueLiquida } from "./importaciones";
 import { cuerpoMoneda, esEuro, monedaEscrita, type ConMoneda } from "./moneda";
 import { conArticulo, importeEscrito, leerDescuento, lineaVacia, precioTexto, textoDescuento, type LineaEscrita, type ProductoCompra } from "./pedidosCompra";
 import { redondear } from "./redondeo";
@@ -51,6 +52,8 @@ export interface DesgloseCompra {
   baseDivisa?: number | null; cuotaDivisa?: number | null; recargoDivisa?: number | null;
   /** Lo de la factura que sustituye, en negativo. */
   deRectificada?: boolean;
+  /** El IVA a la importación que no se paga en la aduana, sino en la declaración del periodo. */
+  diferida?: boolean;
 }
 export interface VencimientoCompra { numero: number; fecha: string; importe: number; importeDivisa?: number | null }
 
@@ -72,6 +75,10 @@ export interface FacturaCompra extends ConMoneda {
   rectificacion?: RectificacionCompra | null;
   /** El total que trae escrito, en su moneda. */
   totalDocumento?: number | null;
+  /** Es una declaración aduanera: sus líneas son los aranceles, y su base no se paga. */
+  dua?: DatosDua | null;
+  /** Es de una importación: su IVA lo liquida la aduana. */
+  importacion?: boolean;
 }
 export interface DocumentoDeFactura { id: string; numeroCompleto: string; fecha: string }
 export interface AdjuntoFactura { id: string; nombre: string; tipo: string; tamano: number; usuario: string; creadoEn: string }
@@ -82,6 +89,10 @@ export interface FacturaCompraAbierta {
   rectificativas?: RectificativaDeFactura[];
   /** Las devoluciones de su mercancía o, en una rectificativa, las que abona. */
   devoluciones?: DocumentoDeDevolucion[];
+  /** Las declaraciones aduaneras de su mercancía o, en una declaración, sus rectificaciones y liquidaciones complementarias. */
+  declaraciones?: DuaDeFactura[];
+  /** Las facturas del representante aduanero que liquidan una declaración. */
+  liquidaciones?: FacturaQueLiquida[];
 }
 /** POST /compras/facturas/calcular. */
 export interface FacturaCompraPrevista { factura: FacturaCompra; avisos: string[] }
@@ -91,6 +102,8 @@ export interface FacturaCompraEnLista {
   id: string; numero: string; numeroProveedor: string | null; fecha: string; fechaFactura: string; proveedorId: string | null; proveedor: string | null; proveedorNif: string | null; concepto: string;
   situacion: SituacionFacturaCompra; base: number; total: number; pagado: number; pendiente: number; vencimiento: string | null; divisa: string; totalDivisa: number;
   documentoExpedido: DocumentoExpedido | null; firmadoEn: string | null; documentos: string[]; adjuntos: number; rectificativa?: boolean;
+  /** Una declaración aduanera. */
+  dua?: boolean;
 }
 export interface ListaFacturasCompra { facturas: FacturaCompraEnLista[]; hayMas: boolean }
 
@@ -371,7 +384,7 @@ export const SITUACIONES_FILTRO_COMPRA = [
 ];
 export const DOCUMENTOS_FILTRO_COMPRA = [
   { valor: "Rectificativa", nombre: "Rectificativas" },
-  { valor: "ReciboCompensacion", nombre: "Recibos de compensación" }, { valor: "Autofactura", nombre: "Autofacturas" }, { valor: "sinFirmar", nombre: "Pendientes de firma" }, { valor: "sinAdjunto", nombre: "Sin documento adjunto" },
+  { valor: "ReciboCompensacion", nombre: "Recibos de compensación" }, { valor: "Autofactura", nombre: "Autofacturas" }, { valor: "sinFirmar", nombre: "Pendientes de firma" }, { valor: "sinAdjunto", nombre: "Sin documento adjunto" }, { valor: "sinDua", nombre: "Pendientes de DUA" },
 ];
 const una = (valor: string | null, de: { valor: string }[]) => (de.some((x) => x.valor === valor) ? valor! : "");
 export function filtrosDeFacturasCompra(q: URLSearchParams): FiltrosFacturasCompra {

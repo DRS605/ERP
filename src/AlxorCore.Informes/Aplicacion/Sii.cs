@@ -88,8 +88,8 @@ public sealed class GenerarSii
         }
         else
         {
-            var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
-                .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta && !ImpuestoIndirecto.EsIgic(g))
+            var gastos = ImportacionesEnLibros.Recibidas((await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList(), empresa)
+                .Where(g => g.Fecha >= desde && g.Fecha <= hasta && !ImpuestoIndirecto.EsIgic(g))
                 .OrderBy(g => g.Fecha).ToList();
 
             // Cada registro identifica la factura del proveedor (su NIF, su nº y su fecha): sin esos datos
@@ -268,8 +268,8 @@ public sealed class GenerarSii
             .Select(g => $"{g.Fecha.ToString("dd/MM/yyyy", Inv)} {g.ProveedorTexto ?? "sin proveedor"} · {g.Concepto} ({Falta(g)})");
         var resto = incompletos.Count > MaximoIncompletosEnError ? $" y {incompletos.Count - MaximoIncompletosEnError} más" : string.Empty;
         return Error.Validacion("sii.recibidas_incompletas",
-            $"No se puede generar el libro de recibidas: {incompletos.Count} gasto(s) del periodo no tienen el nº de la factura del proveedor o su NIF. " +
-            $"Complétalos en Gastos: {string.Join("; ", nombrados)}{resto}.");
+            $"No se puede generar el libro de recibidas: {(incompletos.Count == 1 ? "a una factura de compra del periodo le falta" : $"a {incompletos.Count} facturas de compra del periodo les falta")} el número del proveedor o su NIF. " +
+            $"Complétalas en Facturas de compra: {string.Join("; ", nombrados)}{resto}.");
     }
 
     private static void EscribirRecibidas(XmlWriter w, EmpresaDto empresa, int ejercicio, string periodo, IReadOnlyList<FacturaRecibidaSii> facturas)
@@ -307,8 +307,8 @@ public sealed class GenerarSii
 
             // Lo que autoliquida la empresa va en su bloque, menos las adquisiciones intracomunitarias, que se distinguen por la clave de régimen 09.
             w.WriteStartElement("DesgloseFactura", NsLr);
-            EscribirDetalles(w, "InversionSujetoPasivo", f.Tipos.Where(t => t.Inversion).ToList());
-            EscribirDetalles(w, "DesgloseIVA", f.Tipos.Where(t => !t.Inversion).ToList());
+            EscribirDetalles(w, "InversionSujetoPasivo", f, f.Tipos.Where(t => t.Inversion).ToList());
+            EscribirDetalles(w, "DesgloseIVA", f, f.Tipos.Where(t => !t.Inversion).ToList());
             w.WriteEndElement(); // DesgloseFactura
 
             w.WriteStartElement("Contraparte", NsLr);
@@ -357,7 +357,7 @@ public sealed class GenerarSii
         }
     }
 
-    private static void EscribirDetalles(XmlWriter w, string bloque, IReadOnlyList<TipoIvaRecibida> tipos)
+    private static void EscribirDetalles(XmlWriter w, string bloque, FacturaRecibidaSii f, IReadOnlyList<TipoIvaRecibida> tipos)
     {
         if (tipos.Count == 0)
         {
@@ -380,7 +380,11 @@ public sealed class GenerarSii
             {
                 w.WriteElementString("TipoImpositivo", NsLr, tipo.Porcentaje.ToString("0.##", Inv));
                 w.WriteElementString("BaseImponible", NsLr, Importe(tipo.Base));
-                w.WriteElementString("CuotaSoportada", NsLr, Importe(tipo.Cuota));
+                if (!f.EsImportacionSinDua)
+                {
+                    w.WriteElementString("CuotaSoportada", NsLr, Importe(tipo.Cuota));
+                }
+
                 if (tipo.PorcentajeRecargo != 0m)
                 {
                     w.WriteElementString("TipoRecargoEquivalencia", NsLr, tipo.PorcentajeRecargo.ToString("0.##", Inv));
@@ -467,7 +471,7 @@ public sealed record TipoIvaRecibida(decimal Porcentaje, decimal Base, decimal C
 /// Una factura recibida tal como va al SII: la identifican el NIF del proveedor, su nº y su fecha, y
 /// agrupa los registros que tienen esos datos (las facturas de antes, con un registro por tipo de IVA).
 /// </summary>
-/// <param name="ClaveRegimen">Clave de régimen especial o trascendencia (L3.2): 01 general, 02 REAGP, 07 criterio de caja, 09 adquisición intracomunitaria.</param>
+/// <param name="ClaveRegimen">Clave de régimen especial o trascendencia (L3.2): 01 general, 02 REAGP, 07 criterio de caja, 09 adquisición intracomunitaria, 13 importación sin asociar a un DUA.</param>
 /// <param name="ExpedidaPorElTitular">El documento lo expidió la empresa (recibo de compensación): su NIF va como emisor.</param>
 public sealed record FacturaRecibidaSii(
     string Nif, string Numero, DateOnly Fecha, string Proveedor, string Descripcion,
@@ -492,8 +496,14 @@ public sealed record FacturaRecibidaSii(
     /// <summary>La cuota que se dedujo de ellas: si solo se deduce una parte, esa parte.</summary>
     public decimal CuotaRectificada { get; init; }
 
-    /// <summary>Tipo de factura (L2_RECI): F6 (justificante contable: el recibo del REAGP), de R1 a R5 (rectificativa) o F1 (factura).</summary>
-    public string TipoFactura => EsCompensacionReagp ? "F6" : Rectificacion is { } r ? r.Clave.ToString() : "F1";
+    /// <summary>En una importación, su clave de tipo: F5, LC o F6. Null en las demás.</summary>
+    public string? TipoImportacion { get; init; }
+
+    /// <summary>La factura de un proveedor extranjero que se anota sin su declaración aduanera: no lleva cuota.</summary>
+    public bool EsImportacionSinDua => TipoImportacion == "F6";
+
+    /// <summary>Tipo de factura (L2_RECI): F5 (importación), LC (liquidación complementaria de aduanas), F6 (justificante contable: el recibo del REAGP), de R1 a R5 (rectificativa) o F1 (factura).</summary>
+    public string TipoFactura => TipoImportacion ?? (EsCompensacionReagp ? "F6" : Rectificacion is { } r ? r.Clave.ToString() : "F1");
 }
 
 /// <summary>Agrupa los gastos en facturas recibidas para el SII.</summary>
@@ -534,16 +544,18 @@ public static class FacturasRecibidas
                     .ToList();
                 var proveedor = Recortar(string.IsNullOrWhiteSpace(primero.ProveedorTexto) ? grupo.Key.Nif : primero.ProveedorTexto!, LongitudMaximaNombre);
                 var descripcion = Recortar(string.Join(" · ", grupo.Select(g => g.Concepto).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct()), LongitudMaximaDescripcion);
+                var importacion = ImportacionesEnLibros.TipoFactura(primero);
                 var reagp = tipos.All(t => t.Compensacion);
                 return new FacturaRecibidaSii(
                     grupo.Key.Nif, grupo.Key.Numero, grupo.Key.Fecha, proveedor, descripcion.Length == 0 ? "Gasto" : descripcion, tipos,
-                    Redondeo.Dos(filas.Sum(f => f.Fila.Base + f.Fila.Cobrada)), Redondeo.Dos(filas.Sum(f => f.Fila.CuotaDeducible)),
-                    reagp ? ClaveReagp : filas.Exists(f => f.Fila.Operacion == OperacionCompra.Intracomunitaria) ? ClaveIntracomunitaria
+                    Redondeo.Dos(filas.Sum(f => f.Fila.Base + (f.Fila.Diferida ? f.Fila.Cuota : f.Fila.Cobrada))), Redondeo.Dos(filas.Sum(f => f.Fila.CuotaDeducible)),
+                    importacion == "F6" ? ImportacionesEnLibros.ClaveSinDua : importacion is not null ? "01"
+                    : reagp ? ClaveReagp : filas.Exists(f => f.Fila.Operacion == OperacionCompra.Intracomunitaria) ? ClaveIntracomunitaria
                     // Si un proveedor de otro país de la Unión cobra IVA español, la operación es interior.
                     : claveRegimen?.Invoke(primero) is { } clave && (clave != ClaveIntracomunitaria || filas.TrueForAll(f => f.Fila.PorcentajeIva == 0m)) ? clave : "01",
                     grupo.Any(g => g.DocumentoExpedido == nameof(DocumentoExpedido.ReciboCompensacion)))
                 {
-                    FechaRegistro = primero.Fecha, FechaOperacion = primero.FechaOperacion, Rectificacion = primero.Rectificacion,
+                    FechaRegistro = primero.Fecha, FechaOperacion = primero.FechaOperacion, Rectificacion = primero.Rectificacion, TipoImportacion = importacion,
                     BaseRectificada = Redondeo.Dos(-todas.Where(f => f.Fila.DeRectificada).Sum(f => f.Fila.Base)),
                     CuotaRectificada = Redondeo.Dos(-todas.Where(f => f.Fila.DeRectificada).Sum(f => f.Fila.CuotaDeducible)),
                 };

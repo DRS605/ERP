@@ -32,6 +32,7 @@ import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Proveedor } from "../lib/tipos";
 import { useToast } from "../lib/toast";
+import { FichaDua } from "./FichaDua";
 import { SIN_CONCEPTOS, useCuotasDeLineas } from "./NuevaFacturaCompra";
 
 interface Props {
@@ -55,6 +56,8 @@ export function FichaFacturaCompra({ id, onCerrar, onCambio }: Props) {
     const espera = error ? <p className="aviso error" role="alert">{error}</p> : <p className="vacio-ficha">Cargando…</p>;
     return <Ficha titulo="Factura de compra" pestanas={[{ id: "factura", titulo: "Factura", contenido: espera }]} onGuardar={() => undefined} onCerrar={onCerrar} soloLectura />;
   }
+  // Una declaración aduanera tiene su propia ficha.
+  if (abierta.factura.dua) return <FichaDua id={id} onCerrar={onCerrar} onCambio={onCambio} />;
   return (
     <Abierta abierta={abierta} onCerrar={onCerrar} onAdjuntos={(adjuntos) => { setAbierta((x) => x && { ...x, adjuntos }); onCambio(); }}
       onCambio={async () => { setAbierta(await leer()); onCambio(); }} />
@@ -126,6 +129,8 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
   const avisando = (hacer: () => Promise<unknown>) => () => void hacer().catch((e: Error) => toast(e.message, "err"));
   const recuperar = avisando(async () => setPara(await api.get<ParaFacturaCompra>(`/compras/facturas/nueva?proveedorId=${deQuien.proveedorId}`)));
 
+  /** Una de importación sin la declaración con la que se deduce su IVA. */
+  const sinDua = !!f.importacion && !rectifica && f.estado !== "Anulado" && !(a.declaraciones ?? []).some((x) => x.estado !== "Anulado");
   const situacion = f.estado === "Anulado" ? { nombre: "Anulada", clase: "err" } : f.estado === "PendienteAprobacion" ? { nombre: "Pendiente de aprobación", clase: "warn" } : pagos && situacionDeFacturaCompra(pagos);
   const centro = maestros.centros.find((c) => c.id === f.centroCosteId);
   const titulo = f.numeroCompleto ?? "";
@@ -156,6 +161,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
             {edita && rectificativas.length === 0 && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular</button>}
             {ir && !rectifica && f.estado === "Registrado" && a.albaranes.length > 0 && sesion.tienePermiso("compra.gestionar") && <button type="button" className="btn small secondary" onClick={() => ir(`/devoluciones-compra/nuevo?factura=${f.id}`)}>Devolver mercancía</button>}
             {ir && puede && f.estado === "Registrado" && !rectificativas.some((r) => r.metodo === "Sustitucion") && <button type="button" className="btn small secondary" onClick={() => ir(`/facturas-compra/nuevo?rectifica=${f.id}`)}>Registrar rectificativa</button>}
+            {ir && puede && sinDua && <button type="button" className="btn small secondary" onClick={() => ir(`/importaciones/nuevo?facturas=${f.id}`)}>Registrar DUA</button>}
             {f.documentoExpedido && <button type="button" className="btn small secondary" onClick={avisando(() => descargarDocumentoCompra(f))}>Imprimir</button>}
           </>
         }
@@ -173,7 +179,8 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
                     <div className="campo ancho-2 casilla-campo"><button type="button" className="btn small ghost" onClick={() => setBuscando(false)}>Cancelar</button></div>
                   </div>
                 ) : <ProveedorDocumento proveedor={{ id: deQuien.proveedorId, nombre, codigo: proveedor?.codigo }} onOtro={fijo || pagada || conDocumentos ? undefined : () => setBuscando(true)} />)}
-                <DatosDocumento datos={[...datos, ["Rectificada por", !!a.rectificativas?.length && <DocumentosEnlazados documentos={a.rectificativas.map((r) => ({ id: r.id, numero: r.numeroProveedor ?? r.numero, estado: r.estado }))} base="/facturas-compra" />]]} />
+                <DatosDocumento datos={[...datos, ["Rectificada por", !!a.rectificativas?.length && <DocumentosEnlazados documentos={a.rectificativas.map((r) => ({ id: r.id, numero: r.numeroProveedor ?? r.numero, estado: r.estado }))} base="/facturas-compra" />],
+                  [a.declaraciones?.length === 1 ? "Declaración de importación" : "Declaraciones de importación", !!a.declaraciones?.length && <DocumentosEnlazados documentos={a.declaraciones.map((x) => ({ id: x.id, numero: x.mrn, estado: x.estado }))} base="/importaciones" />]]} />
                 {edita && (
                   <CamposFacturaCompra form={form} poner={poner} maestros={maestros} formaPago={a.formaPago} documento={f.documentoExpedido ?? null} numeroDocumento={f.numeroFacturaProveedor} sinFicha={!deQuien.proveedorId} fijo={fijo}
                     divisa={{ moneda, cambiar: cambiarDivisa, fija: conDocumentos || pagada }} />

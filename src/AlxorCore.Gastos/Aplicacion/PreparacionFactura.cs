@@ -16,7 +16,11 @@ namespace AlxorCore.Gastos.Aplicacion;
 /// <param name="Ficha">La del proveedor. Null si se registró con su nombre escrito.</param>
 /// <param name="Expedir">El documento que expide la empresa en lugar del proveedor. Null = la factura es del proveedor.</param>
 public sealed record FacturaPreparada(DatosFacturaCompra Datos, ProveedorDto? Ficha, CondicionesTerceroEnEmpresa? Condiciones, FormaPagoDto? FormaPago, PlazosPago Plazos, string? ProveedorNif, string? ClaveRetencion,
-    DocumentoExpedido? Expedir);
+    DocumentoExpedido? Expedir)
+{
+    /// <summary>El de la declaración de importación, sin separadores. Null = el que se haya indicado.</summary>
+    public string? Numero { get; init; }
+}
 
 /// <summary>
 /// Prepara una factura de compra antes de registrarla, corregirla o calcularla. Si el proveedor tiene ficha, se copian su nombre y su NIF, y lo que no se indica lo pone ella: el IVA
@@ -27,6 +31,7 @@ public sealed class PreparacionFacturaCompra
     private static readonly DocumentoEnMoneda Documento = new("gasto", "la factura");
 
     private readonly RectificacionDeFacturaCompra _rectificacion;
+    private readonly PreparacionDua _dua;
     private readonly IConsultaProveedores _proveedores;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly ICondicionesTerceros _condiciones;
@@ -38,9 +43,9 @@ public sealed class PreparacionFacturaCompra
     private readonly IReloj _reloj;
 
     public PreparacionFacturaCompra(IConsultaProveedores proveedores, ControlBloqueosTercero bloqueos, ICondicionesTerceros condiciones, IConsultaFormasPago formasPago, ConceptosEnFacturaCompra conceptos,
-        LineasDeFacturaCompra lineas, MonedasDeDocumento monedas, ICatalogoIvaEmpresa catalogo, RectificacionDeFacturaCompra rectificacion, IReloj reloj)
+        LineasDeFacturaCompra lineas, MonedasDeDocumento monedas, ICatalogoIvaEmpresa catalogo, RectificacionDeFacturaCompra rectificacion, PreparacionDua dua, IReloj reloj)
     {
-        _rectificacion = rectificacion;
+        (_rectificacion, _dua) = (rectificacion, dua);
         (_proveedores, _bloqueos, _condiciones, _formasPago, _conceptos, _lineas, _monedas, _catalogo, _reloj) = (proveedores, bloqueos, condiciones, formasPago, conceptos, lineas, monedas, catalogo, reloj);
     }
 
@@ -49,6 +54,11 @@ public sealed class PreparacionFacturaCompra
     public async Task<Resultado<FacturaPreparada>> PrepararAsync(Guid empresaId, RegistrarGastoComando comando, Gasto? actual = null, IReadOnlyCollection<IDocumentoConMoneda>? vienen = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+        if ((comando.Dua ?? (actual?.Dua is null ? null : DuaComando.De(actual))) is { } dua)
+        {
+            return await _dua.PrepararAsync(empresaId, comando, dua, actual, ct).ConfigureAwait(false);
+        }
+
         var rectificativa = await _rectificacion.PrepararAsync(empresaId, comando, actual, ct).ConfigureAwait(false);
         if (rectificativa.EsFallo)
         {
@@ -137,6 +147,7 @@ public sealed class PreparacionFacturaCompra
         {
             ProveedorId = ficha?.Id, ProveedorTexto = ficha?.Nombre ?? comando.ProveedorTexto, FechaFactura = factura, FechaOperacion = comando.FechaOperacion,
             PorcentajeIrpf = comando.PorcentajeIrpf ?? ficha?.PorcentajeIrpfDefecto ?? 0m, Moneda = moneda.Valor, Cuotas = comando.Cuotas ?? [], NotasInternas = comando.NotasInternas,
+            Importacion = ficha?.RegimenIva == RegimenIvaProveedor.Importacion && lineas.Valor.Any(l => !l.Suplido && l.Impuesto.Operacion == OperacionCompra.NoSujeta),
             Igic = Impuesto.EsIgic(await _catalogo.GeneralAsync(ct).ConfigureAwait(false)), Rectificacion = rectifica?.Rectificacion, Rectificadas = rectifica?.Registradas ?? [],
         };
         return Resultado.Ok(new FacturaPreparada(datos, ficha, condiciones, formaPago.Valor, RegistrarGasto.PlazosDelGasto(formaPago.Valor, condiciones), nif,
@@ -163,7 +174,7 @@ public sealed class PreparacionFacturaCompra
     {
         foreach (var r in new[]
                  {
-                     gasto.EstablecerFacturaProveedor(preparada.Expedir is null ? comando.NumeroFacturaProveedor : null, preparada.ProveedorNif),
+                     gasto.EstablecerFacturaProveedor(preparada.Expedir is null ? preparada.Numero ?? comando.NumeroFacturaProveedor : null, preparada.ProveedorNif),
                      gasto.EstablecerLugarOperacion(comando.LugarOperacion),
                      gasto.EstablecerClaveRetencion(preparada.ClaveRetencion),
                  })

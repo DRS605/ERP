@@ -15,7 +15,7 @@ namespace AlxorCore.Informes.Aplicacion;
 /// </summary>
 /// <param name="IvaDeducibleBase">Base de los gastos del año con IVA (sin las compras con compensación).</param>
 /// <param name="IvaDeducibleCuota">IVA soportado de esos gastos.</param>
-/// <param name="Resultado">El total devengado menos el total a deducir.</param>
+/// <param name="Resultado">El total devengado menos el total a deducir, más el IVA a la importación diferido.</param>
 /// <param name="ComprasReagpBase">Casilla 60: importe de las compras a agricultores del REAGP que originan las compensaciones.</param>
 /// <param name="CompensacionesReagp">Casilla 61: compensaciones satisfechas en el año (sin prorrata: la empresa deduce el 100 %).</param>
 public sealed record Modelo390Dto(
@@ -28,8 +28,16 @@ public sealed record Modelo390Dto(
     /// <summary>Total devengado: el de las ventas más el que autoliquida la empresa en sus compras.</summary>
     public decimal TotalDevengado => IvaDevengadoCuota + IntracomunitariaCuota + InversionCuota + ComprasRectificadasCuota;
 
-    /// <summary>Total a deducir: IVA soportado en operaciones interiores e intracomunitarias más compensaciones del REAGP.</summary>
-    public decimal TotalADeducir => IvaDeducibleCuota + IntracomunitariaDeducibleCuota + CompensacionesReagp + DeduccionesRectificadasCuota;
+    /// <summary>Total a deducir: IVA soportado en operaciones interiores, importaciones e intracomunitarias más compensaciones del REAGP.</summary>
+    public decimal TotalADeducir => IvaDeducibleCuota + ImportacionCuota + IntracomunitariaDeducibleCuota + CompensacionesReagp + DeduccionesRectificadasCuota;
+
+    /// <summary>Lo que se deduce del IVA a la importación.</summary>
+    public decimal ImportacionBase { get; init; }
+
+    public decimal ImportacionCuota { get; init; }
+
+    /// <summary>IVA a la importación liquidado por la aduana que se ingresa con las autoliquidaciones: se suma al resultado.</summary>
+    public decimal ImportacionDiferida { get; init; }
 
     /// <summary>Lo que ponen o quitan las rectificativas, que está en lo devengado y se declara aparte: casilla 29 (modificación de bases).</summary>
     public decimal RectificativasBase { get; init; }
@@ -194,11 +202,12 @@ public sealed class GenerarDeclaracionAnual
         var compras = IvaDeCompras.Sumar(gastos, compensaciones);
         var devBase = Redondeo.Dos(facturas.Sum(f => f.BaseSinIgic));
         var devCuota = Redondeo.Dos(facturas.Sum(f => f.CuotaSinIgic));
-        return new Modelo390Dto(anio, devBase, devCuota, compras.InteriorBase, compras.InteriorCuota, Redondeo.Dos(devCuota + compras.Devengado - compras.Deducible), compras.ReagpBase, compras.ReagpCompensacion)
+        return new Modelo390Dto(anio, devBase, devCuota, compras.InteriorBase, compras.InteriorCuota, Redondeo.Dos(devCuota + compras.Devengado - compras.Deducible + compras.ImportacionDiferida), compras.ReagpBase, compras.ReagpCompensacion)
         {
             RectificativasBase = Redondeo.Dos(facturas.Where(f => f.EsRectificativa).Sum(f => f.BaseSinIgic)),
             RectificativasCuota = Redondeo.Dos(facturas.Where(f => f.EsRectificativa).Sum(f => f.CuotaSinIgic)),
             IntracomunitariaBase = compras.IntracomunitariaBase, IntracomunitariaCuota = compras.IntracomunitariaCuota,
+            ImportacionBase = compras.ImportacionBase, ImportacionCuota = compras.ImportacionCuota, ImportacionDiferida = compras.ImportacionDiferida,
             InversionBase = compras.InversionBase, InversionCuota = compras.InversionCuota,
             IntracomunitariaDeducibleBase = compras.IntracomunitariaDeducibleBase, IntracomunitariaDeducibleCuota = compras.IntracomunitariaDeducibleCuota,
             ComprasRectificadasBase = compras.AutoliquidadoRectificadoBase, ComprasRectificadasCuota = compras.AutoliquidadoRectificadoCuota,
@@ -271,7 +280,7 @@ public sealed class GenerarDeclaracionAnual
         var mapa = proveedores.ToDictionary(p => p.Id);
         // Las adquisiciones intracomunitarias se declaran en el 349 y las importaciones, en la aduana. Lo que el proveedor cobra por cuenta ajena no es de sus operaciones.
         var compras = new List<(GastoDto Gasto, ProveedorDto? Ficha, decimal Importe)>();
-        foreach (var g in gastos)
+        foreach (var g in gastos.Where(g => g.Dua is null))
         {
             var importe = Redondeo.Dos(g.Total + g.RetencionIrpf - g.Suplidos - g.PorImpuesto().Where(d => d.Operacion is OperacionCompra.Intracomunitaria or OperacionCompra.Importacion).Sum(d => d.Base));
             var ficha = g.ProveedorId is { } id && mapa.TryGetValue(id, out var prov) ? prov : null;
@@ -279,7 +288,7 @@ public sealed class GenerarDeclaracionAnual
             {
                 conRetencion++;
             }
-            else if (ficha is not null && !EsTerceroNacional(ficha.Pais, ficha.NifIva))
+            else if (g.Importacion || (ficha is not null && !EsTerceroNacional(ficha.Pais, ficha.NifIva)))
             {
                 extranjero++;
             }

@@ -60,6 +60,7 @@ import { Lotes } from "./pages/Lotes";
 import { AlbaranesCompra } from "./pages/AlbaranesCompra";
 import { DevolucionesCompra } from "./pages/DevolucionesCompra";
 import { FacturasCompra } from "./pages/FacturasCompra";
+import { Importaciones } from "./pages/Importaciones";
 import { PedidosCompra } from "./pages/PedidosCompra";
 import { SolicitudesCompra } from "./pages/SolicitudesCompra";
 import { NivelesDeStock } from "./pages/NivelesDeStock";
@@ -179,6 +180,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/albaranes-compra/:id?", element: <AlbaranesCompra /> },
   { path: "/devoluciones-compra/:id?", element: <DevolucionesCompra /> },
   { path: "/facturas-compra/:id?", element: <FacturasCompra /> },
+  { path: "/importaciones/:id?", element: <Importaciones /> },
   // La dirección que tenían antes.
   { path: "/gastos", element: <FacturasCompra /> },
   { path: "/precios-compra", element: <PreciosCompra /> },

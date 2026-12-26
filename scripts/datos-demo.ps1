@@ -785,7 +785,7 @@ $enTienda = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorId = $pr
     conceptos = @(@{ concepto = "Pales retornables"; valor = 7.5; linea = 1 }, @{ concepto = "Portes"; valor = 18; cuenta = "624"; enCoste = $true }
         @{ concepto = "Descuento de campana"; valor = 3; calculo = "Porcentaje"; esAbono = $true; destino = "EnElPrecio" }) }
 $null = Call POST "/compras/pedidos/$($enTienda.id)/marcar-enviado" @{ via = "Email"; destinatario = "pedidos@papeleriaturia.example" }
-$boston = (Call POST "/proveedores" @{ nombre = "Boston Packaging Inc"; pais = "US"; poblacion = "Boston"; provincia = "Massachusetts"; calle = "88 Harbor Street"; codigoPostal = "02110"
+$boston = (Call POST "/proveedores" @{ nombre = "Boston Packaging Inc"; nifFiscal = "04-3218899"; pais = "US"; poblacion = "Boston"; provincia = "Massachusetts"; calle = "88 Harbor Street"; codigoPostal = "02110"
     divisa = "USD"; idioma = "en"; regimenIva = "Importacion"; incoterm = "FOB"; plazoEntregaDias = 30 }).id
 $transitario = (Call POST "/proveedores" @{ nombre = "Transitarios del Puerto SL"; nifFiscal = "B46331203"; poblacion = "Valencia"; provincia = "Valencia"; calle = "Avenida del Puerto 210"; codigoPostal = "46023" }).id
 $enDolares = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorId = $boston; referencia = "Q-3381"; notasInternas = "Recogera el transitario en Boston."; lineas = @(
@@ -882,6 +882,39 @@ $puestaEnMarcha = Call POST "/compras/facturas" @{ proveedorId = $boston; numero
     concepto = "Puesta en marcha a distancia"; lineas = @(@{ descripcion = "Asistencia para la puesta en marcha de la precintadora"; cantidad = 4; precioUnitario = 95; codigoIva = "ISP"; cuenta = "623" }) }
 $pagadaDivisa = (Call POST "/pagos" @{ gastoId = $puestaEnMarcha.id; importe = [math]::Round($puestaEnMarcha.total - 3.12, 2); importeDivisa = 380; metodo = "Transferencia" }).movimientos[0]
 Paso "factura $($puestaEnMarcha.numeroCompleto) de Boston Packaging, de 380 USD, pagada con $(-$pagadaDivisa.diferenciaCambio) EUR de diferencia de cambio a favor"
+
+# Importaciones: unas precintadoras de Boston, despachadas por el transitario, que adelanta los derechos y el IVA y los repercute en su factura; un recambio que se
+# despacha en el propio aeropuerto y se paga alli, y una ultima factura a la que le falta la declaracion.
+$precintadora = (Call POST "/productos" @{ nombre = "Precintadora de mano 50 mm"; referencia = "PREC-50"; clase = "Mercaderia"; precioUnitario = 19.9; precioCompra = 8.6; codigoIva = "IVA21"
+    unidad = "ud"; pesoNeto = 0.42; codigoIntrastat = "84223000"; paisOrigen = "US" }).id
+function Importar($numero, $albaran, $cantidad, $precio, $dias) {
+    $entrada = Call POST "/compras/albaranes" @{ proveedorId = $boston; fecha = $hoyCompras.AddDays(-$dias).ToString("yyyy-MM-dd"); referencia = $albaran; almacenId = $general
+        lineas = @(, @{ productoId = $precintadora; cantidad = $cantidad; precioUnitario = $precio }) }
+    $deEntrada = (Call POST "/compras/facturas/lineas" @{ albaranes = @($entrada.id) }).lineas
+    $factura = Call POST "/compras/facturas" @{ proveedorId = $boston; numeroFacturaProveedor = $numero; fechaFactura = $hoyCompras.AddDays(-($dias + 4)).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-$dias).ToString("yyyy-MM-dd")
+        lineas = @($deEntrada) }
+    @{ entrada = $entrada; factura = $factura }
+}
+function Declarar($mrn, $dias, $importada, $derechos, $representante, $pago, $aduana) {
+    $inicioDua = Call GET "/compras/importaciones/nueva?factura=$($importada.factura.id)"
+    $diaDua = $hoyCompras.AddDays(-$dias).ToString("yyyy-MM-dd")
+    Call POST "/compras/facturas" @{ proveedorId = $representante; numeroFacturaProveedor = $mrn; fechaFactura = $diaDua; fecha = $diaDua
+        lineas = @(, @{ referenciaProveedor = "A00"; descripcion = "Derechos de importacion"; cantidad = 1; precioUnitario = $derechos; imputa = @{ reparto = "PorImporte"; albaranes = @($importada.entrada.id) } })
+        dua = @{ clase = "Importacion"; pago = $pago; aduana = $aduana; valorEnAduana = $inicioDua.valorEnAduana; facturas = @($importada.factura.id)
+            impuestos = @(, @{ codigoIva = "IVA21"; base = [math]::Round($inicioDua.valorEnAduana + $derechos, 2) }) } }
+}
+$anioDua = $hoyCompras.ToString("yy")
+$maritima = Importar "BP-10498" "PL-5521" 140 9.2 16
+$despacho = Declarar "$($anioDua)ES00461110042157" 15 $maritima 20.18 $transitario "Representante" "ES004611 Valencia maritima"
+$pendientesDua = @((Call GET "/compras/facturas/nueva?proveedorId=$transitario").conceptos | Where-Object { $_.origen -eq "Dua" })
+$suplidoDua = @((Call POST "/compras/facturas/lineas" @{ proveedorId = $transitario; conceptos = $pendientesDua }).lineas)
+$delTransitario = Call POST "/compras/facturas" @{ proveedorId = $transitario; numeroFacturaProveedor = "TP-3302"; fechaFactura = $hoyCompras.AddDays(-13).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-12).ToString("yyyy-MM-dd")
+    concepto = "Despacho de importacion"; lineas = @($suplidoDua) + @(, @{ descripcion = "Despacho de aduana y gestion documental"; cantidad = 1; precioUnitario = 95; codigoIva = "IVA21"; cuenta = "624"
+        imputa = @{ reparto = "PorImporte"; albaranes = @($maritima.entrada.id) } }) }
+$aerea = Importar "BP-10533" "PL-5570" 30 9.6 8
+$enAeropuerto = Declarar "$($anioDua)ES00280110098841" 8 $aerea 4.51 $null "Aduana" "ES002801 Madrid-Barajas aeropuerto"
+$sinDeclarar = Importar "BP-10587" "PL-5634" 60 9.2 2
+Paso "importaciones: $($despacho.numeroCompleto), liquidada con la factura $($delTransitario.numeroCompleto) del transitario; $($enAeropuerto.numeroCompleto), por pagar a la aduana, y la factura $($sinDeclarar.factura.numeroCompleto), pendiente de DUA"
 
 # Impuesto de los envases de plastico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
 # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aqui y vendidas fuera (A22).

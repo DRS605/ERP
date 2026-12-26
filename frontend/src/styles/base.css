@@ -1665,6 +1665,9 @@ fieldset.ficha-campos {
     max-width: 100%;
     flex-wrap: wrap;
   }
+  .campo > .segmentado button {
+    padding-inline: 8px;
+  }
   .acciones-lista .segmentado button {
     flex: 1 1 auto;
   }
@@ -4594,8 +4597,12 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
 .tabla-vencimientos {
   max-width: 760px;
 }
-.tabla-vencimientos input.num {
+.tabla-vencimientos input.num,
+.tabla-dua input.num {
   width: 9em;
+}
+.botones-lineas.bajo-tabla {
+  margin-top: 10px;
 }
 .pie-vencimientos {
   display: flex;

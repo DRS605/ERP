@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
 using AlxorCore.Informes.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
@@ -128,7 +129,7 @@ public class SiiRecibidasTests
 
         r.EsFallo.Should().BeTrue();
         r.Error.Codigo.Should().Be("sii.recibidas_incompletas");
-        r.Error.Mensaje.Should().Contain("3 gasto(s)")
+        r.Error.Mensaje.Should().Contain("3 facturas de compra")
             .And.Contain("10/03/2026 Luz SA · Factura luz (sin nº)")
             .And.Contain("Agua SA · Factura agua (sin NIF)")
             .And.Contain("Gas SA · Factura gas (sin nº ni NIF)")
@@ -153,7 +154,7 @@ public class SiiRecibidasTests
 
         var r = await Generar(gastos);
 
-        r.Error.Mensaje.Should().Contain("13 gasto(s)").And.Contain("Gasto 10").And.NotContain("Gasto 11").And.Contain("y 3 más");
+        r.Error.Mensaje.Should().Contain("13 facturas de compra").And.Contain("Gasto 10").And.NotContain("Gasto 11").And.Contain("y 3 más");
     }
 
     [Theory]
@@ -225,5 +226,39 @@ public class SiiRecibidasTests
         var claves = XDocument.Parse(r.Valor).Descendants(Lr + "RegistroLRFacturasRecibidas")
             .ToDictionary(x => x.Descendants(Lr + "NumSerieFacturaEmisor").Single().Value, x => x.Descendants(Lr + "ClaveRegimenEspecialOTrascendencia").Single().Value);
         claves.Should().Equal(new Dictionary<string, string> { ["F-1"] = "09", ["F-2"] = "07", ["F-3"] = "01" });
+    }
+
+    /// <summary>La declaración aduanera de una factura extranjera: 1.050 € de base con el IVA general.</summary>
+    private static GastoDto Dua(GastoDto factura, DateOnly fecha, ClaseDua clase = ClaseDua.Importacion, string numero = "26ES00461110000012") => new(Guid.NewGuid(), null, "Aduanas Levante", "DUA", fecha, 50m, "IVA21", 21m,
+        220.5m, 0m, 0m, 0m, "Registrado", NumeroFacturaProveedor: numero, ProveedorNif: "B98765432")
+    {
+        FechaFactura = fecha,
+        Dua = new DatosDua(clase, null, 1000m, PagoDua.Representante, false, [new FacturaImportada(factura.Id, "FC2026/00001", factura.NumeroFacturaProveedor, "Pumps Inc", factura.Fecha, 1000m)]),
+        Desglose = [new DesgloseGasto("IVA21", 21m, 0m, OperacionCompra.Importacion, 100m, 1050m, 220.5m, 0m, 220.5m)],
+    };
+
+    private static List<(string Tipo, string Numero, string Clave)> Registros(string xml) =>
+        XDocument.Parse(xml).Descendants(Lr + "RegistroLRFacturasRecibidas").Select(r => (r.Descendants(Lr + "TipoFactura").Single().Value, r.Descendants(Lr + "NumSerieFacturaEmisor").Single().Value,
+            r.Descendants(Lr + "ClaveRegimenEspecialOTrascendencia").Single().Value)).ToList();
+
+    [Theory]
+    [InlineData(2)]          // Se anotó en febrero, antes de que se despachara: ya está declarada como justificante.
+    [InlineData(3)]          // Del mismo mes que la declaración: no hace falta.
+    [InlineData(4)]          // Llegó después de la declaración.
+    public async Task La_declaracion_aduanera_ocupa_el_lugar_de_la_factura_extranjera(int mes)
+    {
+        var factura = Gasto("INV-1", "364218899", 1000m, 0m, new DateOnly(2026, mes, 5), "Pumps Inc") with { Importacion = true };
+        var marzo = (await Generar(factura, Dua(factura, new DateOnly(2026, 3, 20)))).Valor;
+        Registros(marzo).Should().Equal(("F5", "26ES00461110000012", "01"));
+        XDocument.Parse(marzo).Descendants(Lr + "IDEmisorFactura").Single().Value.Should().Contain("B12345674").And.NotContain("364218899");
+        var suMes = await new GenerarSii(new FakeFacturas(), new FakeGastos([factura, Dua(factura, new DateOnly(2026, 3, 20))]), new FakeEmpresas()).EjecutarAsync(Empresa, TipoLibroSii.Recibidas, 2026, mes);
+        Registros(suMes.Valor).Exists(r => r.Tipo == "F6").Should().Be(mes == 2);
+    }
+
+    [Fact]
+    public async Task Una_liquidacion_complementaria_lleva_su_propia_clave()
+    {
+        var factura = Gasto("INV-1", "364218899", 1000m, 0m) with { Importacion = true };
+        Registros((await Generar(factura, Dua(factura, new DateOnly(2026, 3, 20)), Dua(factura, new DateOnly(2026, 3, 25), ClaseDua.Complementaria, "LC2600123456"))).Valor).Select(r => r.Tipo).Should().BeEquivalentTo("F5", "LC");
     }
 }

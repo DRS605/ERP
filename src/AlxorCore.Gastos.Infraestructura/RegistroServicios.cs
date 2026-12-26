@@ -43,10 +43,13 @@ public static class RegistroServicios
         servicios.AddScoped<DespacharSalidaGastos>();
 
         servicios.AddScoped<IConsultaConceptosLiquidados, ConsultaConceptosLiquidados>();
+        servicios.AddScoped<IConsultaDuas, ConsultaDuas>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IPendientesDePeriodo, PendientesDeGastos>();
         servicios.AddScoped<IConsultaFacturasEnElCoste, ConsultaFacturasEnElCoste>();
         servicios.AddScoped<ConceptosEnFacturaCompra>();
         servicios.AddScoped<LineasDeFacturaCompra>();
         servicios.AddScoped<RectificacionDeFacturaCompra>();
+        servicios.AddScoped<PreparacionDua>();
         servicios.AddScoped<PreparacionFacturaCompra>();
         servicios.AddScoped<RegistrarGasto>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion, AplicadorResolucionGastos>();

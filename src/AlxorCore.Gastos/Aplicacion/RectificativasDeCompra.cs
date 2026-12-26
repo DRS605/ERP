@@ -79,6 +79,11 @@ public sealed class RectificacionDeFacturaCompra
                 return Fallo(Error.NoEncontrado("gasto.rectificada_desconocida", "Una de las facturas rectificadas no existe."));
             }
 
+            if (factura.Dua is not null)
+            {
+                return Fallo(Error.Conflicto("gasto.rectificada_no_vale", $"{factura.NumeroCompleto} es un DUA: registra su rectificación o su liquidación complementaria como otro DUA."));
+            }
+
             if (factura.Estado != EstadoGasto.Registrado)
             {
                 return Fallo(Error.Conflicto("gasto.rectificada_no_vale", $"La factura {factura.NumeroCompleto} está {(factura.Estado == EstadoGasto.Anulado ? "anulada" : "pendiente de aprobación")}: no se puede rectificar."));

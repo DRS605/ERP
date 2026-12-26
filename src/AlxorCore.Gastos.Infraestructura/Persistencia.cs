@@ -71,6 +71,8 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.AnuladoEn).HasColumnName("anulado_en");
         builder.Property(g => g.Desglose).HasColumnName("desglose").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(ConversionJson.Lista<DesgloseGasto>(), ConversionJson.ComparadorLista<DesgloseGasto>());
+        builder.Property(g => g.Dua).HasColumnName("dua").HasColumnType("jsonb").HasConversion(ConversionJson.Objeto<DatosDua>());
+        builder.Property(g => g.Importacion).HasColumnName("importacion").IsRequired().HasDefaultValue(false);
         builder.Property(g => g.Rectificacion).HasColumnName("rectificacion").HasColumnType("jsonb").HasConversion(ConversionJson.Objeto<RectificacionCompra>());
         builder.Ignore(g => g.TotalDocumento);
         builder.Ignore(g => g.TotalDocumentoDivisa);
@@ -251,6 +253,15 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos, I
             .Select(x => new RectificativaDeFactura(x.Gasto.Id, x.Gasto.NumeroCompleto, x.Gasto.NumeroFacturaProveedor, x.Gasto.FechaFactura, x.Gasto.Rectificacion!.Metodo, x.Gasto.Rectificacion.Causa, x.Gasto.Rectificacion.Clave,
                 x.Gasto.Estado.ToString(), x.Fila.RectificadaId, x.Fila.Total)).ToList();
     }
+
+    public async Task<Gasto?> DuaConNumeroAsync(Guid empresaId, string numero, DateOnly? admitida, Guid? excepto, CancellationToken ct = default) =>
+        (await _contexto.Gastos.AsNoTracking()
+            .Where(g => g.EmpresaId == empresaId && g.Id != excepto && g.Estado != EstadoGasto.Anulado && g.Dua != null && g.NumeroFacturaProveedor == numero && (admitida == null || g.FechaFactura == admitida))
+            .ToListAsync(ct).ConfigureAwait(false))
+        .OrderBy(g => g.Dua!.Clase == ClaseDua.Rectificacion).ThenBy(g => g.CreadoEn).FirstOrDefault();
+
+    public async Task<IReadOnlyList<FacturaQueLiquida>> LiquidanAsync(Guid empresaId, Guid documentoId, CancellationToken ct = default) =>
+        (await new ConsultaConceptosLiquidados(_contexto).ListarAsync(empresaId, null, [documentoId], ct).ConfigureAwait(false)).Select(l => l.Factura).Distinct().OrderBy(f => f.Numero, StringComparer.Ordinal).ToList();
 
     // Sin espacios, y con lo que en una búsqueda haría de comodín tomado como lo que es.
     private static string Literal(string texto) => texto.Replace(" ", string.Empty, StringComparison.Ordinal).Replace("\\", "\\\\", StringComparison.Ordinal)

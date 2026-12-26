@@ -9,7 +9,7 @@ import {
   DOCUMENTOS_FILTRO_COMPRA, filtrosDeFacturasCompra, filtrosFacturasCompraApi, SITUACIONES_FILTRO_COMPRA, situacionDeFacturaCompra, type FacturaCompraEnLista, type FiltrosFacturasCompra, type ListaFacturasCompra,
 } from "../lib/facturasCompra";
 import { eur, fecha } from "../lib/format";
-import { RutaFicha, useConsulta, useFichaDeLista } from "../lib/ruta";
+import { RutaFicha, useConsulta, useFichaDeLista, useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { FichaFacturaCompra } from "./FichaFacturaCompra";
@@ -18,6 +18,7 @@ import { NuevaFacturaCompra } from "./NuevaFacturaCompra";
 /** Las facturas de compra y los gastos: de quién son, qué falta por pagar y cuándo vence. Cada una se abre a página completa (/facturas-compra/{id}). */
 export function FacturasCompra() {
   const toast = useToast();
+  const ir = useIr();
   const inicial = useConsulta();
   const [lista, setLista] = useState<ListaFacturasCompra | null>(null);
   const [error, setError] = useState("");
@@ -60,7 +61,7 @@ export function FacturasCompra() {
           <>
             {f.numeroProveedor && <span className="mono entero">{f.numeroProveedor}</span>}
             {f.documentoExpedido && <span className="dato-menor">{nombreDocumento(f.documentoExpedido, f.rectificativa)}{!f.firmadoEn && !anulada(f) && `. ${textoFirma(f.documentoExpedido, null)}`}</span>}
-            {f.rectificativa && !f.documentoExpedido && <span className="dato-menor">Rectificativa</span>}
+            {f.dua ? <span className="dato-menor">Declaración de importación</span> : f.rectificativa && !f.documentoExpedido && <span className="dato-menor">Rectificativa</span>}
           </>
         ),
       },
@@ -121,7 +122,7 @@ export function FacturasCompra() {
           {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
           {lista && (
             <div className="tarjeta-lista">
-              <DataTable tabla={tabla} nombres={["factura", "facturas"]} exportarComo="facturas-compra" claveFila={(f) => f.id} onFila={(f) => abrir(f)} vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "No hay facturas de compra."} />
+              <DataTable tabla={tabla} nombres={["factura", "facturas"]} exportarComo="facturas-compra" claveFila={(f) => f.id} onFila={(f) => (f.dua && ir ? ir(`/importaciones/${f.id}`) : abrir(f))} vacio={Object.values(filtros).some(Boolean) ? "Sin resultados." : "No hay facturas de compra."} />
             </div>
           )}
         </div>

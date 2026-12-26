@@ -100,6 +100,12 @@ public sealed record GastoDto(
     /// <summary>Lo que rectifica, si es una rectificativa del proveedor: sus importes son lo que cambia. Null = es una factura.</summary>
     public RectificacionCompra? Rectificacion { get; init; }
 
+    /// <summary>Si es una declaración de importación, sus datos: el desglose es el IVA que liquida la aduana y las líneas, los aranceles. Null = es una factura.</summary>
+    public DatosDua? Dua { get; init; }
+
+    /// <summary>Es de un proveedor de fuera del territorio del impuesto: el IVA de su mercancía se liquida con un DUA.</summary>
+    public bool Importacion { get; init; }
+
     /// <summary>El total que lleva escrito, en su moneda. En una rectificativa por sustitución no es lo que cambia (<see cref="TotalDivisa"/>).</summary>
     public decimal? TotalDocumento { get; init; }
 
@@ -133,7 +139,7 @@ public sealed record GastoDto(
         Lineas = g.Lineas.Select(LineaGastoDto.Desde).ToList(), Desglose = g.Desglose, CuotaAutoliquidada = g.CuotaAutoliquidada, CuotaRecargo = g.CuotaRecargo, NoDeducible = g.NoDeducible,
         Suplidos = g.Suplidos, Divisa = g.Divisa, Cambio = g.Moneda.PorEuro, CambioPactado = g.CambioPactado, TotalDivisa = g.TotalDivisa, NotasInternas = g.NotasInternas, Igic = g.Igic,
         RegistradoPor = g.RegistradoPor, CreadoEn = g.CreadoEn, MotivoAnulacion = g.MotivoAnulacion, AnuladoPor = g.AnuladoPor, AnuladoEn = g.AnuladoEn, Rectificacion = g.Rectificacion,
-        TotalDocumento = g.TotalDocumentoDivisa,
+        TotalDocumento = g.TotalDocumentoDivisa, Dua = g.Dua, Importacion = g.Importacion,
     };
 
     /// <summary>Sus vencimientos. Sin plazos guardados, uno con todo.</summary>
@@ -201,6 +207,13 @@ public interface IRepositorioGastos
 
     /// <summary>Las rectificativas de esas facturas, también las anuladas, por orden de fecha.</summary>
     Task<IReadOnlyList<RectificativaDeFactura>> RectificativasDeAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RectificativaDeFactura>>([]);
+
+    /// <summary>La declaración de importación sin anular que tiene ese número; si hay varias, porque se rectificó, la primera.</summary>
+    /// <param name="admitida">Solo la que se admitió ese día.</param>
+    Task<Gasto?> DuaConNumeroAsync(Guid empresaId, string numero, DateOnly? admitida, Guid? excepto, CancellationToken ct = default) => Task.FromResult<Gasto?>(null);
+
+    /// <summary>Las facturas de su acreedor que liquidan algo de ese documento. Sin las anuladas.</summary>
+    Task<IReadOnlyList<FacturaQueLiquida>> LiquidanAsync(Guid empresaId, Guid documentoId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FacturaQueLiquida>>([]);
 }
 
 /// <summary>Una factura de compra ya registrada con el mismo número.</summary>
@@ -313,6 +326,9 @@ public sealed record RegistrarGastoComando(
 
     /// <summary>Lo que rectifica, si es una rectificativa del proveedor. Al corregirla, null = lo que ya decía.</summary>
     public RectificacionCompraComando? Rectifica { get; init; }
+
+    /// <summary>Si es una declaración de importación, sus datos. Al corregirla, null = los que ya tenía.</summary>
+    public DuaComando? Dua { get; init; }
 
     /// <summary>La de los pedidos de los que viene, si no se indica otra. Null = la del proveedor. La pone el módulo de Compras.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -508,7 +524,7 @@ public sealed class RegistrarGasto
         {
             var riesgoVivo = await _riesgo.RiesgoVivoProveedorAsync(empresaId, ficha.Id, ct).ConfigureAwait(false);
             var total = gasto.Valor.Total;
-            if (riesgoVivo + total > limite)
+            if (total > 0m && riesgoVivo + total > limite)
             {
                 var emp = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
                 if ((emp?.ControlRiesgo ?? ControlRiesgo.Aviso) == ControlRiesgo.Bloqueo)
@@ -609,12 +625,12 @@ public sealed class RegistrarGasto
     {
         var deducible = g.Desglose.Sum(d => d.CuotaDeducible);
         return new DocumentoContabilizable(
-            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.ContableId, GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto, g.DocumentoExpedido, g.Rectificacion is not null), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
-            g.Fecha, g.BaseImponible, g.CodigoIva, deducible, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero,
+            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.ContableId, g.Dua is not null ? g.Concepto : GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto, g.DocumentoExpedido, g.Rectificacion is not null), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
+            g.Fecha, g.BaseImponible, g.CodigoIva, deducible, g.PorcentajeIrpf, g.RetencionIrpf, g.Dua is null ? g.Total : 0m, TipoTercero: tipoTercero,
             CuentaResultado: cuentaGasto, Lineas: g.RepartoContable, CuotaIgic: g.Igic ? deducible : 0m)
         {
             CuotaAutoliquidada = g.CuotaAutoliquidada,
-            Suplidos = [.. g.Lineas.Where(l => l.Suplido).Select(l => new SuplidoContabilizable(l.Cuenta, l.Descripcion, l.Base)),
+            Suplidos = g.Dua is { } dua ? [dua.PagoContable(g.ProveedorTexto)] : [.. g.Lineas.Where(l => l.Suplido).Select(l => new SuplidoContabilizable(l.Cuenta, l.Descripcion, l.Base)),
                 .. (g.Rectificacion?.Sustituido?.Suplidos ?? []).Select(s => s with { Importe = -s.Importe })],
         };
     }
@@ -626,6 +642,16 @@ public sealed class RegistrarGasto
     /// <summary>Si la factura del proveedor ya está registrada, por qué no se puede volver a registrar. Espera a que se guarden las que se estén registrando a la vez.</summary>
     internal static async Task<Error?> RepetidaAsync(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, Gasto g, CancellationToken ct)
     {
+        if (g is { Dua: not null, NumeroFacturaProveedor: { } mrn })
+        {
+            // La declaración rectificada conserva su número: solo cambia la fecha en que se admite.
+            await unidad.BloquearAsync(Turnos.De("factura_compra", g.EmpresaId), ct).ConfigureAwait(false);
+            return await gastos.DuaConNumeroAsync(g.EmpresaId, mrn, g.Dua.Clase == ClaseDua.Rectificacion ? g.FechaFactura : null, g.Id, ct).ConfigureAwait(false) is not { } igual || (g.Dua.Clase != ClaseDua.Rectificacion && igual.Dua!.Clase == ClaseDua.Rectificacion) ? null
+                : Error.Conflicto("gasto.factura_duplicada", g.Dua.Clase == ClaseDua.Rectificacion
+                    ? $"El DUA {mrn} admitido el {igual.FechaFactura:dd/MM/yyyy} ya está registrado: {igual.NumeroCompleto}. Su rectificación tiene otra fecha de admisión."
+                    : $"El DUA {mrn} ya está registrado: {igual.NumeroCompleto}, del {igual.Fecha:dd/MM/yyyy}.");
+        }
+
         if (g.DocumentoExpedido is not null || g.NumeroFacturaProveedor is not { Length: > 0 } numero || (g.ProveedorId is null && g.ProveedorNif is null))
         {
             return null;
@@ -902,6 +928,7 @@ public sealed class AnularGasto
         }
 
         if ((await RectificacionDeFacturaCompra.RectificadaAsync(_gastos, gasto, "anula antes la rectificativa", ct).ConfigureAwait(false)
+                ?? await PreparacionDua.LiquidadaAsync(_gastos, gasto, "anula antes esa factura", ct).ConfigureAwait(false)
                 ?? await PeriodoCerradoAsync(_periodos, gasto, "ábrelo para anularla", ct).ConfigureAwait(false)) is { } impide)
         {
             return Resultado.Fallo<GastoDto>(impide);

@@ -5441,6 +5441,8 @@
         ${fila('IVA repercutido (año)',m9.ivaDevengadoCuota)}
         ${(m9.intracomunitariaCuota||m9.inversionCuota)?fila('IVA autoliquidado en compras (año)',m9.intracomunitariaCuota+m9.inversionCuota):''}
         ${fila('IVA soportado (año)',m9.ivaDeducibleCuota+(m9.intracomunitariaDeducibleCuota||0))}
+        ${m9.importacionCuota?fila('IVA soportado en importaciones (año)',m9.importacionCuota):''}
+        ${m9.importacionDiferida?fila('IVA a la importación diferido (año)',m9.importacionDiferida):''}
         ${m9.compensacionesReagp?fila('Compensaciones REAGP (casillas 60 y 61: '+eur(m9.comprasReagpBase)+' de compras)',m9.compensacionesReagp):''}
         <tr><td><strong>Resultado anual</strong> <span class="pill ${cls}">${signo}</span></td><td class="num"><strong>${eur(Math.abs(m9.resultado))}</strong></td></tr>
         </tbody></table>`;
@@ -5525,6 +5527,8 @@
         ${c3.rectificativasCuota?fila('De ello, rectificativas (casilla 15)',c3.rectificativasCuota):''}
         ${(c3.intracomunitariaCuota||c3.inversionCuota)?fila('IVA autoliquidado en compras (casillas 11 y 13)',c3.intracomunitariaCuota+c3.inversionCuota):''}
         ${fila('IVA soportado (gastos)',c3.ivaDeducibleCuota+(c3.intracomunitariaDeducibleCuota||0))}
+        ${c3.importacionCuota?fila('IVA soportado en importaciones (casilla 33)',c3.importacionCuota):''}
+        ${c3.importacionDiferida?fila('IVA a la importación diferido (casilla 77)',c3.importacionDiferida):''}
         ${c3.compensacionesReagp?fila('Compensaciones REAGP (casilla 42)',c3.compensacionesReagp):''}
         <tr><td><strong>Resultado</strong> <span class="pill ${cls303}">${signo303}</span></td><td class="num"><strong>${eur(Math.abs(c3.resultado))}</strong></td></tr>
         </tbody></table>`;

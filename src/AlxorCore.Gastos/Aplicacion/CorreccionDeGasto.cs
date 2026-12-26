@@ -34,7 +34,7 @@ public sealed class ContabilidadDeGastos
 
     /// <summary>Lo que se declara de ella: además del asiento, cuánto va con cada impuesto.</summary>
     internal static string QueSeDeclara(Gasto g) => string.Join('|', new[] { $"{g.FechaOperacion:yyyyMMdd}" }
-        .Concat(GastoDto.Desde(g).PorImpuesto().Select(d => $"{d.CodigoIva}:{Escrito(d.PorcentajeIva)}:{d.Operacion}:{Escrito(d.Base)}:{Escrito(d.Cuota)}:{Escrito(d.CuotaDeducible)}").Order(StringComparer.Ordinal)));
+        .Concat(GastoDto.Desde(g).PorImpuesto().Select(d => $"{d.CodigoIva}:{Escrito(d.PorcentajeIva)}:{d.Operacion}:{Escrito(d.Base)}:{Escrito(d.Cuota)}:{Escrito(d.CuotaDeducible)}:{d.Diferida}").Order(StringComparer.Ordinal)));
 
     internal static string Escrito(decimal importe) => Redondeo.Dos(importe).ToString("0.00", CultureInfo.InvariantCulture);
 
@@ -120,7 +120,7 @@ public sealed class CorregirGasto
 
         var preparada = resuelta.Valor;
         var cambiaProveedor = preparada.Datos.ProveedorId != gasto.ProveedorId;
-        if (gasto.DocumentoExpedido is null && (cambiaProveedor || preparada.Datos.Fecha != gasto.Fecha) && DocumentosDeCompra.Para(preparada.Ficha, preparada.Datos.Fecha) is { } requerido)
+        if (gasto is { DocumentoExpedido: null, Dua: null } && (cambiaProveedor || preparada.Datos.Fecha != gasto.Fecha) && DocumentosDeCompra.Para(preparada.Ficha, preparada.Datos.Fecha) is { } requerido)
         {
             return Fallo(Error.Conflicto("gasto.requiere_documento",
                 $"A «{preparada.Ficha!.Nombre}» la empresa le expide {Gasto.Nombre(requerido)} con su serie: anula esta factura y registra la compra de nuevo a su nombre."));
@@ -219,6 +219,12 @@ public sealed class CorregirGasto
             return rectificada;
         }
 
+        if ((antes.Suplidos != gasto.Suplidos || antes.ProveedorId != gasto.ProveedorId)
+            && await PreparacionDua.LiquidadaAsync(_gastos, gasto, "sus importes y su representante no se pueden modificar", ct).ConfigureAwait(false) is { } liquidada)
+        {
+            return liquidada;
+        }
+
         if (antes.Asiento != ahora.Asiento || antes.Declarado != ahora.Declarado)
         {
             const AlxorCore.Organizacion.Dominio.TipoDocumento Tipo = AlxorCore.Organizacion.Dominio.TipoDocumento.FacturaCompra;
@@ -288,14 +294,15 @@ public sealed class CorregirGasto
     /// <summary>Cómo está la factura antes o después de corregirla, para saber qué ha cambiado.</summary>
     /// <param name="Impreso">Lo que figura en el documento que expidió la empresa.</param>
     /// <param name="Cobrable">Lo que no puede cambiar de cualquier manera si ya hay pagos.</param>
-    private sealed record Foto(string Asiento, string Declarado, string Impreso, string Plazos, string Cobrable, string Identificacion, DateOnly Fecha, Guid? ProveedorId, string Divisa, decimal Total)
+    private sealed record Foto(string Asiento, string Declarado, string Impreso, string Plazos, string Cobrable, string Identificacion, DateOnly Fecha, Guid? ProveedorId, string Divisa, decimal Total,
+        decimal Suplidos)
     {
         public static Foto De(Gasto g, string? tipo, string? cuenta) => new(
             ContabilidadDeGastos.QueSeContabiliza(g, tipo, cuenta), ContabilidadDeGastos.QueSeDeclara(g),
             string.Join('|', new[] { g.Concepto, $"{g.Fecha:yyyyMMdd}", $"{g.FechaFactura:yyyyMMdd}", $"{g.FechaOperacion:yyyyMMdd}", g.LugarOperacion, g.Divisa, ContabilidadDeGastos.Escrito(g.PorcentajeIrpf), ContabilidadDeGastos.Escrito(g.TotalDivisa) }
                 .Concat(g.Lineas.Select(l => $"{l.Descripcion}:{l.Unidad}:{ContabilidadDeGastos.Escrito(l.Cantidad)}:{Redondeo.PrecioLinea(l.PrecioUnitario):0.######}:{l.Descuento:0.##}:{l.Descuento2:0.##}:{ContabilidadDeGastos.Escrito(l.Importe)}:{l.CodigoIva}"))),
             PlazosDe(g, g.FormaPagoId), $"{g.ProveedorId}|{g.Divisa}|{ContabilidadDeGastos.Escrito(g.Total)}", $"{g.NumeroFacturaProveedor}|{g.ProveedorNif}|{g.ProveedorId}|{g.FechaFactura.Year}",
-            g.Fecha, g.ProveedorId, g.Divisa, g.Total);
+            g.Fecha, g.ProveedorId, g.Divisa, g.Total, g.Suplidos);
 
         public static string PlazosDe(Gasto g, Guid? formaPagoId) => $"{g.ProveedorId}|{g.Divisa}|{ContabilidadDeGastos.Escrito(g.TotalDivisa)}|{ContabilidadDeGastos.Escrito(g.Total)}|{g.FechaFactura:yyyyMMdd}|{formaPagoId}";
     }

@@ -13,6 +13,9 @@ public enum OrigenConceptoAcreedor
 
     /// <summary>Un albarán de compra.</summary>
     Recepcion = 3,
+
+    /// <summary>Una declaración de importación que ha pagado el representante aduanero.</summary>
+    Dua = 4,
 }
 
 /// <summary>Un concepto adicional de una venta o de una compra que liquida una línea de la factura de su acreedor: el porte de un albarán, el seguro de una recepción…</summary>

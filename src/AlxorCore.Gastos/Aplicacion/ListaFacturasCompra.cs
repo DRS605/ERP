@@ -44,6 +44,9 @@ public sealed record FacturaCompraEnLista(Guid Id, string Numero, string? Numero
 {
     /// <summary>Es una rectificativa del proveedor.</summary>
     public bool Rectificativa { get; init; }
+
+    /// <summary>Es una declaración de importación.</summary>
+    public bool Dua { get; init; }
 }
 
 /// <param name="HayMas">Se muestran las más recientes: hay más que cumplen el filtro.</param>
@@ -52,9 +55,10 @@ public sealed record ListaFacturasCompraDto(IReadOnlyList<FacturaCompraEnLista> 
 /// <param name="Desde">Fecha de registro.</param>
 /// <param name="Documento">Un <see cref="DocumentoExpedido"/>, o <c>Expedido</c> para cualquiera de ellos.</param>
 /// <param name="Rectificativas">Solo las rectificativas, o solo las que no lo son. Null = todas.</param>
+/// <param name="SinDua">Las de importación sin declaración registrada.</param>
 /// <param name="Texto">En su número, el del proveedor, el nombre o el NIF del proveedor, el concepto, sus líneas y los documentos que factura.</param>
 public sealed record FiltroFacturasCompra(DateOnly? Desde = null, DateOnly? Hasta = null, Guid? ProveedorId = null, SituacionFacturaCompra? Situacion = null, string? Documento = null, bool SinFirmar = false,
-    bool SinAdjunto = false, string? Texto = null, bool? Rectificativas = null)
+    bool SinAdjunto = false, string? Texto = null, bool? Rectificativas = null, bool SinDua = false)
 {
     public const int Maximo = 1000;
 }

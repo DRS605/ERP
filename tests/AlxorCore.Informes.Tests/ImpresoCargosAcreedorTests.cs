@@ -49,6 +49,19 @@ public class ImpresoCargosAcreedorTests
 
     private static readonly ConceptoDeTercero Flete = new(new AcreedorCargo(Mar, "Álamo Seguros"), "Flete", Guid.NewGuid(), Guid.NewGuid(), "AC2026/00004", new DateOnly(2026, 12, 2), Guid.NewGuid(), "Semillas del Sur", 80m);
 
+    /// <summary>Los DUA que ha pagado un representante aduanero.</summary>
+    private sealed class Duas(params DuaAnticipado[] duas) : IConsultaDuas
+    {
+        public Task<ListaDuasDto> ListarAsync(Guid empresaId, FiltroDuas filtro, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<DuaDeFactura>> DeFacturasAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<DuaDeFactura>> PosterioresAsync(Guid empresaId, Guid duaId, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<DuaAnticipado>> AnticipadosAsync(Guid empresaId, DateOnly desde, DateOnly hasta, Guid? representanteId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<DuaAnticipado>>(duas);
+    }
+
     private static readonly CargoDeAcreedor[] Tres =
     [
         Cargo(Vega, "Transportes Vega", "Portes", DestinoCargo.Aparte, "FA2026/000002", 9, 30m),
@@ -57,7 +70,7 @@ public class ImpresoCargosAcreedorTests
     ];
 
     private static async Task<CargosAcreedorDto> InformeAsync(params CargoDeAcreedor[] cargos) =>
-        (await new ConsultarCargosAcreedor(new Consulta(cargos), new Compras(), new Liquidados()).EjecutarAsync(Guid.NewGuid(), Desde, Hasta, null, SituacionCargoAcreedor.Todo)).Valor;
+        (await new ConsultarCargosAcreedor(new Consulta(cargos), new Compras(), new Liquidados(), new Duas()).EjecutarAsync(Guid.NewGuid(), Desde, Hasta, null, SituacionCargoAcreedor.Todo)).Valor;
 
     [Fact]
     public async Task Junta_lo_de_cada_acreedor_por_nombre_y_por_fecha()
@@ -76,7 +89,7 @@ public class ImpresoCargosAcreedorTests
     public async Task Pide_solo_lo_que_se_quiere_ver(SituacionCargoAcreedor situacion, bool facturados, bool sinFacturar, bool compras)
     {
         var (consulta, deCompras) = (new Consulta(), new Compras());
-        await new ConsultarCargosAcreedor(consulta, deCompras, new Liquidados()).EjecutarAsync(Guid.NewGuid(), Desde, Hasta, Vega, situacion);
+        await new ConsultarCargosAcreedor(consulta, deCompras, new Liquidados(), new Duas()).EjecutarAsync(Guid.NewGuid(), Desde, Hasta, Vega, situacion);
         consulta.Pedido.Should().Be(((Guid?)Vega, facturados, sinFacturar));
         deCompras.Preguntado.Should().Be(compras);
     }
@@ -85,12 +98,12 @@ public class ImpresoCargosAcreedorTests
     public async Task Las_compras_recibidas_se_juntan_con_las_ventas_o_salen_solas()
     {
         var ventas = new Consulta(Tres);
-        var caso = new ConsultarCargosAcreedor(ventas, new Compras(Flete), new Liquidados());
+        var caso = new ConsultarCargosAcreedor(ventas, new Compras(Flete), new Liquidados(), new Duas());
         var todo = (await caso.EjecutarAsync(Guid.NewGuid(), Desde, Hasta, null, SituacionCargoAcreedor.Todo)).Valor;
         todo.Acreedores[0].Cargos.Select(c => (c.Origen, c.Importe)).Should().Equal((OrigenConceptoAcreedor.Recepcion, 80m), (OrigenConceptoAcreedor.Factura, 12.5m));
         todo.Total.Should().Be(117.5m);
 
-        var solas = await new ConsultarCargosAcreedor(new Consulta(Tres), new Compras(Flete), new Liquidados()).EjecutarAsync(Guid.NewGuid(), Desde, Hasta, null, SituacionCargoAcreedor.Compras);
+        var solas = await new ConsultarCargosAcreedor(new Consulta(Tres), new Compras(Flete), new Liquidados(), new Duas()).EjecutarAsync(Guid.NewGuid(), Desde, Hasta, null, SituacionCargoAcreedor.Compras);
         var pdf = ImpresoCargosAcreedor.Pdf(solas.Valor);
         pdf.Subtitulo.Should().Contain(" · Compras recibidas · ");
         pdf.Filas[1].Should().Equal("02/12/2026", "Recepción AC2026/00004", "Semillas del Sur", "Flete", "Coste de la compra", "", "80,00", "80,00");
@@ -99,7 +112,7 @@ public class ImpresoCargosAcreedorTests
 
     [Fact]
     public async Task El_dia_final_no_puede_ser_anterior() =>
-        (await new ConsultarCargosAcreedor(new Consulta(), new Compras(), new Liquidados()).EjecutarAsync(Guid.NewGuid(), Hasta, Desde, null, SituacionCargoAcreedor.Todo)).Error.Codigo.Should().Be("informe.fechas");
+        (await new ConsultarCargosAcreedor(new Consulta(), new Compras(), new Liquidados(), new Duas()).EjecutarAsync(Guid.NewGuid(), Hasta, Desde, null, SituacionCargoAcreedor.Todo)).Error.Codigo.Should().Be("informe.fechas");
 
     [Fact]
     public async Task En_papel_cada_acreedor_lleva_su_total()
@@ -138,7 +151,7 @@ public class ImpresoCargosAcreedorTests
         new(Vega, "Transportes Vega", "Portes", DestinoCargo.Aparte, documento, esAlbaran, "D", new DateOnly(2026, 12, dia), null, "Frutas Pérez", importe) { CreadoEn = new DateTimeOffset(2026, 12, dia, 9, 0, 0, TimeSpan.Zero) };
 
     private static async Task<IReadOnlyList<ConceptoDeAcreedor>> ConLiquidadosAsync(CargoDeAcreedor[] cargos, params LiquidacionDeConcepto[] liquidados) =>
-        await new ConsultarCargosAcreedor(new Consulta(cargos), new Compras(), new Liquidados(liquidados)).ListarAsync(Guid.NewGuid(), Vega, Desde, Hasta);
+        await new ConsultarCargosAcreedor(new Consulta(cargos), new Compras(), new Liquidados(liquidados), new Duas()).ListarAsync(Guid.NewGuid(), Vega, Desde, Hasta);
 
     [Fact]
     public async Task Lo_que_ya_esta_en_una_factura_del_acreedor_no_queda_pendiente()
@@ -182,7 +195,7 @@ public class ImpresoCargosAcreedorTests
     public async Task El_informe_se_puede_limitar_a_lo_pendiente_o_a_lo_liquidado(LiquidacionConceptos cuales, decimal total, decimal pendiente)
     {
         var (uno, otro) = (Guid.NewGuid(), Guid.NewGuid());
-        var caso = new ConsultarCargosAcreedor(new Consulta(Portes(uno, false, 3, 40m), Portes(otro, false, 4, 60m)), new Compras(), new Liquidados(Liquida(OrigenConceptoAcreedor.Factura, uno, 40m, 10, "FC1")));
+        var caso = new ConsultarCargosAcreedor(new Consulta(Portes(uno, false, 3, 40m), Portes(otro, false, 4, 60m)), new Compras(), new Liquidados(Liquida(OrigenConceptoAcreedor.Factura, uno, 40m, 10, "FC1")), new Duas());
         var informe = (await caso.EjecutarAsync(Guid.NewGuid(), Desde, Hasta, null, SituacionCargoAcreedor.Todo, cuales)).Valor;
         (informe.Total, informe.Pendiente).Should().Be((total, pendiente));
         ImpresoCargosAcreedor.Pdf(informe).Totales.Should().Equal("Total", "", "", "", "", "", Redondeo.Formatear(total), Redondeo.Formatear(pendiente));

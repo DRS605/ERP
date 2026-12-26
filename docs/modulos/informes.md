@@ -138,7 +138,7 @@ los gastos, los dos modelos que un autónomo en estimación directa presenta cad
   de esas compras y no en el IVA deducible. El **resultado** positivo es *a ingresar*, negativo *a compensar/devolver*.
   Las compras en que la empresa **autoliquida** (C4a, `IvaDeCompras`) suman al devengado —intracomunitarias en 10/11, inversión
   del sujeto pasivo en 12/13— y al deducible: las intracomunitarias en 36/37 y la inversión del sujeto pasivo con el interior,
-  28/29. De una compra deducible en parte se declara la base en la misma proporción. Lo exento, lo no sujeto y los suplidos no
+  28/29. El IVA de las [declaraciones de importación](importaciones.md) va en 32/33 y, si se difirió, también en la 77, que se suma al resultado. De una compra deducible en parte se declara la base en la misma proporción. Lo exento, lo no sujeto y los suplidos no
   suman base. `TotalDevengado` y `TotalADeducir` son los totales de cada lado. El 390 sigue el mismo criterio.
 - **Modelo 130 (IRPF)** — **acumulado** desde el 1 de enero: sobre el rendimiento neto acumulado
   (`ingresos − gastos`, en base imponible) se aplica el **20 %**, del que se descuentan las

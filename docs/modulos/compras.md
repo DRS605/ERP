@@ -175,6 +175,7 @@ sale con las condiciones del proveedor, como la de un pedido.
   periodo tributa su [envase de plástico](modelo-592.md).
 - **Estados.** `PendienteValorar` (hay líneas sin precio) → `PendienteFacturar` → `FacturadoParcial` → `Facturado`; o bien `SinFactura` (cerrado con un motivo; se puede
   reabrir), `Devuelto` (devuelto por completo sin facturar) y `Anulado`.
+- **Importaciones.** Los aranceles y el IVA no deducible de una [declaración de importación](importaciones.md) se imputan al coste de los albaranes de su mercancía.
 - **Devoluciones.** La mercancía se devuelve al proveedor con su [propio documento](devoluciones-compra.md). El albarán muestra lo devuelto de cada línea; con devoluciones no se anula ni cambia
   su mercancía.
 - **Almacén.** Cada artículo entra en el almacén de su línea o en el del albarán, con su lote, al coste de la compra: precio con sus descuentos, conceptos en el precio y

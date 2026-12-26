@@ -28,9 +28,9 @@ public static class EndpointsFacturasCompra
         ArgumentNullException.ThrowIfNull(rutas);
         var g = rutas.MapGroup("/compras/facturas").WithTags("Compras · Facturas");
         g.MapGet("", async (IContextoEmpresa c, IConsultaFacturasCompra consulta, IReloj reloj, DateOnly? desde, DateOnly? hasta, Guid? proveedorId, SituacionFacturaCompra? situacion, string? documento, string? texto,
-                CancellationToken ct, bool sinFirmar = false, bool sinAdjunto = false, bool? rectificativas = null) =>
+                CancellationToken ct, bool sinFirmar = false, bool sinAdjunto = false, bool? rectificativas = null, bool sinDua = false) =>
                 c.EmpresaId is not { } e ? SinEmpresa()
-                    : Results.Ok(await consulta.ListarAsync(e, new FiltroFacturasCompra(desde, hasta, proveedorId, situacion, documento, sinFirmar, sinAdjunto, texto, rectificativas), reloj.Hoy, ct).ConfigureAwait(false)))
+                    : Results.Ok(await consulta.ListarAsync(e, new FiltroFacturasCompra(desde, hasta, proveedorId, situacion, documento, sinFirmar, sinAdjunto, texto, rectificativas, sinDua), reloj.Hoy, ct).ConfigureAwait(false)))
             .WithSummary("Busca facturas de compra por fecha de registro, proveedor, situación, documento expedido por la empresa o texto, con lo pagado y lo pendiente de cada una.").RequierePermiso(Permisos.GastoLeer);
         g.MapGet("/nueva", async (Guid proveedorId, DateOnly? fecha, IContextoEmpresa c, EmpezarFacturaCompra caso, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? SinEmpresa() : (await caso.EjecutarAsync(e, proveedorId, fecha, ct).ConfigureAwait(false)).AOk())

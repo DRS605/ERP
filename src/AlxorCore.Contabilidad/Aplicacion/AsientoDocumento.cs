@@ -191,14 +191,14 @@ public sealed class PosterDocumento
         foreach (var s in doc.Suplidos)
         {
             var cuenta = s.Cuenta ?? PlanBasico.CuentaSuplidos;
-            var alta = await AltaCuentas.AsegurarAsync(_cuentas, doc.EmpresaId, cuenta, null, $"del suplido «{s.Concepto}»", ct).ConfigureAwait(false);
+            var alta = await AltaCuentas.AsegurarAsync(_cuentas, doc.EmpresaId, cuenta, cuenta == PlanBasico.CuentaAduana ? PlanBasico.NombreAduana : null, $"del suplido «{s.Concepto}»", ct).ConfigureAwait(false);
             if (alta.EsFallo)
             {
                 return Resultado.Fallo<List<Apunte>>(alta.Error);
             }
 
-            suplidos.Add(new Apunte(new LineaAsiento(cuenta, 0m, s.Importe, $"Suplido: {s.Concepto}"),
-                s.Cuenta is null ? doc.Sentido == SentidoContable.Compra ? "Suplidos pagados por el proveedor" : "Suplidos pagados por cuenta del cliente" : "Cuenta indicada en el suplido", alta.Valor));
+            suplidos.Add(new Apunte(new LineaAsiento(cuenta, 0m, s.Importe, s.Texto ?? $"Suplido: {s.Concepto}"),
+                s.Texto is not null ? s.Cuenta is null ? "Pagado por el representante aduanero: se salda con su factura" : "Pendiente de pago en la aduana" : s.Cuenta is null ? doc.Sentido == SentidoContable.Compra ? "Suplidos pagados por el proveedor" : "Suplidos pagados por cuenta del cliente" : "Cuenta indicada en el suplido", alta.Valor));
         }
 
         var cuentaTercero = await CuentaTerceroAsync(doc, ct).ConfigureAwait(false);

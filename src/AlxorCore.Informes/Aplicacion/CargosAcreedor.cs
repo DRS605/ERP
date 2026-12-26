@@ -61,9 +61,11 @@ public sealed class ConsultarCargosAcreedor : IConceptosDeAcreedor
     private readonly IConsultaCargosAcreedor _ventas;
     private readonly IConsultaConceptosDeTerceros _compras;
     private readonly IConsultaConceptosLiquidados _liquidados;
+    private readonly IConsultaDuas _duas;
 
-    public ConsultarCargosAcreedor(IConsultaCargosAcreedor ventas, IConsultaConceptosDeTerceros compras, IConsultaConceptosLiquidados liquidados)
+    public ConsultarCargosAcreedor(IConsultaCargosAcreedor ventas, IConsultaConceptosDeTerceros compras, IConsultaConceptosLiquidados liquidados, IConsultaDuas duas)
     {
+        _duas = duas;
         _ventas = ventas;
         _compras = compras;
         _liquidados = liquidados;
@@ -109,6 +111,10 @@ public sealed class ConsultarCargosAcreedor : IConceptosDeAcreedor
             var compras = await _compras.ListarAsync(empresaId, desde, hasta, acreedorId, ct).ConfigureAwait(false);
             filas.AddRange(compras.GroupBy(c => (c.AlbaranId, c.Acreedor.Id, c.Concepto)).Select(g => (Uno: g.First(), Importe: g.Sum(c => c.Importe))).Where(x => x.Importe != 0m)
                 .Select(x => new Fila(x.Uno.Acreedor, OrigenConceptoAcreedor.Recepcion, x.Uno.AlbaranId, x.Uno.Recepcion, x.Uno.Fecha, x.Uno.Concepto, DestinoCargo.SoloCoste, x.Uno.ProveedorId, x.Uno.Proveedor, x.Importe)));
+
+            // Lo que un representante aduanero ha pagado en la aduana por la empresa: lo pide en su factura como suplido.
+            filas.AddRange((await _duas.AnticipadosAsync(empresaId, desde, hasta, acreedorId, ct).ConfigureAwait(false)).Select(d => new Fila(new AcreedorCargo(d.RepresentanteId, d.Representante), OrigenConceptoAcreedor.Dua,
+                d.DuaId, d.Mrn, d.FechaAdmision, DatosDua.ConceptoAnticipado, DestinoCargo.Suplido, null, d.Proveedores, d.Importe)));
         }
 
         var documentos = filas.SelectMany(f => f.Documentos).Distinct().ToList();
@@ -232,7 +238,7 @@ public static class ImpresoCargosAcreedor
 
     private static string Facturas(ConceptoDeAcreedorDto c) => string.Join(", ", c.Facturas.Select(f => f.Numero));
 
-    private static string Tipo(OrigenConceptoAcreedor origen) => origen switch { OrigenConceptoAcreedor.Albaran => "Albarán", OrigenConceptoAcreedor.Recepcion => "Recepción", _ => "Factura" };
+    private static string Tipo(OrigenConceptoAcreedor origen) => origen switch { OrigenConceptoAcreedor.Albaran => "Albarán", OrigenConceptoAcreedor.Recepcion => "Recepción", OrigenConceptoAcreedor.Dua => "DUA", _ => "Factura" };
 
     /// <summary>Cómo se le ha cobrado al cliente. En una compra, que está en el coste de la mercancía.</summary>
     private static string Repercusion(ConceptoDeAcreedorDto c) => c.Origen == OrigenConceptoAcreedor.Recepcion ? "Coste de la compra" : c.Destino switch

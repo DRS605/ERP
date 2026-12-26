@@ -181,6 +181,10 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(30)")
                         .HasColumnName("documento_expedido");
 
+                    b.Property<string>("Dua")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("dua");
+
                     b.Property<int>("Ejercicio")
                         .HasColumnType("integer")
                         .HasColumnName("ejercicio");
@@ -237,6 +241,12 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("igic");
+
+                    b.Property<bool>("Importacion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("importacion");
 
                     b.Property<string>("LugarOperacion")
                         .HasMaxLength(120)

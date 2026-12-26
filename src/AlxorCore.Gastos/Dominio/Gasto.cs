@@ -61,6 +61,15 @@ public sealed record DatosFacturaCompra(string? Concepto, DateOnly Fecha, IReadO
     /// <summary>Lo que rectifica, si es una factura rectificativa del proveedor.</summary>
     public RectificacionCompra? Rectificacion { get; init; }
 
+    /// <summary>Es una declaración de importación: las líneas son sus aranceles.</summary>
+    public DatosDua? Dua { get; init; }
+
+    /// <summary>El IVA a la importación que liquida.</summary>
+    public IReadOnlyList<ImpuestoDua> ImpuestosDua { get; init; } = [];
+
+    /// <summary>Es de un proveedor de fuera del territorio del impuesto: el IVA de su mercancía se liquida en la aduana.</summary>
+    public bool Importacion { get; init; }
+
     /// <summary>De las facturas que rectifica, las que están registradas.</summary>
     public IReadOnlyList<Gasto> Rectificadas { get; init; } = [];
 
@@ -284,6 +293,12 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// </summary>
     public RectificacionCompra? Rectificacion { get; private set; }
 
+    /// <summary>Es una declaración de importación. Null = una factura.</summary>
+    public DatosDua? Dua { get; private set; }
+
+    /// <summary>Es la factura de una importación: el IVA de su mercancía se liquida con un DUA.</summary>
+    public bool Importacion { get; private set; }
+
     /// <summary>El total que lleva escrito, en euros. En una rectificativa por sustitución no es lo que cambia (<see cref="Total"/>).</summary>
     public decimal TotalDocumento => Total + (Rectificacion?.Sustituido?.Total ?? 0m);
 
@@ -393,10 +408,11 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         if ((concepto is null ? Error.Validacion("gasto.concepto_vacio", "El concepto es obligatorio.")
             : concepto.Length > LongitudMaximaConcepto ? Error.Validacion("gasto.concepto_largo", "El concepto es demasiado largo.")
             : d.PorcentajeIrpf is < 0 or > IrpfMaximo ? Error.Validacion("gasto.irpf_invalido", "El porcentaje de IRPF no es válido.")
-            : d.Lineas.Count == 0 ? Error.Validacion("gasto.sin_lineas", "La factura necesita al menos una línea.")
+            : d.Dua is not null && d.ImpuestosDua.Count == 0 ? Error.Validacion("gasto.dua_sin_impuestos", "Indica la base y el tipo del IVA a la importación. Si está exenta, el tipo del 0 %.")
+            : d.Lineas.Count == 0 && d.Dua is null ? Error.Validacion("gasto.sin_lineas", "La factura necesita al menos una línea.")
             : d.Lineas.Count > MaximoLineas ? Error.Validacion("gasto.demasiadas_lineas", $"Una factura admite hasta {MaximoLineas} líneas.")
             : d.NotasInternas?.Trim().Length > LongitudMaximaNotas ? Error.Validacion("gasto.texto_largo", $"Las notas internas admiten hasta {LongitudMaximaNotas} caracteres.")
-            : d.FechaFactura > d.Fecha ? Error.Validacion("gasto.fecha_factura", "La fecha de expedición de la factura no puede ser posterior a la de registro.")
+            : d.FechaFactura > d.Fecha ? Error.Validacion("gasto.fecha_factura", $"La fecha de {(d.Dua is null ? "expedición de la factura" : "admisión de la declaración")} no puede ser posterior a la de registro.")
             : d.Lineas.Select(LineaGasto.NoValida).FirstOrDefault(e => e is not null)) is { } noVale)
         {
             return noVale;
@@ -408,7 +424,13 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             return noRectifica;
         }
 
-        if (d.Lineas.Where(l => !l.Suplido).Select(l => Impuesto.EsIgic(l.Impuesto.CodigoIva)).Distinct().Count() > 1)
+        if ((d.Dua?.NoValido() ?? (Numero != 0 && (d.Dua is null) != (Dua is null)
+                ? Error.Conflicto("gasto.clase_fija", "Una factura registrada no puede pasar a DUA, ni un DUA a factura: es necesario anularlo y registrarlo de nuevo.") : null)) is { } noEsDua)
+        {
+            return noEsDua;
+        }
+
+        if ((d.Dua is null ? d.Lineas.Where(l => !l.Suplido).Select(l => l.Impuesto.CodigoIva) : d.ImpuestosDua.Select(i => i.CodigoIva)).Select(Impuesto.EsIgic).Distinct().Count() > 1)
         {
             return Error.Validacion("gasto.impuestos_mezclados", "Una factura no puede llevar IVA e IGIC a la vez.");
         }
@@ -422,7 +444,7 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         // Se calcula con unas líneas aparte: si algo no vale, las de la factura se quedan como estaban.
         var nuevas = d.Lineas.Select((l, i) => new LineaGasto(i + 1, l)).ToList();
-        var calculados = ImportesGasto.Calcular(nuevas, d.Moneda, d.PorcentajeIrpf, d.Cuotas);
+        var calculados = d.Dua is { } declaracion ? ImportesGasto.DeDua(nuevas, declaracion, d.ImpuestosDua) : ImportesGasto.Calcular(nuevas, d.Moneda, d.PorcentajeIrpf, d.Cuotas);
         if (calculados.EsFallo)
         {
             return calculados.Error;
@@ -430,7 +452,12 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         // Una factura no puede restar. Un abono sí, y también el que lo sustituye.
         var importes = calculados.Valor;
-        var resta = d.Rectificacion is { } r && (!r.Sustituye || d.Rectificadas.Any(f => f.TotalDocumento < 0m));
+        var resta = d.Dua?.PuedeRestar ?? (d.Rectificacion is { } r && (!r.Sustituye || d.Rectificadas.Any(f => f.TotalDocumento < 0m)));
+        if (!resta && d.Dua is not null && (importes.Base < 0m || importes.Desglose.Any(x => x.Base < 0m)))
+        {
+            return Error.Validacion("gasto.base_negativa", "Los aranceles y las bases de una declaración de importación no pueden ser negativos.");
+        }
+
         if (!resta && importes.Desglose.FirstOrDefault(x => x.Base < 0m) is { } negativa)
         {
             return d.Rectificacion is not null ? Error.Validacion("gasto.base_negativa", "Una rectificativa por sustitución lleva todas las líneas de la factura, ya corregidas.")
@@ -478,6 +505,8 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         Igic = importes.Desglose.Any(x => Impuesto.EsIgic(x.CodigoIva)) || (d.Igic && importes.CuotaAutoliquidada != 0m);
         NotasInternas = Normalizar(d.NotasInternas);
         RepartoContable = Nucleo.Aplicacion.RepartoContable.Agrupar(reparto);
+        Dua = d.Dua is null ? null : d.Dua with { Liquidado = importes.Base + importes.CuotaCobrada + importes.Recargo };
+        Importacion = d.Importacion;
         return null;
     }
 

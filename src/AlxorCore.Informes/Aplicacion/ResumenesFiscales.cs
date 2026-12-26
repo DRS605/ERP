@@ -12,7 +12,7 @@ namespace AlxorCore.Informes.Aplicacion;
 /// </summary>
 /// <param name="IvaDeducibleBase">Base de los gastos del trimestre con IVA (sin las compras con compensación).</param>
 /// <param name="IvaDeducibleCuota">IVA soportado de esos gastos.</param>
-/// <param name="Resultado">El total devengado menos el total a deducir.</param>
+/// <param name="Resultado">El total devengado menos el total a deducir, más el IVA a la importación diferido.</param>
 /// <param name="ComprasReagpBase">Base de las compras a agricultores del REAGP (el precio sobre el que se calcula la compensación).</param>
 /// <param name="CompensacionesReagp">Compensaciones pagadas en el trimestre: casilla 42 del 303 («Compensaciones régimen especial A.G. y P.»).</param>
 /// <param name="FacturasDeOtraFecha">Cuántas de las que cuentan llevan una fecha de otro trimestre.</param>
@@ -30,8 +30,17 @@ public sealed record Modelo303Dto(
     /// <summary>Total devengado: el de las ventas más el que autoliquida la empresa en sus compras.</summary>
     public decimal TotalDevengado => IvaDevengadoCuota + IntracomunitariaCuota + InversionCuota + ComprasRectificadasCuota;
 
-    /// <summary>Total a deducir: IVA soportado en operaciones interiores e intracomunitarias más compensaciones del REAGP.</summary>
-    public decimal TotalADeducir => IvaDeducibleCuota + IntracomunitariaDeducibleCuota + CompensacionesReagp + DeduccionesRectificadasCuota;
+    /// <summary>Total a deducir: IVA soportado en operaciones interiores, importaciones e intracomunitarias más compensaciones del REAGP.</summary>
+    public decimal TotalADeducir => IvaDeducibleCuota + ImportacionCuota + IntracomunitariaDeducibleCuota + CompensacionesReagp + DeduccionesRectificadasCuota;
+
+    /// <summary>Lo que se deduce del IVA a la importación: casilla 32.</summary>
+    public decimal ImportacionBase { get; init; }
+
+    /// <summary>Casilla 33.</summary>
+    public decimal ImportacionCuota { get; init; }
+
+    /// <summary>IVA a la importación liquidado por la aduana y pendiente de ingreso, que se suma al resultado: casilla 77.</summary>
+    public decimal ImportacionDiferida { get; init; }
 
     /// <summary>Lo que ponen o quitan las rectificativas, que está en lo devengado y se declara aparte: casilla 14 (modificación de bases).</summary>
     public decimal RectificativasBase { get; init; }
@@ -145,12 +154,13 @@ public sealed class GenerarResumenesFiscales
         var devCuota = Redondeo.Dos(devengado.Sum(f => f.CuotaSinIgic));
 
         return new Modelo303Dto(anio, trimestre, desde, hasta, devBase, devCuota, compras.InteriorBase, compras.InteriorCuota,
-            Redondeo.Dos(devCuota + compras.Devengado - compras.Deducible), compras.ReagpBase, compras.ReagpCompensacion,
+            Redondeo.Dos(devCuota + compras.Devengado - compras.Deducible + compras.ImportacionDiferida), compras.ReagpBase, compras.ReagpCompensacion,
             deOtraFecha.Count, Redondeo.Dos(deOtraFecha.Sum(f => f.CuotaSinIgic)), deOtroTrimestre.Count, Redondeo.Dos(deOtroTrimestre.Sum(f => f.CuotaSinIgic)))
         {
             RectificativasBase = Redondeo.Dos(devengado.Where(f => f.EsRectificativa).Sum(f => f.BaseSinIgic)),
             RectificativasCuota = Redondeo.Dos(devengado.Where(f => f.EsRectificativa).Sum(f => f.CuotaSinIgic)),
             IntracomunitariaBase = compras.IntracomunitariaBase, IntracomunitariaCuota = compras.IntracomunitariaCuota,
+            ImportacionBase = compras.ImportacionBase, ImportacionCuota = compras.ImportacionCuota, ImportacionDiferida = compras.ImportacionDiferida,
             InversionBase = compras.InversionBase, InversionCuota = compras.InversionCuota,
             IntracomunitariaDeducibleBase = compras.IntracomunitariaDeducibleBase, IntracomunitariaDeducibleCuota = compras.IntracomunitariaDeducibleCuota,
             ComprasRectificadasBase = compras.AutoliquidadoRectificadoBase, ComprasRectificadasCuota = compras.AutoliquidadoRectificadoCuota,

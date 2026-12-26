@@ -78,7 +78,11 @@ public sealed record DocumentoContabilizable(
 /// <summary>Un suplido de un documento de venta.</summary>
 /// <param name="Cuenta">La cuenta en la que se apuntó al pagarlo, que ahora se salda. Null = la de siempre.</param>
 /// <param name="Importe">Negativo si una rectificativa lo baja.</param>
-public sealed record SuplidoContabilizable(string? Cuenta, string Concepto, decimal Importe);
+public sealed record SuplidoContabilizable(string? Cuenta, string Concepto, decimal Importe)
+{
+    /// <summary>El concepto del apunte, si no es el de un suplido corriente.</summary>
+    public string? Texto { get; init; }
+}
 
 /// <summary>
 /// Una parte de la base imponible de un documento contabilizable. La suma de las bases es la base del documento.

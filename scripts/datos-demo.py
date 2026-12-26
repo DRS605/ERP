@@ -890,7 +890,7 @@ def main():
                        "referencia": "PRES-0448", "atencionDe": "Rosa Climent", "lineas": [{"productoId": papel, "cantidad": 20}, {"productoId": papel, "cantidad": 3, "almacenId": tienda}], "conceptos": [
                            {"concepto": "Palés retornables", "valor": 7.5, "linea": 1}, {"concepto": "Portes", "valor": 18, "cuenta": "624", "enCoste": True}, {"concepto": "Descuento de campaña", "valor": 3, "calculo": "Porcentaje", "esAbono": True, "destino": "EnElPrecio"}]},
                       "Email", "pedidos@papeleriaturia.example")
-    boston = llamar("POST", "/proveedores", {"nombre": "Boston Packaging Inc", "pais": "US", "poblacion": "Boston", "provincia": "Massachusetts", "calle": "88 Harbor Street", "codigoPostal": "02110",
+    boston = llamar("POST", "/proveedores", {"nombre": "Boston Packaging Inc", "nifFiscal": "04-3218899", "pais": "US", "poblacion": "Boston", "provincia": "Massachusetts", "calle": "88 Harbor Street", "codigoPostal": "02110",
                                              "divisa": "USD", "idioma": "en", "regimenIva": "Importacion", "incoterm": "FOB", "plazoEntregaDias": 30})["id"]
     transitario = llamar("POST", "/proveedores", {"nombre": "Transitarios del Puerto SL", "nifFiscal": "B46331203", "poblacion": "València", "provincia": "Valencia", "calle": "Avenida del Puerto 210", "codigoPostal": "46023"})["id"]
     en_dolares = pedir({"proveedorId": boston, "referencia": "Q-3381", "notasInternas": "Recogerá el transitario en Boston.", "lineas": [
@@ -978,6 +978,35 @@ def main():
         "concepto": "Puesta en marcha a distancia", "lineas": [{"descripcion": "Asistencia para la puesta en marcha de la precintadora", "cantidad": 4, "precioUnitario": 95, "codigoIva": "ISP", "cuenta": "623"}]})
     pagada = llamar("POST", "/pagos", {"gastoId": puesta_en_marcha["id"], "importe": round(puesta_en_marcha["total"] - 3.12, 2), "importeDivisa": 380, "metodo": "Transferencia"})["movimientos"][0]
     paso(f"factura {puesta_en_marcha['numeroCompleto']} de Boston Packaging, de 380 USD, pagada con {-pagada['diferenciaCambio']:.2f} € de diferencia de cambio a favor")
+    # Importaciones: unas precintadoras de Boston, despachadas por el transitario, que adelanta los derechos y el IVA y los repercute en su factura; un recambio que se
+    # despacha en el propio aeropuerto y se paga allí, y una última factura a la que le falta la declaración.
+    precintadora = llamar("POST", "/productos", {"nombre": "Precintadora de mano 50 mm", "referencia": "PREC-50", "clase": "Mercaderia", "precioUnitario": 19.9, "precioCompra": 8.6, "codigoIva": "IVA21",
+                                                 "unidad": "ud", "pesoNeto": 0.42, "codigoIntrastat": "84223000", "paisOrigen": "US"})["id"]
+    def importar(numero, albaran, cantidad, precio, dias):
+        entrada = llamar("POST", "/compras/albaranes", {"proveedorId": boston, "fecha": (HOY - timedelta(days=dias)).isoformat(), "referencia": albaran, "almacenId": general,
+                                                        "lineas": [{"productoId": precintadora, "cantidad": cantidad, "precioUnitario": precio}]})
+        lineas = llamar("POST", "/compras/facturas/lineas", {"albaranes": [entrada["id"]]})["lineas"]
+        return entrada, llamar("POST", "/compras/facturas", {"proveedorId": boston, "numeroFacturaProveedor": numero, "fechaFactura": (HOY - timedelta(days=dias + 4)).isoformat(),
+                                                             "fecha": (HOY - timedelta(days=dias)).isoformat(), "lineas": lineas})
+    def declarar(mrn, dias, facturas, entradas, gravamenes, representante=None, **mas):
+        inicio = llamar("GET", "/compras/importaciones/nueva?" + "&".join(f"factura={f['id']}" for f in facturas))
+        derechos = sum(importe for _, _, importe in gravamenes)
+        dia = (HOY - timedelta(days=dias)).isoformat()
+        return llamar("POST", "/compras/facturas", {"proveedorId": representante, "numeroFacturaProveedor": mrn, "fechaFactura": dia, "fecha": dia, "lineas": [
+                {"referenciaProveedor": codigo, "descripcion": nombre, "cantidad": 1, "precioUnitario": importe, "imputa": {"reparto": "PorImporte", "albaranes": [e["id"] for e in entradas]}} for codigo, nombre, importe in gravamenes],
+            "dua": {"clase": "Importacion", "valorEnAduana": inicio["valorEnAduana"], "facturas": [f["id"] for f in facturas], "impuestos": [{"codigoIva": "IVA21", "base": round(inicio["valorEnAduana"] + derechos, 2)}], **mas}})
+    entrada, maritima = importar("BP-10498", "PL-5521", 140, 9.2, 16)
+    despacho = declarar(f"{HOY.year % 100}ES00461110042157", 15, [maritima], [entrada], [("A00", "Derechos de importación", 20.18)], transitario, pago="Representante", aduana="ES004611 Valencia marítima")
+    suplido = llamar("GET", f"/compras/facturas/nueva?proveedorId={transitario}")["conceptos"]
+    suplido = llamar("POST", "/compras/facturas/lineas", {"proveedorId": transitario, "conceptos": [c for c in suplido if c["origen"] == "Dua"]})["lineas"]
+    del_transitario = llamar("POST", "/compras/facturas", {"proveedorId": transitario, "numeroFacturaProveedor": "TP-3302", "fechaFactura": (HOY - timedelta(days=13)).isoformat(), "fecha": (HOY - timedelta(days=12)).isoformat(),
+        "concepto": "Despacho de importación", "lineas": [*suplido, {"descripcion": "Despacho de aduana y gestión documental", "cantidad": 1, "precioUnitario": 95, "codigoIva": "IVA21", "cuenta": "624",
+                                                                     "imputa": {"reparto": "PorImporte", "albaranes": [entrada["id"]]}}]})
+    entrada, aerea = importar("BP-10533", "PL-5570", 30, 9.6, 8)
+    en_aeropuerto = declarar(f"{HOY.year % 100}ES00280110098841", 8, [aerea], [entrada], [("A00", "Derechos de importación", 4.51)], pago="Aduana", aduana="ES002801 Madrid-Barajas aeropuerto")
+    _, sin_declarar = importar("BP-10587", "PL-5634", 60, 9.2, 2)
+    paso(f"importaciones: {despacho['numeroCompleto']}, liquidada con la factura {del_transitario['numeroCompleto']} del transitario; {en_aeropuerto['numeroCompleto']}, por pagar a la aduana, y la factura "
+         f"{sin_declarar['numeroCompleto']}, pendiente de DUA")
     # Impuesto de los envases de plástico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
     # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aquí y vendidas fuera (A22).
     print("Impuesto de los envases de plástico")

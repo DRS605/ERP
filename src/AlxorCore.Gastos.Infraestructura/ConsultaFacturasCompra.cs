@@ -17,6 +17,18 @@ internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
 
     private sealed record PagoApuntado(Guid GastoId, decimal Importe);
 
+    private sealed record ConDua(Guid FacturaId);
+
+    /// <summary>De unas facturas, las de importación que no están en ninguna declaración.</summary>
+    internal static IQueryable<Gasto> SinDua(GastosDbContext contexto, Guid empresaId, IQueryable<Gasto> facturas)
+    {
+        var despachadas = contexto.Database.SqlQuery<ConDua>($"""
+            SELECT (f ->> 'facturaId')::uuid AS "FacturaId" FROM gastos.gasto d CROSS JOIN LATERAL jsonb_array_elements(d.dua -> 'facturas') f
+            WHERE d.empresa_id = {empresaId} AND d.dua IS NOT NULL AND d.estado <> 'Anulado'
+            """);
+        return facturas.Where(g => g.Importacion && g.Rectificacion == null && g.Estado != EstadoGasto.Anulado && !despachadas.Any(d => d.FacturaId == g.Id));
+    }
+
     public async Task<ListaFacturasCompraDto> ListarAsync(Guid empresaId, FiltroFacturasCompra filtro, DateOnly hoy, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
@@ -31,6 +43,11 @@ internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
             && (filtro.Rectificativas == null || g.Rectificacion != null == filtro.Rectificativas)
             && (!filtro.SinFirmar || (g.DocumentoExpedido != null && g.FirmadoEn == null && g.Estado != EstadoGasto.Anulado))
             && (!filtro.SinAdjunto || (g.DocumentoExpedido == null && g.Estado != EstadoGasto.Anulado && !_contexto.Adjuntos.Any(a => a.GastoId == g.Id))));
+        if (filtro.SinDua)
+        {
+            facturas = SinDua(_contexto, empresaId, facturas);
+        }
+
         if (!string.IsNullOrWhiteSpace(filtro.Texto))
         {
             var patron = $"%{filtro.Texto.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal)}%";
@@ -69,7 +86,7 @@ internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
             {
                 x.Factura.Id, x.Factura.Serie, x.Factura.Ejercicio, x.Factura.Numero, x.Factura.NumeroFacturaProveedor, x.Factura.Fecha, x.Factura.FechaFactura, x.Factura.FechaVencimiento, x.Factura.ProveedorId,
                 x.Factura.ProveedorTexto, x.Factura.ProveedorNif, x.Factura.Concepto, x.Factura.Estado, x.Factura.BaseImponible, x.Factura.Total, x.Factura.Divisa, x.Factura.TotalDivisa,
-                x.Factura.DocumentoExpedido, x.Factura.FirmadoEn, x.Pagado, Rectificativa = x.Factura.Rectificacion != null,
+                x.Factura.DocumentoExpedido, x.Factura.FirmadoEn, x.Pagado, Rectificativa = x.Factura.Rectificacion != null, Dua = x.Factura.Dua != null,
                 Plazos = x.Factura.Vencimientos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero).Select(v => new { v.Fecha, v.Importe }).ToList(),
                 Documentos = x.Factura.Lineas.Where(l => l.OrigenDocumento != null).OrderBy(l => l.Orden).Select(l => l.OrigenDocumento!).ToList(),
                 Adjuntos = _contexto.Adjuntos.Count(a => a.GastoId == x.Factura.Id),
@@ -89,7 +106,7 @@ internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
 
             return new FacturaCompraEnLista(g.Id, Gasto.NumeroDe(g.Serie, g.Ejercicio, g.Numero), g.NumeroFacturaProveedor, g.Fecha, g.FechaFactura, g.ProveedorId, g.ProveedorTexto, g.ProveedorNif, g.Concepto,
                 PagoDeFactura.Situacion(g.Estado.ToString(), pendiente, proximo < hoy), g.BaseImponible, g.Total, g.Pagado, pendiente, proximo, g.Divisa, g.TotalDivisa, g.DocumentoExpedido?.ToString(), g.FirmadoEn,
-                g.Documentos.Distinct(StringComparer.Ordinal).ToList(), g.Adjuntos) { Rectificativa = g.Rectificativa };
+                g.Documentos.Distinct(StringComparer.Ordinal).ToList(), g.Adjuntos) { Rectificativa = g.Rectificativa, Dua = g.Dua };
         }).ToList(), elegidas.Count > FiltroFacturasCompra.Maximo);
     }
 }

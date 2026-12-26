@@ -224,7 +224,7 @@ const comoSeReparte = (i: ImputacionCoste) => (REPARTOS_CARGO.find((r) => r.valo
 const resumenImputacion = (i: ImputacionCoste) => `${i.albaranes.length} ${i.albaranes.length === 1 ? "albarán" : "albaranes"} · ${comoSeReparte(i)}`;
 
 /** Los albaranes a cuyo coste de entrada se carga una línea. */
-function Imputada({ imputacion: i }: { imputacion: ImputacionCoste }) {
+export function Imputada({ imputacion: i }: { imputacion: ImputacionCoste }) {
   const [todos, setTodos] = useState(false);
   const vistos = todos ? i.albaranes : i.albaranes.slice(0, A_LA_VISTA);
   return (

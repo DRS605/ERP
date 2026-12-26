@@ -90,11 +90,15 @@ const autoliquidado = (m: Row, casillas: boolean): Row[] => {
     { concepto: "Total devengado", importe: m.totalDevengado }];
 };
 const deducibleAparte = (m: Row, casillas: boolean): Row[] => [
+  ...(m.importacionBase || m.importacionCuota ? [{ concepto: `IVA deducible en importaciones · base${casillas ? " (casilla 32)" : ""}`, importe: m.importacionBase },
+    { concepto: `IVA deducible en importaciones · cuota${casillas ? " (casilla 33)" : ""}`, importe: m.importacionCuota }] : []),
   ...(m.intracomunitariaDeducibleBase ? [{ concepto: `IVA deducible en adquisiciones intracomunitarias · base${casillas ? " (casilla 36)" : ""}`, importe: m.intracomunitariaDeducibleBase },
     { concepto: `IVA deducible en adquisiciones intracomunitarias · cuota${casillas ? " (casilla 37)" : ""}`, importe: m.intracomunitariaDeducibleCuota }] : []),
   ...(m.deduccionesRectificadasBase || m.deduccionesRectificadasCuota
     ? [{ concepto: `Rectificación de deducciones · base (casilla ${casillas ? 40 : 639})`, importe: m.deduccionesRectificadasBase },
       { concepto: `Rectificación de deducciones · cuota (casilla ${casillas ? 41 : 62})`, importe: m.deduccionesRectificadasCuota }] : [])];
+/** El IVA a la importación que no se ingresó en la aduana: se paga con la declaración. */
+const importacionDiferida = (m: Row, casillas: boolean): Row[] => (m.importacionDiferida ? [{ concepto: `IVA a la importación liquidado por la aduana, pendiente de ingreso${casillas ? " (casilla 77)" : ""}`, importe: m.importacionDiferida }] : []);
 /** Los operadores del trimestre y, debajo, lo que corrige de otros: cuánto es ahora todo lo de aquel periodo y cuánto se declaró. */
 const filas349 = (d: Resp): Row[] => [...lista(d, "operadores"),
   ...lista(d, "rectificaciones").map((r) => ({ clave: r.clave, nifIva: r.nifIva, nombre: r.nombre, corrige: `${String(r.periodo)} de ${String(r.ejercicio)}`, baseRectificada: r.baseRectificada, baseAnterior: r.baseAnterior }))];
@@ -164,6 +168,7 @@ const CATALOGO: DefInforme[] = [
       ...deducibleAparte(m, true),
       { concepto: "Compras a agricultores del REAGP · base", importe: m.comprasReagpBase },
       { concepto: "Compensaciones REAGP (casilla 42)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
+      ...importacionDiferida(m, true),
       { concepto: "Resultado modelo 303", importe: m.resultado }, { concepto: "Pago fraccionado IRPF (modelo 130)", importe: p.resultado }]; },
     avisos: avisos303,
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-303/csv", nombre: (f) => `modelo-303-${f.anio}-${f.trimestre}T.csv` } },
@@ -177,6 +182,7 @@ const CATALOGO: DefInforme[] = [
       ...deducibleAparte(m, false),
       { concepto: "Compras que originan compensaciones REAGP (casilla 60)", importe: m.comprasReagpBase },
       { concepto: "Compensaciones REAGP (casilla 61)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
+      ...importacionDiferida(m, false),
       { concepto: "Resultado anual (390)", importe: m.resultado }]; },
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-390/csv", nombre: (f) => `modelo-390-${f.anio}.csv` } },
   { clave: "libro-igic", etiqueta: "Libro registro de IGIC", categoria: "Fiscal · Canarias", ruta: "/informes/libro-iva", filtro: "libroiva", igic: true, parametros: { impuesto: "IGIC" },

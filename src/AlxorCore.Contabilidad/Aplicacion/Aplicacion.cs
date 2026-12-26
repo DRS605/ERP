@@ -155,6 +155,8 @@ public static class PlanBasico
     public const string CuentaComprasEnvases = "602"; // Donde va el impuesto de los envases comprados si su artículo no dice otra
     public const string CuentaOtrosTributos = "631";
     public const string CuentaSuplidos = "555"; // Lo pagado por cuenta de un cliente, hasta que se le pide
+    public const string CuentaAduana = "4756"; // Lo liquidado en la aduana que paga la empresa
+    public const string NombreAduana = "H.P. acreedora por importaciones";
     public const string CuentaImpuestoPlastico = "4755"; // Impuesto repercutido de los envases de plástico, pendiente de ingresar
     public const string NombreImpuestoPlastico = "H.P. acreedora por impuesto sobre los envases de plástico";
 

@@ -368,6 +368,7 @@ tablas `vencimiento_gasto` y, desde `FacturaDeCompraConLineas` (C4a), `linea_gas
   del proveedor o escritas. «Líneas de la factura rectificada» enseña las de esas facturas, con lo que queda por abonar de cada una: se escribe la cantidad abonada o el precio correcto, o un descuento para todas. Con
   «Error en el IVA aplicado» se abona la línea y se vuelve a poner para cambiarle el impuesto; por sustitución se copian enteras. En la ficha se ve qué rectifica o por cuál está rectificada, y en «Vencimientos y
   pagos» se descuenta de otra factura o se registra el reembolso.
+- **Importaciones (C6a).** Las declaraciones aduaneras (DUA) se registran con las facturas de compra y tienen su propia pantalla: [importaciones](importaciones.md).
 - **Enlaces.** Desde el pedido, el albarán, la ficha del agricultor y los pagos se abre la factura.
 
 ### Interfaz clásica (Gastos)
