@@ -61,8 +61,9 @@ public interface IRepositorioPedidos
     /// <summary>Con seguimiento: los pedidos de la empresa a los que pertenecen esas líneas o esos conceptos adicionales.</summary>
     Task<IReadOnlyList<PedidoCompra>> DeLineasYConceptosAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, IReadOnlyCollection<Guid> conceptoIds, CancellationToken ct = default);
 
-    /// <summary>Los pedidos de un proveedor con algo por recibir, el más antiguo primero. También los facturados antes de llegar la mercancía.</summary>
-    Task<IReadOnlyList<PedidoCompra>> PorRecibirAsync(Guid empresaId, Guid proveedorId, CancellationToken ct = default);
+    /// <summary>Los pedidos con algo por recibir, el más antiguo primero. También los facturados antes de llegar la mercancía.</summary>
+    /// <param name="proveedorId">Null = de todos los proveedores.</param>
+    Task<IReadOnlyList<PedidoCompra>> PorRecibirAsync(Guid empresaId, Guid? proveedorId, CancellationToken ct = default);
 
     /// <summary>El número de cada uno de esos pedidos.</summary>
     Task<IReadOnlyDictionary<Guid, string>> NumerosAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default);

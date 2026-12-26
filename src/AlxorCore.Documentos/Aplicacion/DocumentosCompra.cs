@@ -262,3 +262,54 @@ public sealed class EnviarPedidoCompraPorEmail(GenerarPdfPedidoCompra generarPdf
         }
     }
 }
+
+/// <summary>Caso de uso: reclamar al proveedor por correo la entrega de lo que falta de un pedido, con la relación de artículos en el mensaje y el pedido adjunto, y anotar cuándo.</summary>
+public sealed class ReclamarPedidoCompraPorEmail(GenerarPdfPedidoCompra generarPdf, SeguimientoPedidos seguimiento, CompositorCorreo compositor, DestinatariosDocumento destinatarios)
+{
+    /// <param name="email">A quién. Null = a las direcciones del proveedor para pedidos.</param>
+    public async Task<Resultado<PedidoDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, string? email, CancellationToken ct = default)
+    {
+        var leido = await generarPdf.LeerAsync(empresaId, pedidoId, ct: ct).ConfigureAwait(false);
+        if (leido.EsFallo)
+        {
+            return Resultado.Fallo<PedidoDto>(leido.Error);
+        }
+
+        var (pedido, t) = (leido.Valor.Pedido, TextosImpreso.De(leido.Valor.Idioma));
+        if (PedidoCompra.PorQueNoSeEnvia(Enum.Parse<EstadoPedido>(pedido.Estado)) is { } no)
+        {
+            return Resultado.Fallo<PedidoDto>(no);
+        }
+
+        var pendientes = pedido.Lineas.Where(l => l.PendienteRecibir > 0m).ToList();
+        if (pendientes.Count == 0)
+        {
+            return Resultado.Fallo<PedidoDto>(PedidoCompra.SinPendiente(pedido.NumeroCompleto));
+        }
+
+        var para = await destinatarios.ParaEnviarAsync(empresaId, DocumentoCorreo.PedidoCompra, pedidoId, email, ct).ConfigureAwait(false);
+        if (para.EsFallo)
+        {
+            return Resultado.Fallo<PedidoDto>(para.Error);
+        }
+
+        var pdf = await generarPdf.EjecutarAsync(empresaId, pedidoId, ct: ct).ConfigureAwait(false);
+        if (pdf.EsFallo)
+        {
+            return Resultado.Fallo<PedidoDto>(pdf.Error);
+        }
+
+        var cuerpo = $"{t.Con("Los siguientes artículos de nuestro pedido {0} están pendientes de entrega. Rogamos nos confirmen la fecha en la que los recibiremos.", pedido.NumeroCompleto)}\n\n"
+            + string.Join('\n', pendientes.Select(l => EnTexto(l, l.FechaPrevista ?? pedido.FechaPrevista, t)));
+        await compositor.EnviarAsync(empresaId, para.Valor, t.Con("Entrega pendiente del pedido {0}", pedido.NumeroCompleto), cuerpo, pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
+        return await seguimiento.ReclamadoAsync(empresaId, pedidoId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>«- FILM-500 · Film estirable: 12 rollos (fecha prevista: 05/12/2026)». Con la referencia del proveedor, si la tiene.</summary>
+    private static string EnTexto(LineaPedidoDto l, DateOnly? prevista, TextosImpreso t)
+    {
+        var articulo = string.IsNullOrWhiteSpace(l.ReferenciaProveedor) ? l.Descripcion : $"{l.ReferenciaProveedor} · {l.Descripcion}";
+        var unidad = l.Unidad is null ? string.Empty : $" {(t.EsEspanol ? CantidadEscrita.Unidad(l.PendienteRecibir, l.Unidad) : t[l.Unidad])}";
+        return $"- {articulo}: {t.Cantidad(l.PendienteRecibir)}{unidad}{(prevista is { } dia ? $" ({t.Con("fecha prevista: {0}", t.Dia(dia))})" : string.Empty)}";
+    }
+}

@@ -128,6 +128,8 @@ export function PaginaAnalisis({ area, titulo, ruta }: Area) {
 
 export const AnalisisVentas = () => <PaginaAnalisis area="ventas" titulo="Análisis de ventas" ruta="/analisis-ventas" />;
 
+export const AnalisisCompras = () => <PaginaAnalisis area="compras" titulo="Análisis de compras" ruta="/analisis-compras" />;
+
 const puedeCompartir = () => sesion.tienePermiso("empresa.ajustes");
 const puedeCambiar = (g: Guardado) => g.mia || (g.compartida && puedeCompartir());
 

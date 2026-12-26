@@ -12,6 +12,9 @@ public static class InformesPredefinidos
     private const string DoceMeses = "doce_meses";
     private const string Todo = "todo";
 
+    // Va antes que la lista, que lo usa.
+    private static readonly IReadOnlyList<FiltroAnalisis> DeArticulos = [new FiltroAnalisis("tipo_linea", Valores: ["Articulo"])];
+
     public static IReadOnlyList<InformePredefinido> Todos { get; } =
     [
         // Ventas
@@ -64,6 +67,56 @@ public static class InformesPredefinidos
         new("devoluciones-motivo", "Devoluciones por motivo", Anio, new("devoluciones", ["motivo", "articulo"], ["importe", "cantidad", "devoluciones"], Participacion: true)),
         new("devoluciones-cliente", "Devoluciones por cliente", Anio, new("devoluciones", ["cliente"], ["importe", "abonado", "pendiente", "devoluciones"])),
         new("devoluciones-articulo", "Devoluciones por artículo", Anio, new("devoluciones", ["articulo", "motivo"], ["cantidad", "kilos", "importe"], Orden: "importe")),
+
+        // Compras
+        new("compras-proveedor", "Compras por proveedor", Anio, new("compras", ["proveedor"], ["base", "total", "facturas"], Comparar: Comparacion.AnioAnterior, Participacion: true)),
+        new("compras-articulo", "Compras por artículo", Anio,
+            new("compras", ["articulo", "proveedor"], ["mercancia", "cantidad", "kilos", "precio_medio"], Filtros: DeArticulos, Participacion: true)),
+        new("compras-familia", "Compras por familia", Anio, new("compras", ["familia_principal", "familia"], ["mercancia", "cantidad", "kilos", "proveedores"], Filtros: DeArticulos, Participacion: true)),
+        new("compras-marca", "Compras por marca", Anio, new("compras", ["marca", "articulo"], ["mercancia", "cantidad", "precio_medio"], Filtros: DeArticulos, Participacion: true)),
+        new("compras-mercado", "Compras por mercado y país", Anio, new("compras", ["mercado", "pais"], ["base", "mercancia", "facturas", "proveedores"], Participacion: true)),
+        new("compras-provincia", "Compras por provincia", Anio, new("compras", ["provincia", "proveedor"], ["base", "kilos", "facturas"], Participacion: true)),
+        new("compras-tipo", "Compras por tipo de proveedor", Anio, new("compras", ["clase_proveedor", "tipo_proveedor", "proveedor"], ["base", "total", "facturas"], Participacion: true)),
+        new("compras-evolucion", "Evolución mensual de compras", Anio, new("compras", ["mes"], ["base", "facturas"], Comparar: Comparacion.AnioAnterior)),
+        new("compras-proveedor-mes", "Compras por proveedor y mes", Anio, new("compras", ["proveedor"], ["base"], Columna: "mes")),
+        new("compras-variacion", "Variación de compras por proveedor", Anio,
+            new("compras", ["proveedor"], ["base"], Comparar: Comparacion.AnioAnterior, Orden: "base", OrdenSobre: OrdenSobre.Diferencia)),
+        new("abc-proveedores", "Análisis ABC de proveedores", DoceMeses, new("compras", ["proveedor"], ["base", "facturas"], Participacion: true, Abc: true)),
+        new("abc-articulos-compra", "Análisis ABC de artículos comprados", DoceMeses,
+            new("compras", ["articulo"], ["mercancia", "cantidad", "precio_medio"], Filtros: DeArticulos, Participacion: true, Abc: true)),
+        new("gastos-centro", "Gastos por centro de coste", Anio, new("compras", ["centro", "proveedor"], ["base", "no_deducible", "coste"], Participacion: true)),
+        new("gastos-acreedor", "Gastos por tipo de acreedor", Anio,
+            new("compras", ["tipo_acreedor", "proveedor"], ["base", "total", "facturas"], Filtros: [new FiltroAnalisis("clase_proveedor", Valores: ["Acreedor"])], Participacion: true)),
+        new("compras-descuentos", "Descuentos de los proveedores", Anio, new("compras", ["proveedor", "articulo"], ["descuento", "descuento_pct", "bruto", "base"], Orden: "descuento")),
+        new("compras-conceptos", "Conceptos adicionales por proveedor", Anio,
+            new("compras", ["proveedor", "concepto"], ["conceptos", "facturas"], Filtros: [new FiltroAnalisis("tipo_linea", Valores: ["Concepto"])])),
+        new("compras-rectificativas", "Rectificativas recibidas por causa", Anio,
+            new("compras", ["causa", "proveedor"], ["base", "rectificativas"], Filtros: [new FiltroAnalisis("tipo_documento", Valores: ["Rectificativa"])], Orden: "base", Ascendente: true)),
+
+        // Precios de compra
+        new("precio-articulo", "Precios de compra por artículo y proveedor", DoceMeses,
+            new("compras", ["articulo", "proveedor"], ["precio_medio", "precio_minimo", "precio_maximo", "primer_precio", "ultimo_precio", "variacion_precio"], Fecha: "factura", Filtros: DeArticulos)),
+        new("precio-articulo-mes", "Precio medio de compra por artículo y mes", DoceMeses, new("compras", ["articulo"], ["precio_medio"], Columna: "mes", Fecha: "factura", Filtros: DeArticulos)),
+        new("precio-variacion", "Variación del precio de compra", Anio,
+            new("compras", ["articulo"], ["precio_medio", "cantidad", "mercancia"], Fecha: "factura", Filtros: DeArticulos, Comparar: Comparacion.AnioAnterior, Orden: "precio_medio", OrdenSobre: OrdenSobre.Diferencia)),
+
+        // Albaranes de compra
+        new("recepciones-proveedor", "Recepciones por proveedor", Anio, new("recepciones", ["proveedor"], ["importe", "facturado", "pendiente", "kilos", "albaranes"])),
+        new("recepciones-almacen", "Recepciones por almacén y mes", Anio, new("recepciones", ["almacen"], ["importe"], Columna: "mes")),
+        new("recepciones-coste", "Coste de entrada por artículo", Anio, new("recepciones", ["articulo", "proveedor"], ["cantidad", "precio_medio", "coste_medio", "importe", "coste"], Orden: "coste")),
+        new("recepciones-origen", "Recepciones por país de origen", Anio, new("recepciones", ["pais_origen", "articulo"], ["kilos", "cantidad", "importe"], Participacion: true)),
+
+        // Pedidos de compra
+        new("pedidos-compra-mes", "Evolución mensual de pedidos de compra", Anio, new("pedidos_compra", ["mes"], ["importe", "pedidos", "pedido_medio"], Comparar: Comparacion.AnioAnterior)),
+        new("recepcion-prevista", "Entregas previstas por semana", Todo, new("pedidos_compra", ["semana", "proveedor"], ["pendiente", "cantidad_pendiente", "kilos_pendientes"], Fecha: "prevista",
+            Condiciones: [new CondicionAnalisis("cantidad_pendiente", OperadorCondicion.MayorQue, 0m)])),
+        new("cumplimiento-proveedor", "Cumplimiento de los proveedores", Anio, new("pedidos_compra", ["proveedor"], ["cumplimiento", "en_plazo", "dias", "retraso", "importe", "pendiente"], Orden: "importe")),
+        new("cumplimiento-articulo", "Cumplimiento por artículo", Anio, new("pedidos_compra", ["articulo", "proveedor"], ["cumplimiento", "en_plazo", "dias", "retraso", "cantidad", "cantidad_recibida", "cantidad_pendiente"], Orden: "cantidad")),
+        new("pedidos-comprador", "Pedidos por comprador", Anio, new("pedidos_compra", ["comprador", "proveedor"], ["importe", "recibido", "pendiente", "pedidos", "pedido_medio"], Participacion: true)),
+
+        // Devoluciones a proveedores
+        new("devoluciones-compra-causa", "Devoluciones a proveedores por causa", Anio, new("devoluciones_compra", ["causa", "articulo"], ["importe", "cantidad", "devoluciones"], Participacion: true)),
+        new("devoluciones-compra-proveedor", "Devoluciones por proveedor", Anio, new("devoluciones_compra", ["proveedor"], ["importe", "abonado", "descontado", "repuesto", "pendiente", "devoluciones"])),
     ];
 
     /// <summary>Los de un área.</summary>

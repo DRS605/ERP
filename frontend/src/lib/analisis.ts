@@ -89,10 +89,10 @@ export function fechasDe(d: Pick<Diseno, "periodo" | "desde" | "hasta">, previst
 
 const esPeriodo = (v: unknown): v is Periodo => PERIODOS.some((p) => p.valor === v);
 
-/** El diseño con el que se empieza en un origen de datos: su primera medida por cliente. */
+/** El diseño con el que se empieza en un origen de datos: su primera medida por cliente o proveedor. */
 export function disenoNuevo(datos: Datos): Diseno {
   return {
-    datos: datos.clave, filas: datos.dimensiones.some((d) => d.clave === "cliente") ? ["cliente"] : [], medidas: [datos.medidas[0].clave], columna: "", fecha: "", periodo: "anio", desde: "", hasta: "",
+    datos: datos.clave, filas: datos.dimensiones.filter((d) => d.clave === "cliente" || d.clave === "proveedor").map((d) => d.clave), medidas: [datos.medidas[0].clave], columna: "", fecha: "", periodo: "anio", desde: "", hasta: "",
     comparar: "Ninguna", filtros: [], condiciones: [], orden: "", ascendente: false, ordenSobre: "Actual", limite: null, participacion: false, abc: false, grafico: true,
   };
 }
@@ -241,7 +241,7 @@ export const condicionEscrita = (c: Condicion, medida: { nombre: string; formato
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FICHAS: Record<string, string> = {
-  cliente: "/clientes", otro_cliente: "/clientes", comercial: "/comerciales", responsable: "/comerciales", zona: "/zonas-reparto", articulo: "/productos", familia: "/familias", familia_principal: "/familias",
+  proveedor: "/proveedores", cliente: "/clientes", otro_cliente: "/clientes", comercial: "/comerciales", responsable: "/comerciales", zona: "/zonas-reparto", articulo: "/productos", familia: "/familias", familia_principal: "/familias",
   transportista: "/transportistas", forma_pago: "/formas-pago", marca: "/marcas", almacen: "/almacenes",
 };
 /** La ficha del maestro de un valor, si la tiene. */

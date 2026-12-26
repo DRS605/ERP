@@ -437,7 +437,7 @@ Para que una empresa del grupo venda a otro precio no hace falta otra ficha: su 
 **Ventas › Análisis › Análisis de ventas** (`/analisis-ventas`) es un informe que se compone: se eligen los datos, las
 dimensiones de las filas (hasta 4, una dentro de otra), las medidas (hasta 12), una dimensión en columnas, el periodo, con
 qué se compara, los filtros, el orden y el límite. La misma pantalla sirve para otras áreas: cada módulo aporta sus datos y
-aparecen solos.
+aparecen solos. **Compras › Análisis › Análisis de compras** (`/analisis-compras`) es la de [compras](compras.md#informes-de-compras-c8).
 
 - **Datos de ventas** (`DatosDeVentas`): facturación (facturas, rectificativas y tickets), albaranes, pedidos, presupuestos
   y devoluciones, línea a línea. Las dimensiones salen de los maestros (cliente, tipo, comercial, zona, provincia, país,
@@ -484,6 +484,8 @@ comparativa interanual) abren ahora esta pantalla; sus rutas de la API se mantie
 | `GET` | `/informes/analisis/{datos}/valores?dimension=&texto=&fecha=&desde=&hasta=` | `informe.leer` | Valores de una dimensión para filtrar (hasta 200). |
 | `POST` | `/informes/analisis/pdf` · `/excel` · `/csv` · `/registros/excel` | `informe.leer` (PDF) · `datos.exportar` | El informe o sus registros en un fichero. |
 | `GET` | `/informes/documentos-pendientes/{presupuestos\|pedidos\|albaranes}` · `/pdf` · `/csv` | `informe.leer` · `datos.exportar` (CSV) | Documentos de venta pendientes. Filtros: `desde`, `hasta`, `cliente`, `comercial`, `zona`, `almacen`, `texto`, `situacion`, `agrupar`; `resumen=true` en el PDF. Ver [ventas](ventas.md). |
+| `GET` | `/informes/compras-pendientes/{pedidos\|albaranes\|devoluciones}` · `/pdf` · `/csv` | `informe.leer` · `datos.exportar` (CSV) | Documentos de compra pendientes. Filtros: `desde`, `hasta`, `proveedor`, `comprador`, `almacen`, `texto`, `situacion`, `agrupar`; `resumen` en el PDF. |
+| `GET` | `/informes/compras-pendientes/cotejo` | `informe.leer` | Saldo de la 4009 frente a los albaranes por facturar. Vacío si la empresa no los contabiliza. |
 | `GET` | `/informes/libro-iva` | permiso `informe.leer` | Libro de IVA del periodo. |
 | `GET` | `/informes/libro-iva/csv` | permiso `datos.exportar` | Exportación CSV. |
 | `GET` | `/informes/igic/csv` | permiso `datos.exportar` | Liquidación del IGIC de un trimestre (420) o del año (425). |

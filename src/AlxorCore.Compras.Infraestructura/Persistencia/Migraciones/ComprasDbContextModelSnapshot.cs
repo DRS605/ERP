@@ -787,6 +787,10 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("proveedor_texto");
 
+                    b.Property<DateTimeOffset?>("ReclamadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reclamado_en");
+
                     b.Property<string>("Referencia")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")

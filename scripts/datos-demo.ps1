@@ -784,6 +784,23 @@ Paso "presupuesto $($oferta.numeroCompleto) a Bar La Plaza: avisa del impuesto d
 # Pedidos de compra: uno que debia haber llegado, repartido entre el almacen y la tienda, con sus portes y sus pales; otro en dolares a un proveedor de
 # Estados Unidos, enviado y cambiado despues, con el flete que factura el transitario; y otro servido en parte, con lo que no va a llegar cerrado.
 # Los portes de la papeleria se anaden solos a sus pedidos, y la descarga con grua esta guardada para elegirla.
+# Antes, las compras de papel y de libros de los dos ultimos anios, ya pagadas: con ellas se ve como han cambiado los precios.
+Write-Host "Compras anteriores"
+$anioCompras = (Get-Date).Year
+$comprasAnteriores = @(
+    @(($anioCompras - 1), 2, 12, $proveedores.papeleria, $papel, 30, 12.9), @(($anioCompras - 1), 5, 21, $proveedores.papeleria, $papel, 40, 13.1), @(($anioCompras - 1), 6, 10, $proveedores.distribuidora, $productos["LIBRO"], 24, 11.8),
+    @(($anioCompras - 1), 10, 3, $proveedores.papeleria, $papel, 45, 13.45), @(($anioCompras - 1), 11, 18, $proveedores.distribuidora, $productos["LIBRO"], 12, 12.1), @($anioCompras, 1, 22, $proveedores.papeleria, $papel, 36, 13.6),
+    @($anioCompras, 4, 8, $proveedores.distribuidora, $productos["LIBRO"], 30, 12.4), @($anioCompras, 6, 17, $proveedores.papeleria, $papel, 50, 13.95), @($anioCompras, 9, 24, $proveedores.distribuidora, $productos["LIBRO"], 18, 12.75)
+) | Where-Object { [datetime]::new($_[0], $_[1], $_[2]) -lt (Get-Date).Date.AddDays(-40) }
+$cuantasAnteriores = 0
+foreach ($c in $comprasAnteriores) {
+    $cuantasAnteriores++
+    $diaCompra = [datetime]::new($c[0], $c[1], $c[2])
+    $compraAnterior = Call POST "/compras/facturas" @{ proveedorId = $c[3]; numeroFacturaProveedor = "$($c[0] % 100)-$(1180 + $cuantasAnteriores * 37)"; fechaFactura = $diaCompra.ToString("yyyy-MM-dd"); fecha = $diaCompra.ToString("yyyy-MM-dd")
+        concepto = "Reposicion de almacen"; lineas = @(, @{ productoId = $c[4]; cantidad = $c[5]; unidad = $(if ($c[4] -eq $papel) { "caja" } else { $null }); precioUnitario = $c[6] }) }
+    $null = Call POST "/pagos" @{ gastoId = $compraAnterior.id; importe = $compraAnterior.total; fecha = $diaCompra.AddDays(30).ToString("yyyy-MM-dd"); metodo = "Transferencia" }
+}
+Paso "$cuantasAnteriores facturas de papel y de libros anteriores, pagadas"
 Write-Host "Pedidos de compra"
 $null = Call POST "/parametros/conceptos-compra" @{ concepto = "Portes"; valor = 18; destino = "Aparte"; cuenta = "624"; enCoste = $true; orden = 10; ambito = "Proveedor"; proveedorDestinoId = $proveedores.papeleria; conceptoEnIdiomas = @{ en = "Shipping" } }
 $null = Call POST "/parametros/conceptos-compra" @{ concepto = "Descarga con grua"; valor = 85; destino = "Aparte"; enCoste = $true; orden = 20; ambito = "AMano" }
@@ -879,7 +896,7 @@ $mojadas = Devolver $entregasCompra[0] 0 3 6 "Deteriorada" @{ autorizacion = "RM
 $porAbonar = (Call GET "/compras/devoluciones/$($mojadas.id)/abono").lineas[0]
 $abonoMojadas = Call POST "/compras/facturas" @{ numeroFacturaProveedor = "R-37/26"; fechaFactura = $hoyCompras.AddDays(-4).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-3).ToString("yyyy-MM-dd")
     concepto = "Abono del papel devuelto"; rectifica = @{ metodo = "Diferencias"; causa = "DevolucionMercancia"; facturas = @(, @{ facturaId = $porAbonar.facturaId }) }
-    lineas = @(, @{ rectificaLineaId = $porAbonar.lineaFacturaId; lineaDevolucionId = $porAbonar.lineaDevolucionId; cantidad = -$porAbonar.cantidad }) }
+    lineas = @(, @{ rectificaLineaId = $porAbonar.lineaFacturaId; lineaDevolucionId = $porAbonar.lineaDevolucionId; cantidad = -$porAbonar.cantidad; precioUnitario = $porAbonar.precioUnitario; descuento = $porAbonar.descuento; descuento2 = $porAbonar.descuento2 }) }
 $atascan = Devolver $entregasCompra[1] 0 2 2 "Calidad" @{ autorizacion = "RMA-2231"; explicacion = "Se atasca en la impresora" }
 $zumosDevueltos = Devolver $juntos 0 12 0 "Caducada"
 $librosMal = Devolver $juntos 1 2 0 "Defectuosa" @{ compensacion = "Reposicion"; autorizacion = "DEV-118"; explicacion = "Encuadernacion suelta" }

@@ -73,7 +73,7 @@ import { Aprobaciones } from "./pages/Aprobaciones";
 import { ReglasAprobacion } from "./pages/ReglasAprobacion";
 import { Inmovilizado } from "./pages/Inmovilizado";
 import { Analisis } from "./pages/Analisis";
-import { AnalisisVentas } from "./pages/AnalisisVentas";
+import { AnalisisCompras, AnalisisVentas } from "./pages/AnalisisVentas";
 import { ObjetivosVenta } from "./pages/ObjetivosVenta";
 import { Empresa } from "./pages/Empresa";
 import { Parametros } from "./pages/Parametros";
@@ -100,6 +100,7 @@ import { CodigosBarras } from "./pages/CodigosBarras";
 import { Margenes } from "./pages/Margenes";
 import { CargosAcreedor } from "./pages/CargosAcreedor";
 import { DocumentosPendientes } from "./pages/DocumentosPendientes";
+import { PendientesCompra } from "./pages/PendientesCompra";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 import { DocumentosAlmacen } from "./pages/DocumentosAlmacen";
@@ -192,7 +193,9 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/margenes", element: <Margenes /> },
   { path: "/cargos-acreedor", element: <CargosAcreedor /> },
   { path: "/documentos-pendientes", element: <DocumentosPendientes /> },
-  { path: "/analisis-ventas", element: <AnalisisVentas /> },
+  { path: "/pendientes-compra", element: <PendientesCompra /> },
+  { path: "/analisis-ventas", element: <AnalisisVentas key="ventas" /> },
+  { path: "/analisis-compras", element: <AnalisisCompras key="compras" /> },
   { path: "/impuesto-plastico", element: <ImpuestoPlastico /> },
   { path: "/iva-impagados", element: <IvaImpagados /> },
   { path: "/solicitudes-compra/:id?", element: <SolicitudesCompra /> },

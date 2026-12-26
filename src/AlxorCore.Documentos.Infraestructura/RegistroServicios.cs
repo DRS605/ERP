@@ -76,6 +76,7 @@ public static class RegistroServicios
         servicios.AddScoped<GenerarPdfPeticionOferta>();
         servicios.AddScoped<EnviarPeticionOfertaPorEmail>();
         servicios.AddScoped<EnviarPedidoCompraPorEmail>();
+        servicios.AddScoped<ReclamarPedidoCompraPorEmail>();
         servicios.AddScoped<GenerarPdfReclamacion>();
         servicios.AddScoped<EnviarReclamacionPorEmail>();
         servicios.AddScoped<GenerarPdfInforme>();

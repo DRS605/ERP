@@ -56,7 +56,7 @@ describe("utilidades", () => {
 
   it("escribe porcentajes, unidades y vigencias", () => {
     expect([porcentaje(4.46), porcentaje(-3), porcentaje(0)]).toEqual(["+4,5 %", "−3 %", "0 %"]);
-    expect([porUnidad(1, "kg"), porUnidad(1000, "caja")]).toEqual(["kg", "1000 cajas"]);
+    expect([porUnidad(1, "kg"), porUnidad(1000, "caja")]).toEqual(["kg", "1.000 cajas"]);
     expect([vigencia("2026-03-01", null), vigencia("2026-03-01", "2026-03-31"), vigencia(null, null)]).toEqual(["Desde el 01/03/2026", "Desde el 01/03/2026 hasta el 31/03/2026", ""]);
   });
 });
@@ -65,7 +65,7 @@ describe("lista", () => {
   it("enseña tramos, descuentos, lo que ha cambiado y quién lo da más barato", async () => {
     await abrir();
     const t = texto(screen.getByText("Tornillo").closest("tr")!);
-    ["Menos de 5 cajas", "5 cajas o más", "22,00 €", "−40+5 %", "12,54 €", "por 1000 ud", "+4,5 %", "+12 % que Almacenes SA", "Tarifa del proveedor", "13,00 € el 01/01/2027", "02/10/2026"].forEach((x) => expect(t).toContain(x));
+    ["Menos de 5 cajas", "5 cajas o más", "22,00 €", "−40+5 %", "12,54 €", "por 1.000 ud", "+4,5 %", "+12 % que Almacenes SA", "Tarifa del proveedor", "13,00 € el 01/01/2027", "02/10/2026"].forEach((x) => expect(t).toContain(x));
     expect(texto(screen.getByText("Tuerca").closest("tr")!)).toContain("Sin precio");
     fireEvent.click(screen.getByRole("button", { name: "Abrir los proveedores de Tornillo" }));
     expect(screen.getByTestId("ruta").textContent).toBe("/productos/a1?pestana=proveedores");

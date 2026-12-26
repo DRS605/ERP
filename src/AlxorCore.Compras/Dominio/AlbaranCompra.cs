@@ -660,6 +660,10 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
         return Moneda.AEuros(linea.ImporteDe(ya + cantidad)) - Moneda.AEuros(linea.ImporteDe(ya));
     }
 
+    /// <summary>En euros: lo que se contabiliza al recibirlo y aún no ha regularizado ninguna factura. Sin los conceptos adicionales que van aparte, que se contabilizan con ella.</summary>
+    public decimal ReconocidoSinFactura => Estado == EstadoAlbaranCompra.Anulado ? 0m
+        : Redondeo.Dos(_lineas.Sum(l => Math.Max(0m, Reconocido(l, l.Cantidad - NoSeEspera(l) - l.CantidadFacturada))));
+
     /// <summary>
     /// Sus conceptos adicionales que van aparte y le tocan a una factura con esas líneas: los que dependen de la mercancía, calculados sobre ella; los de importe fijo, una sola
     /// vez. Los de sus pedidos son de ellos.

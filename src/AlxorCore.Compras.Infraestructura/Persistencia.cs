@@ -87,6 +87,7 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
         builder.Property(p => p.EnviadoEn).HasColumnName("enviado_en");
         builder.Property(p => p.EnviadoA).HasColumnName("enviado_a").HasMaxLength(PedidoCompra.LongitudMaximaDestinatarios);
         builder.Property(p => p.EnviadoPor).HasColumnName("enviado_por").HasMaxLength(20).HasConversion<string>();
+        builder.Property(p => p.ReclamadoEn).HasColumnName("reclamado_en");
         builder.Property(p => p.ModificadoEn).HasColumnName("modificado_en");
 
         builder.OwnsMany(p => p.Lineas, l =>
@@ -159,8 +160,8 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         await _contexto.Pedidos.Where(p => p.EmpresaId == empresaId && (p.Lineas.Any(l => lineaIds.Contains(l.Id)) || p.Conceptos.Any(c => conceptoIds.Contains(c.Id)))).OrderBy(p => p.Fecha).ThenBy(p => p.Numero)
             .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<PedidoCompra>> PorRecibirAsync(Guid empresaId, Guid proveedorId, CancellationToken ct = default) =>
-        await DeRecibir(_contexto.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.ProveedorId == proveedorId))
+    public async Task<IReadOnlyList<PedidoCompra>> PorRecibirAsync(Guid empresaId, Guid? proveedorId, CancellationToken ct = default) =>
+        await DeRecibir(_contexto.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && (proveedorId == null || p.ProveedorId == proveedorId)))
             .OrderBy(p => p.Fecha).ThenBy(p => p.Numero).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyDictionary<Guid, string>> NumerosAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>

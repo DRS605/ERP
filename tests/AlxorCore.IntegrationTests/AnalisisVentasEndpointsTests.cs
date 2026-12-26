@@ -5,6 +5,7 @@ using System.Text.Json;
 using FluentAssertions;
 using UglyToad.PdfPig;
 using Xunit;
+using static AlxorCore.IntegrationTests.AnalisisDePrueba;
 
 namespace AlxorCore.IntegrationTests;
 
@@ -14,46 +15,6 @@ public sealed class AnalisisVentasEndpointsTests : IClassFixture<FabricaApiPrueb
     private readonly FabricaApiPruebas _fabrica;
 
     public AnalisisVentasEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
-
-    private static readonly DateOnly Enero = new(Ayudas.Hoy.Year, 1, 1);
-    private static readonly DateOnly Diciembre = new(Ayudas.Hoy.Year, 12, 31);
-
-    private static async Task<JsonElement> JsonAsync(HttpResponseMessage r)
-    {
-        r.IsSuccessStatusCode.Should().BeTrue("{0} {1}", r.RequestMessage!.RequestUri, await r.Content.ReadAsStringAsync());
-        return await r.Content.ReadFromJsonAsync<JsonElement>();
-    }
-
-    private static async Task<JsonElement> CrearAsync(HttpClient c, string ruta, object datos) => await JsonAsync(await c.PostAsJsonAsync(ruta, datos));
-
-    private static async Task<JsonElement> LeerAsync(HttpClient c, string ruta) => await JsonAsync(await c.GetAsync(ruta));
-
-    private static Guid Id(JsonElement e) => e.GetProperty("id").GetGuid();
-
-    private static decimal? N(JsonElement e) => e.ValueKind == JsonValueKind.Null ? null : e.GetDecimal();
-
-    private static string? T(JsonElement e, string nombre) => e.GetProperty(nombre).GetString();
-
-    private static JsonElement[] L(JsonElement e, string nombre) => e.GetProperty(nombre).EnumerateArray().ToArray();
-
-    /// <summary>Una fila del resultado: su nivel, su nombre y sus medidas.</summary>
-    private sealed record Fila(int Nivel, string Nombre, string? Codigo, decimal?[] Medidas, decimal?[] Anteriores);
-
-    private static List<Fila> Filas(JsonElement resultado) => L(resultado, "filas").Select(f => new Fila(
-        f.GetProperty("nivel").GetInt32(), T(f.GetProperty("valor"), "nombre")!, T(f.GetProperty("valor"), "codigo"), L(f, "medidas").Select(N).ToArray(),
-        f.GetProperty("anteriores").ValueKind == JsonValueKind.Null ? [] : L(f, "anteriores").Select(N).ToArray())).ToList();
-
-    private static async Task<List<Fila>> ConsultarAsync(HttpClient c, object consulta) => Filas(await CrearAsync(c, "/informes/analisis/consulta", consulta));
-
-    private static object Consulta(string datos, string[] filas, string[] medidas, object[]? filtros = null, string? comparar = null) =>
-        new { Datos = datos, Filas = filas, Medidas = medidas, Desde = Enero, Hasta = Diciembre, Filtros = filtros, Comparar = comparar ?? "Ninguna" };
-
-    private static async Task<string> RechazoAsync(HttpClient c, string ruta, object datos)
-    {
-        var r = await c.PostAsJsonAsync(ruta, datos);
-        r.StatusCode.Should().Be(HttpStatusCode.BadRequest, await r.Content.ReadAsStringAsync());
-        return T(await r.Content.ReadFromJsonAsync<JsonElement>(), "codigo")!;
-    }
 
     private sealed record Datos(Guid Bar, Guid Lisboa, Guid Naranja, Guid Comercial);
 
@@ -179,36 +140,7 @@ public sealed class AnalisisVentasEndpointsTests : IClassFixture<FabricaApiPrueb
         await CrearAsync(c, "/presupuestos", new { ClienteId = d.Bar, Validez = Ayudas.Hoy.AddDays(20), Lineas = new[] { Linea(d.Naranja, 10m) } });
         await JsonAsync(await c.PostAsync($"/pedidos-venta/{Id(await CrearAsync(c, "/pedidos-venta", new { ClienteId = d.Bar, FechaEntrega = Ayudas.Hoy, Lineas = new[] { Linea(d.Naranja, 10m) } }))}/confirmar", null));
 
-        var catalogo = await LeerAsync(c, "/informes/analisis/catalogo?area=ventas");
-        L(catalogo, "informes").Should().HaveCountGreaterThan(30);
-        foreach (var datos in L(catalogo, "datos"))
-        {
-            var clave = T(datos, "clave")!;
-            var medidas = L(datos, "medidas").Select(m => T(m, "clave")!).ToList();
-            foreach (var fecha in L(datos, "fechas"))
-            {
-                foreach (var tanda in medidas.Chunk(12))
-                {
-                    await CrearAsync(c, "/informes/analisis/consulta", new { Datos = clave, Filas = new[] { "mes" }, Medidas = tanda, Columna = "cliente", Fecha = T(fecha, "clave"), Desde = Enero, Hasta = Diciembre, Comparar = "PeriodoAnterior" });
-                }
-            }
-
-            foreach (var dimension in L(datos, "dimensiones").Select(x => T(x, "clave")!))
-            {
-                var medida = medidas[0];
-                var filas = await ConsultarAsync(c, new { Datos = clave, Filas = new[] { dimension }, Medidas = new[] { medida }, Condiciones = new[] { new { Medida = medida, Operador = "MayorQue", Valor = -1m } }, Participacion = true });
-                var valores = (await LeerAsync(c, $"/informes/analisis/{clave}/valores?dimension={dimension}")).EnumerateArray().Select(v => v.GetProperty("valor")).ToList();
-                valores.Select(v => T(v, "nombre")).Should().BeEquivalentTo(filas.Skip(1).Select(f => f.Nombre), "{0} de {1}", dimension, clave);
-
-                // Filtrando por cada valor sale lo suyo, y se ven sus registros.
-                foreach (var valor in valores)
-                {
-                    var filtro = new { Dimension = dimension, Valores = new[] { T(valor, "clave") ?? "" } };
-                    var registros = await CrearAsync(c, "/informes/analisis/registros", new { Datos = clave, Filas = new[] { dimension }, Medidas = new[] { medida }, Filtros = new[] { filtro } });
-                    L(registros, "filas").Should().NotBeEmpty("{0} de {1}", dimension, clave);
-                }
-            }
-        }
+        await ComprobarTodoAsync(c, "ventas", "cliente");
     }
 
     [Fact]

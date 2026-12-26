@@ -224,6 +224,9 @@ public sealed class SeguimientoPedidos
     public Task<Resultado<PedidoDto>> EnviadoPorCorreoAsync(Guid empresaId, Guid id, string destinatarios, DateTimeOffset cuando, CancellationToken ct = default) =>
         CambiarAsync(empresaId, id, p => p.MarcarEnviado(ViaEnvioPedido.Email, destinatarios, cuando), ct);
 
+    /// <summary>Anota que se le ha reclamado lo que falta por entregar.</summary>
+    public Task<Resultado<PedidoDto>> ReclamadoAsync(Guid empresaId, Guid id, CancellationToken ct = default) => CambiarAsync(empresaId, id, p => p.Reclamar(_reloj.AhoraUtc), ct);
+
     public Task<Resultado<PedidoDto>> DesmarcarEnviadoAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
         CambiarAsync(empresaId, id, p =>
         {

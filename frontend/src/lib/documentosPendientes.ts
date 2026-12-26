@@ -5,7 +5,7 @@ export type ClasePendiente = "presupuestos" | "pedidos" | "albaranes";
 export type SituacionPresupuesto = "SinEnviar" | "Enviado" | "ProximoACaducar" | "Caducado" | "AceptadoEnParte";
 export type SituacionPedido = "ConRetraso" | "Servible" | "ConFalta";
 export type SituacionAlbaran = "SinPrecio" | "PorFacturar" | "FueraDePlazo";
-export type Agrupacion = "Ninguna" | "Cliente" | "Comercial" | "Zona" | "Situacion" | "Mes" | "Entrega" | "Semana" | "Articulo" | "Familia" | "Almacen" | "Pedido";
+export type Agrupacion = "Ninguna" | "Cliente" | "Comercial" | "Zona" | "Situacion" | "Mes" | "Entrega" | "Semana" | "Articulo" | "Familia" | "Almacen" | "Pedido" | "Proveedor" | "Comprador" | "Causa";
 
 export interface PresupuestoPendiente {
   id: string; numero: string; fecha: string; validez: string; clienteId: string | null; cliente: string; facturarA: string | null; referencia: string | null; comercial: string | null; zona: string | null;

@@ -112,26 +112,36 @@ const liquidacionIgic = (d: Resp): Row[] => {
     { concepto: "Resultado", importe: m.resultado }] : [];
 };
 
-/** Los de ventas se ven en su pantalla, donde se cambian el periodo, las filas y las medidas. */
-const ANALISIS: { ruta: string; etiqueta: string }[] = [
-  { ruta: "/analisis-ventas", etiqueta: "Análisis de ventas" },
-  { ruta: "/analisis-ventas?informe=ventas-cliente", etiqueta: "Ventas por cliente" },
-  { ruta: "/analisis-ventas?informe=ventas-articulo", etiqueta: "Ventas por artículo" },
-  { ruta: "/analisis-ventas?informe=ventas-comercial", etiqueta: "Ventas por comercial" },
-  { ruta: "/analisis-ventas?informe=margen-articulo", etiqueta: "Rentabilidad por artículo" },
-  { ruta: "/analisis-ventas?informe=evolucion-mensual", etiqueta: "Evolución mensual de ventas" },
-  { ruta: "/analisis-ventas?informe=abc-clientes", etiqueta: "Análisis ABC de clientes" },
-  { ruta: "/analisis-ventas?informe=abc-articulos", etiqueta: "Análisis ABC de artículos" },
-];
+/** Los de ventas y compras se ven en su pantalla, donde se cambian el periodo, las filas y las medidas. */
+const ANALISIS: Record<string, { ruta: string; etiqueta: string }[]> = {
+  Comercial: [
+    { ruta: "/analisis-ventas", etiqueta: "Análisis de ventas" },
+    { ruta: "/analisis-ventas?informe=ventas-cliente", etiqueta: "Ventas por cliente" },
+    { ruta: "/analisis-ventas?informe=ventas-articulo", etiqueta: "Ventas por artículo" },
+    { ruta: "/analisis-ventas?informe=ventas-comercial", etiqueta: "Ventas por comercial" },
+    { ruta: "/analisis-ventas?informe=margen-articulo", etiqueta: "Rentabilidad por artículo" },
+    { ruta: "/analisis-ventas?informe=evolucion-mensual", etiqueta: "Evolución mensual de ventas" },
+    { ruta: "/analisis-ventas?informe=abc-clientes", etiqueta: "Análisis ABC de clientes" },
+    { ruta: "/analisis-ventas?informe=abc-articulos", etiqueta: "Análisis ABC de artículos" },
+  ],
+  Compras: [
+    { ruta: "/analisis-compras", etiqueta: "Análisis de compras" },
+    { ruta: "/analisis-compras?informe=compras-proveedor", etiqueta: "Compras por proveedor" },
+    { ruta: "/analisis-compras?informe=compras-articulo", etiqueta: "Compras por artículo" },
+    { ruta: "/analisis-compras?informe=compras-familia", etiqueta: "Compras por familia" },
+    { ruta: "/analisis-compras?informe=compras-evolucion", etiqueta: "Evolución mensual de compras" },
+    { ruta: "/analisis-compras?informe=precio-articulo", etiqueta: "Precios de compra por artículo y proveedor" },
+    { ruta: "/analisis-compras?informe=cumplimiento-proveedor", etiqueta: "Cumplimiento de los proveedores" },
+    { ruta: "/analisis-compras?informe=devoluciones-compra-causa", etiqueta: "Devoluciones a proveedores por causa" },
+    { ruta: "/pendientes-compra", etiqueta: "Documentos de compra pendientes" },
+  ],
+};
 
 const CATALOGO: DefInforme[] = [
   { clave: "comisiones", etiqueta: "Comisiones de comerciales", categoria: "Comercial", ruta: "/informes/comisiones", filtro: "rango",
     columnas: [col("codigo", "Código"), col("comercial", "Comercial"), col("tipo", "Clase"), col("responsable", "Depende de"), col("comisionPorcentaje", "% general", "porcentaje"),
       col("numFacturas", "Facturas", "numero"), col("baseFacturada", "Base facturada", "moneda"), col("porcentajeMedio", "% medio", "porcentaje"), col("comision", "Comisión", "moneda")],
     extraer: (d) => lista(d, "comerciales") },
-  { clave: "compras-proveedor", etiqueta: "Compras por proveedor", categoria: "Compras", ruta: "/informes/compras-proveedor", filtro: "rango",
-    columnas: [col("proveedor", "Proveedor"), col("numGastos", "Gastos", "numero"), col("base", "Base", "moneda"), col("total", "Total", "moneda")],
-    extraer: (d) => lista(d, "proveedores") },
   { clave: "beneficio", etiqueta: "Beneficio del periodo", categoria: "Resultados", ruta: "/informes/beneficio", filtro: "rango",
     columnas: [col("descripcion", "Artículo"), col("cantidad", "Cantidad", "numero"), col("ingresos", "Ingresos", "moneda"), col("coste", "Coste", "moneda"), col("margen", "Margen", "moneda")],
     extraer: (d) => lista(d, "porProducto") },
@@ -303,9 +313,9 @@ export function Informes() {
   const { impuestos } = useImpuestos();
   const conIgic = impuestos.some((i) => esIgic(i.codigo));
   const visibles = useMemo(() => CATALOGO.filter((d) => !d.igic || conIgic || d.clave === claveSel), [conIgic, claveSel]);
-  const categorias = [...new Set(visibles.map((d) => d.categoria))];
+  const categorias = [...new Set([...(ir ? Object.keys(ANALISIS) : []), ...visibles.map((d) => d.categoria)])];
 
-  const analisisDe = (categoria: string) => (ir && categoria === "Comercial" ? ANALISIS : []);
+  const analisisDe = (categoria: string) => (ir ? ANALISIS[categoria] ?? [] : []);
   const def = useMemo(() => CATALOGO.find((d) => d.clave === claveSel)!, [claveSel]);
 
   useEffect(() => {

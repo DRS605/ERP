@@ -65,6 +65,7 @@ public static class RegistroServicios
         servicios.AddScoped<ConsultarCargosAcreedor>();
         servicios.AddScoped<AlxorCore.Gastos.Aplicacion.IConceptosDeAcreedor>(sp => sp.GetRequiredService<ConsultarCargosAcreedor>());
         servicios.AddScoped<ConsultarDocumentosPendientes>();
+        servicios.AddScoped<ConsultarComprasPendientes>();
         servicios.AddScoped<PrepararEtiquetasArticulos>();
         servicios.AddScoped<ConsultarCodigosBarras>();
         servicios.AddScoped<PrepararCatalogo>();

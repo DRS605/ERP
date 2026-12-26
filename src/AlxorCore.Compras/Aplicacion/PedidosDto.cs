@@ -145,6 +145,9 @@ public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero
 
     public string? EnviadoA { get; init; }
 
+    /// <summary>Cuándo se le reclamó por última vez lo pendiente de entregar.</summary>
+    public DateTimeOffset? ReclamadoEn { get; init; }
+
     /// <summary>Ha cambiado desde que se le mandó.</summary>
     public bool CambiadoTrasEnviar { get; init; }
 
@@ -192,6 +195,7 @@ public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero
             EnviadoEn = p.EnviadoEn,
             EnviadoPor = p.EnviadoPor,
             EnviadoA = p.EnviadoA,
+            ReclamadoEn = p.ReclamadoEn,
             CambiadoTrasEnviar = p.CambiadoTrasEnviar,
             CreadoEn = p.CreadoEn,
         };

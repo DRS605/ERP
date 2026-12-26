@@ -20,10 +20,12 @@ interface Props {
   onEnviado?: () => void;
   /** Lo que se puede hacer en lugar de mandarlo. */
   otra?: { texto: string; titulo: string; onHacer: () => Promise<void> };
+  /** Otro correo sobre el mismo documento: la reclamación de una entrega. */
+  accion?: { ruta: string; titulo: string; boton: string };
 }
 
 /** Manda un documento al cliente o al proveedor con su PDF: a los emails de su ficha que se elijan y a otros que se escriban. */
-export function EnviarDocumento({ que, ruta, idioma, de = "del cliente", onCerrar, onEnviado, otra }: Props) {
+export function EnviarDocumento({ que, ruta, idioma, de = "del cliente", onCerrar, onEnviado, otra, accion }: Props) {
   const toast = useToast();
   const [conocidos, setConocidos] = useState<Destinatario[] | null>(null);
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
@@ -39,14 +41,14 @@ export function EnviarDocumento({ que, ruta, idioma, de = "del cliente", onCerra
     if (emails.length === 0) throw new Error("Indica el email de destino.");
     const malo = emails.find((e) => !/^\S+@\S+\.\S+$/.test(e));
     if (malo) throw new Error(`«${malo}» no es un email.`);
-    await api.post(`${ruta}/enviar`, { email: emails.join(",") });
+    await api.post(`${ruta}/${accion?.ruta ?? "enviar"}`, { email: emails.join(",") });
     toast(`Enviado a ${emails.join(", ")}.`, "ok");
     onEnviado?.();
     onCerrar();
   }
 
   return (
-    <Modal titulo={`Enviar ${que}`} textoGuardar="Enviar" onCerrar={onCerrar} onGuardar={enviar}>
+    <Modal titulo={accion?.titulo ?? `Enviar ${que}`} textoGuardar={accion?.boton ?? "Enviar"} onCerrar={onCerrar} onGuardar={enviar}>
       {conocidos === null && <p className="muted">Cargando…</p>}
       {conocidos?.map((d) => (
         <label key={d.email} className="casilla">
@@ -56,7 +58,7 @@ export function EnviarDocumento({ que, ruta, idioma, de = "del cliente", onCerra
       ))}
       {conocidos && (
         <div className="rejilla">
-          <Campo etiqueta={conocidos.length > 0 ? "Y a otros" : "Para"} id="ed_otros" ancho={6}><input id="ed_otros" value={otros} onChange={(e) => setOtros(e.target.value)} autoFocus={conocidos.length === 0} /></Campo>
+          <Campo etiqueta={conocidos.length > 0 ? "Otros destinatarios" : "Para"} id="ed_otros" ancho={6}><input id="ed_otros" value={otros} onChange={(e) => setOtros(e.target.value)} autoFocus={conocidos.length === 0} /></Campo>
         </div>
       )}
       {nombreDeIdioma(idioma) && <p className="nota-campo" role="note">El documento y el correo van en {nombreDeIdioma(idioma).toLowerCase()}, el idioma {de}.</p>}

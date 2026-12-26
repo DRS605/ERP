@@ -78,7 +78,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   const puede = sesion.tienePermiso("compra.gestionar");
   const edita = puede && !!p.puedeCambiarse;
   const [form, setForm] = useState<FormularioPedidoCompra>(() => formularioDeCompra(p));
-  const [dialogo, setDialogo] = useState<"cancelar" | "cerrar" | "enviar" | "enviado" | "recibir" | null>(null);
+  const [dialogo, setDialogo] = useState<"cancelar" | "cerrar" | "enviar" | "enviado" | "recibir" | "reclamar" | null>(null);
   const [etiquetar, setEtiquetar] = useState<EtiquetaPedida[]>([]);
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const maestros = useMaestrosCompra(puede);
@@ -114,7 +114,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
     return g;
   }
   /** Lo que se ha escrito se guarda antes de seguir. */
-  const conLoEscrito = (cual: "recibir" | "enviar" | "cerrar") => async () => {
+  const conLoEscrito = (cual: "recibir" | "enviar" | "cerrar" | "reclamar") => async () => {
     if (cambiado) await guardar();
     setDialogo(cual);
   };
@@ -155,7 +155,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
     [p.solicitudes && p.solicitudes.length > 1 ? "Solicitudes de compra" : "Solicitud de compra", !!p.solicitudes?.length && <DocumentosEnlazados documentos={p.solicitudes.map((s) => ({ id: s.id, numero: s.numeroCompleto }))} base="/solicitudes-compra" />],
     ["Petición de oferta", !!p.peticionesOferta?.length && <DocumentosEnlazados documentos={p.peticionesOferta.map((s) => ({ id: s.id, numero: s.numeroCompleto }))} base="/peticiones-oferta" />],
     ["Idioma", nombreDeIdioma(p.idioma).toLowerCase()], ["Enviado", p.enviadoEn && <>{fechaHora(p.enviadoEn)}{p.cambiadoTrasEnviar && <> <span className="pill warn">Modificado tras el envío</span></>}{puede && enCurso && <> <button type="button" className="enlace" onClick={avisando(sinEnviar)}>Anular envío</button></>}</>],
-    ["Medio de envío", p.enviadoEn && [nombreViaEnvio(p.enviadoPor), p.enviadoA].filter(Boolean).join(" · ")],
+    ["Medio de envío", p.enviadoEn && [nombreViaEnvio(p.enviadoPor), p.enviadoA].filter(Boolean).join(" · ")], ["Entrega reclamada", p.reclamadoEn && fechaHora(p.reclamadoEn)],
   ];
 
   const principal = !puede ? undefined
@@ -175,6 +175,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
             {puede && ir && falta && p.proveedorId && <button type="button" className="btn small terciario" onClick={avisando(albaranar)}>Nuevo albarán</button>}
             {puede && ir && <button type="button" className="btn small terciario" onClick={() => ir(`/pedidos-compra/nuevo?copia=${p.id}`)}>Repetir</button>}
             {puede && enCurso && <button type="button" className="btn small terciario" onClick={avisando(conLoEscrito("enviar"))}>Enviar</button>}
+            {puede && falta && p.enviadoEn && <button type="button" className="btn small terciario" onClick={avisando(conLoEscrito("reclamar"))}>Reclamar entrega</button>}
             {nombreDeIdioma(p.idioma) && <button type="button" className="btn small terciario" onClick={avisando(() => imprimir(EN_ESPANOL))}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
             <OtrosDisenos tipo="PedidoCompra" onElegir={(diseno) => avisando(() => imprimir(`?diseno=${diseno}`))()} />
@@ -235,6 +236,10 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
         </Confirmacion>
       )}
       {dialogo === "cerrar" && <CerrarPendienteCompra pedido={p} onCerrar={() => setDialogo(null)} onHecho={(r) => { onCambio(r); setDialogo(null); toast("Pendiente cerrado.", "ok"); }} />}
+      {dialogo === "reclamar" && (
+        <EnviarDocumento que={`el pedido ${p.numeroCompleto}`} ruta={`/compras/pedidos/${p.id}`} idioma={p.idioma} de="del proveedor" onCerrar={() => setDialogo(null)} onEnviado={() => onCambio()}
+          accion={{ ruta: "reclamar", titulo: `Reclamar entrega del pedido ${p.numeroCompleto}`, boton: "Reclamar" }} />
+      )}
       {dialogo === "enviar" && <EnviarDocumento que={`el pedido ${p.numeroCompleto}`} ruta={`/compras/pedidos/${p.id}`} idioma={p.idioma} de="del proveedor" onCerrar={() => setDialogo(null)} onEnviado={() => onCambio()}
         otra={{ texto: "Registrar envío por otro medio", titulo: "Sin envío de correo", onHacer: async () => setDialogo("enviado") }} />}
       {dialogo === "enviado" && <PedidoCompraEnviado pedido={p} onCerrar={() => setDialogo(null)} onHecho={(r) => { onCambio(r); setDialogo(null); toast("Envío registrado.", "ok"); }} />}

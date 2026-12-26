@@ -99,7 +99,7 @@ export const AREAS: Area[] = [
       },
       { titulo: "Maestros", entradas: [e("/proveedores", "Proveedores"), e("/acreedores", "Acreedores"), e("/agricultores", "Agricultores"), e("/conceptos-compra", "Conceptos adicionales")] },
       { titulo: "Planificación", entradas: [e("/reposicion", "Reposición")] },
-      { titulo: "Análisis", entradas: [e("/precios-compra", "Precios de compra"), e("/listado-terceros?clase=Proveedores", "Listado de proveedores"), e("/cargos-acreedor", "Conceptos por acreedor")] },
+      { titulo: "Análisis", entradas: [e("/pendientes-compra", "Documentos pendientes"), e("/analisis-compras", "Análisis de compras"), e("/precios-compra", "Precios de compra"), e("/listado-terceros?clase=Proveedores", "Listado de proveedores"), e("/cargos-acreedor", "Conceptos por acreedor")] },
     ],
   },
   {

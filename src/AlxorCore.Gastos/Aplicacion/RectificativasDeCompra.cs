@@ -99,7 +99,7 @@ public sealed class RectificacionDeFacturaCompra
             return Fallo(noVale);
         }
 
-        var completo = ConLoDeLaRectificada(comando, registradas);
+        var completo = ConLoDeLaRectificada(comando, registradas, pedida.Metodo);
         if (completo.EsFallo)
         {
             return Fallo(completo.Error);
@@ -162,7 +162,7 @@ public sealed class RectificacionDeFacturaCompra
         string Nombre(RectificativaDeFactura r) => registradas.Find(x => x.Id == r.RectificadaId) is { } g ? g.NumeroFacturaProveedor ?? g.NumeroCompleto : r.Numero;
     }
 
-    private static Resultado<RegistrarGastoComando> ConLoDeLaRectificada(RegistrarGastoComando comando, List<Gasto> registradas)
+    private static Resultado<RegistrarGastoComando> ConLoDeLaRectificada(RegistrarGastoComando comando, List<Gasto> registradas, MetodoRectificacionCompra metodo)
     {
         if (registradas.Count == 0)
         {
@@ -186,6 +186,11 @@ public sealed class RectificacionDeFacturaCompra
             }
 
             var suya = original.Linea;
+            if (metodo == MetodoRectificacionCompra.Diferencias && l is { PrecioUnitario: 0m, Importe: null } && l.Cantidad != 0m && suya.PrecioUnitario != 0m)
+            {
+                return Resultado.Fallo<RegistrarGastoComando>(Error.Validacion("gasto.linea_rectificada_sin_precio", $"Falta el precio de «{suya.Descripcion}»: sin él, la línea no rectifica ningún importe."));
+            }
+
             var mismo = string.IsNullOrWhiteSpace(l.CodigoIva) || string.Equals(l.CodigoIva.Trim(), suya.CodigoIva, StringComparison.OrdinalIgnoreCase);
             lineas.Add(l with
             {

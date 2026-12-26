@@ -40,6 +40,15 @@ public enum AgrupacionPendientes
 
     /// <summary>Solo pedidos.</summary>
     Pedido = 11,
+
+    /// <summary>Solo documentos de compra.</summary>
+    Proveedor = 12,
+
+    /// <summary>Solo pedidos de compra.</summary>
+    Comprador = 13,
+
+    /// <summary>Solo devoluciones a proveedor.</summary>
+    Causa = 14,
 }
 
 public enum SituacionPresupuestoPendiente
@@ -156,7 +165,7 @@ public sealed class ConsultarDocumentosPendientes
     public async Task<Resultado<InformePendientes<PresupuestoPendiente>>> PresupuestosAsync(Guid empresaId, Guid grupoId, FiltroPendientes filtro, SituacionPresupuestoPendiente? situacion, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
-        if (Comprobar(filtro, AgrupacionPendientes.Situacion, [AgrupacionPendientes.Cliente, AgrupacionPendientes.Comercial, AgrupacionPendientes.Zona, AgrupacionPendientes.Mes]) is { } mal)
+        if (ComposicionPendientes.Comprobar(filtro.Desde, filtro.Hasta, filtro.Agrupar, AgrupacionPendientes.Situacion, AgrupacionPendientes.Cliente, AgrupacionPendientes.Comercial, AgrupacionPendientes.Zona, AgrupacionPendientes.Mes) is { } mal)
         {
             return Resultado.Fallo<InformePendientes<PresupuestoPendiente>>(mal);
         }
@@ -168,14 +177,14 @@ public sealed class ConsultarDocumentosPendientes
         var zonas = await ZonasDeClientesAsync(grupoId, ct).ConfigureAwait(false);
         var lineas = abiertos.Presupuestos.Concat(aMedias.Presupuestos).Select(p => De(p, hoy, _reloj.Zona, zonas)).Where(p => filtro.ZonaId is null || zonas.Tiene(p.ClienteId, filtro.ZonaId))
             .OrderBy(p => p.Validez).ThenBy(p => p.Numero, StringComparer.Ordinal).ToList();
-        return Resultado.Ok(Componer(hoy, lineas, filtro.Agrupar ?? AgrupacionPendientes.Situacion, situacion, Esta, p => p.Id, p => p.Importe, Grupo, abiertos.HayMas || aMedias.HayMas));
+        return Resultado.Ok(ComposicionPendientes.Componer(hoy, lineas, filtro.Agrupar ?? AgrupacionPendientes.Situacion, situacion, Esta, p => p.Id, p => p.Importe, Grupo, abiertos.HayMas || aMedias.HayMas));
     }
 
     public async Task<Resultado<InformePendientes<PedidoPendiente>>> PedidosAsync(Guid empresaId, Guid grupoId, FiltroPendientes filtro, SituacionPedidoPendiente? situacion, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
-        if (Comprobar(filtro, AgrupacionPendientes.Cliente, [AgrupacionPendientes.Comercial, AgrupacionPendientes.Zona, AgrupacionPendientes.Entrega, AgrupacionPendientes.Semana, AgrupacionPendientes.Mes,
-                AgrupacionPendientes.Articulo, AgrupacionPendientes.Familia, AgrupacionPendientes.Almacen, AgrupacionPendientes.Pedido]) is { } mal)
+        if (ComposicionPendientes.Comprobar(filtro.Desde, filtro.Hasta, filtro.Agrupar, AgrupacionPendientes.Cliente, AgrupacionPendientes.Comercial, AgrupacionPendientes.Zona, AgrupacionPendientes.Entrega, AgrupacionPendientes.Semana, AgrupacionPendientes.Mes,
+                AgrupacionPendientes.Articulo, AgrupacionPendientes.Familia, AgrupacionPendientes.Almacen, AgrupacionPendientes.Pedido) is { } mal)
         {
             return Resultado.Fallo<InformePendientes<PedidoPendiente>>(mal);
         }
@@ -195,13 +204,13 @@ public sealed class ConsultarDocumentosPendientes
                 && (texto is null || new[] { l.Pedido, l.Referencia, l.Cliente, l.Codigo, l.Descripcion }.Any(t => t is not null && Plano(t).Contains(texto, StringComparison.Ordinal))))
             .Select(l => new PedidoPendiente(l, zonas.De(l.ClienteId), l.FechaEntrega is { } entrega && entrega < hoy ? hoy.DayNumber - entrega.DayNumber : 0,
                 l.ProductoId is { } articulo ? porRecibir.GetValueOrDefault(articulo) : 0m)).ToList();
-        return Resultado.Ok(Componer(hoy, lineas, filtro.Agrupar ?? AgrupacionPendientes.Cliente, situacion, Esta, p => p.Linea.PedidoId, p => p.Linea.Importe, Grupo, false));
+        return Resultado.Ok(ComposicionPendientes.Componer(hoy, lineas, filtro.Agrupar ?? AgrupacionPendientes.Cliente, situacion, Esta, p => p.Linea.PedidoId, p => p.Linea.Importe, Grupo, false, Completar));
     }
 
     public async Task<Resultado<InformePendientes<AlbaranPendiente>>> AlbaranesAsync(Guid empresaId, Guid grupoId, FiltroPendientes filtro, SituacionAlbaranPendiente? situacion, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
-        if (Comprobar(filtro, AgrupacionPendientes.Cliente, [AgrupacionPendientes.Comercial, AgrupacionPendientes.Zona, AgrupacionPendientes.Situacion, AgrupacionPendientes.Mes, AgrupacionPendientes.Almacen]) is { } mal)
+        if (ComposicionPendientes.Comprobar(filtro.Desde, filtro.Hasta, filtro.Agrupar, AgrupacionPendientes.Cliente, AgrupacionPendientes.Comercial, AgrupacionPendientes.Zona, AgrupacionPendientes.Situacion, AgrupacionPendientes.Mes, AgrupacionPendientes.Almacen) is { } mal)
         {
             return Resultado.Fallo<InformePendientes<AlbaranPendiente>>(mal);
         }
@@ -212,7 +221,7 @@ public sealed class ConsultarDocumentosPendientes
             .ConfigureAwait(false);
         var lineas = lista.Albaranes.Where(a => filtro.ZonaId is null || zonas.Tiene(a.ClienteId, filtro.ZonaId)).Select(a => De(a, hoy, zonas))
             .OrderBy(a => a.Fecha).ThenBy(a => a.Numero, StringComparer.Ordinal).ToList();
-        return Resultado.Ok(Componer(hoy, lineas, filtro.Agrupar ?? AgrupacionPendientes.Cliente, situacion, Esta, a => a.Id, a => a.Importe, Grupo, lista.HayMas));
+        return Resultado.Ok(ComposicionPendientes.Componer(hoy, lineas, filtro.Agrupar ?? AgrupacionPendientes.Cliente, situacion, Esta, a => a.Id, a => a.Importe, Grupo, lista.HayMas));
     }
 
     // ------------------------------------------------------------------------- Cada documento
@@ -274,108 +283,57 @@ public sealed class ConsultarDocumentosPendientes
 
     // ------------------------------------------------------------------------- Agrupación
 
-    /// <summary>De qué grupo es algo.</summary>
-    /// <param name="Orden">Para los que no van por nombre: las fechas y las situaciones. Los que no tienen el dato, al final.</param>
-    private sealed record Suyo(string Clave, string Nombre, string Orden = "", Guid? Id = null, string? Unidad = null);
-
-    private static readonly string[] Meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-
-    private const string AlFinal = "\uffff";
-
-    private static Suyo Nombrado(string? nombre, string sinEl) => string.IsNullOrWhiteSpace(nombre) ? new Suyo("", sinEl, AlFinal) : new Suyo(Plano(nombre), nombre);
-
-    private static Suyo DelMes(DateOnly? dia, string sinFecha) => dia is { } d
-        ? new Suyo(d.ToString("yyyy-MM", CultureInfo.InvariantCulture), $"{Meses[d.Month - 1]} de {d.Year.ToString(CultureInfo.InvariantCulture)}", d.ToString("yyyy-MM", CultureInfo.InvariantCulture))
-        : new Suyo("", sinFecha, AlFinal);
-
-    private static Suyo Grupo(PresupuestoPendiente p, AgrupacionPendientes por) => por switch
+    private static GrupoSuyo Grupo(PresupuestoPendiente p, AgrupacionPendientes por) => por switch
     {
-        AgrupacionPendientes.Cliente => p.ClienteId is { } id ? new Suyo(id.ToString("N"), p.Cliente, Id: id) : Nombrado(p.Cliente, "Sin cliente"),
-        AgrupacionPendientes.Comercial => Nombrado(p.Comercial, "Sin comercial"),
-        AgrupacionPendientes.Zona => Nombrado(p.Zona, "Sin zona de reparto"),
-        AgrupacionPendientes.Mes => DelMes(p.Fecha, ""),
-        _ => new Suyo(p.Situacion.ToString(), NombrePendientes.De(p.Situacion), p.Situacion switch
+        AgrupacionPendientes.Cliente => GrupoSuyo.DelTercero(p.ClienteId, p.Cliente, "Sin cliente"),
+        AgrupacionPendientes.Comercial => GrupoSuyo.Nombrado(p.Comercial, "Sin comercial"),
+        AgrupacionPendientes.Zona => GrupoSuyo.Nombrado(p.Zona, "Sin zona de reparto"),
+        AgrupacionPendientes.Mes => GrupoSuyo.DelMes(p.Fecha, ""),
+        _ => new GrupoSuyo(p.Situacion.ToString(), NombrePendientes.De(p.Situacion), p.Situacion switch
         {
             SituacionPresupuestoPendiente.ProximoACaducar => "1", SituacionPresupuestoPendiente.Enviado => "2", SituacionPresupuestoPendiente.SinEnviar => "3", SituacionPresupuestoPendiente.AceptadoEnParte => "4", _ => "5",
         }),
     };
 
-    private static Suyo Grupo(PedidoPendiente p, AgrupacionPendientes por)
+    private static GrupoSuyo Grupo(PedidoPendiente p, AgrupacionPendientes por)
     {
         var l = p.Linea;
         const string SinFecha = "Sin fecha de entrega";
         return por switch
         {
-            AgrupacionPendientes.Cliente => new Suyo(l.ClienteId.ToString("N"), l.Cliente, Id: l.ClienteId),
-            AgrupacionPendientes.Comercial => Nombrado(l.Comercial, "Sin comercial"),
-            AgrupacionPendientes.Zona => Nombrado(p.Zona, "Sin zona de reparto"),
-            AgrupacionPendientes.Almacen => Nombrado(l.Almacen, "Sin almacén"),
-            AgrupacionPendientes.Familia => l.FamiliaId is { } familia ? new Suyo(familia.ToString("N"), l.Familia ?? SinFamilia) : new Suyo("", SinFamilia, AlFinal),
-            AgrupacionPendientes.Articulo => l.ProductoId is { } articulo ? new Suyo(articulo.ToString("N"), l.Codigo is { Length: > 0 } codigo ? $"{codigo} · {l.Descripcion}" : l.Descripcion, Id: articulo, Unidad: l.Unidad)
-                : new Suyo("", "Líneas sin artículo", AlFinal),
-            AgrupacionPendientes.Mes => DelMes(l.FechaEntrega, SinFecha),
-            AgrupacionPendientes.Entrega => l.FechaEntrega is { } dia ? new Suyo(dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Fecha(dia), dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) : new Suyo("", SinFecha, AlFinal),
-            AgrupacionPendientes.Semana => l.FechaEntrega is { } dia ? DeLaSemana(dia) : new Suyo("", SinFecha, AlFinal),
-            _ => new Suyo(l.PedidoId.ToString("N"), l.Referencia is { } suya ? $"{l.Pedido} · {l.Cliente} · {suya}" : $"{l.Pedido} · {l.Cliente}", (l.FechaEntrega ?? l.Fecha).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + l.Pedido, l.PedidoId),
+            AgrupacionPendientes.Cliente => GrupoSuyo.DelTercero(l.ClienteId, l.Cliente, ""),
+            AgrupacionPendientes.Comercial => GrupoSuyo.Nombrado(l.Comercial, "Sin comercial"),
+            AgrupacionPendientes.Zona => GrupoSuyo.Nombrado(p.Zona, "Sin zona de reparto"),
+            AgrupacionPendientes.Almacen => GrupoSuyo.Nombrado(l.Almacen, "Sin almacén"),
+            AgrupacionPendientes.Familia => GrupoSuyo.DeLaFamilia(l.FamiliaId, l.Familia),
+            AgrupacionPendientes.Articulo => GrupoSuyo.DelArticulo(l.ProductoId, l.Codigo, l.Descripcion, l.Unidad),
+            AgrupacionPendientes.Mes => GrupoSuyo.DelMes(l.FechaEntrega, SinFecha),
+            AgrupacionPendientes.Entrega => GrupoSuyo.DelDia(l.FechaEntrega, SinFecha),
+            AgrupacionPendientes.Semana => GrupoSuyo.DeLaSemana(l.FechaEntrega, SinFecha),
+            _ => new GrupoSuyo(l.PedidoId.ToString("N"), l.Referencia is { } suya ? $"{l.Pedido} · {l.Cliente} · {suya}" : $"{l.Pedido} · {l.Cliente}", (l.FechaEntrega ?? l.Fecha).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + l.Pedido, l.PedidoId),
         };
     }
 
-    private static Suyo Grupo(AlbaranPendiente a, AgrupacionPendientes por) => por switch
+    private static GrupoSuyo Grupo(AlbaranPendiente a, AgrupacionPendientes por) => por switch
     {
-        AgrupacionPendientes.Cliente => new Suyo(a.PagadorId.ToString("N"), a.Pagador, Id: a.PagadorId),
-        AgrupacionPendientes.Comercial => Nombrado(a.Comercial, "Sin comercial"),
-        AgrupacionPendientes.Zona => Nombrado(a.Zona, "Sin zona de reparto"),
-        AgrupacionPendientes.Almacen => Nombrado(a.Almacen, "Sin almacén"),
-        AgrupacionPendientes.Mes => DelMes(a.Fecha, ""),
-        _ => new Suyo(a.Situacion.ToString(), NombrePendientes.De(a.Situacion), a.Situacion switch { SituacionAlbaranPendiente.FueraDePlazo => "1", SituacionAlbaranPendiente.PorFacturar => "2", _ => "3" }),
+        AgrupacionPendientes.Cliente => GrupoSuyo.DelTercero(a.PagadorId, a.Pagador, ""),
+        AgrupacionPendientes.Comercial => GrupoSuyo.Nombrado(a.Comercial, "Sin comercial"),
+        AgrupacionPendientes.Zona => GrupoSuyo.Nombrado(a.Zona, "Sin zona de reparto"),
+        AgrupacionPendientes.Almacen => GrupoSuyo.Nombrado(a.Almacen, "Sin almacén"),
+        AgrupacionPendientes.Mes => GrupoSuyo.DelMes(a.Fecha, ""),
+        _ => new GrupoSuyo(a.Situacion.ToString(), NombrePendientes.De(a.Situacion), a.Situacion switch { SituacionAlbaranPendiente.FueraDePlazo => "1", SituacionAlbaranPendiente.PorFacturar => "2", _ => "3" }),
     };
 
-    private static Suyo DeLaSemana(DateOnly dia)
+    private static TotalesPendientes Completar(TotalesPendientes suma, List<PedidoPendiente> lineas, bool deUnArticulo)
     {
-        var momento = dia.ToDateTime(TimeOnly.MinValue);
-        var (anio, semana) = (ISOWeek.GetYear(momento), ISOWeek.GetWeekOfYear(momento));
-        var lunes = DateOnly.FromDateTime(ISOWeek.ToDateTime(anio, semana, DayOfWeek.Monday));
-        var clave = string.Create(CultureInfo.InvariantCulture, $"{anio:0000}-S{semana:00}");
-        return new Suyo(clave, string.Create(CultureInfo.InvariantCulture, $"Semana {semana} · {Fecha(lunes)} a {Fecha(lunes.AddDays(6))}"), clave);
-    }
-
-    private static InformePendientes<T> Componer<T, TSituacion>(DateOnly hoy, List<T> lineas, AgrupacionPendientes por, TSituacion? situacion, Func<T, TSituacion, bool> esta, Func<T, Guid> documento,
-        Func<T, decimal> importe, Func<T, AgrupacionPendientes, Suyo> grupo, bool hayMas)
-        where TSituacion : struct, Enum
-    {
-        CifraPendiente Cifra(string nombre, List<T> suyas) => new(nombre, suyas.Select(documento).Distinct().Count(), suyas.Sum(importe));
-        var cifras = Enum.GetValues<TSituacion>().Select(s => Cifra(s.ToString(), lineas.Where(l => esta(l, s)).ToList())).ToList();
-        var visibles = situacion is { } pedida ? lineas.Where(l => esta(l, pedida)).ToList() : lineas;
-        var grupos = por == AgrupacionPendientes.Ninguna
-            ? visibles.Count == 0 ? [] : new List<GrupoPendiente<T>> { new("", "", null, null, Totales(visibles, documento, importe), visibles) }
-            : visibles.Select(l => (Linea: l, Suyo: grupo(l, por))).GroupBy(x => x.Suyo.Clave, StringComparer.Ordinal).Select(g => (Suyo: g.First().Suyo, Lineas: g.Select(x => x.Linea).ToList()))
-                .OrderBy(g => g.Suyo.Orden, StringComparer.Ordinal).ThenBy(g => Plano(g.Suyo.Nombre), StringComparer.Ordinal)
-                .Select(g => new GrupoPendiente<T>(g.Suyo.Clave, g.Suyo.Nombre, g.Suyo.Id, g.Suyo.Unidad, Totales(g.Lineas, documento, importe, deUnArticulo: por == AgrupacionPendientes.Articulo && g.Suyo.Id is not null), g.Lineas)).ToList();
-        return new InformePendientes<T>(hoy, por, Cifra("", lineas), cifras, Totales(visibles, documento, importe), grupos, hayMas);
-    }
-
-    private static TotalesPendientes Totales<T>(List<T> lineas, Func<T, Guid> documento, Func<T, decimal> importe, bool deUnArticulo = false)
-    {
-        var suma = new TotalesPendientes(lineas.Select(documento).Distinct().Count(), lineas.Count, lineas.Sum(importe));
-        var pedidos = lineas.OfType<PedidoPendiente>().ToList();
-        if (pedidos.Count == 0)
-        {
-            return suma;
-        }
-
-        suma = suma with { Kilos = pedidos.Exists(p => p.Linea.Kilos is not null) ? pedidos.Sum(p => p.Linea.Kilos ?? 0m) : null };
+        suma = suma with { Kilos = lineas.Exists(p => p.Linea.Kilos is not null) ? lineas.Sum(p => p.Linea.Kilos ?? 0m) : null };
         return !deUnArticulo ? suma : suma with
         {
-            Cantidad = pedidos.Sum(p => p.Linea.Pendiente),
-            Disponible = pedidos.TrueForAll(p => p.Linea.Disponible is null) ? null : pedidos.Sum(p => p.Linea.Disponible ?? p.Linea.Pendiente),
-            PorRecibir = pedidos[0].PorRecibir,
+            Cantidad = lineas.Sum(p => p.Linea.Pendiente),
+            Disponible = lineas.TrueForAll(p => p.Linea.Disponible is null) ? null : lineas.Sum(p => p.Linea.Disponible ?? p.Linea.Pendiente),
+            PorRecibir = lineas[0].PorRecibir,
         };
     }
-
-    private static Error? Comprobar(FiltroPendientes f, AgrupacionPendientes habitual, AgrupacionPendientes[] otras) =>
-        f.Desde is { } desde && f.Hasta is { } hasta && hasta < desde ? Error.Validacion("informe.fechas", "La fecha final no puede ser anterior a la inicial.")
-        : f.Agrupar is { } por && por != AgrupacionPendientes.Ninguna && por != habitual && !otras.Contains(por) ? Error.Validacion("informe.agrupacion", "Agrupación no disponible para estos documentos.")
-        : null;
 
     // ------------------------------------------------------------------------- Clientes
 

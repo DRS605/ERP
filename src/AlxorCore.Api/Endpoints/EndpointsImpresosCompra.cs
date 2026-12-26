@@ -54,6 +54,10 @@ public static class EndpointsImpresosCompra
                 c.EmpresaId is { } e ? (await obtener.CompletarAsync(e, await caso.EjecutarAsync(e, id, d?.Email, ct).ConfigureAwait(false), ct).ConfigureAwait(false)).AOk() : SinEmpresa())
             .WithSummary("Envía el pedido al proveedor por correo, con el PDF adjunto, y lo anota como enviado.").RequierePermiso(Permisos.CompraGestionar);
 
+        pedidos.MapPost("/{id:guid}/reclamar", async (Guid id, PeticionEnviar? d, IContextoEmpresa c, ReclamarPedidoCompraPorEmail caso, ObtenerPedido obtener, CancellationToken ct) =>
+                c.EmpresaId is { } e ? (await obtener.CompletarAsync(e, await caso.EjecutarAsync(e, id, d?.Email, ct).ConfigureAwait(false), ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Reclama al proveedor por correo la entrega de lo pendiente, con la relación de artículos y el pedido adjunto, y lo anota en el pedido.").RequierePermiso(Permisos.CompraGestionar);
+
         pedidos.MapPost("/enviar", async (PeticionEnviarVarios d, IContextoEmpresa c, EnviarPedidoCompraPorEmail caso, CancellationToken ct) =>
                 c.EmpresaId is { } e ? (await caso.VariosAsync(e, d.Ids, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
             .WithSummary("Envía varios pedidos, cada uno a su proveedor, y dice cuáles no se han podido enviar y por qué.").RequierePermiso(Permisos.CompraGestionar);

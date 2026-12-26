@@ -52,7 +52,8 @@ export function fecha(iso: string | null | undefined): string {
 export const fechaHora = (iso: string | null | undefined): string =>
   iso && conZona(iso) ? `${fecha(iso)} ${enLaEmpresa(new Date(iso)).hora}` : fecha(iso);
 
-/** Formatea una cantidad sin decimales innecesarios (2 → "2", 1.5 → "1,5"). */
+/** Formatea una cantidad sin decimales innecesarios y con separador de miles, como los importes y los impresos (2 → "2", 1.5 → "1,5", 1007.12 → "1.007,12"). */
 export function cantidad(n: number): string {
-  return new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(n) || 0).replace("-", "−");
+  const [entera, decimal] = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6, useGrouping: false }).format(Number(n) || 0).replace("-", "−").split(",");
+  return entera.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (decimal ? `,${decimal}` : "");
 }

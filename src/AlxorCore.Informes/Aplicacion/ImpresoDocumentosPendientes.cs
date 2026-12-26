@@ -31,8 +31,35 @@ public static class NombrePendientes
         _ => "Por facturar",
     };
 
+    public static string De(SituacionLineaPorRecibir situacion) => situacion switch
+    {
+        SituacionLineaPorRecibir.ConRetraso => "Con retraso",
+        SituacionLineaPorRecibir.Prevista => "En plazo",
+        SituacionLineaPorRecibir.SinFecha => "Sin fecha prevista",
+        SituacionLineaPorRecibir.SinEnviar => "Pedido sin enviar",
+        _ => "Facturado sin recibir",
+    };
+
+    public static string De(SituacionAlbaranPorFacturar situacion) => situacion switch
+    {
+        SituacionAlbaranPorFacturar.SinPrecio => "Sin valorar",
+        SituacionAlbaranPorFacturar.FueraDePlazo => "Fuera de plazo",
+        SituacionAlbaranPorFacturar.SinContabilizar => "Sin contabilizar",
+        _ => "Por facturar",
+    };
+
+    public static string De(SituacionDevolucionPendiente situacion) => situacion switch
+    {
+        SituacionDevolucionPendiente.PorAbonar => "Pendiente de abono",
+        SituacionDevolucionPendiente.PorReponer => "Pendiente de reposición",
+        _ => "Pendiente de salida",
+    };
+
     public static string De(AgrupacionPendientes por) => por switch
     {
+        AgrupacionPendientes.Proveedor => "Por proveedor",
+        AgrupacionPendientes.Comprador => "Por comprador",
+        AgrupacionPendientes.Causa => "Por causa",
         AgrupacionPendientes.Cliente => "Por cliente",
         AgrupacionPendientes.Comercial => "Por comercial",
         AgrupacionPendientes.Zona => "Por zona de reparto",
@@ -105,7 +132,7 @@ public static class ImpresoDocumentosPendientes
     /// <summary>«pedidos-pendientes-20261224.pdf».</summary>
     public static string NombreArchivo(string documentos, DateOnly hoy, string extension) => string.Create(CultureInfo.InvariantCulture, $"{documentos}-pendientes-{hoy:yyyyMMdd}.{extension}");
 
-    private static InformePdf Componer<T>(InformePendientes<T> datos, string titulo, string filtros, bool resumen, InformePdfColumna[] columnas, Func<T, string[]> fila, Func<string, TotalesPendientes, string[]> suma)
+    internal static InformePdf Componer<T>(InformePendientes<T> datos, string titulo, string filtros, bool resumen, InformePdfColumna[] columnas, Func<T, string[]> fila, Func<string, TotalesPendientes, string[]> suma)
     {
         ArgumentNullException.ThrowIfNull(datos);
         var filas = new List<IReadOnlyList<string>>();
@@ -159,17 +186,17 @@ public static class ImpresoDocumentosPendientes
             datos.Grupos.Select(g => (IReadOnlyList<string>)Fila(g.Nombre, g.Totales)).ToList(), datos.Grupos.Count > 0 ? Fila("Total", datos.Totales) : null, Vertical: true);
     }
 
-    private static string Hoja<T>(InformePendientes<T> datos, string[] cabecera, Func<T, string?[]> fila)
+    internal static string Hoja<T>(InformePendientes<T> datos, string[] cabecera, Func<T, string?[]> fila)
     {
         ArgumentNullException.ThrowIfNull(datos);
         return Csv(cabecera, datos.Grupos.SelectMany(g => g.Lineas).Select(fila));
     }
 
-    private static string Entero(int? n) => n?.ToString(CultureInfo.InvariantCulture) ?? "";
+    internal static string Entero(int? n) => n?.ToString(CultureInfo.InvariantCulture) ?? "";
 
-    private static string ConUnidad(decimal cantidad, string? unidad) => unidad is { Length: > 0 } ? $"{Cantidad(cantidad)} {unidad}" : Cantidad(cantidad);
+    internal static string ConUnidad(decimal cantidad, string? unidad) => unidad is { Length: > 0 } ? $"{Cantidad(cantidad)} {unidad}" : Cantidad(cantidad);
 
     private static string Recibe(AlbaranPendiente a) => a.PagadorId == a.ClienteId ? a.Cliente : $"{a.Cliente} (factura a {a.Pagador})";
 
-    private static string Documentos(TotalesPendientes t, string uno, string varios) => t.Documentos == 1 ? $"1 {uno}" : $"{t.Documentos.ToString(CultureInfo.InvariantCulture)} {varios}";
+    internal static string Documentos(TotalesPendientes t, string uno, string varios) => t.Documentos == 1 ? $"1 {uno}" : $"{t.Documentos.ToString(CultureInfo.InvariantCulture)} {varios}";
 }

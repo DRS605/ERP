@@ -34,22 +34,22 @@ describe("ReportGrid helpers", () => {
 describe("Informes: hub de reporting", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); del.mockReset(); });
 
-  it("genera el informe de compras por proveedor y muestra totales", async () => {
+  it("genera el informe del beneficio del periodo y muestra totales", async () => {
     get.mockImplementation((r: string) => {
       if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
       if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
-      if (r.startsWith("/informes/compras-proveedor")) return Promise.resolve({ desde: "2026-01-01", hasta: "2026-12-31", proveedores: [
-        { proveedor: "ACME", numGastos: 3, base: 826.45, total: 1000 },
-        { proveedor: "OTRO SL", numGastos: 1, base: 173.55, total: 210 },
+      if (r.startsWith("/informes/beneficio")) return Promise.resolve({ desde: "2026-01-01", hasta: "2026-12-31", porProducto: [
+        { descripcion: "ACME", cantidad: 3, ingresos: 1000, coste: 700, margen: 300 },
+        { descripcion: "OTRO SL", cantidad: 1, ingresos: 210, coste: 100, margen: 110 },
       ] });
       return Promise.resolve([]);
     });
     montar();
-    fireEvent.click(screen.getByRole("button", { name: "Compras por proveedor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Beneficio del periodo" }));
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("ACME")).toBeInTheDocument();
     expect(screen.getByText("OTRO SL")).toBeInTheDocument();
-    // fila de totales: suma de la columna "total" = 1210
+    // fila de totales: suma de los ingresos = 1210
     expect(screen.getByText(/1\.210,00/)).toBeInTheDocument();
   });
 
@@ -61,6 +61,8 @@ describe("Informes: hub de reporting", () => {
     expect(await screen.findByText("/analisis-ventas?informe=ventas-cliente")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Informe"), { target: { value: "/analisis-ventas?informe=abc-articulos" } });
     expect(await screen.findByText("/analisis-ventas?informe=abc-articulos")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Compras por proveedor" }));
+    expect(await screen.findByText("/analisis-compras?informe=compras-proveedor")).toBeInTheDocument();
   });
 
   it("cambia de informe en la barra lateral y guarda una vista", async () => {

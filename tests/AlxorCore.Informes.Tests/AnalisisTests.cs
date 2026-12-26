@@ -61,7 +61,8 @@ public sealed class AnalisisTests
         }
 
         OrigenesAnalisis.Todos.Should().OnlyContain(o => InformesPredefinidos.Todos.Any(i => i.Consulta.Datos == o.Clave), "de cada origen hay al menos uno");
-        InformesPredefinidos.De("compras").Should().BeEmpty();
+        InformesPredefinidos.De("compras").Should().OnlyContain(i => i.Consulta.Datos == "compras" || i.Consulta.Datos == "recepciones" || i.Consulta.Datos == "pedidos_compra" || i.Consulta.Datos == "devoluciones_compra");
+        InformesPredefinidos.De("tesoreria").Should().BeEmpty();
     }
 
     [Fact]

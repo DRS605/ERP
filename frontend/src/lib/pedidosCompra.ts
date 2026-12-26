@@ -104,7 +104,7 @@ export interface Pedido extends ConMoneda {
   idioma?: string | null;
   notasInternas?: string | null;
   totalEnEuros?: number;
-  enviadoEn?: string | null; enviadoPor?: ViaEnvio | null; enviadoA?: string | null;
+  reclamadoEn?: string | null; enviadoEn?: string | null; enviadoPor?: ViaEnvio | null; enviadoA?: string | null;
   /** Ha cambiado algo de lo que ve el proveedor desde que se le envió. */
   cambiadoTrasEnviar?: boolean;
   /** Lo que suman las líneas, sin los conceptos que van aparte. */

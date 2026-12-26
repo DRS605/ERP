@@ -440,6 +440,28 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMoned
         _ => null,
     };
 
+    /// <summary>Cuándo se le reclamó al proveedor por última vez lo que falta por entregar. Null = nunca.</summary>
+    public DateTimeOffset? ReclamadoEn { get; private set; }
+
+    /// <summary>Anota que se le ha reclamado al proveedor lo que falta por entregar.</summary>
+    public Resultado Reclamar(DateTimeOffset cuando)
+    {
+        if (PorQueNoSeEnvia(Estado) is { } no)
+        {
+            return Resultado.Fallo(no);
+        }
+
+        if (!_lineas.Any(SeEspera))
+        {
+            return Resultado.Fallo(SinPendiente(NumeroCompleto));
+        }
+
+        ReclamadoEn = cuando;
+        return Resultado.Ok();
+    }
+
+    public static Error SinPendiente(string pedido) => Error.Conflicto("pedido.sin_pendiente", $"El pedido {pedido} no tiene mercancía pendiente de recibir.");
+
     /// <summary>Lo que se marcó como enviado no se había enviado.</summary>
     public void DesmarcarEnviado() => (EnviadoEn, EnviadoA, EnviadoPor) = (null, null, null);
 

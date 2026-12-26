@@ -296,6 +296,7 @@ public sealed class RectificativasCompraEndpointsTests : IClassFixture<FabricaAp
         async Task<string> NoVale(HttpStatusCode estado, string codigo, object comando) => await ProblemaAsync(await c.PostAsJsonAsync("/compras/facturas", comando), estado, codigo);
 
         await NoVale(HttpStatusCode.BadRequest, "gasto.rectificacion_sin_explicacion", Rectificativa("R-1", "Diferencias", "Otra", [De(factura)], lineas));
+        (await NoVale(HttpStatusCode.BadRequest, "gasto.linea_rectificada_sin_precio", Rectificativa("R-1", "Diferencias", "DevolucionMercancia", [De(factura)], [Linea(factura, -3m, 0m)]))).Should().Contain("Film");
         await NoVale(HttpStatusCode.BadRequest, "gasto.sin_rectificadas", new
         {
             ProveedorId = proveedor, NumeroFacturaProveedor = "R-1", Concepto = "Abono", Lineas = new[] { new { Descripcion = "Abono", Cantidad = 1m, PrecioUnitario = -5m, CodigoIva = "IVA21" } }, Rectifica = new { Metodo = "Diferencias", Causa = "DiferenciaPrecio" },

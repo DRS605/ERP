@@ -474,7 +474,7 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     // 400 litros de categoría 2 son 1200 puntos: hace falta el certificado del conductor y el equipo del vehículo.
     fireEvent.click(pestana("Mercancías"));
     const cuadro = screen.getByRole("region", { name: "Mercancías peligrosas del vehículo" });
-    expect(cuadro.textContent).toContain("1200 puntos y pasa de 1000".replace("1200", (1200).toLocaleString("es-ES")).replace("1000", (1000).toLocaleString("es-ES")));
+    expect(cuadro.textContent).toContain("1.200 puntos y pasa de 1.000");
     expect(cuadro.textContent).toContain("Javier Lahoz no tiene certificado ADR en su ficha.");
     expect(cuadro.textContent).toContain("4521KBD no tiene equipo ADR en la ficha del transportista.");
 
@@ -504,7 +504,7 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     expect(envio(3).textContent).toContain("Factura FV2026/00012");
     expect(screen.getByText("Ocupa el vehículo completo").parentElement!.textContent).toContain("28 bultos · 582,5 kg");
     // La mercancía peligrosa se suma de todo el vehículo.
-    expect(screen.getByRole("region", { name: "Mercancías peligrosas del vehículo" }).textContent).toContain((1200).toLocaleString("es-ES"));
+    expect(screen.getByRole("region", { name: "Mercancías peligrosas del vehículo" }).textContent).toContain("1.200");
 
     expect(within(envio(2)).queryByLabelText("Lugar de destino (entrega)")).toBeNull();
     fireEvent.click(within(envio(2)).getByRole("button", { expanded: false }));

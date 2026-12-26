@@ -16,16 +16,6 @@ internal static class DatosDeVentas
     private static string Importe(string cantidad, string documento, string linea = "l") =>
         $"round(round({cantidad} * coalesce({linea}.precio_unitario, 0) * (1 - coalesce({linea}.descuento, 0) / 100), 2) * {documento}.cambio, 2)";
 
-    // «PV2026/00012», como lo escriben los documentos.
-    private static string Numero(string doc, string ejercicio) =>
-        $"CASE WHEN coalesce({doc}.serie, '') = '' THEN {doc}.numero::text ELSE {doc}.serie || {ejercicio} || '/' || lpad({doc}.numero::text, greatest(5, length({doc}.numero::text)), '0') END";
-
-    private static string Porcentaje(string parte, string total) => $"round(100 * {parte} / nullif({total}, 0), 2)";
-
-    /// <summary>Un tanto por ciento de cantidades, cada una por lo que vale: kilos, horas y unidades no se pueden sumar. Lo que no tiene precio, por cantidades.</summary>
-    private static string PorImporte(string parte, string total) =>
-        $"coalesce({Porcentaje($"sum(({parte}) * x.importe / nullif(x.pedida, 0))", $"sum(({total}) * x.importe / nullif(x.pedida, 0))")}, {Porcentaje($"sum({parte})", $"sum({total})")})";
-
     public static IReadOnlyList<DatosAnalisis> Todos { get; } = [Facturacion(), Albaranes(), Pedidos(), Presupuestos(), Devoluciones()];
 
     /// <summary>

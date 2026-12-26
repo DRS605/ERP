@@ -329,6 +329,36 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `compras.precio_proveedor_al_recibir` | sí | El precio nuevo pasa a ser el del proveedor. |
 | `compras.coste_ficha_al_recibir` | no | El precio de compra de la ficha del artículo pasa a ser el de lo recibido, si es del proveedor habitual o no hay habitual. |
 
+## Informes de compras (C8)
+
+**Documentos de compra pendientes** (`/pendientes-compra`, en Compras › Análisis) reúne lo que espera algo, con sus totales por
+grupo, el impreso (completo o resumen) y la hoja de cálculo:
+
+- **Pedidos por recibir**, línea a línea: fecha prevista de la línea o, si no tiene, la del pedido; días de retraso; lo pedido, lo recibido y
+  lo pendiente; lo facturado sin recibir; si se ha enviado al proveedor tal como está ahora; y cuándo se reclamó. Por proveedor, comprador,
+  fecha, semana o mes previstos, artículo, familia, almacén o pedido. Lo cerrado o cancelado no se espera; un pedido facturado antes de
+  llegar la mercancía, sí.
+- **Albaranes por facturar**: lo que falta de cada uno, los que están sin valorar y los que han pasado el plazo del proveedor para emitir la
+  factura (el día 15 del mes siguiente, art. 11 del RD 1619/2012). Si la empresa contabiliza los albaranes, el **cotejo con la 4009** compara
+  el saldo de la cuenta con lo pendiente de los albaranes contabilizados: la diferencia son asientos manuales o anteriores (puerto
+  `ICotejoContable`, lo implementa Contabilidad).
+- **Devoluciones** pendientes de salida, de abono o de reposición.
+
+Con los documentos seleccionados se registra la recepción, la factura o el abono (de un solo proveedor), se imprimen o se envían juntos y se
+**reclama la entrega**: un correo por pedido, en el idioma del proveedor, con las líneas pendientes, su fecha prevista y el pedido adjunto. En el
+pedido queda la fecha de la última reclamación. También está en la ficha del pedido.
+
+**Análisis de compras** (`/analisis-compras`) usa el [motor de análisis](informes.md#análisis-de-datos-v5b) con cuatro orígenes: facturas de compra
+y gastos, albaranes, pedidos y devoluciones a proveedores, y 31 informes predefinidos: por proveedor, artículo, familia, marca, provincia o
+mercado; evolución y variación sobre el año anterior; ABC; precio medio, mínimo, máximo, primero y último de cada artículo y su evolución
+mensual; cumplimiento y plazo de entrega de cada proveedor; coste de entrada; y devoluciones por causa. Criterios:
+
+- **Qué es una compra**: las facturas registradas, sin las anuladas ni las pendientes de aprobación. Una rectificativa por sustitución resta la
+  original; una que solo cambia el precio (descuento, precio, calidad o tipo de IVA) no cambia las unidades. Los suplidos no son compras. Los
+  derechos de importación de un DUA entran como «Derechos de importación».
+- **Importes en euros** al cambio del documento y **cantidades en la unidad de existencias** del artículo, para comparar cajas con unidades.
+- **Cumplimiento** y plazos se ponderan por el importe de cada línea.
+
 ## API
 
 **Solicitudes** (`/compras/solicitudes`)
@@ -379,6 +409,7 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `POST` | `/compras/pedidos/impresion` | `compra.leer` | Varios en un PDF (`ids`, hasta 300; `diseno`). |
 | `GET` | `/compras/pedidos/{id}/destinatarios` | `compra.leer` | A quién se enviaría. |
 | `POST` | `/compras/pedidos/{id}/enviar` | `compra.gestionar` | Lo manda por correo y lo anota (`email` opcional). |
+| `POST` | `/compras/pedidos/{id}/reclamar` | `compra.gestionar` | Reclama por correo lo pendiente de recibir y anota la fecha (`email` opcional). 409 si no hay nada pendiente. |
 | `POST` | `/compras/pedidos/enviar` | `compra.gestionar` | Manda varios (`ids`, hasta 100): a quién ha ido cada uno o por qué no. |
 | `GET` | `/compras/pedidos/{id}/albaranes` | `compra.leer` | Albaranes del pedido. |
 | `GET` | `/compras/precio` | `compra.leer` | A cuánto se pide un artículo: `productoId` y, opcionales, `proveedorId`, `unidad`, `cantidad`, `fecha`, `divisa` y `cambio`. |
@@ -500,6 +531,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   Unitarios, `AjustesDeCosteTests`.
   `ImpresoPedidoCompraTests` (C1) lee el PDF real y el correo: idioma, varios almacenes, varios a la vez, el servidor que falla y el diseño de un proveedor.
   `SolicitudesCompraEndpointsTests` (C7b): quién ve y hace qué, aprobación con y sin regla, varios pedidos de varias solicitudes, cancelación, cierre, impreso y validaciones.
+  `ComprasPendientesEndpointsTests` y `AnalisisComprasEndpointsTests` (C8): lo pendiente de cada clase con su cotejo, la reclamación, los impresos y las cifras de cada origen del análisis.
   `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
   gasto deja el pedido otra vez pendiente de facturar.
 

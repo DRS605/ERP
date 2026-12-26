@@ -906,6 +906,19 @@ def main():
     # Pedidos de compra: uno que debía haber llegado, repartido entre el almacén y la tienda, con sus portes y sus palés; otro en dólares a un proveedor de
     # Estados Unidos, enviado y cambiado después, con el flete que factura el transitario; y otro servido en parte, con lo que no va a llegar cerrado.
     # Los portes de la papelería se añaden solos a sus pedidos, y la descarga con grúa está guardada para elegirla.
+    # Antes, las compras de papel y de libros de los dos últimos años, ya pagadas: con ellas se ve cómo han cambiado los precios.
+    print("Compras anteriores")
+    anteriores = [
+        (anio - 1, 2, 12, "papeleria", papel, 30, 12.9), (anio - 1, 5, 21, "papeleria", papel, 40, 13.1), (anio - 1, 6, 10, "distribuidora", productos["LIBRO"], 24, 11.8),
+        (anio - 1, 10, 3, "papeleria", papel, 45, 13.45), (anio - 1, 11, 18, "distribuidora", productos["LIBRO"], 12, 12.1), (anio, 1, 22, "papeleria", papel, 36, 13.6),
+        (anio, 4, 8, "distribuidora", productos["LIBRO"], 30, 12.4), (anio, 6, 17, "papeleria", papel, 50, 13.95), (anio, 9, 24, "distribuidora", productos["LIBRO"], 18, 12.75)]
+    anteriores = [c for c in anteriores if date(*c[:3]) < HOY - timedelta(days=40)]
+    for n, (de, mes, dia, quien, producto, cuantos, precio) in enumerate(anteriores, 1):
+        el_dia = date(de, mes, dia)
+        compra = llamar("POST", "/compras/facturas", {"proveedorId": proveedores[quien], "numeroFacturaProveedor": f"{de % 100}-{1180 + n * 37}", "fechaFactura": el_dia.isoformat(), "fecha": el_dia.isoformat(),
+                                                      "concepto": "Reposición de almacén", "lineas": [{"productoId": producto, "cantidad": cuantos, "unidad": "caja" if producto == papel else None, "precioUnitario": precio}]})
+        llamar("POST", "/pagos", {"gastoId": compra["id"], "importe": compra["total"], "fecha": (el_dia + timedelta(days=30)).isoformat(), "metodo": "Transferencia"})
+    paso(f"{len(anteriores)} facturas de papel y de libros anteriores, pagadas")
     print("Pedidos de compra")
     llamar("POST", "/parametros/conceptos-compra", {"concepto": "Portes", "valor": 18, "destino": "Aparte", "cuenta": "624", "enCoste": True, "orden": 10, "ambito": "Proveedor", "proveedorDestinoId": proveedores["papeleria"], "conceptoEnIdiomas": {"en": "Shipping"}})
     llamar("POST", "/parametros/conceptos-compra", {"concepto": "Descarga con grúa", "valor": 85, "destino": "Aparte", "enCoste": True, "orden": 20, "ambito": "AMano"})
@@ -994,7 +1007,8 @@ def main():
     por_abonar = llamar("GET", f"/compras/devoluciones/{mojadas['id']}/abono")["lineas"][0]
     abono_mojadas = llamar("POST", "/compras/facturas", {"numeroFacturaProveedor": "R-37/26", "fechaFactura": (HOY - timedelta(days=4)).isoformat(), "fecha": (HOY - timedelta(days=3)).isoformat(), "concepto": "Abono del papel devuelto",
         "rectifica": {"metodo": "Diferencias", "causa": "DevolucionMercancia", "facturas": [{"facturaId": por_abonar["facturaId"]}]},
-        "lineas": [{"rectificaLineaId": por_abonar["lineaFacturaId"], "lineaDevolucionId": por_abonar["lineaDevolucionId"], "cantidad": -por_abonar["cantidad"]}]})
+        "lineas": [{"rectificaLineaId": por_abonar["lineaFacturaId"], "lineaDevolucionId": por_abonar["lineaDevolucionId"], "cantidad": -por_abonar["cantidad"],
+                    **{campo: por_abonar[campo] for campo in ("precioUnitario", "descuento", "descuento2")}}]})
     atascan = devolver(entregas[1], 0, 2, 2, "Calidad", autorizacion="RMA-2231", explicacion="Se atasca en la impresora")
     zumos_devueltos = devolver(juntos, 0, 12, 0, "Caducada")
     libros_mal = devolver(juntos, 1, 2, 0, "Defectuosa", compensacion="Reposicion", autorizacion="DEV-118", explicacion="Encuadernación suelta")

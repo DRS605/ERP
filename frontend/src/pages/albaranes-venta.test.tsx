@@ -296,10 +296,10 @@ describe("Albaranes de venta", () => {
     fireEvent.click(boton("Enviar"));
     const dialogo = await screen.findByRole("dialog");
     fireEvent.click(await within(dialogo).findByText("ana@perez.example"));
-    fireEvent.change(within(dialogo).getByLabelText("Y a otros"), { target: { value: "sinarroba" } });
+    fireEvent.change(within(dialogo).getByLabelText("Otros destinatarios"), { target: { value: "sinarroba" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Enviar" }));
     expect(await screen.findByText("«sinarroba» no es un email.")).toBeInTheDocument();
-    fireEvent.change(within(dialogo).getByLabelText("Y a otros"), { target: { value: "muelle@otro.example; pedidos@perez.example" } });
+    fireEvent.change(within(dialogo).getByLabelText("Otros destinatarios"), { target: { value: "muelle@otro.example; pedidos@perez.example" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Enviar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/albaranes-venta/v1/enviar", { email: "pedidos@perez.example,ana@perez.example,muelle@otro.example" }));
   });
