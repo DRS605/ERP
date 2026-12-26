@@ -96,7 +96,7 @@ public sealed class LineasDePedido
             preparadas.Add(datos.Valor.Datos with
             {
                 LineaId = l.Id, NuevoId = l.Id is null ? Guid.NewGuid() : null, CodigoIva = iva.Valor, AlmacenId = almacen.Valor.Id, AlmacenNombre = almacen.Valor.Nombre, FechaPrevista = l.FechaPrevista,
-                LineaSolicitudId = l.Id is null ? l.LineaSolicitudId : null,
+                LineaSolicitudId = l.Id is null ? l.LineaSolicitudId : null, Adjudicada = l.Id is null ? l.Adjudicada : null,
                 Medidas = datos.Valor.Datos.Medidas ?? (datos.Valor.Datos.ProductoId is { } suArticulo ? PorUnidad(medidas.GetValueOrDefault(suArticulo), datos.Valor.Datos.Factor) : null),
             });
             plazo = Math.Max(plazo, datos.Valor.Plazo);

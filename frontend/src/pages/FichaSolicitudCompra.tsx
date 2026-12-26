@@ -196,6 +196,7 @@ function Abierta({ solicitud: s, onCerrar, onCambio, onRepetir }: { solicitud: S
             {pendiente && gestiona && !conFirmas && <button type="button" className="btn small secondary" onClick={() => setDialogo("rechazar")}>Rechazar</button>}
             {puede && abierta.length > 0 && conPedidos && <button type="button" className="btn small terciario" onClick={() => setDialogo("cerrar")}>Cerrar pendiente</button>}
             {gestiona && ir && abierta.length > 0 && <button type="button" className="btn small terciario" onClick={() => ir(`/pedidos-compra/nuevo?solicitud=${s.id}`)}>Nuevo pedido</button>}
+            {gestiona && ir && abierta.length > 0 && <button type="button" className="btn small terciario" onClick={() => ir(`/peticiones-oferta/nuevo?solicitud=${s.id}`)}>Pedir ofertas</button>}
             {puede && <button type="button" className="btn small terciario" onClick={onRepetir}>Repetir</button>}
             <button type="button" className="btn small secondary" onClick={avisando(imprimir)}>Imprimir</button>
           </>

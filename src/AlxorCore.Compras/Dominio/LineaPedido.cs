@@ -3,6 +3,9 @@ using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Compras.Dominio;
 
+/// <summary>De qué línea de una petición de oferta sale una línea de un pedido, y con la oferta de qué proveedor.</summary>
+public sealed record LineaDeOferta(Guid LineaPeticionId, Guid OfertaId);
+
 /// <summary>Línea de un pedido de compra, con seguimiento de lo recibido y lo facturado.</summary>
 public sealed class LineaPedido : LineaDeCompra
 {
@@ -11,13 +14,19 @@ public sealed class LineaPedido : LineaDeCompra
     }
 
     internal LineaPedido(int orden, DatosLineaCompra datos)
-        : base(orden, datos) => (FechaPrevista, LineaSolicitudId) = (datos.FechaPrevista, datos.LineaSolicitudId);
+        : base(orden, datos) => (FechaPrevista, LineaSolicitudId, LineaPeticionId, OfertaId) = (datos.FechaPrevista, datos.LineaSolicitudId, datos.Adjudicada?.LineaPeticionId, datos.Adjudicada?.OfertaId);
 
     /// <summary>Cuándo se espera, si no es el día del pedido entero.</summary>
     public DateOnly? FechaPrevista { get; private set; }
 
     /// <summary>La línea de la solicitud de compra que se pide con ella.</summary>
     public Guid? LineaSolicitudId { get; private set; }
+
+    /// <summary>La línea de la petición de oferta de la que sale.</summary>
+    public Guid? LineaPeticionId { get; private set; }
+
+    /// <summary>La oferta que se aceptó con ella.</summary>
+    public Guid? OfertaId { get; private set; }
 
     /// <summary>Lo que ha entrado de ella. Puede ser más de lo pedido, si se ha admitido el exceso.</summary>
     public decimal CantidadRecibida { get; private set; }

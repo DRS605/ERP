@@ -4,6 +4,7 @@ import { eur, eurPrecio, fecha, importe } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { DECIMALES_PRECIO, situacionDeCompra } from "../lib/pedidosCompra";
 import { redondear } from "../lib/redondeo";
+import { useIr } from "../lib/ruta";
 import { cuerpoPedidos, eleccionDe, faltaParaPedir, gestionaCompras, pedidosQueSalen, type EleccionPedido, type LineaPorPedir, type PedidoHecho } from "../lib/solicitudesCompra";
 import { useToast } from "../lib/toast";
 import { cantidadCon } from "../lib/unidades";
@@ -24,6 +25,7 @@ interface Props {
 /** Lo aprobado que falta por pedir: se marca, se ajusta cuánto y a quién, y salen los pedidos. */
 export function SolicitadoPorPedir({ lineas, todas, onHechos }: Props) {
   const toast = useToast();
+  const ir = useIr();
   const [elegidas, setElegidas] = useState<Set<string>>(() => new Set(todas ? lineas.map((l) => l.lineaId) : []));
   const [cambios, setCambios] = useState<Record<string, EleccionPedido>>({});
   const [ocupado, setOcupado] = useState(false);
@@ -47,6 +49,7 @@ export function SolicitadoPorPedir({ lineas, todas, onHechos }: Props) {
           <>
             {l.productoId ? <Enlace a={`/productos/${l.productoId}`}>{l.descripcion}</Enlace> : l.descripcion}
             <span className="dato-menor"><DocumentosEnlazados documentos={[{ id: l.solicitudId, numero: l.solicitud }]} base="/solicitudes-compra" /> · {l.solicitante}</span>
+            {!!l.peticionesOferta?.length && <span className="dato-menor">Ofertas: <DocumentosEnlazados documentos={l.peticionesOferta.map((o) => ({ id: o.id, numero: o.numeroCompleto }))} base="/peticiones-oferta" /></span>}
           </>
         ),
       },
@@ -96,6 +99,7 @@ export function SolicitadoPorPedir({ lineas, todas, onHechos }: Props) {
           <strong>{pedir.length} {pedir.length === 1 ? "línea" : "líneas"} · {salen} {salen === 1 ? "pedido" : "pedidos"}{total > 0 && ` · ${eur(total)}`}</strong>
           <button type="button" className="btn small" disabled={ocupado} onClick={() => void crear(false)}>{salen === 1 ? "Crear pedido" : "Crear pedidos"}</button>
           <button type="button" className="btn small secondary" disabled={ocupado} onClick={() => void crear(true)}>Crear y confirmar</button>
+          {ir && <button type="button" className="btn small secondary" onClick={() => ir(`/peticiones-oferta/nuevo?lineas=${pedir.map(({ linea }) => linea.lineaId).join(",")}`)}>Pedir ofertas</button>}
           <button type="button" className="btn small ghost" onClick={() => setElegidas(new Set())}>Quitar la selección</button>
         </div>
       )}
@@ -107,7 +111,8 @@ export function SolicitadoPorPedir({ lineas, todas, onHechos }: Props) {
   );
 }
 
-function PedidosHechos({ hechos, onCerrar }: { hechos: PedidoHecho[]; onCerrar: () => void }) {
+/** Los pedidos que se han creado y, de los que no, por qué. */
+export function PedidosHechos({ hechos, onCerrar }: { hechos: PedidoHecho[]; onCerrar: () => void }) {
   const buenos = hechos.filter((h) => h.pedidoId).length;
   return (
     <Modal titulo={buenos === 1 ? "Pedido creado" : `${buenos} pedidos creados`} ancho={640} onCerrar={onCerrar} conEscape>

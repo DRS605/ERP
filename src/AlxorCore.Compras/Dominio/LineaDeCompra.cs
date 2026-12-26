@@ -40,6 +40,9 @@ public sealed record DatosLineaCompra(Guid? ProductoId, string Descripcion, deci
     /// <summary>La línea de la solicitud de compra que se pide con ella. Null = la que tuviera.</summary>
     public Guid? LineaSolicitudId { get; init; }
 
+    /// <summary>La oferta de un proveedor que se acepta con ella. Null = la que tuviera.</summary>
+    public LineaDeOferta? Adjudicada { get; init; }
+
     /// <param name="documento">El principio de los códigos de error: «pedido» o «albaran».</param>
     internal Error? NoValida(string documento = "pedido") =>
         string.IsNullOrWhiteSpace(Descripcion) ? Error.Validacion($"{documento}.descripcion_vacia", "Cada línea necesita una descripción.")

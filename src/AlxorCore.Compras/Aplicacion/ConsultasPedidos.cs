@@ -27,9 +27,11 @@ public sealed class ObtenerPedido
     private readonly IvaDePedido _iva;
     private readonly CabecerasDePedido _cabeceras;
     private readonly IRepositorioSolicitudes _solicitudes;
+    private readonly IRepositorioPeticionesOferta _peticiones;
 
-    public ObtenerPedido(IRepositorioPedidos repo, IvaDePedido iva, CabecerasDePedido cabeceras, IRepositorioSolicitudes solicitudes)
+    public ObtenerPedido(IRepositorioPedidos repo, IvaDePedido iva, CabecerasDePedido cabeceras, IRepositorioSolicitudes solicitudes, IRepositorioPeticionesOferta peticiones)
     {
+        _peticiones = peticiones;
         _solicitudes = solicitudes;
         _repo = repo;
         _iva = iva;
@@ -51,8 +53,11 @@ public sealed class ObtenerPedido
     {
         var proveedor = await _cabeceras.ProveedorAsync(pedido.ProveedorId, ct).ConfigureAwait(false);
         var pedidas = pedido.Lineas.Select(l => l.LineaSolicitudId).OfType<Guid>().ToList();
+        var ofertadas = pedido.Lineas.Select(l => l.LineaPeticionId).OfType<Guid>().ToList();
         return pedido with
         {
+            PeticionesOferta = ofertadas.Count == 0 ? []
+                : (await _peticiones.DeLineasAsync(empresaId, ofertadas, ct).ConfigureAwait(false)).Select(p => new DocumentoDeFacturaDto(p.Id, p.NumeroCompleto, p.Fecha)).ToList(),
             Solicitudes = pedidas.Count == 0 ? []
                 : (await _solicitudes.DeLineasAsync(empresaId, pedidas, ct).ConfigureAwait(false)).Select(s => new DocumentoDeFacturaDto(s.Id, s.NumeroCompleto, s.Fecha)).ToList(),
             Totales = await _iva.TotalesAsync(empresaId, proveedor, pedido.Lineas, pedido.Conceptos, ct).ConfigureAwait(false),

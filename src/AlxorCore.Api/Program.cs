@@ -363,6 +363,7 @@ app.MapearCompras();
 app.MapearAlbaranesCompra();
 app.MapearDevolucionesCompra();
 app.MapearSolicitudesCompra();
+app.MapearPeticionesOferta();
 app.MapearImportaciones();
 app.MapearFacturasCompra();
 app.MapearImpresosCompra();

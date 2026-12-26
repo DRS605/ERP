@@ -1025,6 +1025,17 @@ html.embebida body {
 .tabla-ficha td .pill {
   margin-left: 8px;
 }
+.tabla-ficha .situacion-oferta .pill {
+  margin: 0 4px 0 0;
+}
+/* Las cantidades se escriben: sin las flechas, cabe la cifra entera. */
+.tabla-ficha input[type="number"] {
+  appearance: textfield;
+}
+.tabla-ficha input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
 .tabla-ficha tr.fila-activa td {
   background: var(--accent-soft);
 }
@@ -7243,4 +7254,93 @@ button.imagen-galeria:focus-visible {
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+/* Peticiones de oferta: a quién se piden, los precios de cada uno y la comparativa. */
+.proveedores-propuestos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 12px;
+  font-size: 12.5px;
+}
+.proveedores-propuestos > span {
+  font-weight: 700;
+}
+.especificaciones-linea {
+  display: block;
+  margin: 6px 0 0;
+}
+.especificaciones-linea textarea {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+}
+.lineas-oferta td:first-child {
+  min-width: 220px;
+}
+.lineas-oferta input.precio {
+  width: 100px;
+}
+.lineas-oferta .nota-precio {
+  width: 100%;
+  margin-top: 4px;
+}
+.comparativa th.num,
+.comparativa td.num {
+  min-width: 118px;
+}
+.comparativa th .dato-menor {
+  font-weight: 400;
+}
+.comparativa td {
+  vertical-align: top;
+}
+.comparativa td .dato-menor {
+  display: block;
+}
+.comparativa td .pill {
+  margin-left: 0;
+}
+.acciones-lista + .barra-elegidos {
+  margin-top: 12px;
+}
+.comparativa .adjudicada {
+  background: var(--accent-soft);
+}
+.comparativa .elegir-oferta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-weight: 400;
+  cursor: pointer;
+}
+.comparativa .elegir-oferta input {
+  width: auto;
+  min-height: 0;
+  margin-top: 3px;
+}
+.comparativa tfoot th {
+  font-size: 12.5px;
+}
+.comparativa tfoot .fuerte td,
+.comparativa tfoot .fuerte th {
+  font-weight: 700;
+}
+@media (max-width: 720px) {
+  .comparativa tfoot th {
+    display: block;
+  }
+  .comparativa td.sin-dato[data-titulo],
+  .tabla-ficha .situacion-oferta ~ td[data-titulo]:empty {
+    display: none;
+  }
+  .tabla-ficha td.num[data-titulo]::before {
+    text-align: left;
+  }
+  .email-proveedor {
+    width: 100%;
+  }
 }

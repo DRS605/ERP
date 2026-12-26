@@ -7,7 +7,7 @@ import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
 import { hoyIso } from "./hoy";
 
-export type OrigenPrecio = "Manual" | "Albaran" | "Modificacion" | "Importacion";
+export type OrigenPrecio = "Manual" | "Albaran" | "Modificacion" | "Importacion" | "Oferta";
 
 export interface PrecioProveedor {
   desde: string;
@@ -83,6 +83,7 @@ export interface FilaProveedor {
 export const ORIGENES_PRECIO: Record<OrigenPrecio, string> = {
   Manual: "Ficha",
   Albaran: "Albarán",
+  Oferta: "Oferta",
   Modificacion: "Modificación de precios",
   Importacion: "Tarifa del proveedor",
 };

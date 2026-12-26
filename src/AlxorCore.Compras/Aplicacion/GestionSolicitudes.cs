@@ -19,9 +19,11 @@ public sealed class ConsultarSolicitudes
     private readonly IConsultaCentrosCoste _centros;
     private readonly IUsuariosDeEmpresa _usuarios;
     private readonly IPermisosUsuario _permisos;
+    private readonly IRepositorioPeticionesOferta _peticiones;
 
-    public ConsultarSolicitudes(IRepositorioSolicitudes solicitudes, IConsultaCentrosCoste centros, IUsuariosDeEmpresa usuarios, IPermisosUsuario permisos)
+    public ConsultarSolicitudes(IRepositorioSolicitudes solicitudes, IConsultaCentrosCoste centros, IUsuariosDeEmpresa usuarios, IPermisosUsuario permisos, IRepositorioPeticionesOferta peticiones)
     {
+        _peticiones = peticiones;
         _solicitudes = solicitudes;
         _centros = centros;
         _usuarios = usuarios;
@@ -59,18 +61,25 @@ public sealed class ConsultarSolicitudes
     {
         var suyas = await _solicitudes.PorPedirAsync(empresaId, ct).ConfigureAwait(false);
         var pedidos = await PedidosAsync(empresaId, suyas, ct).ConfigureAwait(false);
+        var ofertas = await PeticionesAsync(empresaId, suyas, ct).ConfigureAwait(false);
         var centros = await CentrosAsync(empresaId, ct).ConfigureAwait(false);
         return suyas.SelectMany(s => s.Lineas.Select(l => new LineaPorPedirDto(l.Id, s.Id, s.NumeroCompleto, s.Fecha, s.Solicitante, s.Urgente, s.CentroCosteId, Nombre(centros, s.CentroCosteId), s.AlmacenNombre,
-                l.ProductoId, l.Descripcion, l.Unidad, l.Cantidad, l.Pendiente(pedidos[l.Id].Sum(p => p.EnStock)), l.PrecioEstimado, l.ProveedorId, l.ProveedorTexto, l.FechaNecesaria ?? s.FechaNecesaria)))
+                l.ProductoId, l.Descripcion, l.Unidad, l.Cantidad, l.Pendiente(pedidos[l.Id].Sum(p => p.EnStock)), l.PrecioEstimado, l.ProveedorId, l.ProveedorTexto, l.FechaNecesaria ?? s.FechaNecesaria)
+                { PeticionesOferta = [.. ofertas[l.Id]] }))
             .Where(l => l.Pendiente > 0m)
             .OrderByDescending(l => l.Urgente).ThenBy(l => l.FechaNecesaria ?? DateOnly.MaxValue).ThenBy(l => l.Solicitud, StringComparer.Ordinal).ToList();
     }
 
-    internal async Task<SolicitudDto> DtoAsync(SolicitudCompra solicitud, CancellationToken ct) =>
-        SolicitudDto.Desde(solicitud, await PedidosAsync(solicitud.EmpresaId, [solicitud], ct).ConfigureAwait(false)) with
+    internal async Task<SolicitudDto> DtoAsync(SolicitudCompra solicitud, CancellationToken ct)
+    {
+        var dto = SolicitudDto.Desde(solicitud, await PedidosAsync(solicitud.EmpresaId, [solicitud], ct).ConfigureAwait(false));
+        var ofertas = await PeticionesAsync(solicitud.EmpresaId, [solicitud], ct).ConfigureAwait(false);
+        return dto with
         {
+            Lineas = dto.Lineas.Select(l => l with { PeticionesOferta = [.. ofertas[l.Id]] }).ToList(),
             CentroCoste = Nombre(await CentrosAsync(solicitud.EmpresaId, ct).ConfigureAwait(false), solicitud.CentroCosteId),
         };
+    }
 
     internal static Error NoExiste() => Error.NoEncontrado("solicitud.no_encontrada", "No se encontró la solicitud.");
 
@@ -81,6 +90,10 @@ public sealed class ConsultarSolicitudes
 
     private async Task<ILookup<Guid, PedidoDeLinea>> PedidosAsync(Guid empresaId, IReadOnlyList<SolicitudCompra> solicitudes, CancellationToken ct) =>
         (await _solicitudes.PedidosDeLineasAsync(empresaId, solicitudes.SelectMany(s => s.Lineas).Select(l => l.Id).ToList(), ct).ConfigureAwait(false)).ToLookup(p => p.LineaSolicitudId);
+
+    private async Task<ILookup<Guid, DocumentoDeFacturaDto>> PeticionesAsync(Guid empresaId, IReadOnlyList<SolicitudCompra> solicitudes, CancellationToken ct) =>
+        (await _peticiones.DeSolicitudesAsync(empresaId, solicitudes.SelectMany(s => s.Lineas).Select(l => l.Id).ToList(), ct).ConfigureAwait(false))
+            .ToLookup(p => p.LineaSolicitudId, p => new DocumentoDeFacturaDto(p.Id, p.Numero, p.Fecha));
 
     private async Task<Dictionary<Guid, string>> CentrosAsync(Guid empresaId, CancellationToken ct) =>
         (await _centros.ListarAsync(empresaId, ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Texto);

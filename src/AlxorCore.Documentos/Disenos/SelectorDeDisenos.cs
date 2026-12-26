@@ -75,6 +75,8 @@ public static class DocumentosAImprimir
     {
         ProveedorId = d.Devolucion.ProveedorId,
     };
+
+    public static DocumentoAImprimir AImprimir(this PeticionOfertaImpresa p) => new(TipoImpreso.PeticionOferta, p.Peticion.Id, p.Peticion.Numero, null, p.Peticion.Lineas.Select(l => l.ProductoId)) { ProveedorId = p.ProveedorId };
 }
 
 /// <summary>
@@ -303,6 +305,7 @@ public static class TiposImpreso
         TipoImpreso.PedidoCompra => TipoDocumento.PedidoCompra,
         TipoImpreso.AlbaranCompra => TipoDocumento.AlbaranCompra,
         TipoImpreso.DevolucionCompra => TipoDocumento.DevolucionCompra,
+        TipoImpreso.PeticionOferta => TipoDocumento.PeticionOferta,
         _ => throw new ArgumentOutOfRangeException(nameof(tipo), tipo, null),
     };
 
@@ -316,6 +319,7 @@ public static class TiposImpreso
         TipoDocumento.PedidoCompra => TipoImpreso.PedidoCompra,
         TipoDocumento.AlbaranCompra => TipoImpreso.AlbaranCompra,
         TipoDocumento.DevolucionCompra => TipoImpreso.DevolucionCompra,
+        TipoDocumento.PeticionOferta => TipoImpreso.PeticionOferta,
         _ => throw new ArgumentOutOfRangeException(nameof(tipo), tipo, null),
     };
 }

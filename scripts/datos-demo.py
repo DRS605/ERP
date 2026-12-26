@@ -1528,10 +1528,40 @@ def main():
         llamar("POST", f"/compras/solicitudes/{s['id']}/aprobar", {})
     llamar("POST", f"/compras/solicitudes/{sillas['id']}/rechazar", {"motivo": "Hay dos sillas disponibles en la sala de juntas"})
     pedido = llamar("POST", "/compras/solicitudes/pedidos", {"confirmar": True, "lineas": [{"lineaId": consumibles["lineas"][0]["id"]}]})[0]
+
+    # Peticiones de oferta: una con tres ofertas por comparar, en euros y en dólares; otra con lo solicitado, a la espera; y otra adjudicada a dos proveedores.
+    def pedir_oferta(asunto, lineas, invitados, dias, **mas):
+        peticion = llamar("POST", "/compras/peticiones-oferta", {"asunto": asunto, "lineas": lineas, "proveedores": invitados, "fecha": (HOY - timedelta(days=dias)).isoformat(), **mas})
+        return llamar("POST", f"/compras/peticiones-oferta/{peticion['id']}/marcar-enviada", {"via": "Email"})
+
+    def ofertar(peticion, n, precios, vale, dias, **mas):
+        """Los precios, en el orden de las líneas; None = no la oferta."""
+        return llamar("PUT", f"/compras/peticiones-oferta/{peticion['id']}/proveedores/{peticion['ofertas'][n]['id']}/oferta", {
+            "fecha": (HOY - timedelta(days=dias)).isoformat(), "validaHasta": (HOY + timedelta(days=vale)).isoformat(),
+            "precios": [{"lineaId": l["id"], **x} for l, x in zip(peticion["lineas"], precios) if x], **mas})
+    envases = pedir_oferta("Envases y embalaje, primer semestre", [
+        {"productoId": film, "cantidad": 1200, "especificaciones": "Manual, 23 micras, mandril de 50 mm"}, {"productoId": bandeja, "cantidad": 40000},
+        {"descripcion": "Caja de cartón 400 × 300 × 200", "cantidad": 2500, "precioReferencia": 0.64, "especificaciones": "Canal doble, sin impresión"}],
+        [{"proveedorId": proveedores["papeleria"]}, {"proveedorId": proveedores["distribuidora"]}, {"proveedorId": boston}, {"nombre": "Envases del Júcar SL", "email": "comercial@envasesjucar.example"}], 8,
+        fechaLimite=(HOY + timedelta(days=3)).isoformat(), fechaNecesaria=(HOY + timedelta(days=25)).isoformat(), observaciones="Entregas parciales a convenir.")
+    ofertar(envases, 0, [{"precio": 6.2, "descuento": 5}, {"precio": 0.048}, {"precio": 0.66}], 30, 4, referencia="PT-1187", plazoDias=3)
+    ofertar(envases, 1, [{"precio": 5.95}, None, {"precio": 0.59, "cantidadMinima": 2000}], 15, 3, referencia="OF-26/0342", plazoDias=5, portes=45)
+    ofertar(envases, 2, [{"precio": 5.4, "cantidadMinima": 1000}, {"precio": 0.049}, None], 45, 2, referencia="Q-3512", divisa="USD", plazoDias=35, incoterm="FOB", portes=480)
+    llamar("POST", f"/compras/peticiones-oferta/{envases['id']}/proveedores/{envases['ofertas'][3]['id']}/declinar", {"motivo": "Sin capacidad de fabricación hasta marzo"})
+    proteccion = pedir_oferta("Equipos de protección individual", [{"lineaSolicitudId": l["id"], "cantidad": l["cantidad"]} for l in guantes["lineas"]],
+                              [{"nombre": "Protección Laboral Turia SL", "email": "ventas@proteccionturia.example"}, {"nombre": "Suministros Industriales Albal SL", "email": "ofertas@suministrosalbal.example"}], 0,
+                              fechaLimite=(HOY + timedelta(days=2)).isoformat())
+    oficina = pedir_oferta("Material de oficina", [{"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 40}, {"descripcion": "Archivador A4, lomo ancho", "cantidad": 150, "precioReferencia": 2.1}],
+                           [{"proveedorId": proveedores["papeleria"]}, {"proveedorId": proveedores["distribuidora"]}], 12)
+    ofertar(oficina, 0, [{"precio": 14.2}, {"precio": 2.05}], 20, 9, referencia="PT-1164", plazoDias=2)
+    ofertar(oficina, 1, [{"precio": 14.75}, {"precio": 1.78}], 20, 8, referencia="OF-26/0317", plazoDias=1)
+    adjudicados = llamar("POST", f"/compras/peticiones-oferta/{oficina['id']}/adjudicar", {"confirmar": True, "guardarPrecios": True, "lineas": [
+        {"lineaId": oficina["lineas"][i]["id"], "ofertaId": oficina["ofertas"][i]["id"]} for i in (0, 1)]})
     _token = dueno
     paso("4 reglas: pedidos de compra desde 2.500 € (dos firmas desde 10.000 €), solicitudes de compra desde 1.000 €, facturas de compra desde 3.000 € y facturas de venta desde 25.000 €")
     paso(f"4 documentos por aprobar; el {campana['numeroCompleto']}, ya con la firma de administración")
     paso(f"5 solicitudes de compra: la {consumibles['numero']} pedida en parte con el {pedido['numero']}, la {guantes['numero']} por pedir, la {transpaleta['numero']} pendiente de firma, una rechazada y otra en borrador")
+    paso(f"3 peticiones de oferta: la {envases['numero']} con tres ofertas por comparar, la {proteccion['numero']} a la espera de respuesta y la {oficina['numero']} adjudicada con el {' y el '.join(x['numero'] for x in adjudicados)}")
 
     print("\n¡Listo! Datos de demo cargados.")
     credenciales()

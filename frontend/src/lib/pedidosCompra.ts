@@ -77,6 +77,8 @@ export interface Pedido extends ConMoneda {
   proveedorId: string | null; proveedorTexto: string; fecha: string;
   /** Las solicitudes de compra que se piden con él. */
   solicitudes?: { id: string; numeroCompleto: string; fecha: string }[];
+  /** Las peticiones de oferta que se adjudican con él. */
+  peticionesOferta?: { id: string; numeroCompleto: string; fecha: string }[];
   total: number; recibidoCompleto: boolean; lineas: LineaPedido[]; centroCosteId?: string | null;
   incoterm?: string | null; portes?: CondicionPortes; transportistaId?: string | null; transportistaNombre?: string | null; observaciones?: string | null;
   /** Gastos (facturas del proveedor) que han facturado el pedido, del primero al último. */

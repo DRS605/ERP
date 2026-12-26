@@ -1,0 +1,70 @@
+{
+  "id": "00000000-0000-0000-0000-0000000000b0",
+  "numero": "PO2026/00001",
+  "serie": "PO",
+  "fecha": "2026-03-02",
+  "situacion": "Enviada",
+  "vencida": false,
+  "asunto": "Suministro de primavera",
+  "fechaLimite": "2026-03-09",
+  "fechaNecesaria": "2026-03-20",
+  "almacenId": "00000000-0000-0000-0000-000000000074",
+  "almacen": "Almacén central",
+  "comprador": "Ana Ejemplo",
+  "observaciones": "Entrega en palé europeo, de 8:00 a 13:00.",
+  "creadoEn": "2026-03-02T09:12:00+00:00",
+  "modificadoEn": "2026-03-02T09:12:00+00:00",
+  "mejorTotal": 0,
+  "lineas": [
+    {
+      "id": "00000000-0000-0000-0000-0000000000b1",
+      "productoId": "00000000-0000-0000-0000-00000000001f",
+      "descripcion": "Aceite de oliva virgen extra, garrafa de 5 litros",
+      "cantidad": 40,
+      "unidad": "caja",
+      "factorUnidad": 4,
+      "especificaciones": "Acidez máxima 0,3°. Cosecha 2025/2026.",
+      "pendiente": 40,
+      "pedidos": []
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000000b2",
+      "productoId": "00000000-0000-0000-0000-000000000020",
+      "descripcion": "Vino tinto crianza 75 cl",
+      "cantidad": 600,
+      "unidad": "ud",
+      "factorUnidad": 1,
+      "fechaNecesaria": "2026-04-06",
+      "pendiente": 600,
+      "pedidos": []
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000000b3",
+      "descripcion": "Transporte refrigerado hasta el almacén",
+      "cantidad": 1,
+      "factorUnidad": 1,
+      "pendiente": 1,
+      "pedidos": []
+    }
+  ],
+  "ofertas": [
+    {
+      "id": "00000000-0000-0000-0000-0000000000b4",
+      "proveedorId": "00000000-0000-0000-0000-000000000002",
+      "proveedor": "Cooperativa Ejemplo",
+      "estado": "Enviada",
+      "desactualizada": false,
+      "caducada": false,
+      "divisa": "EUR",
+      "cambio": 1,
+      "cambioPactado": false,
+      "portes": 0,
+      "precios": [],
+      "total": 0,
+      "totalEuros": 0,
+      "completa": false,
+      "conPedidos": false,
+      "adjuntos": []
+    }
+  ]
+}

@@ -23,6 +23,9 @@ public sealed record LineaSolicitudDto(Guid Id, string Descripcion, decimal Cant
     /// <summary>Los pedidos en los que está.</summary>
     public IReadOnlyList<PedidoDeSolicitudDto> Pedidos { get; init; } = [];
 
+    /// <summary>Las peticiones de oferta abiertas en las que está.</summary>
+    public IReadOnlyList<DocumentoDeFacturaDto> PeticionesOferta { get; init; } = [];
+
     internal static LineaSolicitudDto De(LineaSolicitud l, bool aprobada, IReadOnlyList<PedidoDeLinea> pedidos)
     {
         var pedida = pedidos.Sum(p => p.EnStock);
@@ -133,7 +136,11 @@ public sealed record PedidoDeLinea(Guid LineaSolicitudId, Guid PedidoId, string 
 /// <param name="Pendiente">En su unidad.</param>
 /// <param name="FechaNecesaria">La suya o la de la solicitud.</param>
 public sealed record LineaPorPedirDto(Guid LineaId, Guid SolicitudId, string Solicitud, DateOnly Fecha, string Solicitante, bool Urgente, Guid? CentroCosteId, string? CentroCoste, string? AlmacenNombre, Guid? ProductoId,
-    string Descripcion, string? Unidad, decimal Cantidad, decimal Pendiente, decimal? PrecioEstimado, Guid? ProveedorId, string? ProveedorTexto, DateOnly? FechaNecesaria);
+    string Descripcion, string? Unidad, decimal Cantidad, decimal Pendiente, decimal? PrecioEstimado, Guid? ProveedorId, string? ProveedorTexto, DateOnly? FechaNecesaria)
+{
+    /// <summary>Las peticiones de oferta abiertas en las que está.</summary>
+    public IReadOnlyList<DocumentoDeFacturaDto> PeticionesOferta { get; init; } = [];
+}
 
 /// <summary>Una línea de una solicitud como se escribe.</summary>
 /// <param name="Descripcion">Null = la del artículo.</param>

@@ -99,12 +99,12 @@ public sealed class GenerarPdfPedidoCompra(ObtenerPedido pedidos, IConsultaProve
         var otras = new Dictionary<Guid, EntregaImpresa>();
         foreach (var (almacenId, nombre) in pedido.Lineas.Where(l => l.AlmacenId is not null && l.AlmacenId != pedido.AlmacenId).Select(l => (l.AlmacenId!.Value, l.AlmacenNombre)).Distinct())
         {
-            otras[almacenId] = await EnAlmacenAsync(almacenId, nombre, empresa, esDeFuera, ct).ConfigureAwait(false);
+            otras[almacenId] = await LugarDeEntrega.EnAlmacenAsync(almacenes, almacenId, nombre, empresa, esDeFuera, ct).ConfigureAwait(false);
         }
 
         var entrega = !string.IsNullOrWhiteSpace(pedido.DireccionEntrega) ? new EntregaImpresa(null, pedido.DireccionEntrega)
-            : pedido.AlmacenId is { } suyo ? await EnAlmacenAsync(suyo, pedido.AlmacenNombre, empresa, esDeFuera, ct).ConfigureAwait(false)
-            : EnLaEmpresa(empresa, empresa.RazonSocial, esDeFuera);
+            : pedido.AlmacenId is { } suyo ? await LugarDeEntrega.EnAlmacenAsync(almacenes, suyo, pedido.AlmacenNombre, empresa, esDeFuera, ct).ConfigureAwait(false)
+            : LugarDeEntrega.EnLaEmpresa(empresa, empresa.RazonSocial, esDeFuera);
 
         // Todas las líneas al mismo almacén, aunque el pedido diga otro: no hay más lugar que ese.
         if (pedido.Lineas.Select(l => l.AlmacenId is { } suyo && otras.ContainsKey(suyo) ? suyo : (Guid?)null).Distinct().ToList() is [{ } unico])
@@ -162,13 +162,17 @@ public sealed class GenerarPdfPedidoCompra(ObtenerPedido pedidos, IConsultaProve
         var t = TextosImpreso.De(uno.Idioma);
         return Resultado.Ok(new DocumentoPdf(t.Fichero("Pedido de compra", uno.Pedido.NumeroCompleto), pdf, t.Con("Pedido de compra {0}", uno.Pedido.NumeroCompleto)) { Idioma = uno.Idioma });
     }
+}
 
-    private async Task<EntregaImpresa> EnAlmacenAsync(Guid almacenId, string? nombre, EmpresaDto empresa, bool esDeFuera, CancellationToken ct) =>
+/// <summary>Dónde se entrega lo que se compra: la dirección de un almacén o el domicilio de la empresa.</summary>
+internal static class LugarDeEntrega
+{
+    public static async Task<EntregaImpresa> EnAlmacenAsync(IConsultaAlmacenes almacenes, Guid almacenId, string? nombre, EmpresaDto empresa, bool esDeFuera, CancellationToken ct) =>
         await almacenes.DireccionAsync(almacenId, ct).ConfigureAwait(false) is { Calle.Length: > 0 } d
             ? new EntregaImpresa(nombre, EnLineas(d.Calle, d.CodigoPostal, d.Poblacion, d.Provincia, d.Pais, esDeFuera)) : EnLaEmpresa(empresa, nombre, esDeFuera);
 
     /// <summary>Un almacén sin dirección en su ficha está en el domicilio de la empresa.</summary>
-    private static EntregaImpresa EnLaEmpresa(EmpresaDto e, string? nombre, bool esDeFuera) => new(nombre, EnLineas(e.Calle, e.CodigoPostal, e.Poblacion, e.Provincia, e.Pais, esDeFuera));
+    public static EntregaImpresa EnLaEmpresa(EmpresaDto e, string? nombre, bool esDeFuera) => new(nombre, EnLineas(e.Calle, e.CodigoPostal, e.Poblacion, e.Provincia, e.Pais, esDeFuera));
 
     /// <summary>A un proveedor de fuera se le dice también que es en España.</summary>
     private static string EnLineas(string? calle, string? codigoPostal, string? poblacion, string? provincia, string? pais, bool esDeFuera)

@@ -10,6 +10,7 @@ export const IMPRESOS = [
   { tipo: "AlbaranVenta", nombre: "Albaranes de venta", singular: "Albarán de venta", series: ["AlbaranVenta"] },
   { tipo: "Factura", nombre: "Facturas", singular: "Factura", series: ["Factura", "Rectificativa", "Ticket"] },
   { tipo: "DevolucionVenta", nombre: "Devoluciones de clientes", singular: "Devolución de cliente", series: ["DevolucionVenta"] },
+  { tipo: "PeticionOferta", nombre: "Peticiones de oferta", singular: "Petición de oferta", series: ["PeticionOferta"], deCompra: true },
   { tipo: "PedidoCompra", nombre: "Pedidos de compra", singular: "Pedido de compra", series: ["PedidoCompra"], deCompra: true },
   { tipo: "AlbaranCompra", nombre: "Albaranes de compra", singular: "Albarán de compra", series: ["AlbaranCompra"], deCompra: true },
   { tipo: "DevolucionCompra", nombre: "Devoluciones a proveedores", singular: "Devolución a proveedor", series: ["DevolucionCompra"], deCompra: true },

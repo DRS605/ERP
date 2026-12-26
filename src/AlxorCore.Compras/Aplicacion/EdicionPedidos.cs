@@ -36,6 +36,10 @@ public sealed record LineaPedidoComando(string? Descripcion, decimal Cantidad, d
     /// <summary>La línea de una solicitud de compra aprobada que se pide con ella.</summary>
     public Guid? LineaSolicitudId { get; init; }
 
+    /// <summary>La oferta de un proveedor que se acepta con ella.</summary>
+    [JsonIgnore]
+    public LineaDeOferta? Adjudicada { get; init; }
+
     /// <summary>Lo que se estimó en su solicitud, en euros: vale si no se sabe a cuánto se compra.</summary>
     [JsonIgnore]
     public decimal? PrecioEstimado { get; init; }
@@ -138,6 +142,7 @@ public sealed class CrearPedido
 {
     private readonly IRepositorioPedidos _pedidos;
     private readonly LineasSolicitadas _solicitadas;
+    private readonly LineasAdjudicadas _adjudicadas;
     private readonly CabecerasDePedido _cabeceras;
     private readonly LineasDePedido _lineas;
     private readonly ConceptosDeCompra _conceptos;
@@ -149,12 +154,13 @@ public sealed class CrearPedido
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public CrearPedido(IRepositorioPedidos pedidos, LineasSolicitadas solicitadas, CabecerasDePedido cabeceras, LineasDePedido lineas, ConceptosDeCompra conceptos, MonedasDeDocumento monedas, DecidirPedido decidir,
+    public CrearPedido(IRepositorioPedidos pedidos, LineasSolicitadas solicitadas, LineasAdjudicadas adjudicadas, CabecerasDePedido cabeceras, LineasDePedido lineas, ConceptosDeCompra conceptos, MonedasDeDocumento monedas, DecidirPedido decidir,
         IResolverSerie resolverSerie, ImputacionCentros centros, IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
         _conceptos = conceptos;
         _pedidos = pedidos;
         _solicitadas = solicitadas;
+        _adjudicadas = adjudicadas;
         _cabeceras = cabeceras;
         _lineas = lineas;
         _monedas = monedas;
@@ -184,6 +190,11 @@ public sealed class CrearPedido
         if (pedidas.EsFallo)
         {
             return No(pedidas.Error);
+        }
+
+        if (await _adjudicadas.NoSePidenAsync(empresaId, pedidas.Valor, ct).ConfigureAwait(false) is { } noSeAdjudica)
+        {
+            return No(noSeAdjudica);
         }
 
         var fecha = comando.Fecha ?? _reloj.Hoy;

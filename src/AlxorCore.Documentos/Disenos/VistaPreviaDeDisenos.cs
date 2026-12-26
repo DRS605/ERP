@@ -22,7 +22,7 @@ public sealed record VistaDiseno(IReadOnlyList<PaginaPrevia> Paginas, IReadOnlyL
 /// <summary>Enseña cómo queda un diseño, con un documento de la empresa o con uno de ejemplo, antes de guardarlo.</summary>
 public sealed class VistaPreviaDeDisenos(IMotorImpresos motor, ICamposPropios campos, IConsultaEmpresas empresas, SelectorDeDisenos selector, GenerarPdfPresupuesto presupuestos, GenerarPdfPedidoVenta pedidos,
     GenerarPdfAlbaranVenta albaranes, GenerarPdfFactura facturas, GenerarPdfDevolucionVenta devoluciones, GenerarPdfPedidoCompra pedidosDeCompra, GenerarPdfAlbaranCompra albaranesDeCompra,
-    GenerarPdfDevolucionCompra devolucionesDeCompra)
+    GenerarPdfDevolucionCompra devolucionesDeCompra, GenerarPdfPeticionOferta peticionesDeOferta)
 {
     private const string NoCabe = "El contenido no cabe en la hoja: hay elementos más anchos o más altos que el hueco que tienen.";
 
@@ -130,6 +130,9 @@ public sealed class VistaPreviaDeDisenos(IMotorImpresos motor, ICamposPropios ca
             case TipoImpreso.DevolucionCompra:
                 var alProveedor = await devolucionesDeCompra.LeerAsync(empresaId, id, muestra.Valorado, muestra.Idioma, ct).ConfigureAwait(false);
                 return alProveedor.EsFallo ? No(alProveedor.Error) : await ConAsync(DocumentoParaVer.De(alProveedor.Valor, emisor), alProveedor.Valor.AImprimir()).ConfigureAwait(false);
+            case TipoImpreso.PeticionOferta:
+                var solicitada = await peticionesDeOferta.LeerAsync(empresaId, id, muestra.Idioma, ct).ConfigureAwait(false);
+                return solicitada.EsFallo ? No(solicitada.Error) : await ConAsync(DocumentoParaVer.De(solicitada.Valor, emisor), solicitada.Valor.AImprimir()).ConfigureAwait(false);
             default:
                 var devolucion = await devoluciones.LeerAsync(empresaId, id, muestra.Idioma, ct).ConfigureAwait(false);
                 return devolucion.EsFallo ? No(devolucion.Error) : await ConAsync(DocumentoParaVer.De(devolucion.Valor, emisor), devolucion.Valor.AImprimir()).ConfigureAwait(false);

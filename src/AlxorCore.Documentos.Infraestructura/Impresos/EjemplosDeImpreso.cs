@@ -43,6 +43,10 @@ internal static class EjemplosDeImpreso
             }, emisor)),
             TipoImpreso.AlbaranCompra => Con<AlbaranDto>(a => DocumentoParaVer.De(new AlbaranCompraImpreso(a with { Lineas = Repetir(a.Lineas, veces) }, Proveedor), emisor)),
             TipoImpreso.DevolucionCompra => Con<DevolucionCompraDto>(d => DocumentoParaVer.De(new DevolucionCompraImpresa(d with { Lineas = Repetir(d.Lineas, veces) }, Proveedor), emisor)),
+            TipoImpreso.PeticionOferta => Con<PeticionOfertaDto>(p => DocumentoParaVer.De(new PeticionOfertaImpresa(p with { Lineas = Repetir(p.Lineas, veces) }, p.Ofertas[0].ProveedorId, Proveedor, Entrega)
+            {
+                Referencias = new Dictionary<Guid, string> { [p.Lineas[0].ProductoId!.Value] = "AOVE-5L-C4", [p.Lineas[1].ProductoId!.Value] = "CR-22" },
+            }, emisor)),
             TipoImpreso.DevolucionVenta => Con<DevolucionVentaDto>(d => DocumentoParaVer.De(new DevolucionImpresa(d with { Lineas = Repetir(d.Lineas, veces) }, Cliente), emisor)),
             _ => Con<FacturaDto>(f => DocumentoParaVer.De(f with { Lineas = Repetir(f.Lineas, veces) }, emisor)),
         };

@@ -123,6 +123,9 @@ public enum TipoDocumento
 
     /// <summary>Solicitud interna de compra.</summary>
     SolicitudCompra = 17,
+
+    /// <summary>La oferta que se pide a los proveedores antes de comprar.</summary>
+    PeticionOferta = 18,
 }
 
 /// <summary>De quién es la serie: general de la empresa, o de los documentos de alguien. Gana la de quien está más cerca del documento: cliente o proveedor, centro y empresa.</summary>

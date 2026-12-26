@@ -7,7 +7,7 @@ namespace AlxorCore.Compras.Infraestructura;
 /// <summary>Los números que llevan los pedidos, los albaranes de compra y las devoluciones a proveedor.</summary>
 internal sealed class NumerosDeCompras : INumerosUsados
 {
-    private static readonly TipoDocumento[] Suyos = [TipoDocumento.SolicitudCompra, TipoDocumento.PedidoCompra, TipoDocumento.AlbaranCompra, TipoDocumento.DevolucionCompra];
+    private static readonly TipoDocumento[] Suyos = [TipoDocumento.SolicitudCompra, TipoDocumento.PeticionOferta, TipoDocumento.PedidoCompra, TipoDocumento.AlbaranCompra, TipoDocumento.DevolucionCompra];
 
     private readonly ComprasDbContext _contexto;
 
@@ -33,6 +33,8 @@ internal sealed class NumerosDeCompras : INumerosUsados
     {
         TipoDocumento.SolicitudCompra => _contexto.Solicitudes.Where(s => s.EmpresaId == empresaId)
             .Select(s => new FilaNumerada { Serie = s.Serie, Ejercicio = s.Ejercicio, Numero = s.Numero, Fecha = s.Fecha }),
+        TipoDocumento.PeticionOferta => _contexto.PeticionesOferta.Where(p => p.EmpresaId == empresaId)
+            .Select(p => new FilaNumerada { Serie = p.Serie, Ejercicio = p.Ejercicio, Numero = p.Numero, Fecha = p.Fecha }),
         TipoDocumento.PedidoCompra => _contexto.Pedidos.Where(p => p.EmpresaId == empresaId)
             .Select(p => new FilaNumerada { Serie = p.Serie, Ejercicio = p.Ejercicio, Numero = p.Numero, Fecha = p.Fecha }),
         TipoDocumento.AlbaranCompra => _contexto.Albaranes.Where(a => a.EmpresaId == empresaId)

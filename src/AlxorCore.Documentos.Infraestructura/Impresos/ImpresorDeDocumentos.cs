@@ -102,6 +102,12 @@ internal sealed class GeneradorPdfDevolucionCompraQuestPdf(ImpresorDeDocumentos 
     public byte[] Generar(IReadOnlyList<DevolucionCompraImpresa> devoluciones, EmpresaDto emisor) => impresor.Pdf(devoluciones.Select(d => (VistasDeDocumentos.De(d, emisor), d.Ajuste)).ToList());
 }
 
+/// <summary>Las peticiones de oferta: lo que se quiere comprar, con las especificaciones, dónde y para cuándo, y sitio para los precios y las condiciones del proveedor.</summary>
+internal sealed class GeneradorPdfPeticionOfertaQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfPeticionOferta
+{
+    public byte[] Generar(IReadOnlyList<PeticionOfertaImpresa> peticiones, EmpresaDto emisor) => impresor.Pdf(peticiones.Select(p => (VistasDeDocumentos.De(p, emisor), p.Ajuste)).ToList());
+}
+
 /// <summary>El justificante de una devolución: lo que vuelve y por qué. No lleva importes.</summary>
 internal sealed class GeneradorPdfDevolucionVentaQuestPdf(ImpresorDeDocumentos impresor) : IGeneradorPdfDevolucionVenta
 {

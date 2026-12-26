@@ -1477,10 +1477,43 @@ Entrar "Compras"
 foreach ($s in @($consumibles, $guantes)) { $null = Call POST "/compras/solicitudes/$($s.id)/aprobar" @{} }
 $null = Call POST "/compras/solicitudes/$($sillas.id)/rechazar" @{ motivo = "Hay dos sillas disponibles en la sala de juntas" }
 $pedidoSolicitado = @(Call POST "/compras/solicitudes/pedidos" @{ confirmar = $true; lineas = @(@{ lineaId = $consumibles.lineas[0].id }) }) | ForEach-Object { $_ } | Select-Object -First 1
+
+# Peticiones de oferta: una con tres ofertas por comparar, en euros y en dolares; otra con lo solicitado, a la espera; y otra adjudicada a dos proveedores.
+function PedirOferta([string]$asunto, $lineas, $invitados, [int]$dias, $mas = @{}) {
+    $cuerpo = @{ asunto = $asunto; lineas = @($lineas); proveedores = @($invitados); fecha = (Get-Date).AddDays(-$dias).ToString("yyyy-MM-dd") }
+    foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
+    $peticion = Call POST "/compras/peticiones-oferta" $cuerpo
+    return Call POST "/compras/peticiones-oferta/$($peticion.id)/marcar-enviada" @{ via = "Email" }
+}
+function Ofertar($peticion, [int]$n, $precios, [int]$vale, [int]$dias, $mas = @{}) {
+    $suyos = @()
+    for ($i = 0; $i -lt $precios.Count; $i++) { if ($precios[$i]) { $x = $precios[$i].Clone(); $x["lineaId"] = $peticion.lineas[$i].id; $suyos += $x } }
+    $cuerpo = @{ fecha = (Get-Date).AddDays(-$dias).ToString("yyyy-MM-dd"); validaHasta = (Get-Date).AddDays($vale).ToString("yyyy-MM-dd"); precios = @($suyos) }
+    foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
+    $null = Call PUT "/compras/peticiones-oferta/$($peticion.id)/proveedores/$($peticion.ofertas[$n].id)/oferta" $cuerpo
+}
+$envases = PedirOferta "Envases y embalaje, primer semestre" @(@{ productoId = $film; cantidad = 1200; especificaciones = "Manual, 23 micras, mandril de 50 mm" }, @{ productoId = $bandeja; cantidad = 40000 },
+    @{ descripcion = "Caja de carton 400 x 300 x 200"; cantidad = 2500; precioReferencia = 0.64; especificaciones = "Canal doble, sin impresion" }) @(
+    @{ proveedorId = $proveedores.papeleria }, @{ proveedorId = $proveedores.distribuidora }, @{ proveedorId = $boston }, @{ nombre = "Envases del Jucar SL"; email = "comercial@envasesjucar.example" }) 8 @{
+    fechaLimite = (Get-Date).AddDays(3).ToString("yyyy-MM-dd"); fechaNecesaria = (Get-Date).AddDays(25).ToString("yyyy-MM-dd"); observaciones = "Entregas parciales a convenir." }
+Ofertar $envases 0 @(@{ precio = 6.2; descuento = 5 }, @{ precio = 0.048 }, @{ precio = 0.66 }) 30 4 @{ referencia = "PT-1187"; plazoDias = 3 }
+Ofertar $envases 1 @(@{ precio = 5.95 }, $null, @{ precio = 0.59; cantidadMinima = 2000 }) 15 3 @{ referencia = "OF-26/0342"; plazoDias = 5; portes = 45 }
+Ofertar $envases 2 @(@{ precio = 5.4; cantidadMinima = 1000 }, @{ precio = 0.049 }, $null) 45 2 @{ referencia = "Q-3512"; divisa = "USD"; plazoDias = 35; incoterm = "FOB"; portes = 480 }
+$null = Call POST "/compras/peticiones-oferta/$($envases.id)/proveedores/$($envases.ofertas[3].id)/declinar" @{ motivo = "Sin capacidad de fabricacion hasta marzo" }
+$proteccion = PedirOferta "Equipos de proteccion individual" @($guantes.lineas | ForEach-Object { @{ lineaSolicitudId = $_.id; cantidad = $_.cantidad } }) @(
+    @{ nombre = "Proteccion Laboral Turia SL"; email = "ventas@proteccionturia.example" }, @{ nombre = "Suministros Industriales Albal SL"; email = "ofertas@suministrosalbal.example" }) 0 @{
+    fechaLimite = (Get-Date).AddDays(2).ToString("yyyy-MM-dd") }
+$oficina = PedirOferta "Material de oficina" @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 40 }, @{ descripcion = "Archivador A4, lomo ancho"; cantidad = 150; precioReferencia = 2.1 }) @(
+    @{ proveedorId = $proveedores.papeleria }, @{ proveedorId = $proveedores.distribuidora }) 12
+Ofertar $oficina 0 @(@{ precio = 14.2 }, @{ precio = 2.05 }) 20 9 @{ referencia = "PT-1164"; plazoDias = 2 }
+Ofertar $oficina 1 @(@{ precio = 14.75 }, @{ precio = 1.78 }) 20 8 @{ referencia = "OF-26/0317"; plazoDias = 1 }
+$adjudicados = @(Call POST "/compras/peticiones-oferta/$($oficina.id)/adjudicar" @{ confirmar = $true; guardarPrecios = $true; lineas = @(
+    @{ lineaId = $oficina.lineas[0].id; ofertaId = $oficina.ofertas[0].id }, @{ lineaId = $oficina.lineas[1].id; ofertaId = $oficina.ofertas[1].id }) }) | ForEach-Object { $_ }
 $script:token = $dueno
 Paso "4 reglas: pedidos de compra desde 2.500 EUR (dos firmas desde 10.000 EUR), solicitudes de compra desde 1.000 EUR, facturas de compra desde 3.000 EUR y facturas de venta desde 25.000 EUR"
 Paso "4 documentos por aprobar; el $($campana.numeroCompleto), ya con la firma de administracion"
 Paso "5 solicitudes de compra: la $($consumibles.numero) pedida en parte con el $($pedidoSolicitado.numero), la $($guantes.numero) por pedir, la $($transpaleta.numero) pendiente de firma, una rechazada y otra en borrador"
+Paso "3 peticiones de oferta: la $($envases.numero) con tres ofertas por comparar, la $($proteccion.numero) a la espera de respuesta y la $($oficina.numero) adjudicada con el $(($adjudicados | ForEach-Object { $_.numero }) -join ' y el ')"
 
 Write-Host "`nListo! Datos de demo cargados."
 Credenciales

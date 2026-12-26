@@ -14,6 +14,7 @@ export const DOCUMENTOS_CON_SERIE = [
   { tipo: "ReclamacionVenta", nombre: "Reclamaciones de clientes" },
   { tipo: "CartaPorte", nombre: "Cartas de porte" },
   { tipo: "SolicitudCompra", nombre: "Solicitudes de compra" },
+  { tipo: "PeticionOferta", nombre: "Peticiones de oferta" },
   { tipo: "PedidoCompra", nombre: "Pedidos de compra" },
   { tipo: "AlbaranCompra", nombre: "Albaranes de compra" },
   { tipo: "DevolucionCompra", nombre: "Devoluciones a proveedores" },
@@ -28,7 +29,7 @@ export const nombreDeDocumentos = (tipo: TipoConSerie) => DOCUMENTOS_CON_SERIE.f
 /** Los que se le hacen a un cliente o a un proveedor: con los demás no puede tener serie propia. */
 export const DE_CLIENTE: TipoConSerie[] = ["Presupuesto", "PedidoVenta", "AlbaranVenta", "Factura", "Rectificativa", "Ticket", "DevolucionVenta", "ReclamacionVenta"];
 export const DE_PROVEEDOR: TipoConSerie[] = ["PedidoCompra", "AlbaranCompra", "DevolucionCompra", "FacturaCompra", "ReciboCompensacion", "Autofactura", "AutofacturaRectificativa"];
-export const DE_CENTRO: TipoConSerie[] = ["Presupuesto", "PedidoVenta", "AlbaranVenta", "Factura", "Rectificativa", "Ticket", "SolicitudCompra", "PedidoCompra", "AlbaranCompra", "FacturaCompra", "ReciboCompensacion", "Autofactura", "AutofacturaRectificativa"];
+export const DE_CENTRO: TipoConSerie[] = ["Presupuesto", "PedidoVenta", "AlbaranVenta", "Factura", "Rectificativa", "Ticket", "SolicitudCompra", "PeticionOferta", "PedidoCompra", "AlbaranCompra", "FacturaCompra", "ReciboCompensacion", "Autofactura", "AutofacturaRectificativa"];
 
 export interface SerieElegible { prefijo: string; nombre: string }
 export interface SerieActiva extends SerieElegible { tipoDocumento: TipoConSerie }

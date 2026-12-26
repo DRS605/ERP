@@ -8,6 +8,7 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 
 1. **Solicitud de compra** (`SolicitudCompra`) — petición interna de aprovisionamiento, con su [aprobación](#solicitudes-de-compra-c7b)
    y las cantidades pedidas y pendientes de cada línea.
+   Antes de pedir se puede solicitar precio a varios proveedores con una [petición de oferta](#peticiones-de-oferta-c7c) y adjudicarla.
 
 2. **Pedido de compra** (`PedidoCompra`) — pedido a un proveedor, con toda su [cabecera](#el-pedido-completo-c1). Se puede crear
    desde una o varias solicitudes aprobadas. Estados: `Borrador → (PendienteAprobacion →) Confirmado →
@@ -93,6 +94,30 @@ y el precio, el que resulta de sus condiciones.
 
 **Pantalla** (`/solicitudes-compra`): vistas «Solicitudes» y «Pendiente de pedir», filtros por situación, centro, fechas, urgentes y propias, y ficha con pestañas
 Solicitud, Notas y Aprobación. «Crear pedidos» los hace sin salir de la ficha y «Nuevo pedido» abre el pedido completo con las líneas pendientes.
+
+## Peticiones de oferta (C7c)
+
+`PeticionOferta`: número de su serie (`PO2026/00001`), fecha, asunto, **fecha límite de las ofertas**, fecha necesaria, almacén o dirección de entrega, centro de
+coste, comprador, observaciones y notas internas. Hasta 500 líneas, con artículo o sin él, cantidad, unidad, **especificaciones** y precio de referencia (lo que se
+paga ahora; no se imprime), y hasta 20 proveedores, con ficha o sin ella.
+
+- **Desde solicitudes**: con «Pedir ofertas» en una solicitud o en «Pendiente de pedir». Cada línea guarda la de su solicitud, que la hereda el pedido adjudicado.
+- **Proveedores**: se proponen los que tienen condiciones de compra de los artículos o son su proveedor habitual.
+- **Envío**: a cada uno la suya, en su idioma, por correo o registrando otra vía. Si se modifica después, consta como «Petición modificada» y el envío conjunto
+  la vuelve a mandar solo a quien la tiene sin enviar o anterior al cambio.
+- **Oferta** de cada proveedor: número, fecha, validez, plazo, divisa y cambio, forma de pago, incoterm, portes, y por línea precio, dos descuentos, cantidad mínima,
+  plazo y observaciones, con hasta 60 documentos por petición (PDF o imagen, 10 MB). Puede no ofertar alguna línea o declinar, con su motivo.
+- **Comparativa** en euros por unidad, con la diferencia sobre el mejor precio. Una oferta caducada no cuenta como mejor precio; se puede adjudicar, con un aviso.
+  Los portes se suman para comparar ofertas completas, no en el mejor precio por línea.
+- **Adjudicación**: al mejor precio por línea, a la oferta completa más económica o línea a línea, y repartiendo una cantidad entre varios. Sale un pedido por
+  proveedor y centro de coste, en borrador o confirmado, con las condiciones ofertadas; si uno no se puede hacer, el resultado indica el motivo y los demás siguen.
+  Opcionalmente, los precios quedan como los del proveedor para esos artículos (origen `Oferta`) hasta que acaba la validez de la oferta.
+- **Situación**: `Borrador → Enviada → Respondida → AdjudicadaParcial → Adjudicada`, calculada con los pedidos vigentes: al cancelar uno, su parte vuelve a estar por
+  adjudicar. Con pedidos ya no se modifica ni se anula; se cierra lo que falta, con su motivo, y se puede reabrir. Una oferta con pedidos no se cambia.
+- **Impresos**: la petición usa el diseñador (`PeticionOferta`) y nunca lleva precios; la comparativa es interna.
+
+**Pantalla** (`/peticiones-oferta`): lista con filtros por situación, fechas y texto, y ficha con pestañas Petición, Proveedores, Comparativa y Notas. El alta admite `copia`,
+`solicitud` y `lineas`.
 
 ## El pedido completo (C1)
 
@@ -313,6 +338,22 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `POST` | `/{id}/aprobar` · `/rechazar` | `compra.gestionar` | Sin regla de aprobación; con ella, 409 `solicitud.requiere_firma`. |
 | `POST` | `/compras/solicitudes/pedidos` | `compra.gestionar` | `{lineas:[{lineaId, cantidad?, proveedorId?, proveedorTexto?}], confirmar}`: un resultado por proveedor. |
 
+**Peticiones de oferta** (`/compras/peticiones-oferta`). Leer pide `compra.leer`; lo demás, `compra.gestionar`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/lista` | Con `desde`, `hasta`, `situacion`, `proveedorId`, `texto` y `pendientes`. Hasta 500. |
+| `GET` | `/proveedores?articulo=…` | Los que sirven esos artículos, primero los habituales. |
+| `GET` | `/{id}` · `/{id}/pdf` · `/{id}/comparativa` | Una entera, su impreso (`proveedor`, `idioma`, `diseno`) y la comparativa. |
+| `POST` | `/` | La crea. **201** |
+| `PUT` | `/{id}` | La cambia entera, con las ofertas que ya tiene. 409 con pedidos. |
+| `POST` | `/{id}/enviar` · `/{id}/marcar-enviada` | A los `ofertaIds` indicados o a los pendientes de envío; el primero devuelve a quién ha llegado y, si no, por qué. |
+| `POST` | `/{id}/adjudicar` | `{lineas:[{lineaId, ofertaId, cantidad?}], confirmar, guardarPrecios}`: un resultado por pedido. |
+| `POST` | `/{id}/cerrar` · `/anular` · `/reabrir` | Los dos primeros, con `motivo`. |
+| `PUT` `DELETE` | `/{id}/proveedores/{ofertaId}/oferta` | Registra o borra la respuesta de un proveedor. |
+| `POST` | `/{id}/proveedores/{ofertaId}/enviar` · `/declinar` · `/adjuntos` | Envío a uno, sin oferta (con `motivo`) y documentos. |
+| `GET` `DELETE` | `/{id}/adjuntos/{adjuntoId}` | Descarga o elimina un documento. |
+
 **Pedidos** (`/compras/pedidos`)
 
 | Método | Ruta | Auth | Descripción |
@@ -425,6 +466,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
 
   - `SolicitudesDeCompra` (C7b): cabecera, numeración y decisión de la solicitud; precio, proveedor y cierre por línea; y `linea_solicitud_id` en las líneas de pedido. Las que
     había se numeran por fecha con la serie `SC`; las convertidas se enlazan con las líneas de su pedido por descripción o por posición.
+  - `PeticionesDeOferta` (C7c): `peticion_oferta`, sus líneas, las ofertas con sus precios y sus adjuntos, y en las líneas de pedido la petición y la oferta de las que salen.
 
 ## Tests
 
@@ -434,6 +476,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - facturación: sin recepciones se factura todo y no dos veces; con recepciones solo lo recibido, y el
     resto queda pendiente; un pedido facturado antes de llegar la mercancía admite la recepción;
   - `SolicitudCompraTests` (C7b): estados, situación según lo pedido, cierre y reapertura;
+  - `PeticionOfertaTests` (C7c): ofertas, mejor precio, adjudicación por partes y situación;
   - `EdicionPedidoCompraTests` (C1): cambiar líneas y fecha, cerrar y reabrir, enviado, divisa y límites.
 - **Integración**: la **cadena completa** solicitud → aprobar → pedido (desde la solicitud, que queda
   Pedida) → confirmar → recibir (albarán total) → facturar, comprobando que genera el gasto que
@@ -442,6 +485,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   almacén, que cae en la ubicación por defecto del proveedor (no en la general).
   `PedidoCompraCompletoEndpointsTests` (C1) recorre el pedido entero: propuesta del proveedor, IVA por línea, cambios, cierre, varios
   almacenes, dólares, envío, lista y aprobación.
+  `PeticionesOfertaEndpointsTests` (C7c): de la solicitud a los pedidos adjudicados, envío por correo, ofertas en otra divisa, precios guardados y adjuntos.
   `ConceptosPedidoCompraEndpointsTests` (C2): del pedido al coste de entrada y a las facturas, el asiento, el cálculo previo, los cambios, el IVA, otra moneda y el impreso.
   `AlbaranCompraEndpointsTests` (C3): varios pedidos, sin pedido, sin precio, corregir, facturar y liberar, factura anterior, anular, cerrar, recibir de más, periodo cerrado, otra moneda y acreedor.
   `CosteDeEntradaEndpointsTests` (C4d): precio, cambio, IVA no deducible, conceptos, acreedores e imputaciones, con el almacén, al corregir y al anular; aprobación; y lo recibido sin precio.

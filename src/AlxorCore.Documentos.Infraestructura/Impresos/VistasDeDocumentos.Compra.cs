@@ -183,6 +183,40 @@ internal static partial class VistasDeDocumentos
         return visto;
     }
 
+    /// <summary>La oferta que se le pide a un proveedor.</summary>
+    public static DocumentoVisto De(PeticionOfertaImpresa impresa, EmpresaDto emisor)
+    {
+        var p = impresa.Peticion;
+        var (t, apoyo, entrega) = (TextosImpreso.De(impresa.Idioma), Apoyo(impresa.Ajuste), impresa.Entrega);
+        var anulada = p.Situacion == SituacionPeticion.Anulada;
+        var titulo = new TituloImpreso(t["Petición de oferta"], p.Numero, t.Dia(p.Fecha))
+        {
+            Anulado = anulada ? t["Anulada"] : null, Notas = !anulada && impresa.SustituyeALaDel is { } antes ? [t.Con("Sustituye a la enviada el {0}", t.Dia(antes))] : [],
+        };
+        var (valores, ficha) = (DeTodos(t, emisor, titulo, p.Fecha), apoyo.Proveedor);
+        DelProveedor(valores, t, impresa.Proveedor, ficha);
+        Poner(valores,
+            ("Asunto", p.Asunto), ("FechaLimite", p.FechaLimite), ("FechaEntrega", p.FechaNecesaria), ("Comprador", p.Comprador), ("Observaciones", p.Observaciones), ("SustituyeAlDel", impresa.SustituyeALaDel),
+            ("Almacen", p.Almacen), ("HayReferencias", p.Lineas.Any(l => l.ProductoId is { } articulo && impresa.Referencias.ContainsKey(articulo))), ("Entrega.Nombre", entrega.Nombre),
+            ("Entrega.Domicilio", Domicilio(t, entrega.Domicilio)));
+        DelTercero(valores, apoyo, "proveedor", ficha?.Id);
+
+        var visto = new DocumentoVisto(TipoImpreso.PeticionOferta, t, emisor, titulo, impresa.Proveedor, valores)
+        {
+            EtiquetaCliente = t["Proveedor"], EtiquetaEnvio = t["Entregar en"], Recibe = entrega.Nombre, Envio = entrega.Domicilio,
+        };
+        visto.Poner(CamposDeImpreso.Linea, p.Lineas.Select(l => De(t, apoyo, new LineaVista(l.Descripcion, l.Cantidad, l.ProductoId)
+        {
+            Detalles = new[] { l.Especificaciones, l.FechaNecesaria is { } dia && dia != p.FechaNecesaria ? t.Con("Entregar el {0}", t.Dia(dia)) : null }.OfType<string>().ToList(),
+            Otros =
+            [
+                ("Linea.Especificaciones", l.Especificaciones), ("Linea.Referencia", l.ProductoId is { } articulo ? impresa.Referencias.GetValueOrDefault(articulo) : null), ("Linea.Unidad", l.Unidad),
+                ("Linea.Contenido", l.FactorUnidad != 1m ? l.FactorUnidad : null), ("Linea.FechaEntrega", l.FechaNecesaria ?? p.FechaNecesaria),
+            ],
+        }, false)));
+        return visto;
+    }
+
     /// <summary>Los totales de una compra, como los de una venta.</summary>
     private static TotalesVenta? Totales(TotalesPedidoDto? suma) => suma is null ? null
         : new TotalesVenta(suma.Base, suma.Iva, suma.Recargo, suma.Total, suma.Desglose.Select(d => new IvaDeTotal(d.CodigoIva, d.Porcentaje, d.Base, d.Cuota, d.PorcentajeRecargo, d.Recargo)).ToList());

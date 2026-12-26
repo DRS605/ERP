@@ -19,6 +19,9 @@ public enum OrigenPrecioCompra
 
     /// <summary>De la tarifa del proveedor leída de un fichero.</summary>
     Importacion = 4,
+
+    /// <summary>De la oferta con la que contestó a una petición.</summary>
+    Oferta = 5,
 }
 
 /// <summary>Un precio del proveedor al darlo de alta o cambiarlo. Los de la misma fecha forman una lista con sus tramos por cantidad.</summary>

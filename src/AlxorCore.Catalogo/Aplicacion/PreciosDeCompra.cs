@@ -167,6 +167,67 @@ public sealed class PreciosDeCompra
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Quién sirve esos artículos: los que tienen condiciones en ellos y sus proveedores habituales, y de cuántos.</summary>
+    public async Task<IReadOnlyList<(Guid ProveedorId, int Articulos, bool Habitual)>> QuienesSirvenAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        var habituales = (await _productos.PorVariosIdsAsync([.. productoIds.Distinct()], ct).ConfigureAwait(false)).Where(p => p.ProveedorHabitualId is not null)
+            .Select(p => (Proveedor: p.ProveedorHabitualId!.Value, Articulo: p.Id, Habitual: true));
+        var condiciones = (await _proveedores.DeArticulosAsync([.. productoIds.Distinct()], ct).ConfigureAwait(false)).Where(c => c.Activo).Select(c => (Proveedor: c.ProveedorId, Articulo: c.ProductoId, Habitual: false));
+        return habituales.Concat(condiciones).GroupBy(x => x.Proveedor).Select(g => (g.Key, g.Select(x => x.Articulo).Distinct().Count(), g.Any(x => x.Habitual))).ToList();
+    }
+
+    /// <summary>Los códigos con los que un proveedor conoce esos artículos. Los que no los tienen no salen.</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> ReferenciasAsync(Guid proveedorId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        return (await _proveedores.DeArticulosAsync([.. productoIds.Distinct()], ct).ConfigureAwait(false)).Where(c => c.ProveedorId == proveedorId && !string.IsNullOrWhiteSpace(c.Referencia))
+            .ToDictionary(c => c.ProductoId, c => c.Referencia!);
+    }
+
+    /// <summary>
+    /// Guarda los precios de una oferta aceptada como los del proveedor: desde ese día y, si la oferta tiene validez, hasta que acabe. Si no tenía condiciones en el artículo, se crean.
+    /// Devuelve por qué no se ha guardado alguno.
+    /// </summary>
+    /// <param name="hasta">Null = hasta que haya otro precio.</param>
+    public async Task<IReadOnlyList<string>> RegistrarOfertaAsync(Guid proveedorId, DateOnly desde, DateOnly? hasta, string documento, IReadOnlyList<LineaComprada> lineas, MonedaDocumento moneda, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        ArgumentNullException.ThrowIfNull(moneda);
+        var (articulos, condiciones) = await LeerAsync(proveedorId, lineas, ct).ConfigureAwait(false);
+        var noGuardados = new List<string>();
+        foreach (var l in lineas.Where(l => l.PrecioNeto > 0m && articulos.ContainsKey(l.ProductoId)))
+        {
+            var articulo = articulos[l.ProductoId];
+            var suyas = condiciones.GetValueOrDefault(l.ProductoId);
+            if (suyas is not null && !DivisasConocidas.EsLaMisma(suyas.Divisa, moneda.Divisa))
+            {
+                noGuardados.Add($"El precio de «{articulo.Nombre}» no se ha guardado: el proveedor lo tiene en {suyas.Divisa}.");
+                continue;
+            }
+
+            suyas ??= Condiciones(articulo, proveedorId, l, moneda);
+            if (suyas is null)
+            {
+                continue;
+            }
+
+            condiciones[l.ProductoId] = suyas;
+            var vigencia = hasta < desde ? null : hasta;
+            var precio = l.Precio / l.Factor * (articulo.FactorDe(suyas.UnidadPrecio) ?? 1m) * suyas.PrecioPor;
+            var puesto = vigencia is null
+                ? suyas.FijarPrecio(desde, l.CantidadPedida * l.Factor / (articulo.FactorDe(suyas.UnidadPedido) ?? 1m), precio, l.Descuento, l.Descuento2, OrigenPrecioCompra.Oferta, documento, _reloj).Error
+                : suyas.PonerLista(desde, vigencia, [new DatosPrecioProveedor(desde, precio, 0m, vigencia, l.Descuento, l.Descuento2)], OrigenPrecioCompra.Oferta, documento, _reloj).Error;
+            if (!string.IsNullOrEmpty(puesto.Mensaje))
+            {
+                noGuardados.Add($"El precio de «{articulo.Nombre}» no se ha guardado. {puesto.Mensaje}");
+            }
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return noGuardados;
+    }
+
     // Con precios en otra divisa que la del pedido no se compara ni se cambia nada: la diferencia sería la del cambio.
     private static (bool Cambia, decimal? Anterior) Cambia(Producto articulo, ProveedorArticulo? suyas, DateOnly fechaPedido, LineaComprada l, MonedaDocumento moneda)
     {
@@ -188,23 +249,30 @@ public sealed class PreciosDeCompra
 
     private ProveedorArticulo? PonerPrecio(Producto articulo, ProveedorArticulo? suyas, Guid proveedorId, DateOnly fechaPedido, string documento, LineaComprada l, MonedaDocumento moneda)
     {
+        suyas ??= Condiciones(articulo, proveedorId, l, moneda);
         if (suyas is null)
         {
-            var unidad = articulo.UnidadPropia(l.Unidad) ?? articulo.Unidad;
-            var nuevas = ProveedorArticulo.Crear(articulo, proveedorId, new CondicionesProveedor(l.Referencia, UnidadPedido: unidad, UnidadPrecio: unidad, Divisa: moneda.Divisa), _reloj);
-            if (nuevas.EsFallo)
-            {
-                return null;
-            }
-
-            suyas = nuevas.Valor;
-            _proveedores.Agregar(suyas);
+            return null;
         }
 
         var precio = l.Precio / l.Factor * (articulo.FactorDe(suyas.UnidadPrecio) ?? 1m) * suyas.PrecioPor;
         var cantidad = l.CantidadPedida * l.Factor / (articulo.FactorDe(suyas.UnidadPedido) ?? 1m);
         suyas.FijarPrecio(fechaPedido, cantidad, precio, l.Descuento, l.Descuento2, OrigenPrecioCompra.Albaran, documento, _reloj);
         return suyas;
+    }
+
+    // Las de un proveedor que todavía no servía el artículo, en la unidad en la que se le compra.
+    private ProveedorArticulo? Condiciones(Producto articulo, Guid proveedorId, LineaComprada l, MonedaDocumento moneda)
+    {
+        var unidad = articulo.UnidadPropia(l.Unidad) ?? articulo.Unidad;
+        var nuevas = ProveedorArticulo.Crear(articulo, proveedorId, new CondicionesProveedor(l.Referencia, UnidadPedido: unidad, UnidadPrecio: unidad, Divisa: moneda.Divisa), _reloj);
+        if (nuevas.EsFallo)
+        {
+            return null;
+        }
+
+        _proveedores.Agregar(nuevas.Valor);
+        return nuevas.Valor;
     }
 
     private async Task<(Dictionary<Guid, Producto> Articulos, Dictionary<Guid, ProveedorArticulo?> Condiciones)> LeerAsync(Guid proveedorId, IReadOnlyList<LineaComprada> lineas, CancellationToken ct)

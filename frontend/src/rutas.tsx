@@ -62,6 +62,7 @@ import { DevolucionesCompra } from "./pages/DevolucionesCompra";
 import { FacturasCompra } from "./pages/FacturasCompra";
 import { Importaciones } from "./pages/Importaciones";
 import { PedidosCompra } from "./pages/PedidosCompra";
+import { PeticionesOferta } from "./pages/PeticionesOferta";
 import { SolicitudesCompra } from "./pages/SolicitudesCompra";
 import { NivelesDeStock } from "./pages/NivelesDeStock";
 import { Reposicion } from "./pages/Reposicion";
@@ -195,6 +196,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/impuesto-plastico", element: <ImpuestoPlastico /> },
   { path: "/iva-impagados", element: <IvaImpagados /> },
   { path: "/solicitudes-compra/:id?", element: <SolicitudesCompra /> },
+  { path: "/peticiones-oferta/:id?", element: <PeticionesOferta /> },
   { path: "/reposicion", element: <Reposicion /> },
   { path: "/aprovisionamiento", element: <Navigate to="/reposicion" replace /> },
   { path: "/niveles-stock", element: <NivelesDeStock /> },

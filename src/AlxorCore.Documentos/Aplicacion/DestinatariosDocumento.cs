@@ -19,6 +19,9 @@ public enum DocumentoCorreo
     Reclamacion = 6,
     PedidoCompra = 7,
     DevolucionCompra = 8,
+
+    /// <summary>La petición de oferta a un proveedor. Se identifica por él dentro de la petición.</summary>
+    PeticionOferta = 9,
 }
 
 /// <summary>
@@ -40,11 +43,13 @@ public sealed class DestinatariosDocumento
     private readonly IConsultaClientes _clientes;
     private readonly IRepositorioPedidos _pedidosCompra;
     private readonly IRepositorioDevolucionesCompra _devolucionesCompra;
+    private readonly IRepositorioPeticionesOferta _peticionesOferta;
 
     public DestinatariosDocumento(IConsultaFacturas facturas, IConsultaPresupuestos presupuestos, IConsultaPedidosVenta pedidos,
         IConsultaAlbaranesVenta albaranes, IConsultaDevolucionesVenta devoluciones, GestionReclamaciones reclamaciones, IDestinatariosCorreo destinatarios, IConsultaClientes clientes,
-        IRepositorioPedidos pedidosCompra, IRepositorioDevolucionesCompra devolucionesCompra)
+        IRepositorioPedidos pedidosCompra, IRepositorioDevolucionesCompra devolucionesCompra, IRepositorioPeticionesOferta peticionesOferta)
     {
+        _peticionesOferta = peticionesOferta;
         _devolucionesCompra = devolucionesCompra;
         _pedidosCompra = pedidosCompra;
         _clientes = clientes;
@@ -62,7 +67,7 @@ public sealed class DestinatariosDocumento
     {
         DocumentoCorreo.Factura => UsoCorreo.Facturas,
         DocumentoCorreo.Presupuesto => UsoCorreo.Presupuestos,
-        DocumentoCorreo.PedidoVenta or DocumentoCorreo.PedidoCompra => UsoCorreo.Pedidos,
+        DocumentoCorreo.PedidoVenta or DocumentoCorreo.PedidoCompra or DocumentoCorreo.PeticionOferta => UsoCorreo.Pedidos,
         DocumentoCorreo.Reclamacion => UsoCorreo.General,
         _ => UsoCorreo.Albaranes,
     };
@@ -89,6 +94,11 @@ public sealed class DestinatariosDocumento
                 : Resultado.Ok(devuelta.ProveedorId is { } aQuien ? await _destinatarios.DeProveedorAsync(aQuien, UsoDe(documento), ct).ConfigureAwait(false) : []);
         }
 
+        if (documento == DocumentoCorreo.PeticionOferta)
+        {
+            return await DePeticionAsync(empresaId, id, ct).ConfigureAwait(false);
+        }
+
         var cliente = await ClienteDeAsync(empresaId, documento, id, ct).ConfigureAwait(false);
         if (cliente.EsFallo)
         {
@@ -102,6 +112,20 @@ public sealed class DestinatariosDocumento
 
         var suyos = await _destinatarios.DeClienteAsync(clienteId, UsoDe(documento), ct).ConfigureAwait(false);
         return Resultado.Ok(await AdministradorAsync(documento, id, clienteId, ct).ConfigureAwait(false) is { } administrador && suyos.All(d => d.Email != administrador.Email) ? [.. suyos, administrador] : suyos);
+    }
+
+    /// <summary>Las direcciones que se indicaron en la petición; si no, las de la ficha del proveedor para pedidos.</summary>
+    private async Task<Resultado<IReadOnlyList<DestinatarioCorreo>>> DePeticionAsync(Guid empresaId, Guid ofertaId, CancellationToken ct)
+    {
+        if ((await _peticionesOferta.DeOfertaAsync(empresaId, ofertaId, ct).ConfigureAwait(false))?.Oferta(ofertaId) is not { } oferta)
+        {
+            return Resultado.Fallo<IReadOnlyList<DestinatarioCorreo>>(ConsultarPeticionesOferta.NoExiste());
+        }
+
+        var suyos = oferta.ProveedorId is { } proveedor ? await _destinatarios.DeProveedorAsync(proveedor, UsoDe(DocumentoCorreo.PeticionOferta), ct).ConfigureAwait(false) : [];
+        var escritos = (oferta.Email ?? string.Empty).Split(Separadores, StringSplitOptions.RemoveEmptyEntries).Where(CorreoElectronico.EsValido).Select(e => CorreoElectronico.Normalizar(e)!).Distinct().ToList();
+        return Resultado.Ok<IReadOnlyList<DestinatarioCorreo>>(escritos.Count == 0 ? suyos
+            : [.. escritos.Select(e => new DestinatarioCorreo(e, null, "Petición de oferta", true)), .. suyos.Where(d => !escritos.Contains(d.Email)).Select(d => d with { Recomendado = false })]);
     }
 
     /// <summary>Si quien reclama dejó su email, se le contesta a esa dirección; si no, al email general del cliente.</summary>
@@ -153,7 +177,7 @@ public sealed class DestinatariosDocumento
         var recomendados = candidatos.Valor.Where(d => d.Recomendado).Select(d => d.Email).ToList();
         return recomendados.Count == 0
             ? Resultado.Fallo<string>(Error.Validacion("correo.destinatario",
-                $"El {(documento is DocumentoCorreo.PedidoCompra or DocumentoCorreo.DevolucionCompra ? "proveedor" : "cliente")} no tiene email para enviarle este documento: añádelo en su ficha (pestaña Contacto) o indícalo al enviar."))
+                $"El {(documento is DocumentoCorreo.PedidoCompra or DocumentoCorreo.DevolucionCompra or DocumentoCorreo.PeticionOferta ? "proveedor" : "cliente")} no tiene email para enviarle este documento: añádelo en su ficha (pestaña Contacto) o indícalo al enviar."))
             : Resultado.Ok(string.Join(", ", recomendados));
     }
 

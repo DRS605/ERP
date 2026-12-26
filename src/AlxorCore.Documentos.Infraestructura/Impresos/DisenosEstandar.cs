@@ -11,6 +11,7 @@ internal static class DisenosEstandar
         [TipoImpreso.Presupuesto] = Presupuesto(), [TipoImpreso.PedidoVenta] = Pedido(), [TipoImpreso.AlbaranVenta] = Albaran(), [TipoImpreso.Factura] = Factura(),
         [TipoImpreso.DevolucionVenta] = Devolucion(), [TipoImpreso.PedidoCompra] = PedidoCompra(), [TipoImpreso.AlbaranCompra] = AlbaranCompra(),
         [TipoImpreso.DevolucionCompra] = DevolucionCompra(),
+        [TipoImpreso.PeticionOferta] = PeticionOferta(),
     });
 
     public static Diseno De(TipoImpreso tipo) => PorTipo.Value[tipo];
@@ -151,6 +152,41 @@ internal static class DisenosEstandar
                         Aclaracion("aclaracion", "Rogamos nos remitan la factura rectificativa correspondiente, con el número de esta devolución.") with { Condicion = "Y(VACIO(Sello); NO(SeRepone))" },
                         Aclaracion("reposicion", "Rogamos la reposición de la mercancía devuelta, con el número de esta devolución en su albarán.") with { Condicion = "Y(VACIO(Sello); SeRepone)" }) with { Abajo = true },
                     ColumnaFranja.Con(Firma("Recibí conforme (nombre, DNI y firma)")),
+                ],
+            });
+    }
+
+    private static Diseno PeticionOferta()
+    {
+        // Las columnas en blanco las rellena el proveedor.
+        ColumnaDiseno Cifra(string titulo, string valor, decimal ancho) => new(titulo, valor) { Ancho = ancho, Alineacion = Alineacion.Derecha };
+        Elemento Hueco(string id, string texto) => Firma(texto) with { Id = id };
+        return Con(Cabecera(),
+            Franja.De(new Elemento { Id = "cliente", Tipo = TipoElemento.Cliente }),
+            Franja.De(Datos(("Asunto", "{Asunto}"), ("Respuesta antes del", "{FechaLimite}"), ("Fecha de entrega", "{FechaEntrega}"), ("Comprador", "{Comprador}"))) with { Junta = true },
+            Franja.De(new Elemento
+            {
+                Id = "lineas", Tipo = TipoElemento.Tabla,
+                Columnas =
+                [
+                    new("Referencia", "{Linea.Referencia}") { Ancho = 84, Condicion = "HayReferencias" }, Descripcion, Cifra("Cantidad", "{UNIR(\" \"; Linea.Cantidad; Linea.Unidad)}", 66), Cifra("Precio", "", 66), Cifra("Dto.", "", 44),
+                    Cifra("Plazo de entrega", "", 66),
+                ],
+            }),
+            Observaciones(),
+            new Franja
+            {
+                Junta = true, Hueco = 18, Antes = 10,
+                Columnas = [ColumnaFranja.Con(Hueco("validez", "Validez de la oferta")), ColumnaFranja.Con(Hueco("pago", "Forma de pago")), ColumnaFranja.Con(Hueco("portes", "Portes"))],
+            },
+            new Franja
+            {
+                Junta = true, Hueco = 26, Antes = 6,
+                Columnas =
+                [
+                    ColumnaFranja.Con(Aclaracion("aclaracion", "Rogamos indiquen los precios sin impuestos y el número de esta petición en su oferta. Este documento no constituye un pedido.") with { Condicion = "VACIO(Sello)" })
+                        with { Abajo = true },
+                    ColumnaFranja.Con(Firma("Fecha, firma y sello del proveedor")),
                 ],
             });
     }

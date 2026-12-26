@@ -21,6 +21,8 @@ export interface LineaSolicitud {
   id: string; descripcion: string; cantidad: number; productoId: string | null; unidad: string | null; factorUnidad: number; precioEstimado: number | null; importe: number;
   proveedorId: string | null; proveedorTexto: string | null; fechaNecesaria: string | null;
   pedida: number; cerrada: number; motivoCerrada: string | null; pendiente: number; pedidos: PedidoDeSolicitud[];
+  /** Las que siguen abiertas. */
+  peticionesOferta?: { id: string; numeroCompleto: string; fecha: string }[];
 }
 export interface SolicitudCompra {
   id: string; numero: string; serie: string; fecha: string; estado: string; situacion: SituacionSolicitud; solicitanteId: string | null; solicitante: string; fechaNecesaria: string | null; urgente: boolean;
@@ -37,6 +39,8 @@ export interface ListaSolicitudes { solicitudes: ResumenSolicitud[]; hayMas: boo
 export interface LineaPorPedir {
   lineaId: string; solicitudId: string; solicitud: string; fecha: string; solicitante: string; urgente: boolean; centroCosteId: string | null; centroCoste: string | null; almacenNombre: string | null;
   productoId: string | null; descripcion: string; unidad: string | null; cantidad: number; pendiente: number; precioEstimado: number | null; proveedorId: string | null; proveedorTexto: string | null; fechaNecesaria: string | null;
+  /** En las que ya se ha pedido precio y siguen abiertas. */
+  peticionesOferta?: { id: string; numeroCompleto: string; fecha: string }[];
 }
 /** Un pedido hecho con lo solicitado, o por qué no se ha podido hacer. */
 export interface PedidoHecho { proveedor: string; pedidoId: string | null; numero: string | null; situacion: string | null; total: number | null; divisa: string | null; error: string | null }
@@ -80,6 +84,10 @@ export interface LineaSolicitudEscrita extends LineaEscrita {
   /** El usuario ha cambiado el proveedor que se proponía. */
   proveedorAMano?: boolean;
   fechaNecesaria: string;
+  /** De una petición de oferta: lo que ha de cumplir y la línea solicitada para la que se pide. */
+  especificaciones?: string;
+  lineaSolicitudId?: string;
+  solicitud?: { id: string; numero: string };
 }
 export interface FormularioSolicitud { fecha: string; fechaNecesaria: string; urgente: boolean; centroCosteId: string; almacenId: string; justificacion: string; notas: string; lineas: LineaSolicitudEscrita[] }
 

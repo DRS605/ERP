@@ -21,7 +21,7 @@ const PERMITIDOS = new Set([
   // Buscadores
   "Buscar", "Filtrar",
   // Valor que toma el campo vacío
-  "Automático", "Heredado", "Según reglas", "Sin límite", "Sin mínimo", "Todos", "Catálogo",
+  "Automático", "Heredado", "Según reglas", "Según ficha", "Sin límite", "Sin mínimo", "Todos", "Catálogo",
   "Domicilio de la empresa", "Domicilio del cliente",
   // Nombre corto del campo en editores de filas o campos sin etiqueta propia
   "Descripción", "Cantidad", "Precio", "Descuento", "Debe", "Haber", "Cuenta", "Concepto", "Días", "Alto", "Ancho", "Fondo",
@@ -30,7 +30,7 @@ const PERMITIDOS = new Set([
 ]);
 
 // Expresiones (texto exacto) cuyo valor es un dato: el código siguiente, el valor efectivo, el de por defecto…
-const DINAMICOS_REACT = new Set(["siguienteCodigo", "forma ? undefined : siguienteCodigo", "a.valorEfectivo ? `(${a.valorEfectivo})` : undefined"]);
+const DINAMICOS_REACT = new Set(['p.proveedorId ? "Según ficha" : undefined', "siguienteCodigo", "forma ? undefined : siguienteCodigo", "a.valorEfectivo ? `(${a.valorEfectivo})` : undefined"]);
 const DINAMICOS_CLASICA = new Set([
   "${cpEscapar(a.valorEfectivo||a.valorPorDefecto)}",
   "${defecto}",

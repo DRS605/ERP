@@ -19,10 +19,12 @@ interface Props {
   onCambio: (cambio: (antes: LineaSolicitudEscrita[]) => LineaSolicitudEscrita[]) => void;
   /** La de la solicitud: con ella se buscan los precios. */
   fecha: string;
+  /** Es una petición de oferta: sin proveedor por línea, con especificaciones y con lo que se paga ahora como referencia. */
+  enPeticion?: boolean;
 }
 
 /** Los artículos que se solicitan, del catálogo o escritos. */
-export function LineasSolicitud({ lineas, onCambio, fecha: dia }: Props) {
+export function LineasSolicitud({ lineas, onCambio, fecha: dia, enPeticion = false }: Props) {
   const unidades = useUnidades() ?? [];
   const [busquedas, setBusquedas] = useState(0);
   const [ultima, setUltima] = useState("");
@@ -40,7 +42,7 @@ export function LineasSolicitud({ lineas, onCambio, fecha: dia }: Props) {
     const nueva = conArticuloSolicitado(a);
     anadir(nueva);
     // El proveedor habitual del artículo, para quien puede consultarlo; a los demás se lo pone el servidor.
-    if (a.proveedorHabitualId && veTodas()) {
+    if (a.proveedorHabitualId && !enPeticion && veTodas()) {
       api.get<Proveedor>(`/proveedores/${a.proveedorHabitualId}`)
         .then((p) => p?.activo !== false && cambiar(nueva.clave)((l) => (l.proveedorAMano ? l : { ...l, proveedorId: p.id, proveedorTexto: p.nombre }))).catch(() => undefined);
     }
@@ -56,24 +58,28 @@ export function LineasSolicitud({ lineas, onCambio, fecha: dia }: Props) {
         <>
           <div className="tabla-desplazable">
             <table className="tabla-ficha tabla-lineas lineas-albaran lineas-compra" aria-label="Líneas">
-              <thead><tr><th>Artículo</th><th className="num">Cantidad</th><th>Proveedor sugerido</th><th className="num">Precio estimado</th><th className="num">Importe</th><th aria-label="Acciones" /></tr></thead>
+              <thead>
+                <tr><th>Artículo</th><th className="num">Cantidad</th>{!enPeticion && <th>Proveedor sugerido</th>}<th className="num">{enPeticion ? "Precio de referencia" : "Precio estimado"}</th><th className="num">Importe</th><th aria-label="Acciones" /></tr>
+              </thead>
               {lineas.map((l, i) => (
-                <Linea key={l.clave} linea={l} n={i + 1} articulo={articuloDe(l)} nueva={l.clave === ultima} unidades={unidades} dia={dia} onCambio={cambiar(l.clave)} onQuitar={() => onCambio((antes) => antes.filter((x) => x.clave !== l.clave))} />
+                <Linea key={l.clave} linea={l} n={i + 1} articulo={articuloDe(l)} nueva={l.clave === ultima} unidades={unidades} dia={dia} enPeticion={enPeticion} onCambio={cambiar(l.clave)} onQuitar={() => onCambio((antes) => antes.filter((x) => x.clave !== l.clave))} />
               ))}
             </table>
           </div>
-          {total > 0 && <div className="totales-documento"><TotalDocumento etiqueta="Total estimado sin impuestos" valor={eur(total)} fuerte /></div>}
+          {total > 0 && <div className="totales-documento"><TotalDocumento etiqueta={enPeticion ? "Importe de referencia sin impuestos" : "Total estimado sin impuestos"} valor={eur(total)} fuerte /></div>}
         </>
       )}
     </>
   );
 }
 
-function Linea({ linea: l, n, articulo, nueva, unidades, dia, onCambio, onQuitar }: {
-  linea: LineaSolicitudEscrita; n: number; articulo: ProductoCompra | undefined; nueva: boolean; unidades: UnidadMedida[]; dia: string;
+function Linea({ linea: l, n, articulo, nueva, unidades, dia, enPeticion, onCambio, onQuitar }: {
+  linea: LineaSolicitudEscrita; n: number; articulo: ProductoCompra | undefined; nueva: boolean; unidades: UnidadMedida[]; dia: string; enPeticion: boolean;
   onCambio: (como: (l: LineaSolicitudEscrita) => LineaSolicitudEscrita) => void; onQuitar: () => void;
 }) {
   const [conFecha, setConFecha] = useState(!!l.fechaNecesaria);
+  const [conDetalle, setConDetalle] = useState(!!l.especificaciones);
+  const suPrecio = enPeticion ? "Precio de referencia" : "Precio estimado";
   const nombre = l.descripcion.trim() || `la línea ${n}`;
   const poner = (campos: Partial<LineaSolicitudEscrita>, aMano?: LineaSolicitudEscrita["aMano"]) => onCambio((x) => ({ ...x, ...campos, aMano: { ...x.aMano, ...aMano } }));
   const pedida = Number(l.cantidad) || 0;
@@ -88,6 +94,8 @@ function Linea({ linea: l, n, articulo, nueva, unidades, dia, onCambio, onQuitar
             <span className="sus-referencias">
               {articulo && <Enlace a={`/productos/${articulo.id}`} className="mono">{articulo.referencia}</Enlace>}
               {!conFecha && <button type="button" className="enlace" aria-label={`Fecha necesaria de ${nombre}`} onClick={() => setConFecha(true)}>Fecha necesaria</button>}
+              {enPeticion && !conDetalle && <button type="button" className="enlace" aria-label={`Especificaciones de ${nombre}`} onClick={() => setConDetalle(true)}>Especificaciones</button>}
+              {l.solicitud && <Enlace a={`/solicitudes-compra/${l.solicitud.id}`} className="mono">{l.solicitud.numero}</Enlace>}
             </span>
           </div>
         </td>
@@ -102,20 +110,25 @@ function Linea({ linea: l, n, articulo, nueva, unidades, dia, onCambio, onQuitar
             <UnidadDeLinea linea={l} nombre={nombre} articulo={articulo} fija={false} unidades={unidades} onCambio={(u) => onCambio((x) => conUnidad(x, u, articulo))} />
           </span>
         </td>
-        <td data-titulo="Proveedor sugerido"><ProveedorSugerido etiqueta={`Proveedor sugerido de ${nombre}`} texto={l.proveedorTexto} onCambio={(p) => poner({ ...p, proveedorAMano: true })} /></td>
-        <td data-titulo="Precio estimado" className="num">
-          <input className="num precio" type="number" step="any" min={0} aria-label={`Precio estimado de ${nombre}`} value={l.precioUnitario} onChange={(e) => poner({ precioUnitario: e.target.value }, { precio: e.target.value !== "" })} />
+        {!enPeticion && <td data-titulo="Proveedor sugerido"><ProveedorSugerido etiqueta={`Proveedor sugerido de ${nombre}`} texto={l.proveedorTexto} onCambio={(p) => poner({ ...p, proveedorAMano: true })} /></td>}
+        <td data-titulo={suPrecio} className="num">
+          <input className="num precio" type="number" step="any" min={0} aria-label={`${suPrecio} de ${nombre}`} value={l.precioUnitario} onChange={(e) => poner({ precioUnitario: e.target.value }, { precio: e.target.value !== "" })} />
         </td>
         <td data-titulo="Importe" className="num">{l.precioUnitario !== "" && eur(importeSolicitado(l))}</td>
         <td className="acciones-fila"><button type="button" className="btn small ghost" onClick={onQuitar} aria-label={`Quitar ${nombre}`}>Quitar</button></td>
       </tr>
-      {conFecha && (
+      {(conFecha || conDetalle) && (
         <tr className="notas-linea">
-          <td colSpan={6}>
-            <div className="mas-de-linea">
-              <label>Fecha necesaria <input type="date" aria-label={`Fecha necesaria de ${nombre}`} min={dia} value={l.fechaNecesaria} onChange={(e) => poner({ fechaNecesaria: e.target.value })} /></label>
-              <button type="button" className="btn small ghost" aria-label={`Quitar la fecha de ${nombre}`} onClick={() => { setConFecha(false); poner({ fechaNecesaria: "" }); }}>Según solicitud</button>
-            </div>
+          <td colSpan={enPeticion ? 5 : 6}>
+            {conFecha && (
+              <div className="mas-de-linea">
+                <label>Fecha necesaria <input type="date" aria-label={`Fecha necesaria de ${nombre}`} min={dia} value={l.fechaNecesaria} onChange={(e) => poner({ fechaNecesaria: e.target.value })} /></label>
+                <button type="button" className="btn small ghost" aria-label={`Quitar la fecha de ${nombre}`} onClick={() => { setConFecha(false); poner({ fechaNecesaria: "" }); }}>{enPeticion ? "Según petición" : "Según solicitud"}</button>
+              </div>
+            )}
+            {conDetalle && (
+              <label className="especificaciones-linea">Especificaciones <textarea rows={2} maxLength={500} aria-label={`Especificaciones de ${nombre}`} value={l.especificaciones ?? ""} onChange={(e) => poner({ especificaciones: e.target.value })} /></label>
+            )}
           </td>
         </tr>
       )}
@@ -148,6 +161,7 @@ export function LineasSolicitadas({ lineas, total, aprobada, onCerrar, onReabrir
                     {l.productoId ? <Enlace a={`/productos/${l.productoId}`}>{l.descripcion}</Enlace> : l.descripcion}
                     {l.proveedorTexto && <span className="dato-menor">{l.proveedorId ? <Enlace a={`/proveedores/${l.proveedorId}`}>{l.proveedorTexto}</Enlace> : l.proveedorTexto}</span>}
                     {l.fechaNecesaria && <span className="dato-menor">Necesaria el {fecha(l.fechaNecesaria)}</span>}
+                    {!!l.peticionesOferta?.length && veTodas() && <span className="dato-menor">Ofertas: <DocumentosEnlazados documentos={l.peticionesOferta.map((o) => ({ id: o.id, numero: o.numeroCompleto }))} base="/peticiones-oferta" /></span>}
                   </div>
                 </td>
                 <td data-titulo="Solicitado" className="num">{cantidadCon(l.cantidad, l.unidad)}</td>

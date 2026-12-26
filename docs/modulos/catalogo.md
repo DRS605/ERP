@@ -365,7 +365,7 @@ una por artículo y proveedor) y sus **precios** (`PrecioProveedor`):
   pidiendo (`activo`: si no, se conserva pero no se recomienda).
 - **A qué precio**: en qué unidad y por cuántas se da (`precioPor`: 315 € cada 100 paquetes), en qué divisa y la lista de
   precios. Cada precio vale **desde** un día (y, si es una oferta, **hasta** otro) y **a partir de** una cantidad de la unidad
-  de pedido, con dos descuentos en cascada, PVP recomendado y su origen (ficha, albarán, modificación de precios o tarifa
+  de pedido, con dos descuentos en cascada, PVP recomendado y su origen (ficha, albarán, oferta adjudicada, modificación de precios o tarifa
   del proveedor) con el documento.
 
 De las listas que valen un día manda **la que ha empezado más tarde**; al acabar una oferta vuelve la tarifa anterior. Dentro

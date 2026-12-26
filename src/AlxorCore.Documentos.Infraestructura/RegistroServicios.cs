@@ -36,6 +36,7 @@ public static class RegistroServicios
         servicios.AddScoped<IGeneradorPdfPedidoCompra, GeneradorPdfPedidoCompraQuestPdf>();
         servicios.AddScoped<IGeneradorPdfAlbaranCompra, GeneradorPdfAlbaranCompraQuestPdf>();
         servicios.AddScoped<IGeneradorPdfDevolucionCompra, GeneradorPdfDevolucionCompraQuestPdf>();
+        servicios.AddScoped<IGeneradorPdfPeticionOferta, GeneradorPdfPeticionOfertaQuestPdf>();
         servicios.AddScoped<IGeneradorPdfReclamacion, GeneradorPdfReclamacionQuestPdf>();
         servicios.AddScoped<IGeneradorPdfInforme, GeneradorPdfInformeQuestPdf>();
         servicios.AddScoped<IGeneradorParte, GeneradorParteQuestPdf>();
@@ -72,6 +73,8 @@ public static class RegistroServicios
         servicios.AddScoped<GenerarPdfAlbaranCompra>();
         servicios.AddScoped<GenerarPdfDevolucionCompra>();
         servicios.AddScoped<EnviarDevolucionCompraPorEmail>();
+        servicios.AddScoped<GenerarPdfPeticionOferta>();
+        servicios.AddScoped<EnviarPeticionOfertaPorEmail>();
         servicios.AddScoped<EnviarPedidoCompraPorEmail>();
         servicios.AddScoped<GenerarPdfReclamacion>();
         servicios.AddScoped<EnviarReclamacionPorEmail>();

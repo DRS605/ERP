@@ -193,6 +193,11 @@ public sealed class CabecerasDePedido
         };
     }
 
+    /// <summary>Quién compra. Si el documento es nuevo y no se dice, quien lo está haciendo.</summary>
+    internal async Task<Resultado<DeMaestro>> CompradorDeAsync(Guid empresaId, Guid? elegido, DeMaestro actual, bool nuevo, CancellationToken ct) =>
+        elegido is null && nuevo && await _usuarios.ActualAsync(ct).ConfigureAwait(false) is { Id: not null } yo ? Resultado.Ok(new DeMaestro(yo.Id, yo.Nombre))
+            : await CompradorAsync(empresaId, elegido, actual, ct).ConfigureAwait(false);
+
     private async Task<Resultado<DeMaestro>> CompradorAsync(Guid empresaId, Guid? elegido, DeMaestro actual, CancellationToken ct)
     {
         if (elegido is not { } id || id == Guid.Empty || id == actual.Id)

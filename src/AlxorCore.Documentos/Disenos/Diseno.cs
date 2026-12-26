@@ -21,6 +21,7 @@ public enum TipoImpreso
     AlbaranCompra = 7,
 
     DevolucionCompra = 8,
+    PeticionOferta = 9,
 }
 
 public enum TamanoHoja

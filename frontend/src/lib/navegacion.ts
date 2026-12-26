@@ -88,6 +88,7 @@ export const AREAS: Area[] = [
         titulo: "Documentos",
         entradas: [
           e("/solicitudes-compra", "Solicitudes de compra"),
+          e("/peticiones-oferta", "Peticiones de oferta"),
           e("/pedidos-compra", "Pedidos de compra"),
           e("/albaranes-compra", "Albaranes de compra"),
           e("/devoluciones-compra", "Devoluciones"),

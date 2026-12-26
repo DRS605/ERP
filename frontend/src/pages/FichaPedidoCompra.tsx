@@ -153,6 +153,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
       ["Forma de pago", p.formaPagoNombre ?? p.formaPagoProveedor], ["Divisa", textoMoneda(p, "el proveedor")], ["Centro de coste", centro && textoCentro(centro)],
     ] as [string, ReactNode][]),
     [p.solicitudes && p.solicitudes.length > 1 ? "Solicitudes de compra" : "Solicitud de compra", !!p.solicitudes?.length && <DocumentosEnlazados documentos={p.solicitudes.map((s) => ({ id: s.id, numero: s.numeroCompleto }))} base="/solicitudes-compra" />],
+    ["Petición de oferta", !!p.peticionesOferta?.length && <DocumentosEnlazados documentos={p.peticionesOferta.map((s) => ({ id: s.id, numero: s.numeroCompleto }))} base="/peticiones-oferta" />],
     ["Idioma", nombreDeIdioma(p.idioma).toLowerCase()], ["Enviado", p.enviadoEn && <>{fechaHora(p.enviadoEn)}{p.cambiadoTrasEnviar && <> <span className="pill warn">Modificado tras el envío</span></>}{puede && enCurso && <> <button type="button" className="enlace" onClick={avisando(sinEnviar)}>Anular envío</button></>}</>],
     ["Medio de envío", p.enviadoEn && [nombreViaEnvio(p.enviadoPor), p.enviadoA].filter(Boolean).join(" · ")],
   ];

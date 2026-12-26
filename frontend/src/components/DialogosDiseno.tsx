@@ -14,7 +14,9 @@ const mensaje = (e: unknown) => (e instanceof Error ? e.message : "No se ha podi
 
 // ---------------------------------------------------------------------------- El documento de muestra
 
-interface DocumentoEnLista { id: string; numeroCompleto: string; clienteNombre?: string; proveedorNombre?: string; fecha?: string; fechaEmision?: string }
+interface DocumentoEnLista { id: string; numeroCompleto?: string; numero?: string; clienteNombre?: string; proveedorNombre?: string; proveedores?: string[]; fecha?: string; fechaEmision?: string }
+const numeroDe = (d: DocumentoEnLista) => d.numeroCompleto ?? d.numero ?? "";
+const terceroDe = (d: DocumentoEnLista) => d.clienteNombre ?? d.proveedorNombre ?? d.proveedores?.join(", ") ?? "";
 const LISTAS: Record<TipoImpreso, { ruta: string; en: string }> = {
   Presupuesto: { ruta: "/presupuestos/lista", en: "presupuestos" },
   PedidoVenta: { ruta: "/pedidos-venta/lista", en: "pedidos" },
@@ -24,6 +26,7 @@ const LISTAS: Record<TipoImpreso, { ruta: string; en: string }> = {
   PedidoCompra: { ruta: "/compras/pedidos/lista", en: "pedidos" },
   AlbaranCompra: { ruta: "/compras/albaranes", en: "albaranes" },
   DevolucionCompra: { ruta: "/compras/devoluciones", en: "devoluciones" },
+  PeticionOferta: { ruta: "/compras/peticiones-oferta/lista", en: "peticiones" },
 };
 
 /** Con qué documento de la empresa se ve el diseño: los últimos, o los que coincidan con lo que se busca. */
@@ -47,8 +50,8 @@ export function ElegirMuestra({ tipo, onElegir, onCerrar }: { tipo: TipoImpreso;
       <div className="elegir-muestra" role="group" aria-label={impreso(tipo).nombre}>
         <button type="button" onClick={() => onElegir(DE_EJEMPLO)}><strong>{DE_EJEMPLO.nombre}</strong></button>
         {lista?.map((d) => (
-          <button key={d.id} type="button" onClick={() => onElegir({ documentoId: d.id, nombre: `${d.numeroCompleto} · ${d.clienteNombre ?? d.proveedorNombre}` })}>
-            <strong className="mono">{d.numeroCompleto}</strong><span>{d.clienteNombre ?? d.proveedorNombre}</span><span className="dato-menor">{fecha(d.fechaEmision ?? d.fecha)}</span>
+          <button key={d.id} type="button" onClick={() => onElegir({ documentoId: d.id, nombre: [numeroDe(d), terceroDe(d)].filter(Boolean).join(" · ") })}>
+            <strong className="mono">{numeroDe(d)}</strong><span>{terceroDe(d)}</span><span className="dato-menor">{fecha(d.fechaEmision ?? d.fecha)}</span>
           </button>
         ))}
         {lista?.length === 0 && <p className="vacio-ficha">Sin documentos.</p>}

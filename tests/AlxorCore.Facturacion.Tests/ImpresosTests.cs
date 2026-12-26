@@ -318,6 +318,27 @@ public sealed class ImpresosTests
     }
 
     [Fact]
+    public void Una_peticion_de_oferta_dice_lo_que_se_necesita_y_deja_en_blanco_los_precios()
+    {
+        var motor = Motor;
+        var ejemplo = motor.Ejemplo(TipoImpreso.PeticionOferta, EjemplosDeImpreso.Empresa);
+        var impresa = (PeticionOfertaImpresa)ejemplo.Documento;
+        List<string> Lineas(DocumentoVisto v, string texto) => v.FilasDe("Linea").Select(f => new LectorDeDiseno(v, Propios, new Dictionary<string, IReadOnlyDictionary<string, string>>(), new DateOnly(2026, 3, 19)).Escribir(texto, f, "Linea")).ToList();
+        string Escribir(DocumentoVisto v, string texto) => new LectorDeDiseno(v, Propios, new Dictionary<string, IReadOnlyDictionary<string, string>>(), new DateOnly(2026, 3, 19)).Escribir(texto);
+
+        var visto = MotorImpresos.Ver(ejemplo, Con(motor.Estandar(TipoImpreso.PeticionOferta)));
+        (visto.EtiquetaCliente, visto.EtiquetaEnvio, visto.Titulo.Numero, visto.Titulo.Anulado, visto.Total).Should().Be(("Proveedor", "Entregar en", "PO2026/00001", null, null));
+        Escribir(visto, "{Asunto} · {FechaLimite} · {FechaEntrega} · {Comprador} · {Proveedor.Codigo}").Should().Be("Suministro de primavera · 09/03/2026 · 20/03/2026 · Ana Ejemplo · 400012");
+        Lineas(visto, "{Linea.Referencia}|{Linea.Unidad}|{Linea.Contenido}|{Linea.FechaEntrega}").Should().Equal("AOVE-5L-C4|caja|4|20/03/2026", "CR-22|ud||06/04/2026", "|||20/03/2026");
+        Lineas(visto, "{Linea.Detalle}").Should().Equal("Acidez máxima 0,3°. Cosecha 2025/2026.", "Entregar el 06/04/2026", "");
+        motor.Campos(TipoImpreso.PeticionOferta, Propios).Select(c => c.Campo.Clave).Should().Contain("Proveedor.Campo.zona").And.NotContain(c => c.Contains("Precio") || c.StartsWith("Total") || c.StartsWith("Cliente."));
+
+        var cambiada = MotorImpresos.Ver(DocumentoParaVer.De(impresa with { SustituyeALaDel = new DateOnly(2026, 3, 4) }, ejemplo.Emisor), null);
+        cambiada.Titulo.Notas.Should().Equal("Sustituye a la enviada el 04/03/2026");
+        MotorImpresos.Ver(DocumentoParaVer.De(impresa with { Peticion = impresa.Peticion with { Situacion = AlxorCore.Compras.Dominio.SituacionPeticion.Anulada } }, ejemplo.Emisor), null).Titulo.Anulado.Should().Be("Anulada");
+    }
+
+    [Fact]
     public void Una_devolucion_a_proveedor_dice_de_que_albaran_suyo_es_cada_linea_con_su_lote_y_su_motivo()
     {
         var motor = Motor;

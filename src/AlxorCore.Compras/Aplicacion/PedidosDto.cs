@@ -22,6 +22,9 @@ public sealed record LineaPedidoDto(Guid Id, Guid? ProductoId, string Descripcio
     /// <summary>La línea de la solicitud de compra que se pide con ella.</summary>
     public Guid? LineaSolicitudId { get; init; }
 
+    /// <summary>La línea de la petición de oferta de la que sale.</summary>
+    public Guid? LineaPeticionId { get; init; }
+
     /// <summary>Lo que ya no se va a recibir.</summary>
     public decimal CantidadAnulada { get; init; }
 
@@ -50,6 +53,7 @@ public sealed record LineaPedidoDto(Guid Id, Guid? ProductoId, string Descripcio
             AlmacenNombre = l.AlmacenNombre,
             FechaPrevista = l.FechaPrevista,
             LineaSolicitudId = l.LineaSolicitudId,
+            LineaPeticionId = l.LineaPeticionId,
             CantidadAnulada = l.CantidadAnulada,
             MotivoAnulada = l.MotivoAnulada,
             ConMovimiento = l.ConMovimiento,
@@ -148,6 +152,9 @@ public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero
 
     /// <summary>Las solicitudes de compra que se piden con él. Solo al consultar uno.</summary>
     public IReadOnlyList<DocumentoDeFacturaDto> Solicitudes { get; init; } = [];
+
+    /// <summary>Las peticiones de oferta que se adjudicaron en él.</summary>
+    public IReadOnlyList<DocumentoDeFacturaDto> PeticionesOferta { get; init; } = [];
 
     /// <summary>Con su IVA y su recargo. Solo al consultar uno.</summary>
     public TotalesPedidoDto? Totales { get; init; }

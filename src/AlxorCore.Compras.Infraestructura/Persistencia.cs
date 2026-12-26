@@ -23,6 +23,10 @@ public sealed class ComprasDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCom
 
     public DbSet<SolicitudCompra> Solicitudes => Set<SolicitudCompra>();
 
+    public DbSet<PeticionOferta> PeticionesOferta => Set<PeticionOferta>();
+
+    public DbSet<AdjuntoDeOferta> AdjuntosDeOferta => Set<AdjuntoDeOferta>();
+
     public DbSet<PedidoCompra> Pedidos => Set<PedidoCompra>();
 
     public DbSet<AlbaranCompra> Albaranes => Set<AlbaranCompra>();
@@ -98,6 +102,9 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             l.Property(x => x.FechaPrevista).HasColumnName("fecha_prevista");
             l.Property(x => x.LineaSolicitudId).HasColumnName("linea_solicitud_id");
             l.HasIndex(x => x.LineaSolicitudId).HasDatabaseName("ix_linea_pedido_solicitud").HasFilter("linea_solicitud_id IS NOT NULL");
+            l.Property(x => x.LineaPeticionId).HasColumnName("linea_peticion_id");
+            l.Property(x => x.OfertaId).HasColumnName("oferta_id");
+            l.HasIndex(x => x.LineaPeticionId).HasDatabaseName("ix_linea_pedido_peticion").HasFilter("linea_peticion_id IS NOT NULL");
         });
 
         builder.OwnsMany(p => p.Conceptos, c =>
