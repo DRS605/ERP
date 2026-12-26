@@ -87,7 +87,7 @@ public sealed class CondicionesRemesaTests : IClassFixture<FabricaApiPruebas>
         var detalle = await e.Cli.GetFromJsonAsync<DetalleDto>($"/tesoreria/remesas/{remesa.RemesaId}");
         detalle!.Lineas!.Single().MandatoReferencia.Should().Be("MND-B");
         detalle.IbanAbono.Should().Be(Formatear(Caixa), "sin banco elegido, el IBAN de los datos de cobro");
-        detalle.CuentaBancariaId.Should().BeNull();
+        detalle.CuentaBancariaId.Should().Be(e.BancoCaixa, "es la cuenta de la empresa con ese IBAN");
     }
 
     [Fact]

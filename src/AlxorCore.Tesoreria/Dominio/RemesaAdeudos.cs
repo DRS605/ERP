@@ -15,6 +15,16 @@ public enum FormatoRemesa
     Cuaderno19 = 2,
 }
 
+/// <summary>Qué hace el banco con los adeudos.</summary>
+public enum ModalidadRemesa
+{
+    /// <summary>Los abona al cobrarlos.</summary>
+    Cobro = 1,
+
+    /// <summary>Anticipa su importe, menos sus intereses, y lo recupera al cobrarlos.</summary>
+    Descuento = 2,
+}
+
 /// <summary>Estado de una remesa de adeudos.</summary>
 public enum EstadoRemesa
 {
@@ -41,6 +51,37 @@ public enum EstadoLineaRemesa
     Anulada = 3,
 }
 
+/// <summary>Lo que ha liquidado el banco.</summary>
+public enum TipoLiquidacion
+{
+    /// <summary>El importe anticipado de una remesa al descuento.</summary>
+    Anticipo = 1,
+
+    /// <summary>Los adeudos cobrados: el abono, si es al cobro, o la cancelación de lo anticipado.</summary>
+    Cobro = 2,
+
+    /// <summary>Uno o varios adeudos devueltos.</summary>
+    Devolucion = 3,
+}
+
+/// <summary>Una liquidación del banco, con la operación que la recoge.</summary>
+/// <param name="Nominal">El importe de los adeudos.</param>
+/// <param name="Comisiones">Las que no factura la entidad: van en la misma operación.</param>
+/// <param name="Liquido">Lo que entra (o, en negativo, sale) por la cuenta con todo descontado.</param>
+public sealed record LiquidacionRemesa(TipoLiquidacion Tipo, DateOnly Fecha, int Adeudos, decimal Nominal, decimal Intereses, decimal Comisiones, decimal Liquido, Guid OperacionId);
+
+/// <summary>Una factura de la entidad con las comisiones de la remesa.</summary>
+/// <param name="GastoId">La factura de compra.</param>
+/// <param name="Total">Con su IVA.</param>
+/// <param name="OperacionId">La de la liquidación a la que corresponde. Null si esta no movió dinero.</param>
+public sealed record FacturaEntidad(Guid GastoId, string Numero, DateOnly Fecha, decimal Total, Guid? OperacionId);
+
+/// <summary>Los datos de una devolución.</summary>
+/// <param name="Fecha">El día del cargo en la cuenta.</param>
+/// <param name="Codigo">El motivo del banco (<see cref="MotivosDevolucionSepa"/>).</param>
+/// <param name="Gastos">Lo que cobra el banco por ella, con su IVA.</param>
+public sealed record DatosDevolucion(DateOnly Fecha, string? Codigo = null, string? Motivo = null, decimal Gastos = 0m);
+
 /// <summary>
 /// Un adeudo de la remesa: un <b>vencimiento</b> concreto de una factura (o de una partida de cartera
 /// inicial) con el importe que se carga y la fecha de cargo pedida al banco.
@@ -50,6 +91,7 @@ public sealed class LineaRemesaAdeudo : EntidadBase<Guid>
     public const int LongitudMaximaReferencia = 60;
     public const int LongitudMaximaCliente = 200;
     public const int LongitudMaximaMotivo = 300;
+    public const int LongitudMaximaCodigo = 10;
 
     private LineaRemesaAdeudo(Guid id)
         : base(id)
@@ -130,16 +172,54 @@ public sealed class LineaRemesaAdeudo : EntidadBase<Guid>
 
     public DateTimeOffset? DevueltaEn { get; private set; }
 
+    /// <summary>El día en que el banco cargó la devolución.</summary>
+    public DateOnly? FechaDevolucion { get; private set; }
+
+    /// <summary>El código del motivo que da el banco (AM04, MD06…).</summary>
+    public string? CodigoDevolucion { get; private set; }
+
+    /// <summary>Lo que cobró el banco por la devolución, con su IVA.</summary>
+    public decimal GastosDevolucion { get; private set; }
+
+    /// <summary>La operación con el cargo del banco. Null si no hubo ninguno.</summary>
+    public Guid? OperacionDevolucionId { get; private set; }
+
+    /// <summary>El movimiento que deshace su cobro. Null si se devolvió sin haberlo cobrado.</summary>
+    public Guid? MovimientoDevolucionId { get; private set; }
+
+    /// <summary>La partida de la cartera con los gastos que se reclaman al cliente.</summary>
+    public Guid? CargoGastosId { get; private set; }
+
+    public bool Cobrada => MovimientoId is not null;
+
     /// <summary>Texto con el plazo: «F-2026/0001» o «F-2026/0001 · plazo 2/3».</summary>
     public string Descripcion => TotalVencimientos > 1 ? $"{Referencia} · plazo {NumeroVencimiento}/{TotalVencimientos}" : Referencia;
 
     internal void Cobrar(Guid movimientoId) => MovimientoId = movimientoId;
 
-    internal void Devolver(string? motivo, DateTimeOffset ahora)
+    internal void DeshacerCobro() => MovimientoId = null;
+
+    /// <summary>Con la que queda en el fichero al quitar otro adeudo de su mandato.</summary>
+    internal void CambiarSecuencia(string secuencia) => Secuencia = secuencia;
+
+    internal void Devolver(DatosDevolucion datos, DateTimeOffset ahora)
     {
         Estado = EstadoLineaRemesa.Devuelta;
-        MotivoDevolucion = string.IsNullOrWhiteSpace(motivo) ? null : Recortar(motivo.Trim(), LongitudMaximaMotivo);
-        DevueltaEn = ahora;
+        CodigoDevolucion = string.IsNullOrWhiteSpace(datos.Codigo) ? null : Recortar(datos.Codigo.Trim().ToUpperInvariant(), LongitudMaximaCodigo);
+        MotivoDevolucion = string.IsNullOrWhiteSpace(datos.Motivo) ? MotivosDevolucionSepa.Describir(CodigoDevolucion) : Recortar(datos.Motivo.Trim(), LongitudMaximaMotivo);
+        (FechaDevolucion, GastosDevolucion, DevueltaEn) = (datos.Fecha, Redondeo.Dos(datos.Gastos), ahora);
+    }
+
+    /// <summary>Con qué se ha recogido su devolución.</summary>
+    /// <param name="operacionId">La del cargo en la cuenta.</param>
+    /// <param name="movimientoId">El que deshace su cobro.</param>
+    /// <param name="cargoId">La partida con los gastos que se reclaman al cliente.</param>
+    public void AnotarDevolucion(Guid? operacionId, Guid? movimientoId, Guid? cargoId) => (OperacionDevolucionId, MovimientoDevolucionId, CargoGastosId) = (operacionId, movimientoId, cargoId);
+
+    internal void DeshacerDevolucion()
+    {
+        (Estado, CodigoDevolucion, MotivoDevolucion, FechaDevolucion, DevueltaEn) = (EstadoLineaRemesa.Incluida, null, null, null, null);
+        (GastosDevolucion, OperacionDevolucionId, MovimientoDevolucionId, CargoGastosId) = (0m, null, null, null);
     }
 
     internal void Anular() => Estado = EstadoLineaRemesa.Anulada;
@@ -176,6 +256,7 @@ public sealed record AdeudoRemesa(
 public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
 {
     public const int LongitudMaximaNombreArchivo = 120;
+    public const int LongitudMaximaNotas = 500;
 
     /// <summary>Secuencia de una remesa SEPA cuyos adeudos van con secuencias distintas (FRST y RCUR…).</summary>
     public const string SecuenciaVarias = "VARIAS";
@@ -239,7 +320,137 @@ public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
     /// <summary>IBAN de la empresa en el que se abona la remesa (el del acreedor en el fichero).</summary>
     public string? IbanAbono { get; private set; }
 
+    public ModalidadRemesa Modalidad { get; private set; } = ModalidadRemesa.Cobro;
+
+    /// <summary>El día en que se entregó al banco.</summary>
+    public DateOnly? FechaPresentacion { get; private set; }
+
+    /// <summary>Con el que se identifica el fichero en el banco (MsgId), que es el que traen las devoluciones.</summary>
+    public string? IdentificadorMensaje { get; private set; }
+
+    /// <summary>El día en que el banco anticipó su importe, si es al descuento.</summary>
+    public DateOnly? FechaAnticipo { get; private set; }
+
+    /// <summary>Lo que ha ido liquidando el banco, por orden.</summary>
+    public IReadOnlyList<LiquidacionRemesa> Liquidaciones { get; private set; } = [];
+
+    /// <summary>Las facturas de la entidad con sus comisiones.</summary>
+    public IReadOnlyList<FacturaEntidad> Facturas { get; private set; } = [];
+
+    public string? Notas { get; private set; }
+
     public IReadOnlyList<LineaRemesaAdeudo> Lineas => _lineas.AsReadOnly();
+
+    /// <summary>El banco ya ha anticipado su importe.</summary>
+    public bool Anticipada => FechaAnticipo is not null;
+
+    /// <summary>Los que faltan por cobrar.</summary>
+    public IEnumerable<LineaRemesaAdeudo> PorCobrar => _lineas.Where(l => l is { Estado: EstadoLineaRemesa.Incluida, MovimientoId: null });
+
+    /// <summary>Lo anticipado que el banco aún no ha recuperado: cuenta en el límite de la línea de descuento.</summary>
+    public decimal RiesgoDescuento => Anticipada ? Redondeo.Dos(PorCobrar.Sum(l => l.Importe)) : 0m;
+
+    /// <summary>Cambia si va al cobro o al descuento, mientras el banco no haya liquidado nada.</summary>
+    public Resultado EnModalidad(ModalidadRemesa modalidad)
+    {
+        if (modalidad == Modalidad)
+        {
+            return Resultado.Ok();
+        }
+
+        if (!Enum.IsDefined(modalidad))
+        {
+            return Resultado.Fallo(Error.Validacion("remesa.modalidad_no_valida", "Indica si la remesa va al cobro o al descuento."));
+        }
+
+        if (Estado != EstadoRemesa.Generada || Liquidaciones.Count > 0)
+        {
+            return Resultado.Fallo(YaLiquidada);
+        }
+
+        Modalidad = modalidad;
+        return Resultado.Ok();
+    }
+
+    public void Anotar(string? notas)
+    {
+        var texto = notas?.Trim();
+        Notas = string.IsNullOrEmpty(texto) ? null : texto.Length <= LongitudMaximaNotas ? texto : texto[..LongitudMaximaNotas];
+    }
+
+    private Error YaLiquidada => Error.Conflicto("remesa.liquidada", Estado == EstadoRemesa.Anulada ? $"La remesa nº {Numero} está anulada." : $"La remesa nº {Numero} ya tiene liquidaciones del banco.");
+
+    /// <summary>Anota el día en que se entrega al banco, o lo quita con null.</summary>
+    public Resultado Presentar(DateOnly? fecha)
+    {
+        if (Estado != EstadoRemesa.Generada || Liquidaciones.Count > 0)
+        {
+            return Resultado.Fallo(YaLiquidada);
+        }
+
+        FechaPresentacion = fecha;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Quita unos adeudos antes de entregarla al banco: sus vencimientos vuelven a estar libres.</summary>
+    /// <returns>Los que se quitan, para sacarlos del fichero.</returns>
+    public Resultado<IReadOnlyList<LineaRemesaAdeudo>> Quitar(IReadOnlyCollection<Guid> lineaIds)
+    {
+        ArgumentNullException.ThrowIfNull(lineaIds);
+        if (Estado != EstadoRemesa.Generada || FechaPresentacion is not null || Liquidaciones.Count > 0)
+        {
+            return Resultado.Fallo<IReadOnlyList<LineaRemesaAdeudo>>(Error.Conflicto("remesa.presentada", $"La remesa nº {Numero} ya se ha presentado: registra la devolución de los adeudos."));
+        }
+
+        var suyas = _lineas.Where(l => lineaIds.Contains(l.Id)).ToList();
+        if (suyas.Count == 0 || suyas.Count != lineaIds.Count)
+        {
+            return Resultado.Fallo<IReadOnlyList<LineaRemesaAdeudo>>(LineaNoEncontrada);
+        }
+
+        if (suyas.Count == _lineas.Count)
+        {
+            return Resultado.Fallo<IReadOnlyList<LineaRemesaAdeudo>>(Error.Conflicto("remesa.sin_adeudos", "La remesa se quedaría sin adeudos: anúlala."));
+        }
+
+        suyas.ForEach(l => _lineas.Remove(l));
+        return Resultado.Ok<IReadOnlyList<LineaRemesaAdeudo>>(suyas);
+    }
+
+    /// <summary>La secuencia con la que ha quedado cada adeudo en el fichero después de quitar otros.</summary>
+    /// <param name="secuencias">Por identificador del adeudo.</param>
+    public void CambiarSecuencias(IReadOnlyDictionary<string, string> secuencias)
+    {
+        ArgumentNullException.ThrowIfNull(secuencias);
+        foreach (var l in _lineas.Where(l => secuencias.ContainsKey(l.IdentificadorAdeudo)))
+        {
+            l.CambiarSecuencia(secuencias[l.IdentificadorAdeudo]);
+        }
+
+        Secuencia = _lineas.Select(l => l.Secuencia).Distinct(StringComparer.Ordinal).ToList() is [{ } unica] ? unica : SecuenciaVarias;
+    }
+
+    /// <summary>Anota lo que ha liquidado el banco.</summary>
+    public void Liquidar(LiquidacionRemesa liquidacion)
+    {
+        ArgumentNullException.ThrowIfNull(liquidacion);
+        Liquidaciones = [.. Liquidaciones, liquidacion];
+        if (liquidacion.Tipo == TipoLiquidacion.Anticipo)
+        {
+            FechaAnticipo = liquidacion.Fecha;
+            FechaPresentacion ??= liquidacion.Fecha;
+        }
+    }
+
+    public void AnotarFactura(FacturaEntidad factura) => Facturas = [.. Facturas, factura];
+
+    /// <summary>Por qué no se puede anticipar. Null si se puede.</summary>
+    public Error? NoSeAnticipa() =>
+        Modalidad != ModalidadRemesa.Descuento ? Error.Conflicto("remesa.no_al_descuento", $"La remesa nº {Numero} va al cobro: cámbiala al descuento para registrar el anticipo.")
+        : Estado != EstadoRemesa.Generada ? YaLiquidada
+        : Anticipada ? Error.Conflicto("remesa.anticipada", $"El anticipo de la remesa nº {Numero} ya está registrado.")
+        : _lineas.Exists(l => l.Cobrada) || !PorCobrar.Any() ? YaLiquidada
+        : null;
 
     /// <summary>Anota la cuenta de la empresa en la que se abona (la del fichero que se entrega al banco).</summary>
     public void EstablecerCuentaAbono(Guid? cuentaBancariaId, string? iban)
@@ -312,8 +523,10 @@ public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>Guarda el fichero generado (se genera después de crear la remesa, porque lleva su número).</summary>
-    public void AdjuntarFichero(string nombreArchivo, string fichero)
+    /// <param name="identificador">El del mensaje SEPA. Null = no cambia.</param>
+    public void AdjuntarFichero(string nombreArchivo, string fichero, string? identificador = null)
     {
+        IdentificadorMensaje = identificador ?? IdentificadorMensaje;
         ArgumentException.ThrowIfNullOrWhiteSpace(nombreArchivo);
         ArgumentNullException.ThrowIfNull(fichero);
         NombreArchivo = nombreArchivo.Length <= LongitudMaximaNombreArchivo ? nombreArchivo : nombreArchivo[..LongitudMaximaNombreArchivo];
@@ -324,8 +537,7 @@ public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
     public IEnumerable<LineaRemesaAdeudo> LineasIncluidas => _lineas.Where(l => l.Estado == EstadoLineaRemesa.Incluida);
 
     /// <summary>
-    /// Marca la remesa como cobrada. <paramref name="cobros"/> da el movimiento de cobro registrado para cada
-    /// línea incluida (lo crea quien llama, que sabe registrar cobros).
+    /// Anota los adeudos cobrados, con el movimiento de cada uno en <paramref name="cobros"/>. Queda cobrada cuando no falta ninguno.
     /// </summary>
     public Resultado MarcarCobrada(DateOnly fecha, IReadOnlyDictionary<Guid, Guid> cobros)
     {
@@ -335,53 +547,114 @@ public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(Error.Conflicto("remesa.no_generada", $"La remesa nº {Numero} está {Estado.ToString().ToLowerInvariant()}: solo se cobra una remesa generada."));
         }
 
-        var incluidas = LineasIncluidas.ToList();
-        if (incluidas.Count == 0)
+        var suyas = PorCobrar.Where(l => cobros.ContainsKey(l.Id)).ToList();
+        if (suyas.Count == 0)
         {
             return Resultado.Fallo(Error.Conflicto("remesa.sin_adeudos_vivos", "Todos los adeudos de la remesa están devueltos: no hay nada que cobrar."));
         }
 
-        if (incluidas.Any(l => !cobros.ContainsKey(l.Id)))
-        {
-            return Resultado.Fallo(Error.Validacion("remesa.cobro_incompleto", "Falta el cobro de algún adeudo de la remesa."));
-        }
-
-        foreach (var l in incluidas)
-        {
-            l.Cobrar(cobros[l.Id]);
-        }
-
-        Estado = EstadoRemesa.Cobrada;
-        FechaCobro = fecha;
+        suyas.ForEach(l => l.Cobrar(cobros[l.Id]));
+        AlDia(fecha);
         return Resultado.Ok();
     }
 
-    /// <summary>
-    /// Devuelve un adeudo (lo rechaza o lo devuelve el banco). Libera su vencimiento y devuelve el cobro que
-    /// tenía registrado, para que quien llama lo deshaga.
-    /// </summary>
-    public Resultado<Guid?> DevolverLinea(Guid lineaId, string? motivo, IReloj reloj)
+    /// <summary>Está cobrada mientras no quede ningún adeudo por cobrar.</summary>
+    private void AlDia(DateOnly? fecha)
     {
+        var cobrada = !PorCobrar.Any() && _lineas.Exists(l => l.Cobrada);
+        (Estado, FechaCobro) = cobrada ? (EstadoRemesa.Cobrada, fecha ?? FechaCobro ?? Liquidaciones.LastOrDefault(l => l.Tipo == TipoLiquidacion.Cobro)?.Fecha) : (EstadoRemesa.Generada, null);
+    }
+
+    /// <summary>Por qué no se puede anular la operación de una de sus liquidaciones. Null si se puede.</summary>
+    /// <param name="movimientos">Los movimientos de la operación.</param>
+    public Error? NoSeDeshace(Guid operacionId, IReadOnlyCollection<Guid> movimientos)
+    {
+        ArgumentNullException.ThrowIfNull(movimientos);
+        if (Liquidaciones.Any(l => l.OperacionId == operacionId && l.Tipo == TipoLiquidacion.Anticipo) && _lineas.Exists(l => l.Cobrada || l.OperacionDevolucionId is not null))
+        {
+            return Error.Conflicto("remesa.con_cobros", $"La remesa nº {Numero} tiene adeudos cobrados o devueltos: anula antes esos movimientos.");
+        }
+
+        return _lineas.Find(l => l.MovimientoId is { } m && movimientos.Contains(m) && l.Estado == EstadoLineaRemesa.Devuelta) is { } devuelta
+            ? Error.Conflicto("remesa.linea_devuelta", $"El adeudo de {devuelta.Descripcion} está devuelto: anula antes su devolución.") : null;
+    }
+
+    /// <summary>Se ha anulado la operación de una de sus liquidaciones: lo que recogía vuelve a estar como antes.</summary>
+    /// <param name="movimientos">Los movimientos de la operación.</param>
+    /// <returns>Los adeudos que vuelven a estar en la remesa porque se deshace su devolución.</returns>
+    public Resultado<IReadOnlyList<LineaRemesaAdeudo>> Deshacer(Guid operacionId, IReadOnlyCollection<Guid> movimientos)
+    {
+        ArgumentNullException.ThrowIfNull(movimientos);
+        if (NoSeDeshace(operacionId, movimientos) is { } no)
+        {
+            return Resultado.Fallo<IReadOnlyList<LineaRemesaAdeudo>>(no);
+        }
+
+        _lineas.Where(l => l.MovimientoId is { } m && movimientos.Contains(m)).ToList().ForEach(l => l.DeshacerCobro());
+        var devueltas = _lineas.Where(l => l.OperacionDevolucionId == operacionId).ToList();
+        devueltas.ForEach(l => l.DeshacerDevolucion());
+        if (Liquidaciones.Any(l => l.OperacionId == operacionId && l.Tipo == TipoLiquidacion.Anticipo))
+        {
+            FechaAnticipo = null;
+        }
+
+        Liquidaciones = Liquidaciones.Where(l => l.OperacionId != operacionId).ToList();
+        AlDia(null);
+        return Resultado.Ok<IReadOnlyList<LineaRemesaAdeudo>>(devueltas);
+    }
+
+    /// <summary>Deshace una devolución que el banco no ha cargado en la cuenta: el adeudo vuelve a estar en la remesa.</summary>
+    public Resultado<LineaRemesaAdeudo> Restituir(Guid lineaId)
+    {
+        if (_lineas.Find(l => l.Id == lineaId) is not { } linea)
+        {
+            return Resultado.Fallo<LineaRemesaAdeudo>(LineaNoEncontrada);
+        }
+
+        if (linea.Estado != EstadoLineaRemesa.Devuelta || linea.OperacionDevolucionId is not null)
+        {
+            return Resultado.Fallo<LineaRemesaAdeudo>(Error.Conflicto("remesa.linea_no_devuelta",
+                linea.Estado == EstadoLineaRemesa.Devuelta ? $"La devolución de {linea.Descripcion} está registrada en la cuenta: anula su movimiento." : $"El adeudo de {linea.Descripcion} no está devuelto."));
+        }
+
+        linea.DeshacerDevolucion();
+        AlDia(null);
+        return Resultado.Ok(linea);
+    }
+
+    private static readonly Error LineaNoEncontrada = Error.NoEncontrado("remesa.linea_no_encontrada", "El adeudo no pertenece a esta remesa.");
+
+    /// <summary>
+    /// Devuelve un adeudo: lo rechaza o lo devuelve el banco. Su vencimiento queda libre. El cobro que tuviera sigue registrado; quien llama apunta su devolución.
+    /// </summary>
+    public Resultado<LineaRemesaAdeudo> DevolverLinea(Guid lineaId, DatosDevolucion datos, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(datos);
         ArgumentNullException.ThrowIfNull(reloj);
         if (Estado == EstadoRemesa.Anulada)
         {
-            return Resultado.Fallo<Guid?>(Error.Conflicto("remesa.anulada", $"La remesa nº {Numero} está anulada."));
+            return Resultado.Fallo<LineaRemesaAdeudo>(Error.Conflicto("remesa.anulada", $"La remesa nº {Numero} está anulada."));
         }
 
         var linea = _lineas.SingleOrDefault(l => l.Id == lineaId);
         if (linea is null)
         {
-            return Resultado.Fallo<Guid?>(Error.NoEncontrado("remesa.linea_no_encontrada", "El adeudo no pertenece a esta remesa."));
+            return Resultado.Fallo<LineaRemesaAdeudo>(LineaNoEncontrada);
         }
 
         if (linea.Estado != EstadoLineaRemesa.Incluida)
         {
-            return Resultado.Fallo<Guid?>(Error.Conflicto("remesa.linea_devuelta", $"El adeudo de {linea.Descripcion} ya está devuelto."));
+            return Resultado.Fallo<LineaRemesaAdeudo>(Error.Conflicto("remesa.linea_devuelta", $"El adeudo de {linea.Descripcion} ya está devuelto."));
         }
 
-        var movimiento = linea.MovimientoId;
-        linea.Devolver(motivo, reloj.AhoraUtc);
-        return Resultado.Ok(movimiento);
+        if (datos.Gastos < 0m)
+        {
+            return Resultado.Fallo<LineaRemesaAdeudo>(Error.Validacion("remesa.gastos_no_validos", "Los gastos de devolución no pueden ser negativos."));
+        }
+
+        linea.Devolver(datos, reloj.AhoraUtc);
+        AlDia(null);
+        return Resultado.Ok(linea);
     }
 
     /// <summary>Anula una remesa que aún no se ha cobrado: todos sus vencimientos vuelven a estar libres.</summary>
@@ -394,6 +667,11 @@ public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
                 Estado == EstadoRemesa.Cobrada
                     ? $"La remesa nº {Numero} ya está cobrada: devuelve los adeudos que el banco no haya cargado."
                     : $"La remesa nº {Numero} ya está anulada."));
+        }
+
+        if (Liquidaciones.Count > 0)
+        {
+            return Resultado.Fallo(Error.Conflicto("remesa.no_anulable", $"La remesa nº {Numero} ya tiene liquidaciones del banco: anula antes sus movimientos o devuelve los adeudos que falten."));
         }
 
         foreach (var l in LineasIncluidas.ToList())

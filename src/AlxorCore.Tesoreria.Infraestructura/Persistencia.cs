@@ -134,8 +134,10 @@ internal sealed class ConfiguracionPartidaCartera : IEntityTypeConfiguration<Par
         builder.Property(p => p.FechaEmision).HasColumnName("fecha_emision").IsRequired();
         builder.Property(p => p.Vencimiento).HasColumnName("vencimiento").IsRequired();
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(p => p.Origen).HasColumnName("origen").HasMaxLength(20).HasConversion<string>().IsRequired().HasDefaultValue(OrigenCartera.SaldoInicial).HasSentinel(OrigenCartera.SaldoInicial);
 
         builder.HasIndex(p => new { p.EmpresaId, p.Sentido, p.TerceroId }).HasDatabaseName("ix_cartera_inicial_tercero");
+        builder.Ignore(p => p.SeContabiliza);
         builder.Ignore(p => p.EventosDominio);
     }
 }
@@ -305,7 +307,20 @@ internal sealed class ConfiguracionRemesa : IEntityTypeConfiguration<RemesaAdeud
         b.Property(r => r.MotivoAnulacion).HasColumnName("motivo_anulacion").HasMaxLength(LineaRemesaAdeudo.LongitudMaximaMotivo);
         b.Property(r => r.CuentaBancariaId).HasColumnName("cuenta_bancaria_id");
         b.Property(r => r.IbanAbono).HasColumnName("iban_abono").HasMaxLength(34);
+        b.Property(r => r.Modalidad).HasColumnName("modalidad").HasMaxLength(12).HasConversion<string>().IsRequired();
+        b.Property(r => r.FechaPresentacion).HasColumnName("fecha_presentacion");
+        b.Property(r => r.IdentificadorMensaje).HasColumnName("identificador_mensaje").HasMaxLength(35);
+        b.Property(r => r.FechaAnticipo).HasColumnName("fecha_anticipo");
+        b.Property(r => r.Liquidaciones).HasColumnName("liquidaciones").HasColumnType("jsonb").HasConversion(ConversionJson.Lista<LiquidacionRemesa>(), ConversionJson.ComparadorLista<LiquidacionRemesa>())
+            .IsRequired().HasDefaultValueSql("'[]'::jsonb");
+        b.Property(r => r.Facturas).HasColumnName("facturas").HasColumnType("jsonb").HasConversion(ConversionJson.Lista<FacturaEntidad>(), ConversionJson.ComparadorLista<FacturaEntidad>())
+            .IsRequired().HasDefaultValueSql("'[]'::jsonb");
+        b.Property(r => r.Notas).HasColumnName("notas").HasMaxLength(RemesaAdeudos.LongitudMaximaNotas);
         b.HasIndex(r => new { r.EmpresaId, r.Numero }).IsUnique().HasDatabaseName("ux_remesa_adeudos_numero");
+        b.HasIndex(r => new { r.EmpresaId, r.IdentificadorMensaje }).HasDatabaseName("ix_remesa_adeudos_mensaje");
+        b.Ignore(r => r.Anticipada);
+        b.Ignore(r => r.PorCobrar);
+        b.Ignore(r => r.RiesgoDescuento);
         b.Ignore(r => r.Total);
         b.Ignore(r => r.LineasIncluidas);
         b.Ignore(r => r.EventosDominio);
@@ -336,7 +351,14 @@ internal sealed class ConfiguracionRemesa : IEntityTypeConfiguration<RemesaAdeud
             l.Property(x => x.MovimientoId).HasColumnName("movimiento_id");
             l.Property(x => x.MotivoDevolucion).HasColumnName("motivo_devolucion").HasMaxLength(LineaRemesaAdeudo.LongitudMaximaMotivo);
             l.Property(x => x.DevueltaEn).HasColumnName("devuelta_en");
+            l.Property(x => x.FechaDevolucion).HasColumnName("fecha_devolucion");
+            l.Property(x => x.CodigoDevolucion).HasColumnName("codigo_devolucion").HasMaxLength(LineaRemesaAdeudo.LongitudMaximaCodigo);
+            l.Property(x => x.GastosDevolucion).HasColumnName("gastos_devolucion").HasColumnType("numeric(14,2)").IsRequired();
+            l.Property(x => x.OperacionDevolucionId).HasColumnName("operacion_devolucion_id");
+            l.Property(x => x.MovimientoDevolucionId).HasColumnName("movimiento_devolucion_id");
+            l.Property(x => x.CargoGastosId).HasColumnName("cargo_gastos_id");
             l.Ignore(x => x.Descripcion);
+            l.Ignore(x => x.Cobrada);
 
             // Un vencimiento solo puede estar vivo en una remesa: la garantía última contra el cobro doble.
             l.HasIndex(x => new { x.TipoDocumento, x.DocumentoId, x.NumeroVencimiento })
@@ -361,10 +383,64 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMand
     public Task<RemesaAdeudos?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
         _contexto.Remesas.SingleOrDefaultAsync(r => r.EmpresaId == empresaId && r.Id == id, ct);
 
-    public async Task<IReadOnlyList<RemesaAdeudos>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
+    // Sin el fichero de cada una, que es lo que más ocupa.
+    public async Task<IReadOnlyList<FilaRemesa>> ResumirAsync(Guid empresaId, FiltroRemesas filtro, DateTimeOffset? desde, DateTimeOffset? antesDe, int maximo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var consulta = _contexto.Remesas.AsNoTracking().Where(r => r.EmpresaId == empresaId);
+        if (desde is { } d)
+        {
+            consulta = consulta.Where(r => r.CreadoEn >= d);
+        }
+
+        if (antesDe is { } h)
+        {
+            consulta = consulta.Where(r => r.CreadoEn < h);
+        }
+
+        if (filtro.Cuenta is { } cuenta)
+        {
+            consulta = consulta.Where(r => r.CuentaBancariaId == cuenta);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var texto = filtro.Texto.Trim();
+            var patron = $"%{texto.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal)}%";
+            int? numero = int.TryParse(texto, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+            consulta = consulta.Where(r => r.Numero == numero || r.Lineas.Any(l => EF.Functions.ILike(l.ClienteNombre, patron, "\\") || EF.Functions.ILike(l.Referencia, patron, "\\")));
+        }
+
+        return await consulta.OrderByDescending(r => r.Numero).Take(maximo)
+            .Select(r => new FilaRemesa(r.Id, r.Numero, r.Formato, r.Esquema, r.Secuencia, r.Estado, r.NombreArchivo, r.CreadoEn, r.Modalidad, r.FechaPresentacion, r.FechaAnticipo, r.FechaCobro, r.AnuladaEn, r.MotivoAnulacion,
+                r.CuentaBancariaId, r.IbanAbono, r.Lineas.Min(l => (DateOnly?)l.FechaCargo), r.Lineas.Max(l => (DateOnly?)l.FechaCargo), r.Lineas.Count,
+                r.Lineas.Count(l => l.Estado == EstadoLineaRemesa.Devuelta), r.Lineas.Count(l => l.Estado == EstadoLineaRemesa.Incluida && l.MovimientoId != null), r.Lineas.Sum(l => l.Importe),
+                r.Lineas.Where(l => l.Estado == EstadoLineaRemesa.Devuelta).Sum(l => l.Importe), r.Lineas.Where(l => l.Estado == EstadoLineaRemesa.Incluida && l.MovimientoId == null).Sum(l => l.Importe)))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<RemesaAdeudos>> PorMensajeAsync(Guid empresaId, IReadOnlyCollection<string> mensajes, CancellationToken ct = default) =>
+        mensajes.Count == 0 ? [] : await _contexto.Remesas.AsNoTracking().Where(r => r.EmpresaId == empresaId && r.IdentificadorMensaje != null && mensajes.Contains(r.IdentificadorMensaje)).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Guid>> DeLineasAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, CancellationToken ct = default) =>
+        await _contexto.Remesas.AsNoTracking().Where(r => r.EmpresaId == empresaId && r.Lineas.Any(l => lineaIds.Contains(l.Id))).Select(r => r.Id).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<RemesaAdeudos>> DeCobrosAsync(Guid empresaId, IReadOnlyCollection<Guid> movimientoIds, CancellationToken ct = default) =>
+        movimientoIds.Count == 0 ? []
+            : await _contexto.Remesas.Where(r => r.EmpresaId == empresaId && r.Lineas.Any(l => (l.MovimientoId != null && movimientoIds.Contains(l.MovimientoId.Value))
+                || (l.MovimientoDevolucionId != null && movimientoIds.Contains(l.MovimientoDevolucionId.Value)))).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> RiesgoDescuentoAsync(Guid empresaId, CancellationToken ct = default) =>
         await _contexto.Remesas.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId && r.FechaAnticipo != null && r.Estado == EstadoRemesa.Generada && r.CuentaBancariaId != null)
+            .Select(r => new { Cuenta = r.CuentaBancariaId!.Value, Importe = r.Lineas.Where(l => l.Estado == EstadoLineaRemesa.Incluida && l.MovimientoId == null).Sum(l => l.Importe) })
+            .GroupBy(x => x.Cuenta).Select(g => new { g.Key, Importe = g.Sum(x => x.Importe) }).ToDictionaryAsync(x => x.Key, x => x.Importe, ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<DevolucionAnterior>> DevolucionesAsync(Guid empresaId, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default) =>
+        documentoIds.Count == 0 ? [] : await _contexto.Remesas.AsNoTracking()
             .Where(r => r.EmpresaId == empresaId)
-            .OrderByDescending(r => r.Numero)
+            .SelectMany(r => r.Lineas.Where(l => l.Estado == EstadoLineaRemesa.Devuelta && documentoIds.Contains(l.DocumentoId))
+                .Select(l => new DevolucionAnterior(l.DocumentoId, l.NumeroVencimiento, r.Numero, l.FechaDevolucion, l.CodigoDevolucion, l.MotivoDevolucion)))
             .ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, CancellationToken ct = default)
@@ -386,7 +462,7 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMand
             .Where(r => r.EmpresaId == empresaId)
             .SelectMany(r => r.Lineas
                 .Where(l => l.Estado == EstadoLineaRemesa.Incluida && documentoIds.Contains(l.DocumentoId))
-                .Select(l => new LineaRemesaViva(l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Importe, l.MovimientoId, r.Id, r.Numero, r.Estado)))
+                .Select(l => new LineaRemesaViva(l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Importe, l.MovimientoId, r.Id, r.Numero, r.Estado) { Anticipada = r.FechaAnticipo != null }))
             .ToListAsync(ct).ConfigureAwait(false);
     }
 
@@ -417,7 +493,7 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMand
         await _contexto.Remesas.AsNoTracking()
             .Where(r => r.EmpresaId == empresaId)
             .SelectMany(r => r.Lineas
-                .Where(l => l.Estado == EstadoLineaRemesa.Incluida && l.MovimientoId == movimientoId)
+                .Where(l => l.MovimientoId == movimientoId || l.MovimientoDevolucionId == movimientoId)
                 .Select(l => new LineaRemesaViva(l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Importe, l.MovimientoId, r.Id, r.Numero, r.Estado)))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
 }

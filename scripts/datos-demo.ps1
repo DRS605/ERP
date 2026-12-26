@@ -1598,11 +1598,39 @@ Paso "4 documentos por aprobar; el $($campana.numeroCompleto), ya con la firma d
 Paso "5 solicitudes de compra: la $($consumibles.numero) pedida en parte con el $($pedidoSolicitado.numero), la $($guantes.numero) por pedir, la $($transpaleta.numero) pendiente de firma, una rechazada y otra en borrador"
 Paso "3 peticiones de oferta: la $($envases.numero) con tres ofertas por comparar, la $($proteccion.numero) a la espera de respuesta y la $($oficina.numero) adjudicada con el $(($adjudicados | ForEach-Object { $_.numero }) -join ' y el ')"
 
-# Tesoreria: un cobro y un pago de varios vencimientos a la vez, un traspaso entre cuentas, unos intereses y un cobro anulado.
-Write-Host "Tesoreria"
+# Remesas de adeudos: una cobrada con las comisiones que factura el banco y un adeudo devuelto con sus gastos, otra al descuento ya anticipada y otra por presentar.
+Write-Host "Remesas de adeudos"
 $cuentasPropias = @{}
 foreach ($c in (Call GET "/tesoreria/cuentas-bancarias")) { $cuentasPropias[$c.iban -replace " ", ""] = $c.id }
-$operativa = $cuentasPropias["ES2000810200280001234567"]; $cuentaPagos = $cuentasPropias["ES9121000418450200051332"]; $poliza = $cuentasPropias["ES1720852066623456789011"]
+$operativa = $cuentasPropias["ES2000810200280001234567"]
+$entidad = Call POST "/proveedores" @{ nombre = "Banco de Sabadell SA"; nifFiscal = "A08000143"; esAcreedor = $true; tipoAcreedor = "Financiera"; poblacion = "Alicante"; provincia = "Alicante" }
+$null = Call PUT "/tesoreria/cuentas-bancarias/$operativa" @{ acreedorId = $entidad.id }
+$domiciliados = @()
+foreach ($d in @(@(0, "recibo30", 45, 840), @(0, "recibo30", 44, 1260), @(2, "recibo30", 43, 2150), @(0, "recibo30", 12, 975), @(2, "recibo306090", 10, 3600), @(0, "recibo30", 3, 615))) {
+    $texto = if ($d[0]) { "Mantenimiento de equipos" } else { "Soporte de aplicaciones" }
+    $f = Call POST "/facturas" @{ clienteId = $clientes[$d[0]]; formaPagoId = $formas[$d[1]]; fechaEmision = (Hace $d[2])
+        lineas = @(@{ descripcion = $texto; cantidad = 1; precioUnitario = $d[3]; codigoIva = "IVA21" }) }
+    $domiciliados += $f.id
+}
+function Remesar($facturas, $esquema, $modalidad = "Cobro", $cargo = $null, [int]$plazos = 1) {
+    $suyos = @(foreach ($f in $facturas) { foreach ($n in 1..$plazos) { @{ tipo = "Factura"; documentoId = $f; numero = $n } } })
+    return Call POST "/tesoreria/remesa" @{ vencimientos = $suyos; esquema = $esquema; modalidad = $modalidad; cuentaBancariaId = $operativa; fechaCobro = $cargo }
+}
+$cobrada = Remesar @($domiciliados[0], $domiciliados[1]) "Core" "Cobro" (Hace 8)
+$null = Call POST "/tesoreria/remesas/$($cobrada.remesaId)/presentar" @{ fecha = (Hace 12) }
+$propuesta = Call GET "/tesoreria/remesas/$($cobrada.remesaId)/propuesta?tipo=Cobro&fecha=$(Hace 0)"
+$detalle = Call POST "/tesoreria/remesas/$($cobrada.remesaId)/cobrar" @{ hasta = (Hace 0); gastos = @{ comisiones = $propuesta.comisiones; iva = $propuesta.iva; numeroFactura = "LIQ-2026/11873" } }
+$null = Call POST "/tesoreria/remesas/devoluciones" @{ adeudos = @(@{ lineaId = @($detalle.lineas)[0].id; codigo = "AM04"; gastos = 7.26 }); fecha = (Hace 4); iva = 1.26; numeroFactura = "DEV-2026/00412"; repercutir = $true }
+$anticipada = Remesar @($domiciliados[4]) "B2B" "Descuento" $null 3
+$propuesta = Call GET "/tesoreria/remesas/$($anticipada.remesaId)/propuesta?tipo=Anticipo&fecha=$(Hace 5)"
+$null = Call POST "/tesoreria/remesas/$($anticipada.remesaId)/presentar" @{ fecha = (Hace 6) }
+$null = Call POST "/tesoreria/remesas/$($anticipada.remesaId)/anticipar" @{ fecha = (Hace 5); intereses = $propuesta.intereses; comisiones = $propuesta.comisiones }
+$preparada = Remesar @($domiciliados[3]) "Core"
+Paso "remesa $($cobrada.numero) cobrada, con un adeudo devuelto y sus gastos reclamados; remesa $($anticipada.numero) al descuento, anticipada; y remesa $($preparada.numero) por presentar"
+
+# Tesoreria: un cobro y un pago de varios vencimientos a la vez, un traspaso entre cuentas, unos intereses y un cobro anulado.
+Write-Host "Tesoreria"
+$cuentaPagos = $cuentasPropias["ES9121000418450200051332"]; $poliza = $cuentasPropias["ES1720852066623456789011"]
 function Saldar($sentido, $cuenta, [int]$dias, [int]$cuantos, $mas = @{}) {
     # Los del tercero que mas tiene pendientes en euros y sin remesa.
     $dia = (Get-Date).AddDays(-$dias).ToString("yyyy-MM-dd")

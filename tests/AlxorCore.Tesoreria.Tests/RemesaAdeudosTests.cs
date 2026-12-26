@@ -87,38 +87,114 @@ public class RemesaAdeudosTests
         r.Lineas.Should().OnlyContain(l => l.Estado == EstadoLineaRemesa.Anulada);
         r.LineasIncluidas.Should().BeEmpty();
         r.Anular(null, Reloj).EsFallo.Should().BeTrue();
-        r.DevolverLinea(r.Lineas[0].Id, null, Reloj).EsFallo.Should().BeTrue();
+        r.DevolverLinea(r.Lineas[0].Id, Devolucion(), Reloj).EsFallo.Should().BeTrue();
     }
 
+    private static DatosDevolucion Devolucion(string? codigo = null, string? motivo = null, decimal gastos = 0m) => new(Hoy, codigo, motivo, gastos);
+
     [Fact]
-    public void Cobrar_asocia_un_cobro_a_cada_linea_viva_y_devolver_devuelve_ese_cobro()
+    public void Cobrar_asocia_un_cobro_a_cada_linea_viva_y_devolver_lo_conserva()
     {
         var r = Remesa(Adeudo(1), Adeudo(2));
         var cobros = r.Lineas.ToDictionary(l => l.Id, _ => Guid.NewGuid());
 
-        r.MarcarCobrada(Hoy, new Dictionary<Guid, Guid>()).EsFallo.Should().BeTrue("falta el cobro de las líneas");
+        r.MarcarCobrada(Hoy, new Dictionary<Guid, Guid>()).EsFallo.Should().BeTrue("no se ha cobrado ninguna");
         r.MarcarCobrada(Hoy, cobros).EsCorrecto.Should().BeTrue();
         r.Estado.Should().Be(EstadoRemesa.Cobrada);
         r.FechaCobro.Should().Be(Hoy);
         r.Anular(null, Reloj).Error.Mensaje.Should().Contain("devuelve los adeudos");
 
-        var devuelto = r.DevolverLinea(r.Lineas[1].Id, "MS02", Reloj);
-        devuelto.Valor.Should().Be(cobros[r.Lineas[1].Id]);
-        r.Lineas[1].Estado.Should().Be(EstadoLineaRemesa.Devuelta);
-        r.Lineas[1].MotivoDevolucion.Should().Be("MS02");
-        r.Total.Should().Be(100m);
-        r.DevolverLinea(r.Lineas[1].Id, null, Reloj).EsFallo.Should().BeTrue("ya está devuelto");
-        r.DevolverLinea(Guid.NewGuid(), null, Reloj).EsFallo.Should().BeTrue();
+        var devuelta = r.DevolverLinea(r.Lineas[1].Id, Devolucion("ms02", gastos: 3.635m), Reloj).Valor;
+        devuelta.MovimientoId.Should().Be(cobros[r.Lineas[1].Id], "el dinero entró y volvió a salir: su cobro no se borra");
+        (devuelta.Estado, devuelta.CodigoDevolucion, devuelta.MotivoDevolucion).Should().Be((EstadoLineaRemesa.Devuelta, "MS02", "Rechazado por el deudor sin indicar el motivo"));
+        (devuelta.FechaDevolucion, devuelta.GastosDevolucion).Should().Be((Hoy, 3.64m));
+        (r.Total, r.Estado).Should().Be((100m, EstadoRemesa.Cobrada));
+        r.DevolverLinea(r.Lineas[1].Id, Devolucion(), Reloj).EsFallo.Should().BeTrue("ya está devuelto");
+        r.DevolverLinea(Guid.NewGuid(), Devolucion(), Reloj).EsFallo.Should().BeTrue();
+        r.DevolverLinea(r.Lineas[0].Id, Devolucion(gastos: -1m), Reloj).EsFallo.Should().BeTrue();
     }
 
     [Fact]
     public void Una_remesa_generada_puede_devolver_un_adeudo_antes_de_cobrarse_y_cobrar_solo_los_vivos()
     {
         var r = Remesa(Adeudo(1), Adeudo(2));
-        r.DevolverLinea(r.Lineas[0].Id, null, Reloj).Valor.Should().BeNull("aún no tenía cobro");
+        r.DevolverLinea(r.Lineas[0].Id, Devolucion(), Reloj).Valor.Cobrada.Should().BeFalse("aún no tenía cobro");
 
         r.MarcarCobrada(Hoy, new Dictionary<Guid, Guid> { [r.Lineas[1].Id] = Guid.NewGuid() }).EsCorrecto.Should().BeTrue();
         r.Lineas[0].MovimientoId.Should().BeNull();
+    }
+
+    [Fact]
+    public void Se_cobra_por_partes_y_queda_cobrada_con_la_ultima()
+    {
+        var r = Remesa(Adeudo(1), Adeudo(2, vence: Hoy.AddDays(30)));
+        var (una, otra) = (r.Lineas[0].Id, r.Lineas[1].Id);
+
+        r.MarcarCobrada(Hoy, new Dictionary<Guid, Guid> { [una] = Guid.NewGuid() }).EsCorrecto.Should().BeTrue();
+        (r.Estado, r.PorCobrar.Single().Id, r.FechaCobro).Should().Be((EstadoRemesa.Generada, otra, null));
+
+        // El que falta se devuelve sin llegar a cobrarse: ya no queda nada por cobrar.
+        r.DevolverLinea(otra, Devolucion("AM04"), Reloj).EsCorrecto.Should().BeTrue();
+        r.Estado.Should().Be(EstadoRemesa.Cobrada);
+        r.Restituir(otra).EsCorrecto.Should().BeTrue();
+        (r.Estado, r.Lineas[1].Estado, r.Lineas[1].CodigoDevolucion).Should().Be((EstadoRemesa.Generada, EstadoLineaRemesa.Incluida, null));
+    }
+
+    [Fact]
+    public void Al_descuento_se_anticipa_antes_de_cobrarla_y_el_riesgo_baja_al_cobrar()
+    {
+        var r = Remesa(Adeudo(1), Adeudo(2));
+        r.NoSeAnticipa()!.Codigo.Should().Be("remesa.no_al_descuento");
+        r.EnModalidad(ModalidadRemesa.Descuento).EsCorrecto.Should().BeTrue();
+        r.NoSeAnticipa().Should().BeNull();
+
+        var anticipo = Guid.NewGuid();
+        r.Liquidar(new LiquidacionRemesa(TipoLiquidacion.Anticipo, Hoy, 2, 200m, 1.5m, 2m, 196.5m, anticipo));
+
+        (r.Anticipada, r.RiesgoDescuento, r.FechaPresentacion).Should().Be((true, 200m, Hoy));
+        r.NoSeAnticipa()!.Codigo.Should().Be("remesa.anticipada");
+        r.EnModalidad(ModalidadRemesa.Cobro).EsFallo.Should().BeTrue("el banco ya la ha liquidado");
+        r.Anular(null, Reloj).EsFallo.Should().BeTrue();
+
+        var (cobro, movimiento) = (Guid.NewGuid(), Guid.NewGuid());
+        r.MarcarCobrada(Hoy, new Dictionary<Guid, Guid> { [r.Lineas[0].Id] = movimiento });
+        r.Liquidar(new LiquidacionRemesa(TipoLiquidacion.Cobro, Hoy, 1, 100m, 0m, 0m, 0m, cobro));
+        r.RiesgoDescuento.Should().Be(100m);
+        r.NoSeDeshace(anticipo, []).Should().NotBeNull("hay adeudos cobrados");
+
+        r.Deshacer(cobro, [movimiento]).EsCorrecto.Should().BeTrue();
+        r.Deshacer(anticipo, []).EsCorrecto.Should().BeTrue();
+        (r.Anticipada, r.RiesgoDescuento, r.Liquidaciones.Count, r.Estado).Should().Be((false, 0m, 0, EstadoRemesa.Generada));
+    }
+
+    [Fact]
+    public void Al_anular_la_devolucion_el_adeudo_vuelve_a_su_remesa_y_su_cobro_no_se_anula_antes()
+    {
+        var r = Remesa(Adeudo(1), Adeudo(2));
+        var cobros = r.Lineas.ToDictionary(l => l.Id, _ => Guid.NewGuid());
+        r.MarcarCobrada(Hoy, cobros);
+        var linea = r.DevolverLinea(r.Lineas[0].Id, Devolucion("AM04", gastos: 4m), Reloj).Valor;
+        var devolucion = Guid.NewGuid();
+        linea.AnotarDevolucion(devolucion, Guid.NewGuid(), null);
+
+        r.NoSeDeshace(Guid.NewGuid(), [.. cobros.Values])!.Codigo.Should().Be("remesa.linea_devuelta");
+        r.Restituir(linea.Id).EsFallo.Should().BeTrue("ha pasado por la cuenta: se anula su movimiento");
+
+        r.Deshacer(devolucion, []).Valor.Should().Equal(linea);
+        (linea.Estado, linea.GastosDevolucion, linea.OperacionDevolucionId, linea.Cobrada).Should().Be((EstadoLineaRemesa.Incluida, 0m, null, true));
+    }
+
+    [Fact]
+    public void Se_quitan_adeudos_mientras_no_se_ha_presentado_y_nunca_todos()
+    {
+        var r = Remesa(Adeudo(1), Adeudo(2), Adeudo(3));
+        r.Quitar([r.Lineas[0].Id, r.Lineas[1].Id, r.Lineas[2].Id]).Error.Codigo.Should().Be("remesa.sin_adeudos");
+        r.Quitar([Guid.NewGuid()]).EsFallo.Should().BeTrue();
+        r.Quitar([r.Lineas[1].Id]).Valor.Single().NumeroVencimiento.Should().Be(2);
+        r.Lineas.Select(l => l.NumeroVencimiento).Should().Equal(1, 3);
+
+        r.Presentar(Hoy).EsCorrecto.Should().BeTrue();
+        r.Quitar([r.Lineas[0].Id]).Error.Codigo.Should().Be("remesa.presentada");
     }
 
     [Fact]

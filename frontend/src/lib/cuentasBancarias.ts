@@ -29,6 +29,8 @@ export interface CuentaBancaria {
   saldoActual: number; saldoActualizadoEn: string | null;
   /** Null sin contabilidad completa. Solo en la ficha. */
   saldoContable: number | null;
+  /** Lo anticipado en remesas al descuento que el banco no ha cobrado. Solo en la ficha. */
+  riesgoDescuento?: number;
 }
 
 export type CampoCondicion = keyof CondicionesBancarias;

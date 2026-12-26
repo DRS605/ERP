@@ -12,7 +12,21 @@ namespace AlxorCore.Tesoreria.Aplicacion;
 /// <param name="CuentaBancariaId">La cuenta propia por la que se cobra o se paga. Null = la predeterminada.</param>
 /// <param name="Remesa">El número de la remesa sin cobrar en la que está incluido.</param>
 public sealed record LineaCartera(TipoDocumentoTesoreria Tipo, Guid DocumentoId, string Numero, string? Registro, string? Concepto, Guid? TerceroId, string Tercero, DateOnly Emision, int? Vencimiento, int Plazos,
-    DateOnly Vence, decimal Importe, decimal Pendiente, string Divisa, decimal? PendienteDivisa, int DiasVencido, string? FormaPago, string? Medio, Guid? CuentaBancariaId, int? Remesa);
+    DateOnly Vence, decimal Importe, decimal Pendiente, string Divisa, decimal? PendienteDivisa, int DiasVencido, string? FormaPago, string? Medio, Guid? CuentaBancariaId, int? Remesa)
+{
+    public Guid? RemesaId { get; init; }
+
+    /// <summary>El banco ya ha anticipado su importe.</summary>
+    public bool Descontado { get; init; }
+
+    /// <summary>Las veces que lo ha devuelto el banco.</summary>
+    public int Devoluciones { get; init; }
+
+    public DateOnly? Devuelto { get; init; }
+
+    /// <summary>El código y el motivo de la última devolución.</summary>
+    public string? MotivoDevolucion { get; init; }
+}
 
 /// <param name="Pendiente">Lo que falta por cobrar o por pagar, sin descontar los saldos a favor.</param>
 /// <param name="AFavor">Los saldos a favor, en positivo.</param>
@@ -68,23 +82,39 @@ public sealed class ConsultarCartera
             }
         }
 
-        var enRemesa = filtro.Sentido == SentidoMovimiento.Pago || documentos.Count == 0 ? []
-            : (await _remesas.LineasVivasAsync(empresaId, documentos.ConvertAll(d => d.Id), ct).ConfigureAwait(false))
-                .Where(l => l.MovimientoId is null && l.EstadoRemesa == EstadoRemesa.Generada).GroupBy(l => (l.DocumentoId, l.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.First().RemesaNumero);
+        var (enRemesa, devueltos) = (new Dictionary<(Guid, int), LineaRemesaViva>(), new Dictionary<(Guid, int), List<DevolucionAnterior>>());
+        if (filtro.Sentido == SentidoMovimiento.Cobro && documentos.ConvertAll(d => d.Id) is { Count: > 0 } ids)
+        {
+            enRemesa = (await _remesas.LineasVivasAsync(empresaId, ids, ct).ConfigureAwait(false)).Where(l => l.MovimientoId is null && l.EstadoRemesa == EstadoRemesa.Generada)
+                .GroupBy(l => (l.DocumentoId, l.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.First());
+            devueltos = (await _remesas.DevolucionesAsync(empresaId, ids, ct).ConfigureAwait(false)).GroupBy(d => (d.DocumentoId, d.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.OrderBy(d => d.RemesaNumero).ToList());
+        }
 
-        var lineas = documentos.SelectMany(d => Lineas(d, asignado.GetValueOrDefault(d.Id), enRemesa, hoy)).Where(l => filtro.Hasta is null || l.Vence <= filtro.Hasta)
+        var lineas = documentos.SelectMany(d => Lineas(d, asignado.GetValueOrDefault(d.Id), hoy)).Where(l => filtro.Hasta is null || l.Vence <= filtro.Hasta).Select(EnBanco)
             .OrderBy(l => l.Vence).ThenBy(l => l.Tercero, StringComparer.CurrentCultureIgnoreCase).ThenBy(l => l.Numero, StringComparer.Ordinal).ToList();
         var debe = lineas.Where(l => l.Pendiente > 0m).ToList();
         return new CarteraDto(hoy, Redondeo.Dos(debe.Sum(l => l.Pendiente)), Redondeo.Dos(debe.Where(l => l.DiasVencido > 0).Sum(l => l.Pendiente)), Redondeo.Dos(-lineas.Where(l => l.Pendiente < 0m).Sum(l => l.Pendiente)),
             lineas, leidos.Count > MaximoDocumentos);
+
+        LineaCartera EnBanco(LineaCartera l)
+        {
+            if (l.Vencimiento is not { } plazo)
+            {
+                return l;
+            }
+
+            var con = enRemesa.TryGetValue((l.DocumentoId, plazo), out var suya) ? l with { Remesa = suya.RemesaNumero, RemesaId = suya.RemesaId, Descontado = suya.Anticipada } : l;
+            return devueltos.TryGetValue((l.DocumentoId, plazo), out var veces) && veces[^1] is var ultima
+                ? con with { Devoluciones = veces.Count, Devuelto = ultima.Fecha, MotivoDevolucion = ultima.Codigo is null || ultima.Motivo is null ? ultima.Motivo ?? ultima.Codigo : $"{ultima.Codigo} · {ultima.Motivo}" } : con;
+        }
     }
 
-    private static IEnumerable<LineaCartera> Lineas(DocumentoEnCartera d, PagadoPorPlazo? asignado, Dictionary<(Guid DocumentoId, int NumeroVencimiento), int> enRemesa, DateOnly hoy)
+    private static IEnumerable<LineaCartera> Lineas(DocumentoEnCartera d, PagadoPorPlazo? asignado, DateOnly hoy)
     {
         // Lo que está a favor es del documento entero, y se puede descontar desde que se emite.
         if (Redondeo.Dos(d.Total - d.Liquidado) is < 0m and var aFavor)
         {
-            yield return Linea(null, 1, d.Emision, d.Total, aFavor, d.TotalDivisa is { } suyo ? Redondeo.Dos(suyo - d.LiquidadoDivisa) : null, null);
+            yield return Linea(null, 1, d.Emision, d.Total, aFavor, d.TotalDivisa is { } suyo ? Redondeo.Dos(suyo - d.LiquidadoDivisa) : null);
             yield break;
         }
 
@@ -94,11 +124,11 @@ public sealed class ConsultarCartera
             : RepartoPlazos.Pendiente(plazos.Select(p => new PlazoPendiente(p.Numero, p.Fecha, p.ImporteDivisa ?? d.TotalDivisa.Value)), d.LiquidadoDivisa, asignado?.EnDivisa).ToDictionary(p => p.Numero, p => p.Importe);
         foreach (var p in queda.Where(p => p.Importe != 0m))
         {
-            yield return Linea(p.Numero, plazos.Count, p.Fecha, plazos.First(x => x.Numero == p.Numero).Importe, p.Importe, enSuMoneda?[p.Numero], enRemesa.TryGetValue((d.Id, p.Numero), out var remesa) ? remesa : null);
+            yield return Linea(p.Numero, plazos.Count, p.Fecha, plazos.First(x => x.Numero == p.Numero).Importe, p.Importe, enSuMoneda?[p.Numero]);
         }
 
-        LineaCartera Linea(int? numero, int cuantos, DateOnly vence, decimal importe, decimal pendiente, decimal? pendienteDivisa, int? remesa) =>
+        LineaCartera Linea(int? numero, int cuantos, DateOnly vence, decimal importe, decimal pendiente, decimal? pendienteDivisa) =>
             new(d.Tipo, d.Id, d.Numero, d.Registro, d.Concepto, d.TerceroId, d.Tercero, d.Emision, numero, cuantos, vence, importe, pendiente, d.Divisa, pendienteDivisa,
-                pendiente > 0m ? Math.Max(0, hoy.DayNumber - vence.DayNumber) : 0, d.FormaPago, d.Medio, d.CuentaBancariaId, remesa);
+                pendiente > 0m ? Math.Max(0, hoy.DayNumber - vence.DayNumber) : 0, d.FormaPago, d.Medio, d.CuentaBancariaId, null);
     }
 }

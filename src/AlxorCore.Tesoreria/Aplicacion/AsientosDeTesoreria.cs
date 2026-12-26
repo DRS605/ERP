@@ -134,6 +134,18 @@ public sealed class AsientosDeTesoreria
         }, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Lo que se reclama a un cliente por los gastos de un adeudo devuelto.</summary>
+    public Task CargoAsync(PartidaCarteraInicial partida, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(partida);
+        var texto = partida.Referencia ?? "Gastos de devolución";
+        return _cola.EncolarAsync(partida.EmpresaId, new DocumentoContabilizable(SentidoContable.Tesoreria, OrigenesContabilizacion.CargoCliente, partida.Id, texto, partida.TerceroId, partida.TerceroNombre, partida.FechaEmision,
+            0m, string.Empty, 0m, 0m, 0m, partida.Importe)
+        {
+            Apuntes = [new(CuentasDeTesoreria.Clientes, partida.Importe, 0m, texto, partida.TerceroId), new(CuentasDeTesoreria.DiferenciaPositiva, 0m, partida.Importe, texto)],
+        }, ct);
+    }
+
     /// <summary>Lo ganado con el cambio, en su cuenta, o lo perdido, en la suya.</summary>
     private static ApunteContabilizable Cambio(decimal resultado, string texto) =>
         resultado > 0m ? new(CuentasDeTesoreria.CambioPositivo, 0m, resultado, $"Diferencia de cambio, {texto}") : new(CuentasDeTesoreria.CambioNegativo, -resultado, 0m, $"Diferencia de cambio, {texto}");

@@ -1,4 +1,6 @@
 using AlxorCore.Api.Comun;
+using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Informes.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
@@ -158,15 +160,78 @@ public static class EndpointsTesoreria
             .RequierePermiso(Permisos.CobroRegistrar);
 
         rutas.MapGet("/tesoreria/remesas", ListarRemesasAsync)
-            .WithTags("Tesorería").WithSummary("Remesas de adeudos generadas, de la más reciente a la más antigua.")
-            .RequierePermiso(Permisos.CobroRegistrar);
+            .WithTags("Tesorería").WithSummary("Remesas de adeudos generadas, de la más reciente a la más antigua (?desde=, ?hasta=, ?cuenta=, ?texto=).")
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.InformeLeer);
 
         rutas.MapGet("/tesoreria/remesas/vencimientos", VencimientosRemesablesAsync)
             .WithTags("Tesorería").WithSummary("Vencimientos de cobro pendientes para remesar (?hasta=, ?formato=SepaXml|Cuaderno19, ?cuenta= banco propio de abono): si se pueden domiciliar y si ya van en una remesa.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
         rutas.MapGet("/tesoreria/remesas/{id:guid}", ObtenerRemesaAsync)
-            .WithTags("Tesorería").WithSummary("Detalle de una remesa de adeudos con sus adeudos.")
+            .WithTags("Tesorería").WithSummary("Detalle de una remesa de adeudos con sus adeudos y sus liquidaciones.")
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.InformeLeer);
+
+        rutas.MapGet("/tesoreria/remesas/{id:guid}/pdf", async (Guid id, IContextoEmpresa contexto, GestionRemesas caso, GenerarPdfFicha pdf, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresaId)
+                {
+                    return SinEmpresaRemesa();
+                }
+
+                var remesa = await caso.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+                if (remesa.EsFallo)
+                {
+                    return ResultadosHttp.AProblema(remesa.Error);
+                }
+
+                var documento = await pdf.EjecutarAsync(empresaId, ImpresoRemesa.Ficha(remesa.Valor), ct).ConfigureAwait(false);
+                return documento.EsCorrecto ? Results.File(documento.Valor.Contenido, "application/pdf", documento.Valor.NombreArchivo) : ResultadosHttp.AProblema(documento.Error);
+            })
+            .WithTags("Tesorería").WithSummary("La relación de los adeudos de una remesa en PDF.")
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.InformeLeer);
+
+        rutas.MapPut("/tesoreria/remesas/{id:guid}", (Guid id, ModificarRemesaComando comando, IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
+                ConRemesaAsync(contexto, e => caso.ModificarAsync(e, id, comando, ct)))
+            .WithTags("Tesorería").WithSummary("Cambia la modalidad (Cobro o Descuento) y las observaciones de una remesa.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapPost("/tesoreria/remesas/{id:guid}/presentar", (Guid id, PresentarRemesaComando? comando, IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
+                ConRemesaAsync(contexto, e => caso.PresentarAsync(e, id, comando ?? new PresentarRemesaComando(), ct)))
+            .WithTags("Tesorería").WithSummary("Anota el día en que se entrega al banco, o lo quita.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapPost("/tesoreria/remesas/{id:guid}/quitar", (Guid id, QuitarAdeudosComando comando, IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
+                ConRemesaAsync(contexto, e => caso.QuitarAsync(e, id, comando, ct)))
+            .WithTags("Tesorería").WithSummary("Quita adeudos de una remesa sin presentar y rehace su fichero.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapGet("/tesoreria/remesas/{id:guid}/propuesta", (Guid id, TipoLiquidacion tipo, DateOnly? fecha, IContextoEmpresa contexto, LiquidacionRemesas caso, CancellationToken ct) =>
+                ConRemesaAsync(contexto, e => caso.ProponerAsync(e, id, tipo, fecha, ct)))
+            .WithTags("Tesorería").WithSummary("Intereses, comisiones e IVA de un anticipo o de un cobro según las condiciones de la cuenta (?tipo=Anticipo|Cobro, ?fecha=).")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapPost("/tesoreria/remesas/{id:guid}/anticipar", (Guid id, AnticiparRemesaComando comando, IContextoEmpresa contexto, LiquidacionRemesas caso, CancellationToken ct) =>
+                ConRemesaAsync(contexto, e => caso.AnticiparAsync(e, id, comando, ct)))
+            .WithTags("Tesorería").WithSummary("Registra el anticipo de una remesa al descuento, con sus intereses y comisiones.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapPost("/tesoreria/remesas/devoluciones", (DevolverAdeudosComando comando, IContextoEmpresa contexto, LiquidacionRemesas caso, CancellationToken ct) =>
+                ConRemesaAsync(contexto, e => caso.DevolverAsync(e, comando, ct)))
+            .WithTags("Tesorería").WithSummary("Registra los adeudos devueltos por el banco, de una o varias remesas, con su motivo y sus gastos.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapPost("/tesoreria/remesas/devoluciones/leer", (LeerDevolucionesComando comando, IContextoEmpresa contexto, LiquidacionRemesas caso, CancellationToken ct) =>
+                ConRemesaAsync(contexto, e => caso.LeerAsync(e, comando.Contenido, ct)))
+            .WithTags("Tesorería").WithSummary("Lee el fichero de devoluciones del banco (pain.002) y busca a qué adeudos corresponden, sin registrar nada.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapGet("/tesoreria/remesas/motivos-devolucion", () => Results.Ok(MotivosDevolucionSepa.Todos.Select(m => new { Codigo = m.Key, Nombre = m.Value, RevisarMandato = MotivosDevolucionSepa.RevisarMandato(m.Key) })))
+            .WithTags("Tesorería").WithSummary("Los motivos de devolución de un adeudo SEPA.")
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.InformeLeer);
+
+        rutas.MapPost("/tesoreria/remesas/{id:guid}/lineas/{lineaId:guid}/restituir", (Guid id, Guid lineaId, IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
+                ConRemesaAsync(contexto, e => caso.RestituirAsync(e, id, lineaId, ct)))
+            .WithTags("Tesorería").WithSummary("Deshace la devolución de un adeudo que no pasó por la cuenta: vuelve a estar en la remesa.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
         rutas.MapGet("/tesoreria/remesas/{id:guid}/fichero", FicheroRemesaAsync)
@@ -174,7 +239,7 @@ public static class EndpointsTesoreria
             .RequierePermiso(Permisos.CobroRegistrar);
 
         rutas.MapPost("/tesoreria/remesas/{id:guid}/cobrar", CobrarRemesaAsync)
-            .WithTags("Tesorería").WithSummary("Marca la remesa como cobrada y registra el cobro de cada adeudo vivo.")
+            .WithTags("Tesorería").WithSummary("Registra el cobro de los adeudos, todos o los cargados hasta un día, con las comisiones del banco.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
         rutas.MapPost("/tesoreria/remesas/{id:guid}/anular", AnularRemesaAsync)
@@ -182,7 +247,7 @@ public static class EndpointsTesoreria
             .RequierePermiso(Permisos.CobroRegistrar);
 
         rutas.MapPost("/tesoreria/remesas/{id:guid}/lineas/{lineaId:guid}/devolver", DevolverAdeudoAsync)
-            .WithTags("Tesorería").WithSummary("Devuelve un adeudo (rechazado o devuelto por el banco): deshace su cobro si lo tenía y libera el vencimiento.")
+            .WithTags("Tesorería").WithSummary("Devuelve hoy un adeudo, sin gastos: su vencimiento vuelve a estar pendiente.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
         rutas.MapGet("/tesoreria/pagos/pendientes", GastosPagablesAsync)
@@ -268,8 +333,11 @@ public static class EndpointsTesoreria
             ? SinEmpresaRemesa()
             : (await caso.ListarAsync(contexto.EmpresaId.Value, cuenta, hasta, ct).ConfigureAwait(false)).AOk();
 
-    private static async Task<IResult> ListarRemesasAsync(IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
-        contexto.EmpresaId is null ? SinEmpresaRemesa() : Results.Ok(await caso.ListarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    private static async Task<IResult> ConRemesaAsync<T>(IContextoEmpresa contexto, Func<Guid, Task<Resultado<T>>> caso) =>
+        contexto.EmpresaId is { } empresaId ? (await caso(empresaId).ConfigureAwait(false)).AOk() : SinEmpresaRemesa();
+
+    private static async Task<IResult> ListarRemesasAsync(DateOnly? desde, DateOnly? hasta, Guid? cuenta, string? texto, IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
+        contexto.EmpresaId is null ? SinEmpresaRemesa() : Results.Ok(await caso.ListarAsync(contexto.EmpresaId.Value, new FiltroRemesas(desde, hasta, cuenta, texto), ct).ConfigureAwait(false));
 
     private static async Task<IResult> VencimientosRemesablesAsync(DateOnly? hasta, FormatoRemesa? formato, Guid? cuenta, IContextoEmpresa contexto, CarteraRemesable caso, CancellationToken ct) =>
         contexto.EmpresaId is null
@@ -282,7 +350,7 @@ public static class EndpointsTesoreria
     private static async Task<IResult> FicheroRemesaAsync(Guid id, IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
         contexto.EmpresaId is null ? SinEmpresaRemesa() : (await caso.FicheroAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
 
-    private static async Task<IResult> CobrarRemesaAsync(Guid id, CobrarRemesaComando? comando, IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
+    private static async Task<IResult> CobrarRemesaAsync(Guid id, CobrarRemesaComando? comando, IContextoEmpresa contexto, LiquidacionRemesas caso, CancellationToken ct) =>
         contexto.EmpresaId is null
             ? SinEmpresaRemesa()
             : (await caso.CobrarAsync(contexto.EmpresaId.Value, id, comando ?? new CobrarRemesaComando(), ct).ConfigureAwait(false)).AOk();
@@ -292,10 +360,15 @@ public static class EndpointsTesoreria
             ? SinEmpresaRemesa()
             : (await caso.AnularAsync(contexto.EmpresaId.Value, id, comando ?? new MotivoRemesaComando(), ct).ConfigureAwait(false)).AOk();
 
-    private static async Task<IResult> DevolverAdeudoAsync(Guid id, Guid lineaId, MotivoRemesaComando? comando, IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
-        contexto.EmpresaId is null
-            ? SinEmpresaRemesa()
-            : (await caso.DevolverAsync(contexto.EmpresaId.Value, id, lineaId, comando ?? new MotivoRemesaComando(), ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> DevolverAdeudoAsync(Guid id, Guid lineaId, MotivoRemesaComando? comando, IContextoEmpresa contexto, LiquidacionRemesas caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is not { } empresaId)
+        {
+            return SinEmpresaRemesa();
+        }
+
+        return (await caso.DevolverUnoAsync(empresaId, id, lineaId, comando?.Motivo, ct).ConfigureAwait(false)).AOk();
+    }
 
     private static IResult SinEmpresaRemesa() =>
         ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));

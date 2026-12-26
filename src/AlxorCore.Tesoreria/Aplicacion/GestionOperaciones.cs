@@ -24,6 +24,7 @@ public sealed class GestionOperaciones
     private readonly IRepositorioCuentasBancarias _cuentas;
     private readonly IRepositorioCajas _cajas;
     private readonly GestionCajas _mostrador;
+    private readonly DeshacerRemesas _deshacer;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IControlBloqueoDocumentos _periodos;
     private readonly IConsultaPlanContable _plan;
@@ -34,8 +35,9 @@ public sealed class GestionOperaciones
 
     public GestionOperaciones(IRepositorioOperaciones operaciones, OperacionesAutomaticas automaticas, LectorDocumentos documentos, IRepositorioMovimientos movimientos, IConsultaTesoreria saldos, IRepositorioRemesas remesas,
         IRepositorioCuentasBancarias cuentas, IRepositorioCajas cajas, GestionCajas mostrador, IUnidadDeTrabajoTesoreria unidad, IControlBloqueoDocumentos periodos, IConsultaPlanContable plan, IConversorDivisa cambios,
-        IUsuariosDeEmpresa usuarios, IAvisosPeticion avisos, IReloj reloj)
+        IUsuariosDeEmpresa usuarios, IAvisosPeticion avisos, DeshacerRemesas deshacer, IReloj reloj)
     {
+        _deshacer = deshacer;
         (_operaciones, _automaticas, _documentos, _movimientos, _saldos, _remesas, _cuentas, _cajas) = (operaciones, automaticas, documentos, movimientos, saldos, remesas, cuentas, cajas);
         (_mostrador, _unidad, _periodos, _plan, _cambios, _usuarios, _avisos, _reloj) = (mostrador, unidad, periodos, plan, cambios, usuarios, avisos, reloj);
     }
@@ -488,6 +490,11 @@ public sealed class GestionOperaciones
             return Fallo(NoEncontrada);
         }
 
+        if (operacion is { Origen: OrigenOperacion.Remesa, OrigenId: { } remesaId })
+        {
+            await _unidad.BloquearAsync(Turnos.De("remesa", remesaId), ct).ConfigureAwait(false);
+        }
+
         if (await NoSeAnulaAsync(operacion, ct, reservar: true).ConfigureAwait(false) is { } porQue)
         {
             return Fallo(porQue);
@@ -497,6 +504,11 @@ public sealed class GestionOperaciones
         foreach (var documento in movimientos.Select(m => m.DocumentoId).Distinct().Order())
         {
             await _unidad.BloquearAsync(Turnos.De("saldo", documento), ct).ConfigureAwait(false);
+        }
+
+        if (operacion.Origen == OrigenOperacion.Remesa && await _deshacer.EjecutarAsync(operacion, movimientos, ct).ConfigureAwait(false) is { } enRemesa)
+        {
+            return Fallo(enRemesa);
         }
 
         var quien = await _usuarios.ActualAsync(ct).ConfigureAwait(false);
@@ -532,9 +544,9 @@ public sealed class GestionOperaciones
             return Error.Conflicto("operacion.anulada", $"{o.NumeroCompleto} está anulada.");
         }
 
-        if (o.Origen == OrigenOperacion.Remesa)
+        if (o.Origen == OrigenOperacion.Remesa && await _deshacer.NoSeDeshaceAsync(o, await _operaciones.MovimientosAsync(o.Id, ct).ConfigureAwait(false), ct).ConfigureAwait(false) is { } enRemesa)
         {
-            return Error.Conflicto("operacion.de_remesa", $"{o.NumeroCompleto} es el cobro de una remesa de adeudos: devuelve los adeudos desde la remesa.");
+            return enRemesa;
         }
 
         foreach (var turnoId in new[] { o.TurnoCajaId, o.DestinoTurnoId }.OfType<Guid>().Order())

@@ -61,6 +61,9 @@ public sealed record CuentaBancariaDto(Guid Id, string Alias, string Iban, strin
     /// <summary>El saldo de su subcuenta en la contabilidad. Null sin contabilidad completa o sin subcuenta. Solo en la ficha.</summary>
     public decimal? SaldoContable { get; init; }
 
+    /// <summary>Lo anticipado por el banco en remesas al descuento que aún no ha cobrado. Solo en la ficha.</summary>
+    public decimal RiesgoDescuento { get; init; }
+
     public static CuentaBancariaDto Desde(CuentaBancaria c)
     {
         ArgumentNullException.ThrowIfNull(c);
@@ -156,10 +159,12 @@ public sealed class GestionCuentasBancarias
     private readonly IConsultaProveedores _proveedores;
     private readonly IRepositorioOperaciones _operaciones;
     private readonly IComprobadorUso _usos;
+    private readonly IRepositorioRemesas _remesas;
 
     public GestionCuentasBancarias(IRepositorioCuentasBancarias cuentas, IUnidadDeTrabajoTesoreria unidad, IReloj reloj, IEntidadesBancarias entidades,
-        IPlanCuentasTesoreria plan, IConsultaProveedores proveedores, IRepositorioOperaciones operaciones, IComprobadorUso usos)
+        IPlanCuentasTesoreria plan, IConsultaProveedores proveedores, IRepositorioOperaciones operaciones, IRepositorioRemesas remesas, IComprobadorUso usos)
     {
+        _remesas = remesas;
         _operaciones = operaciones;
         _cuentas = cuentas;
         _unidad = unidad;
@@ -189,6 +194,7 @@ public sealed class GestionCuentasBancarias
             Acreedor = cuenta.AcreedorId is { } a ? (await _proveedores.ObtenerAsync(a, ct).ConfigureAwait(false))?.Nombre : null,
             SaldoContable = saldos is null ? null : saldos[cuenta.Subcuenta!],
             SaldoCalculado = cuenta.SaldoInicial + (await _operaciones.VariacionPorCuentaAsync(empresaId, null, ct).ConfigureAwait(false)).GetValueOrDefault(id),
+            RiesgoDescuento = (await _remesas.RiesgoDescuentoAsync(empresaId, ct).ConfigureAwait(false)).GetValueOrDefault(id),
         });
     }
 

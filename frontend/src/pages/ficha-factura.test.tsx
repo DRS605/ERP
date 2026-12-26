@@ -10,6 +10,7 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => p !== p
 
 import { cuerpoFactura, faltaPorRepartir, filtrosApi, filtrosDeConsulta, formularioDeFactura, unosCuantos, type CobroFactura, type Factura } from "../lib/facturas";
 import { facturaDePrueba, facturaEnLista } from "../lib/facturas.fixture";
+import { remesaDePrueba } from "../lib/remesas.fixture";
 import { Facturas } from "./Facturas";
 import { Remesas } from "./Remesas";
 
@@ -39,7 +40,7 @@ beforeEach(() => {
 });
 
 function montar(ruta = "/facturas/f1") {
-  const router = createMemoryRouter([{ path: "/facturas/:id?", element: <Facturas /> }, { path: "/remesas", element: <Remesas /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
+  const router = createMemoryRouter([{ path: "/facturas/:id?", element: <Facturas /> }, { path: "/remesas/:id?", element: <Remesas /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
   render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
   return router;
 }
@@ -111,7 +112,7 @@ describe("Cuándo y dónde se cobra una factura", () => {
 
   it("lo que va en una remesa no se toca, y lleva a ella", async () => {
     servir(FACTURA, { ...COBRO, vencimientos: [plazo(1, "2026-12-31", 60, { remesaId: "r1", remesaNumero: 7 }), plazo(2, "2027-01-30", 61)] });
-    respuestas["/tesoreria/remesas/r1"] = { id: "r1", numero: 7, estado: "Generada", formato: "SepaXml", fecha: "2026-12-20", total: 60, lineas: [] };
+    respuestas["/tesoreria/remesas/r1"] = remesaDePrueba({ numero: 7 });
     await enPestana("Vencimientos y cobros");
     const tabla = await screen.findByRole("table", { name: "Vencimientos de la factura" });
     expect(within(tabla).getAllByRole("row")[1]).toHaveTextContent("31/12/2026");

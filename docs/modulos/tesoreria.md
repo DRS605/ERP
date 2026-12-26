@@ -40,7 +40,7 @@ movimiento directo del banco (`MT2026/00001`, un mismo contador). Los `movimient
 - **Por dónde pasa el dinero.** La cuenta que se indica; si no, la caja abierta en efectivo, la cuenta del documento (la de cobro de la factura o la del proveedor en las condiciones de la empresa) o la
   predeterminada. La tarjeta de una caja va a la cuenta predeterminada.
 - **Corregir** cambia la cuenta, el medio, la referencia o las notas, y rehace el asiento si cambia la cuenta. Lo que salda no se corrige: se **anula**, con su motivo, y se registra de nuevo. Una operación anulada
-  conserva su número y lo que saldaba. La de una remesa no se anula (`operacion.de_remesa`): se devuelve el adeudo, que sale de ella. La de una caja cerrada, tampoco (`movimiento.caja_cerrada`).
+  conserva su número y lo que saldaba. La de una remesa deshace esa liquidación. La de una caja cerrada no se anula (`movimiento.caja_cerrada`).
 - **Asiento** (con la contabilidad completa y «Contabilizar tesorería»): banco o caja contra el cliente o el proveedor, una línea por documento, más los conceptos y las diferencias de cambio (768/668). **Todo lo de
   una caja va en un solo asiento, el de su cierre**: cobros, pagos, entradas y salidas, diferencias (659/759) y lo retirado. Al anular, se revierte en su fecha.
 - **Saldo de la cuenta bancaria**: su saldo inicial más las operaciones posteriores (`saldoCalculado`), y su extracto en `/tesoreria/cuentas-bancarias/{id}/movimientos`.
@@ -90,12 +90,22 @@ Contabilidad lo que cambia. Los turnos se piden siempre en este orden: caja → 
 | `POST` | `/tesoreria/remesa` | permiso `cobro.registrar` | Genera y guarda una remesa de adeudos SEPA (pain.008 / Norma 19), un adeudo por vencimiento. |
 | `POST` | `/tesoreria/cuaderno19` | permiso `cobro.registrar` | Igual, en Cuaderno 19 clásico (CSB). |
 | `GET` | `/tesoreria/remesas/vencimientos` | permiso `cobro.registrar` | Vencimientos de cobro pendientes (`?hasta=`, `?formato=SepaXml\|Cuaderno19`): si se pueden domiciliar y en qué remesa van. |
-| `GET` | `/tesoreria/remesas` | permiso `cobro.registrar` | Remesas generadas, de la más reciente a la más antigua. |
-| `GET` | `/tesoreria/remesas/{id}` | permiso `cobro.registrar` | Detalle con sus adeudos. |
+| `GET` | `/tesoreria/remesas` | permiso `cobro.registrar` o `informe.leer` | Remesas de la más reciente a la más antigua (`?desde&hasta&cuenta&texto`). |
+| `GET` | `/tesoreria/remesas/{id}` | permiso `cobro.registrar` o `informe.leer` | Detalle con sus adeudos, sus liquidaciones y las facturas del banco. |
 | `GET` | `/tesoreria/remesas/{id}/fichero` | permiso `cobro.registrar` | El fichero tal como se generó (para volver a descargarlo). |
-| `POST` | `/tesoreria/remesas/{id}/cobrar` | permiso `cobro.registrar` | Registra un cobro por adeudo (`{ fecha? }`; sin fecha, el de cargo de cada uno). |
+| `PUT` | `/tesoreria/remesas/{id}` | permiso `cobro.registrar` | Modalidad (`Cobro`\|`Descuento`, antes de tener movimientos) y notas. |
+| `GET` | `/tesoreria/remesas/{id}/pdf` | permiso `cobro.registrar` o `informe.leer` | La remesa impresa: adeudos, liquidaciones y devoluciones. |
+| `POST` | `/tesoreria/remesas/{id}/presentar` | permiso `cobro.registrar` | `{ fecha?, quitar? }`: la marca presentada, o lo deshace. |
+| `POST` | `/tesoreria/remesas/{id}/quitar` | permiso `cobro.registrar` | Quita adeudos (`{ adeudos }`) antes de presentarla y rehace el fichero SEPA. |
+| `GET` | `/tesoreria/remesas/{id}/propuesta` | permiso `cobro.registrar` | `?tipo=Anticipo\|Cobro&fecha=`: nominal, intereses, comisiones e IVA según las condiciones de la cuenta. |
+| `POST` | `/tesoreria/remesas/{id}/anticipar` | permiso `cobro.registrar` | El anticipo del banco (`{ fecha?, intereses, comisiones }`). |
+| `POST` | `/tesoreria/remesas/{id}/cobrar` | permiso `cobro.registrar` | Cobra los adeudos (`{ fecha?, hasta?, gastos? }`; sin fecha, cada uno en su día de cargo). |
 | `POST` | `/tesoreria/remesas/{id}/anular` | permiso `cobro.registrar` | Anula una remesa aún no cobrada y libera sus vencimientos (`{ motivo? }`). |
-| `POST` | `/tesoreria/remesas/{id}/lineas/{lineaId}/devolver` | permiso `cobro.registrar` | Devuelve un adeudo: deshace su cobro, si lo tenía, y libera su vencimiento (`{ motivo? }`). |
+| `POST` | `/tesoreria/remesas/{id}/lineas/{lineaId}/devolver` | permiso `cobro.registrar` | Devuelve un adeudo, sin gastos (`{ motivo? }`). |
+| `POST` | `/tesoreria/remesas/{id}/lineas/{lineaId}/restituir` | permiso `cobro.registrar` | Deshace la devolución de un adeudo que no se había cobrado. |
+| `POST` | `/tesoreria/remesas/devoluciones` | permiso `cobro.registrar` | Devuelve varios adeudos, de una o varias remesas, con su código, sus gastos y la factura del banco. |
+| `POST` | `/tesoreria/remesas/devoluciones/leer` | permiso `cobro.registrar` | Lee el fichero de devoluciones del banco (`pain.002`) sin registrar nada. |
+| `GET` | `/tesoreria/remesas/motivos-devolucion` | permiso `cobro.registrar` | Los códigos SEPA con su nombre. |
 | `GET` | `/tesoreria/previsiones` | permiso `factura.leer` | Lista los ingresos/gastos previstos. |
 | `POST` | `/tesoreria/previsiones` | permiso `cobro.registrar` | Añade un ingreso o gasto previsto. **201** |
 | `DELETE` | `/tesoreria/previsiones/{id}` | permiso `cobro.registrar` | Elimina una previsión. **204** |
@@ -315,15 +325,39 @@ de pagables dice `medio`, `formaPago`, `confirmable` y `motivoConfirming` ademá
 vencimiento, cargo, importe, identificador y, en SEPA, el mandato con su referencia, el IBAN cargado y
 la secuencia). De esas líneas sale el uso de cada mandato (`IConsultaUsoMandatos`). Su ciclo:
 
-| Estado | Cómo se llega | Qué hace |
+| Situación | Cómo se llega | Qué supone |
 |---|---|---|
-| `Generada` | al generar el fichero | Bloquea sus vencimientos (P5) y la anulación de sus facturas (`factura.en_remesa`). |
-| `Cobrada` | `cobrar`, cuando el banco abona | Registra un cobro (`Movimiento`, «Remesa nº N») por cada adeudo vivo. Si algún documento ya no tiene ese pendiente (¿se cobró a mano?), 409 y no cobra nada. |
-| `Anulada` | `anular`, solo si está `Generada` | Libera todos sus vencimientos. Una remesa cobrada no se anula: se devuelven sus adeudos. |
+| Preparada | al generar el fichero | Bloquea sus vencimientos (P5) y la anulación de sus facturas (`factura.en_remesa`). Se le pueden quitar adeudos (`quitar`): el fichero SEPA se rehace; el Cuaderno 19 se genera de nuevo. |
+| Presentada | `presentar`, con su fecha | Ya no se le quitan adeudos. Se deshace mientras no tenga movimientos. |
+| Anticipada | `anticipar`, solo al descuento | El banco abona el importe menos intereses y comisiones, y se le debe hasta que cobra los adeudos. |
+| Cobrada en parte / Cobrada | `cobrar`, hasta un día de cargo | Una operación de cobro por cada día de cargo, que es como abona el banco, con un movimiento por adeudo. Si algún documento ya no tiene ese pendiente, 409 y no se cobra nada. |
+| Devuelta | todos sus adeudos devueltos | — |
+| Anulada | `anular`, sin anticipo ni cobros | Libera todos sus vencimientos. |
 
-**Devolución** de un adeudo (`R-transaction` del banco), en una remesa generada o cobrada: la línea
-pasa a `Devuelta` con su motivo, se borra su cobro (si lo tenía) y el plazo vuelve a estar pendiente,
-listo para otra remesa. El total de la remesa deja de contar los devueltos.
+**Modalidad.** *Al cobro*: el dinero entra cuando se cargan los adeudos. *Al descuento*: primero el anticipo y después el cobro, que cancela la deuda con el banco (5208) sin que entre dinero. El riesgo de
+descuento de cada cuenta (anticipado y no cobrado, `riesgoDescuento`) se compara con el límite pactado y avisa si lo supera, sin impedirlo.
+
+**Comisiones e intereses.** `GET /tesoreria/remesas/{id}/propuesta` los calcula con las condiciones de la cuenta (comisión por adeudo con su mínimo y gasto por remesa; interés por los días que faltan, con sus
+días mínimos). Se pueden cambiar. **Con IVA son una factura del banco**: se registra como factura de compra de su acreedor (el de la ficha de la cuenta), con su número, y queda pagada en la misma cuenta. Sin IVA van
+a la 626 en el propio asiento.
+
+**Devolución.** Una o varias a la vez (`POST /tesoreria/remesas/devoluciones`), con su código SEPA (AM04, MD01…), su motivo y sus gastos. El cobro no se borra: la devolución es **otra operación**, en negativo y con
+su fecha, y el plazo vuelve a estar pendiente. De un adeudo que aún no se había cobrado no se mueve dinero; si se había anticipado, se devuelve al banco. Los gastos se pueden **reclamar al cliente**: quedan en su
+cartera, sin IVA por ser una indemnización (430 contra 759). La cartera dice cuántas veces se ha devuelto un vencimiento, cuándo y por qué. Los códigos de cuenta o mandato (`revisarMandato`) avisan de revisarlo.
+
+**Fichero de devoluciones.** `POST /tesoreria/remesas/devoluciones/leer` lee el estado de adeudos del banco (`pain.002`), encuentra cada adeudo por la referencia de su remesa y su identificador y propone fecha, motivo
+y gastos. Lo que no se identifica se enumera con su incidencia y no se registra.
+
+| Asiento | Debe | Haber |
+|---|---|---|
+| Cobro (al cobro) | 572, 626 | 430 de cada cliente |
+| Anticipo | 572, 665, 626 | 5208 |
+| Cobro de lo anticipado | 5208 | 430 de cada cliente |
+| Devolución | 430 de cada cliente, 626 | 572 |
+| Gastos reclamados | 430 | 759 |
+
+Una remesa sin cuenta elegida se abona en el IBAN de los datos de cobro y queda ligada a la cuenta bancaria de la empresa que lo tenga. La operación de una remesa se anula desde su ficha mientras no haya otra
+posterior que dependa de ella, y con ella se deshace esa liquidación.
 
 ## Composición
 
@@ -357,6 +391,8 @@ Esquema **`tesoreria`**:
 
 - **Operaciones** (`OperacionTesoreriaTests`, `RepartoPlazosTests` y `OperacionesTesoreriaEndpointsTests`): varios vencimientos con comisión, abonos y descuentos, corrección, anulación, traspasos, movimientos directos,
   asientos, cierre de caja, remesas, permisos, periodos cerrados y varios a la vez.
+- **Remesas de adeudos** (`RemesaAdeudosTests`, `FicheroAdeudosTests`, `RemesasDeCobroEndpointsTests`, `RemesaPorVencimientoTests`, `RemesaSepaEndpointsTests`, `CondicionesRemesaTests`): al cobro y al descuento,
+  comisiones con IVA, devoluciones antes y después de cobrar, gastos reclamados, fichero del banco, quitar adeudos, permisos y dos devoluciones a la vez.
 - **Unitarios**: validación de importe y derivación del estado de saldo; qué euros salda lo que se paga en otra moneda;
   devoluciones, descuentos entre facturas y lo que queda a favor en cada vencimiento.
 - **Integración**: cobro parcial → total (Parcial → Liquidado), rechazo de sobrepago (409),

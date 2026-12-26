@@ -630,6 +630,14 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("importe");
 
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("SaldoInicial")
+                        .HasColumnName("origen");
+
                     b.Property<string>("Referencia")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
@@ -739,9 +747,24 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(12)")
                         .HasColumnName("estado");
 
+                    b.Property<string>("Facturas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("facturas")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<DateOnly?>("FechaAnticipo")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_anticipo");
+
                     b.Property<DateOnly?>("FechaCobro")
                         .HasColumnType("date")
                         .HasColumnName("fecha_cobro");
+
+                    b.Property<DateOnly?>("FechaPresentacion")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_presentacion");
 
                     b.Property<string>("Fichero")
                         .IsRequired()
@@ -759,6 +782,24 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(34)")
                         .HasColumnName("iban_abono");
 
+                    b.Property<string>("IdentificadorMensaje")
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)")
+                        .HasColumnName("identificador_mensaje");
+
+                    b.Property<string>("Liquidaciones")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("liquidaciones")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("Modalidad")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("modalidad");
+
                     b.Property<string>("MotivoAnulacion")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
@@ -769,6 +810,11 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("nombre_archivo");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notas");
 
                     b.Property<int>("Numero")
                         .HasColumnType("integer")
@@ -781,6 +827,9 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("secuencia");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "IdentificadorMensaje")
+                        .HasDatabaseName("ix_remesa_adeudos_mensaje");
 
                     b.HasIndex("EmpresaId", "Numero")
                         .IsUnique()
@@ -971,6 +1020,10 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<Guid?>("CargoGastosId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("cargo_gastos_id");
+
                             b1.Property<Guid?>("ClienteId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("cliente_id");
@@ -980,6 +1033,11 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("cliente_nombre");
+
+                            b1.Property<string>("CodigoDevolucion")
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasColumnName("codigo_devolucion");
 
                             b1.Property<DateTimeOffset?>("DevueltaEn")
                                 .HasColumnType("timestamp with time zone")
@@ -999,9 +1057,17 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("date")
                                 .HasColumnName("fecha_cargo");
 
+                            b1.Property<DateOnly?>("FechaDevolucion")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha_devolucion");
+
                             b1.Property<DateOnly>("FechaVencimiento")
                                 .HasColumnType("date")
                                 .HasColumnName("fecha_vencimiento");
+
+                            b1.Property<decimal>("GastosDevolucion")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("gastos_devolucion");
 
                             b1.Property<string>("Iban")
                                 .HasMaxLength(34)
@@ -1032,6 +1098,10 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(300)")
                                 .HasColumnName("motivo_devolucion");
 
+                            b1.Property<Guid?>("MovimientoDevolucionId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("movimiento_devolucion_id");
+
                             b1.Property<Guid?>("MovimientoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("movimiento_id");
@@ -1039,6 +1109,10 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                             b1.Property<int>("NumeroVencimiento")
                                 .HasColumnType("integer")
                                 .HasColumnName("numero_vencimiento");
+
+                            b1.Property<Guid?>("OperacionDevolucionId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("operacion_devolucion_id");
 
                             b1.Property<string>("Referencia")
                                 .IsRequired()

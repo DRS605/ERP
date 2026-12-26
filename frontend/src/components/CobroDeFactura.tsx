@@ -107,7 +107,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
   const suya = !cuenta ? null : cuenta.cuentaId ?? CUENTA_DE_LA_EMPRESA;
   const otras = cuentas.filter((c) => c.id !== suya);
   const situacion = (v: NonNullable<ReturnType<typeof plazo>>) =>
-    v.remesaNumero !== null && !v.remesaCobrada ? <Enlace a={`/remesas?remesa=${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace>
+    v.remesaNumero !== null && !v.remesaCobrada ? <Enlace a={`/remesas/${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace>
     : v.pendiente < 0 ? <span className="pill info">A favor del cliente</span>
     : v.pendiente === 0 ? <span className="pill ok">Cobrado</span>
     : v.vencido ? <span className="pill err">Vencido</span>

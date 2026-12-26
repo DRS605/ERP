@@ -40,10 +40,18 @@ public sealed record GenerarRemesaComando(
     IReadOnlyList<Guid>? CarteraIds = null,
     IReadOnlyList<VencimientoSeleccionado>? Vencimientos = null,
     DateOnly? VencimientoHasta = null,
-    Guid? CuentaBancariaId = null);
+    Guid? CuentaBancariaId = null,
+    ModalidadRemesa Modalidad = ModalidadRemesa.Cobro);
 
 /// <summary>Un adeudo vivo (incluido) en alguna remesa: ocupa su vencimiento.</summary>
-public sealed record LineaRemesaViva(TipoDocumentoTesoreria Tipo, Guid DocumentoId, int NumeroVencimiento, decimal Importe, Guid? MovimientoId, Guid RemesaId, int RemesaNumero, EstadoRemesa EstadoRemesa);
+public sealed record LineaRemesaViva(TipoDocumentoTesoreria Tipo, Guid DocumentoId, int NumeroVencimiento, decimal Importe, Guid? MovimientoId, Guid RemesaId, int RemesaNumero, EstadoRemesa EstadoRemesa)
+{
+    /// <summary>El banco ya ha anticipado su importe.</summary>
+    public bool Anticipada { get; init; }
+}
+
+/// <summary>Una devolución de un vencimiento que sigue pendiente.</summary>
+public sealed record DevolucionAnterior(Guid DocumentoId, int NumeroVencimiento, int RemesaNumero, DateOnly? Fecha, string? Codigo, string? Motivo);
 
 /// <summary>Persistencia de las remesas de adeudos.</summary>
 public interface IRepositorioRemesas
@@ -52,14 +60,31 @@ public interface IRepositorioRemesas
 
     Task<RemesaAdeudos?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 
-    Task<IReadOnlyList<RemesaAdeudos>> ListarAsync(Guid empresaId, CancellationToken ct = default);
+    /// <summary>La lista, las más recientes primero, sin sus ficheros.</summary>
+    /// <param name="desde">El instante desde el que se generaron.</param>
+    Task<IReadOnlyList<FilaRemesa>> ResumirAsync(Guid empresaId, FiltroRemesas filtro, DateTimeOffset? desde, DateTimeOffset? antesDe, int maximo, CancellationToken ct = default);
+
+    /// <summary>Las de unos ficheros, por el identificador de su mensaje. Solo para consultar.</summary>
+    Task<IReadOnlyList<RemesaAdeudos>> PorMensajeAsync(Guid empresaId, IReadOnlyCollection<string> mensajes, CancellationToken ct = default);
+
+    /// <summary>Las remesas a las que pertenecen unos adeudos.</summary>
+    Task<IReadOnlyList<Guid>> DeLineasAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, CancellationToken ct = default);
+
+    /// <summary>Las que tienen adeudos cobrados o devueltos con unos movimientos, para cambiarlas.</summary>
+    Task<IReadOnlyList<RemesaAdeudos>> DeCobrosAsync(Guid empresaId, IReadOnlyCollection<Guid> movimientoIds, CancellationToken ct = default);
+
+    /// <summary>Lo que ha anticipado el banco por cada cuenta y aún no ha recuperado.</summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> RiesgoDescuentoAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Las devoluciones que han tenido los vencimientos de unos documentos.</summary>
+    Task<IReadOnlyList<DevolucionAnterior>> DevolucionesAsync(Guid empresaId, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default);
 
     Task<int> SiguienteNumeroAsync(Guid empresaId, CancellationToken ct = default);
 
     /// <summary>Adeudos incluidos (que ocupan su vencimiento) de los documentos indicados.</summary>
     Task<IReadOnlyList<LineaRemesaViva>> LineasVivasAsync(Guid empresaId, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default);
 
-    /// <summary>Adeudo incluido cuyo cobro es el movimiento indicado (null si el cobro no es de una remesa).</summary>
+    /// <summary>El adeudo que se cobró o se devolvió con el movimiento indicado (null si no es de una remesa).</summary>
     Task<LineaRemesaViva?> LineaDelCobroAsync(Guid empresaId, Guid movimientoId, CancellationToken ct = default);
 }
 
@@ -516,7 +541,10 @@ public sealed class GenerarRemesaAdeudos
         }
         else if (!string.IsNullOrWhiteSpace(empresa.Iban))
         {
-            abono = new CuentaAbonoRemesa(null, CuentaIban.Normalizar(empresa.Iban) ?? empresa.Iban, null);
+            // La cuenta de los datos de cobro suele estar en el maestro: la remesa queda en ella, con sus condiciones y su saldo.
+            var iban = CuentaIban.Normalizar(empresa.Iban) ?? empresa.Iban;
+            var suya = _bancos is null ? null : (await _bancos.ListarAsync(empresaId, ct).ConfigureAwait(false)).FirstOrDefault(c => c.Activa && c.Iban == iban);
+            abono = new CuentaAbonoRemesa(suya?.Id, iban, suya?.Bic, suya?.IdentificadorAcreedor);
         }
 
         // El identificador con el que se cobra en esa cuenta; si no tiene uno propio, el de la empresa.
@@ -730,14 +758,20 @@ public sealed class GenerarRemesaAdeudos
         }
 
         remesa.Valor.EstablecerCuentaAbono(abono.Id, abono.Iban);
+        if (remesa.Valor.EnModalidad(comando.Modalidad) is { EsFallo: true } modalidad)
+        {
+            return Resultado.Fallo<RemesaPreparada>(modalidad.Error);
+        }
+
         var acreedor = new AcreedorRemesa(empresa.RazonSocial, empresa.Nif, abono.Iban, idAcreedor, abono.Bic);
         return Resultado.Ok(new RemesaPreparada(remesa.Valor, acreedor, adeudos, omitidas));
     }
 
     /// <summary>Guarda la remesa con su fichero.</summary>
-    internal async Task GuardarAsync(RemesaAdeudos remesa, string nombreArchivo, string fichero, CancellationToken ct)
+    /// <param name="identificador">El del mensaje SEPA, que es el que traen las devoluciones.</param>
+    internal async Task GuardarAsync(RemesaAdeudos remesa, string nombreArchivo, string fichero, string? identificador, CancellationToken ct)
     {
-        remesa.AdjuntarFichero(nombreArchivo, fichero);
+        remesa.AdjuntarFichero(nombreArchivo, fichero, identificador);
         _remesas.Agregar(remesa);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
@@ -788,9 +822,10 @@ public sealed class GenerarRemesaSepa
 
         var p = preparada.Valor;
         var ahora = _reloj.Ahora;
-        var xml = Construir(p.Remesa, p.Acreedor, p.Adeudos, ahora);
+        var mensaje = FicheroAdeudos.Identificador(p.Remesa.Numero, ahora);
+        var xml = Construir(p.Remesa, p.Acreedor, p.Adeudos, ahora, mensaje);
         var nombre = string.Create(CultureInfo.InvariantCulture, $"remesa-{p.Remesa.Numero:D4}-{ahora:yyyyMMdd}.xml");
-        await _generar.GuardarAsync(p.Remesa, nombre, xml, ct).ConfigureAwait(false);
+        await _generar.GuardarAsync(p.Remesa, nombre, xml, mensaje, ct).ConfigureAwait(false);
         return Resultado.Ok(new RemesaSepaDto(xml, nombre, p.Adeudos.Count, p.Remesa.Total, p.Omitidas, p.Remesa.Id, p.Remesa.Numero));
     }
 
@@ -819,11 +854,10 @@ public sealed class GenerarRemesaSepa
         return mandato;
     }
 
-    private static string Construir(RemesaAdeudos remesa, AcreedorRemesa acreedor, IReadOnlyList<AdeudoFichero> adeudos, DateTimeOffset ahora)
+    private static string Construir(RemesaAdeudos remesa, AcreedorRemesa acreedor, IReadOnlyList<AdeudoFichero> adeudos, DateTimeOffset ahora, string mensajeId)
     {
         static string Importe(decimal v) => Redondeo.Dos(v).ToString("F2", CultureInfo.InvariantCulture);
         static string Limitar(string v, int max) => GenerarRemesaAdeudos.Limitar(v, max);
-        var mensajeId = string.Create(CultureInfo.InvariantCulture, $"REM{remesa.Numero:D5}-{ahora:yyyyMMddHHmmss}");
 
         // Un bloque de pago (PmtInf) por fecha de cargo y secuencia: la fecha (ReqdColltnDt) y la secuencia (SeqTp) son del bloque.
         var bloques = adeudos.GroupBy(a => (a.Adeudo.FechaCargo, Secuencia: a.Secuencia ?? remesa.Secuencia))

@@ -47,6 +47,7 @@ import { Cobros } from "./pages/Cobros";
 import { MovimientosTesoreria } from "./pages/MovimientosTesoreria";
 import { Pagos } from "./pages/Pagos";
 import { Remesas } from "./pages/Remesas";
+import { RemesasPago } from "./pages/RemesasPago";
 import { Conciliacion } from "./pages/Conciliacion";
 import { PrevisionTesoreria } from "./pages/PrevisionTesoreria";
 import { Financiacion } from "./pages/Financiacion";
@@ -163,7 +164,8 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/diferencias-cambio", element: <DiferenciasCambio /> },
   { path: "/pagos/:id?", element: <Pagos /> },
   { path: "/movimientos-tesoreria/:id?", element: <MovimientosTesoreria /> },
-  { path: "/remesas", element: <Remesas /> },
+  { path: "/remesas/:id?", element: <Remesas /> },
+  { path: "/remesas-pago", element: <RemesasPago /> },
   { path: "/conciliacion", element: <Conciliacion /> },
   { path: "/prevision-tesoreria", element: <PrevisionTesoreria /> },
   { path: "/financiacion", element: <Financiacion /> },

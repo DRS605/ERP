@@ -27,7 +27,7 @@ public sealed class ConsultaPagosDocumento : IConsultaPagosDocumento
 
     public async Task<int?> RemesaPendienteFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) =>
         (await _remesas.LineasVivasAsync(empresaId, [facturaId], ct).ConfigureAwait(false))
-            .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.EstadoRemesa == EstadoRemesa.Generada)
+            .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.EstadoRemesa == EstadoRemesa.Generada && l.MovimientoId is null)
             .Select(l => (int?)l.RemesaNumero)
             .FirstOrDefault();
 

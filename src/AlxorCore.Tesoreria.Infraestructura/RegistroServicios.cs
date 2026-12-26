@@ -88,7 +88,10 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaUsoMandatos, RepositorioRemesas>();
         servicios.AddScoped<CarteraRemesable>();
         servicios.AddScoped<GenerarRemesaAdeudos>();
+        servicios.AddScoped<DeshacerRemesas>();
         servicios.AddScoped<GestionRemesas>();
+        servicios.AddScoped<FacturasDeEntidad>();
+        servicios.AddScoped<LiquidacionRemesas>();
         servicios.AddScoped<GenerarRemesaSepa>();
         servicios.AddScoped<GenerarTransferenciasSepa>();
         servicios.AddScoped<CarteraPagable>();

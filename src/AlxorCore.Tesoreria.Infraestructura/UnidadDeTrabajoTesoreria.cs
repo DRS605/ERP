@@ -99,6 +99,18 @@ internal sealed class UnidadDeTrabajoTesoreria : IUnidadDeTrabajoTesoreria
             }
         }
 
+        foreach (var e in _contexto.ChangeTracker.Entries<PartidaCarteraInicial>().Where(e => e.Entity.SeContabiliza))
+        {
+            if (e.State == EntityState.Added)
+            {
+                faltan.Add(ct => _asientos.CargoAsync(e.Entity, ct));
+            }
+            else if (e.State == EntityState.Deleted)
+            {
+                sobran.Add(new AsientoDeTesoreria(e.Entity.EmpresaId, OrigenesContabilizacion.CargoCliente, e.Entity.Id));
+            }
+        }
+
         return (sobran, faltan);
     }
 

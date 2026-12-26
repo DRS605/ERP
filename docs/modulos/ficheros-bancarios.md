@@ -24,7 +24,7 @@ Va **por vencimiento**: un adeudo por plazo pendiente, cargado en su fecha, y la
 **guardada** (con el mandato, el IBAN y la secuencia de cada adeudo) para que un plazo no se remese dos
 veces. Omite (informando) lo no domiciliable o ya remesado.
 `POST /tesoreria/remesa` con `{ vencimientos? | facturaIds? | carteraIds?, vencimientoHasta?, fechaCobro?, esquema? }`.
-El ciclo de la remesa (cobrar, devolver un adeudo, anular, volver a descargar) está en `tesoreria.md`.
+El ciclo de la remesa (presentar, anticipar, cobrar, devolver, anular, volver a descargar) y el fichero de devoluciones del banco (`pain.002`) están en `tesoreria.md`.
 
 ## Pagos a proveedores — Transferencias SEPA (pain.001 / Cuaderno 34.14)
 

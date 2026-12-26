@@ -172,7 +172,7 @@ public sealed class RemesaPorVencimientoTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
-    public async Task Cobrar_la_remesa_registra_un_cobro_por_adeudo_y_devolver_uno_lo_deshace_y_libera_su_plazo()
+    public async Task Cobrar_la_remesa_registra_un_cobro_por_adeudo_y_devolver_uno_libera_su_plazo()
     {
         var (cli, factura) = await FacturaATresPlazosAsync();
         var remesa = await RemesarAsync(cli, new { FacturaIds = new[] { factura.Id } });

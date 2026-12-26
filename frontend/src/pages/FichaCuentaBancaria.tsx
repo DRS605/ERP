@@ -148,6 +148,7 @@ export function FichaCuentaBancaria({ cuenta, siguienteCodigo, pestana, onCerrar
             <span className="mono">{actual.codigo}</span>
             <span>· {nombreTipoCuenta(actual.tipo)}</span>
             {actual.saldoCalculado !== undefined && <span>· Saldo <strong>{eur(actual.saldoCalculado)}</strong></span>}
+            {!!actual.riesgoDescuento && <span>· Descontado <strong>{eur(actual.riesgoDescuento)}</strong>{actual.condiciones.descuentoLimite ? ` de ${eur(actual.condiciones.descuentoLimite)}` : ""}</span>}
             <span>· Saldo del banco <strong>{eur(actual.saldoActual)}</strong>{actual.saldoActualizadoEn && ` a ${fechaHora(actual.saldoActualizadoEn)}`}</span>
             {actual.saldoContable !== null && actual.saldoContable !== undefined && <span>· Saldo contable <strong>{eur(actual.saldoContable)}</strong></span>}
             {actual.predeterminada && <span className="pill ok">Predeterminada</span>}

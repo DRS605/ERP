@@ -1972,7 +1972,9 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   de oferta, aprobaciones por niveles y buzón de facturas; documentos pendientes y análisis de compras; adjuntos y avisos por correo. Ver `modulos/compras.md`, `gastos.md`, `aprobaciones.md` y `recepcion.md`.
 - **Tesorería** (en curso) — **TS1** ✅: la cuenta bancaria y la caja completas, con su cuenta contable propia, lo pactado con la entidad y el saldo calculado. **TS2** ✅: cobros, pagos, traspasos y movimientos directos
   como documento numerado, de varios vencimientos, con sus gastos, su asiento, su anulación y su justificante; cartera con selección múltiple y extracto de cada cuenta. **Arreglado**: con solo el permiso de cobros se
-  podía deshacer un pago. Migraciones `CuentasBancariasCompletas`, `OperacionesDeTesoreria`, `ContabilizarTesoreria` y `SeriesDeTesoreria`. Ver `modulos/tesoreria.md`.
+  podía deshacer un pago. **TS3** ✅: remesas de adeudos al cobro y al descuento, con presentación, anticipo, cobro por día de cargo, comisiones o factura del banco, devoluciones con su código y sus gastos (reclamables
+  al cliente), fichero de devoluciones, asientos e impreso. Migraciones `CuentasBancariasCompletas`, `OperacionesDeTesoreria`, `ContabilizarTesoreria`, `SeriesDeTesoreria` y `RemesasDeCobroCompletas`. Ver
+  `modulos/tesoreria.md`.
 - Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

@@ -75,11 +75,19 @@ public enum ConceptoOperacion
 
     /// <summary>Billetes y monedas que se ingresan en la cuenta o se sacan de ella, sin pasar por una caja del mostrador.</summary>
     Efectivo = 14,
+
+    /// <summary>Lo que anticipa el banco por una remesa al descuento, que se le devuelve cuando la cobra.</summary>
+    DeudaDescuento = 15,
+    InteresesDescuento = 16,
     Otro = 99,
 }
 
 /// <summary>Un concepto con la cuenta que se propone y si es un gasto para la empresa o un ingreso.</summary>
-public sealed record ConceptoDeOperacion(ConceptoOperacion Concepto, string Nombre, string? Cuenta, bool Cargo);
+public sealed record ConceptoDeOperacion(ConceptoOperacion Concepto, string Nombre, string? Cuenta, bool Cargo)
+{
+    /// <param name="importe">En positivo, a cargo de la empresa.</param>
+    internal ConceptoAplicado Por(decimal importe) => new(Concepto, Nombre, importe, Cuenta ?? string.Empty);
+}
 
 /// <summary>Los conceptos que se ofrecen, con su cuenta del plan general.</summary>
 public static class ConceptosDeOperacion
@@ -100,6 +108,8 @@ public static class ConceptosDeOperacion
         new(ConceptoOperacion.Nominas, "Remuneraciones", "465", Cargo: true),
         new(ConceptoOperacion.Aportacion, "Aportación de los socios", "118", Cargo: false),
         new(ConceptoOperacion.Efectivo, "Ingreso o retirada de efectivo", "570", Cargo: false),
+        new(ConceptoOperacion.DeudaDescuento, "Deuda por efectos descontados", "5208", Cargo: false),
+        new(ConceptoOperacion.InteresesDescuento, "Intereses por descuento de efectos", "665", Cargo: true),
         new(ConceptoOperacion.Otro, "Otro concepto", null, Cargo: true),
     ];
 

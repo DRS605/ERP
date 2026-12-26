@@ -15,4 +15,8 @@
     <ProjectReference Include="..\AlxorCore.Organizacion\AlxorCore.Organizacion.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlxorCore.Tesoreria.Tests" />
+  </ItemGroup>
+
 </Project>

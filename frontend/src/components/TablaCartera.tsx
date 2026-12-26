@@ -6,7 +6,7 @@ import { DataTable, useTabla, type Columna } from "./DataTable";
 import { Enlace } from "./Enlace";
 import { MarcaFilas } from "./MarcaFilas";
 
-const situacion = (l: LineaCartera) => (l.pendiente < 0 ? "Saldo a favor" : l.remesa !== null ? "En remesa" : l.diasVencido > 0 ? "Vencido" : "Al día");
+const situacion = (l: LineaCartera) => (l.pendiente < 0 ? "Saldo a favor" : l.descontado ? "Descontado" : l.remesa !== null ? "En remesa" : l.devoluciones ? "Devuelto" : l.diasVencido > 0 ? "Vencido" : "Al día");
 /** Lo que está en una remesa se cobra con ella. */
 export const seleccionable = (l: LineaCartera) => l.remesa === null;
 
@@ -41,7 +41,7 @@ export function TablaCartera({ sentido, lineas, elegidos, onMarcar, onFila, expo
           return (
             <>
               {ruta ? <Enlace a={ruta} className="mono entero">{l.numero}</Enlace> : <span className="mono entero">{l.numero}</span>}
-              {(compra ? l.concepto : l.tipo === "CarteraInicial" && "Cartera inicial") && <span className="dato-menor una-linea">{compra ? l.concepto : "Cartera inicial"}</span>}
+              {l.concepto && <span className="dato-menor una-linea">{l.concepto}</span>}
             </>
           );
         },
@@ -54,9 +54,15 @@ export function TablaCartera({ sentido, lineas, elegidos, onMarcar, onFila, expo
       {
         clave: "situacion", titulo: "Situación", filtro: "opciones", valor: situacion,
         render: (l) => (
-          <span className={`pill entero ${l.pendiente < 0 ? "info" : l.remesa !== null ? "warn" : l.diasVencido > 0 ? "err" : "ok"}`}>
-            {situacion(l)}{l.pendiente > 0 && (l.remesa !== null ? ` ${l.remesa}` : l.diasVencido > 0 ? ` ${l.diasVencido} d` : "")}
-          </span>
+          <>
+            <span className={`pill entero ${l.pendiente < 0 || l.descontado ? "info" : l.remesa !== null ? "warn" : l.diasVencido > 0 || l.devoluciones ? "err" : "ok"}`}>
+              {situacion(l)}{l.pendiente > 0 && (l.descontado || (l.remesa === null && l.devoluciones) ? "" : l.remesa !== null ? ` ${l.remesa}` : l.diasVencido > 0 ? ` ${l.diasVencido} d` : "")}
+            </span>
+            {l.descontado && l.remesa !== null && <span className="dato-menor">Remesa {l.remesa}</span>}
+            {l.pendiente > 0 && !!l.devoluciones && l.devuelto && (
+              <span className="dato-menor">{l.devoluciones > 1 ? `${l.devoluciones} devoluciones, la última el ${fecha(l.devuelto)}` : fecha(l.devuelto)}{l.motivoDevolucion && ` · ${l.motivoDevolucion}`}</span>
+            )}
+          </>
         ),
       },
       { clave: "importe", titulo: "Importe", numerica: true, soloExportar: true, valor: (l) => l.importe, render: () => null },

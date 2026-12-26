@@ -5,35 +5,18 @@ import { ProveedorToast } from "../lib/toast";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put: vi.fn(), del: vi.fn() } }));
 
-import { Remesas } from "./Remesas";
+import { RemesasPago } from "./RemesasPago";
 
-// T7a: el medio de la forma de pago decide en qué fichero va cada cobro o pago.
+// T7a: el medio de la forma de pago decide en qué fichero va cada pago.
 
-const montar = () => render(<ProveedorToast><Remesas /></ProveedorToast>);
+const montar = () => render(<ProveedorToast><RemesasPago /></ProveedorToast>);
 
-describe("Remesas: medio de cobro y de pago", () => {
+describe("Remesas de pago: el medio de cada factura", () => {
   beforeEach(() => {
     get.mockReset();
     post.mockReset();
     Object.defineProperty(URL, "createObjectURL", { value: vi.fn(() => "blob:x"), configurable: true });
     Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
-  });
-
-  it("una factura que se cobra por transferencia no se puede remesar y lo dice", async () => {
-    const venc = { tipo: "Factura", numero: 1, totalPlazos: 1, clienteNombre: "ACME SL", fechaVencimiento: "2026-12-30", pendiente: 121, remesaId: null, remesaNumero: null };
-    get.mockImplementation((r: string) =>
-      Promise.resolve(r.startsWith("/tesoreria/remesas/vencimientos")
-        ? [
-            { ...venc, documentoId: "f1", referencia: "FA2026/000001", domiciliable: true, motivo: null },
-            { ...venc, documentoId: "f2", referencia: "FA2026/000002", domiciliable: false, motivo: "se cobra por transferencia (forma de pago «Transferencia 30»), no con recibo domiciliado." },
-          ]
-        : []),
-    );
-    montar();
-    const pill = await screen.findByText("Cobro por transferencia");
-    expect(pill).toHaveAttribute("title", expect.stringContaining("Transferencia 30"));
-    expect(screen.getByLabelText("Seleccionar FA2026/000002 plazo 1")).toBeDisabled();
-    expect(screen.getByLabelText("Seleccionar FA2026/000001 plazo 1")).not.toBeDisabled();
   });
 
   it("cada gasto solo se puede elegir en el fichero de su medio", async () => {
@@ -54,23 +37,22 @@ describe("Remesas: medio de cobro y de pago", () => {
     );
     post.mockResolvedValue({ fichero: "<xml/>", nombreArchivo: "confirming.txt", numeroRegistros: 3, total: 121, omitidos: [], ibanCargo: null });
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Pagos a proveedores" }));
     await screen.findByText("Cajas");
 
     // Transferencias: solo «Film».
-    expect(screen.getByLabelText("Seleccionar Cajas")).toBeDisabled();
-    expect(screen.getByText("Por confirming")).toHaveClass("err");
-    expect(screen.getByLabelText("Seleccionar Film")).not.toBeDisabled();
+    expect(screen.queryByLabelText("Seleccionar Cajas")).toBeNull();
+    expect(screen.getByText("Pago por confirming")).toHaveClass("warn");
+    expect(screen.getByLabelText("Seleccionar Film")).toBeInTheDocument();
     expect(screen.getByText("Pago por recibo domiciliado")).toHaveAttribute("title", expect.stringContaining("lo carga el proveedor"));
     expect(screen.getByText("Pago por pagaré")).toBeInTheDocument();
-    expect(screen.getByLabelText("Seleccionar Alquiler")).toBeDisabled();
-    expect(screen.getByLabelText("Seleccionar Palés")).toBeDisabled();
+    expect(screen.queryByLabelText("Seleccionar Alquiler")).toBeNull();
+    expect(screen.queryByLabelText("Seleccionar Palés")).toBeNull();
 
     // Confirming: solo «Cajas».
     fireEvent.change(screen.getByLabelText("Formato"), { target: { value: "confirming" } });
-    expect(screen.getByLabelText("Seleccionar Cajas")).not.toBeDisabled();
-    expect(screen.getByLabelText("Seleccionar Film")).toBeDisabled();
-    expect(screen.getByText("Por transferencia")).toHaveClass("err");
+    expect(screen.getByLabelText("Seleccionar Cajas")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Seleccionar Film")).toBeNull();
+    expect(screen.getByText("Pago por transferencia")).toHaveClass("warn");
     fireEvent.click(screen.getByLabelText("Seleccionar todos"));
     fireEvent.click(screen.getByText("Generar fichero"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/confirming", expect.objectContaining({ gastoIds: ["g1"] })));

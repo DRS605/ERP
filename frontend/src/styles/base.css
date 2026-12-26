@@ -1033,6 +1033,24 @@ html.embebida body {
 .tabla-ficha .situacion-oferta .pill {
   margin: 0 4px 0 0;
 }
+.tabla-ficha select + input {
+  margin-top: 4px;
+}
+.cabecera-seccion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.cabecera-seccion .seccion-ficha {
+  margin-bottom: 0;
+}
+/* En una rejilla, lo que ocupa la fila entera. */
+.rejilla > .campo-entero {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 /* Las cantidades se escriben: sin las flechas, cabe la cifra entera. */
 .tabla-ficha input[type="number"] {
   appearance: textfield;

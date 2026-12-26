@@ -23,7 +23,11 @@ export interface LineaCartera {
   vencimiento: number | null; plazos: number; vence: string; importe: number; pendiente: number; divisa: string; pendienteDivisa: number | null; diasVencido: number;
   formaPago: string | null; medio: string | null; cuentaBancariaId: string | null;
   /** La remesa de adeudos en la que está. */
-  remesa: number | null;
+  remesa: number | null; remesaId?: string | null;
+  /** El banco lo ha anticipado con su remesa. */
+  descontado?: boolean;
+  /** Cuántas veces lo ha devuelto el banco, la última fecha y su motivo. */
+  devoluciones?: number; devuelto?: string | null; motivoDevolucion?: string | null;
 }
 export interface Cartera { alaFecha: string; pendiente: number; vencido: number; aFavor: number; lineas: LineaCartera[]; hayMas: boolean }
 

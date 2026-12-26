@@ -1516,8 +1516,8 @@ def main():
     en_factura = en_caja([{"productoId": papel, "cantidad": 2}], [("Tarjeta", None)], clienteId=clientes[1], completa=True)
     llamar("POST", f"/cajas/{caja}/turno/apuntes", {"tipo": "Salida", "motivo": "Compra", "importe": 6.4, "concepto": "Bolsas"})
     # Faltan dos euros al contar. Se deja el fondo de siempre y se vuelve a abrir.
-    formas = llamar("GET", f"/cajas/{caja}/turno")["formas"]
-    contado = [{"metodo": f["metodo"], "importe": round(f["esperado"] - (2 if f["metodo"] == "Efectivo" else 0), 2)} for f in formas]
+    cobradas_en_caja = llamar("GET", f"/cajas/{caja}/turno")["formas"]
+    contado = [{"metodo": f["metodo"], "importe": round(f["esperado"] - (2 if f["metodo"] == "Efectivo" else 0), 2)} for f in cobradas_en_caja]
     llamar("POST", f"/cajas/{caja}/cerrar", {"contado": contado, "fondoFinal": 100, "nota": "Falta un cambio mal dado"})
     llamar("POST", f"/cajas/{caja}/abrir", {"fondo": 100})
     en_caja([{"productoId": zumo, "cantidad": 1}], [("Efectivo", None)])
@@ -1660,11 +1660,36 @@ def main():
     paso(f"5 solicitudes de compra: la {consumibles['numero']} pedida en parte con el {pedido['numero']}, la {guantes['numero']} por pedir, la {transpaleta['numero']} pendiente de firma, una rechazada y otra en borrador")
     paso(f"3 peticiones de oferta: la {envases['numero']} con tres ofertas por comparar, la {proteccion['numero']} a la espera de respuesta y la {oficina['numero']} adjudicada con el {' y el '.join(x['numero'] for x in adjudicados)}")
 
+    # Remesas de adeudos: una cobrada con las comisiones que factura el banco y un adeudo devuelto con sus gastos, otra al descuento ya anticipada y otra por presentar.
+    print("Remesas de adeudos")
+    cuentas = {c["alias"]: c["id"] for c in llamar("GET", "/tesoreria/cuentas-bancarias")}
+    operativa = cuentas["Sabadell operativa"]
+    hace = lambda dias: (HOY - timedelta(days=dias)).isoformat()
+    entidad = llamar("POST", "/proveedores", {"nombre": "Banco de Sabadell SA", "nifFiscal": "A08000143", "esAcreedor": True, "tipoAcreedor": "Financiera", "poblacion": "Alicante", "provincia": "Alicante"})
+    llamar("PUT", f"/tesoreria/cuentas-bancarias/{operativa}", {"acreedorId": entidad["id"]})
+    domiciliados = []
+    for sujeto, forma, dias, base in [(0, "recibo30", 45, 840), (0, "recibo30", 44, 1260), (2, "recibo30", 43, 2150), (0, "recibo30", 12, 975), (2, "recibo306090", 10, 3600), (0, "recibo30", 3, 615)]:
+        f = llamar("POST", "/facturas", {"clienteId": clientes[sujeto], "formaPagoId": formas[forma], "fechaEmision": hace(dias), "lineas": [
+            {"descripcion": "Mantenimiento de equipos" if sujeto else "Soporte de aplicaciones", "cantidad": 1, "precioUnitario": base, "codigoIva": "IVA21"}]})
+        domiciliados.append(f["id"])
+    def remesar(facturas, esquema, modalidad="Cobro", cargo=None, plazos=1):
+        return llamar("POST", "/tesoreria/remesa", {"vencimientos": [{"tipo": "Factura", "documentoId": f, "numero": n + 1} for f in facturas for n in range(plazos)],
+                                                    "esquema": esquema, "modalidad": modalidad, "cuentaBancariaId": operativa, "fechaCobro": cargo})
+    cobrada = remesar(domiciliados[:2], "Core", cargo=hace(8))
+    llamar("POST", f"/tesoreria/remesas/{cobrada['remesaId']}/presentar", {"fecha": hace(12)})
+    propuesta = llamar("GET", f"/tesoreria/remesas/{cobrada['remesaId']}/propuesta?tipo=Cobro&fecha={hace(0)}")
+    detalle = llamar("POST", f"/tesoreria/remesas/{cobrada['remesaId']}/cobrar", {"hasta": hace(0), "gastos": {"comisiones": propuesta["comisiones"], "iva": propuesta["iva"], "numeroFactura": "LIQ-2026/11873"}})
+    llamar("POST", "/tesoreria/remesas/devoluciones", {"adeudos": [{"lineaId": detalle["lineas"][0]["id"], "codigo": "AM04", "gastos": 7.26}], "fecha": hace(4), "iva": 1.26, "numeroFactura": "DEV-2026/00412", "repercutir": True})
+    anticipada = remesar([domiciliados[4]], "B2B", "Descuento", plazos=3)
+    propuesta = llamar("GET", f"/tesoreria/remesas/{anticipada['remesaId']}/propuesta?tipo=Anticipo&fecha={hace(5)}")
+    llamar("POST", f"/tesoreria/remesas/{anticipada['remesaId']}/presentar", {"fecha": hace(6)})
+    llamar("POST", f"/tesoreria/remesas/{anticipada['remesaId']}/anticipar", {"fecha": hace(5), "intereses": propuesta["intereses"], "comisiones": propuesta["comisiones"]})
+    preparada = remesar([domiciliados[3]], "Core")
+    paso(f"remesa {cobrada['numero']} cobrada, con un adeudo devuelto y sus gastos reclamados; remesa {anticipada['numero']} al descuento, anticipada; y remesa {preparada['numero']} por presentar")
+
     # Tesorería: un cobro y un pago de varios vencimientos a la vez, un traspaso entre cuentas, unos intereses y un cobro anulado.
     print("Tesorería")
-    cuentas = {c["alias"]: c["id"] for c in llamar("GET", "/tesoreria/cuentas-bancarias")}
-    operativa, pagos, poliza = cuentas["Sabadell operativa"], cuentas["CaixaBank pagos"], cuentas["Póliza Ibercaja"]
-    hace = lambda dias: (HOY - timedelta(days=dias)).isoformat()
+    pagos, poliza = cuentas["CaixaBank pagos"], cuentas["Póliza Ibercaja"]
     def saldar(sentido, medio, cuenta, dias, cuantos=2, **mas):
         # Los del tercero que más tiene pendientes en euros y sin remesa.
         por_tercero = {}

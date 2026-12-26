@@ -39,8 +39,11 @@ public static class OrigenesContabilizacion
     /// <summary>Lo que entra y sale de una caja sin ser de un cobro ni de un pago, y su diferencia al cerrarla.</summary>
     public const string CierreCaja = "CierreCaja";
 
+    /// <summary>Un importe que se reclama a un cliente sin factura: los gastos de un adeudo devuelto.</summary>
+    public const string CargoCliente = "CargoCliente";
+
     /// <summary>Los de tesorería: solo se contabilizan si la empresa lo tiene activado.</summary>
-    public static bool EsDeTesoreria(string origenTipo) => origenTipo is Operacion or Compensacion or CierreCaja;
+    public static bool EsDeTesoreria(string origenTipo) => origenTipo is Operacion or Compensacion or CierreCaja or CargoCliente;
 }
 
 /// <summary>Un apunte ya decidido por el módulo que envía el documento. Con importes negativos pasa a la otra columna.</summary>

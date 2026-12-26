@@ -159,7 +159,7 @@ public sealed class GenerarCuaderno19
 
         var fichero = string.Join("\r\n", lineas) + "\r\n";
         var nombre = string.Create(CultureInfo.InvariantCulture, $"cuaderno19-{p.Remesa.Numero:D4}-{hoy:yyyyMMdd}.txt");
-        await _generar.GuardarAsync(p.Remesa, nombre, fichero, ct).ConfigureAwait(false);
+        await _generar.GuardarAsync(p.Remesa, nombre, fichero, null, ct).ConfigureAwait(false);
         return Resultado.Ok(new FicheroCsbDto(fichero, nombre, p.Adeudos.Count, p.Remesa.Total, p.Omitidas, p.Remesa.Id, p.Remesa.Numero));
     }
 }

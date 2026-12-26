@@ -81,7 +81,7 @@ internal sealed class LectorCartera : ILectorCartera
         """);
 
     private IQueryable<Fila> Iniciales(Guid empresaId, string sentido) => _contexto.Database.SqlQuery<Fila>($"""
-        SELECT p.id AS "Id", coalesce(p.referencia, 'Saldo inicial') AS "Numero", NULL::text AS "Registro", NULL::text AS "Concepto", p.tercero_id AS "TerceroId", p.tercero_nombre AS "Tercero",
+        SELECT p.id AS "Id", coalesce(p.referencia, 'Saldo inicial') AS "Numero", NULL::text AS "Registro", CASE WHEN p.origen = 'SaldoInicial' THEN 'Cartera inicial' END AS "Concepto", p.tercero_id AS "TerceroId", p.tercero_nombre AS "Tercero",
             p.fecha_emision AS "Emision", p.vencimiento AS "Vence", p.importe AS "Total", 'EUR' AS "Divisa", NULL::numeric AS "TotalDivisa", NULL::text AS "FormaPago", NULL::text AS "Medio",
             NULL::uuid AS "CuentaBancariaId", coalesce(m.euros, 0) AS "Liquidado", 0::numeric AS "LiquidadoDivisa"
         FROM tesoreria.cartera_inicial p

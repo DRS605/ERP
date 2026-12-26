@@ -89,7 +89,8 @@ public sealed class ListarCarteraInicial
             filtro = s;
         }
 
-        var partidas = await _repositorio.ListarAsync(empresaId, filtro, ct).ConfigureAwait(false);
+        // Los gastos de devolución están en la cartera de cobros, con el resto de lo pendiente.
+        var partidas = (await _repositorio.ListarAsync(empresaId, filtro, ct).ConfigureAwait(false)).Where(p => p.Origen == OrigenCartera.SaldoInicial).ToList();
         if (partidas.Count == 0)
         {
             return [];
@@ -180,6 +181,11 @@ public sealed class EliminarPartidaCartera
         if (partida is null)
         {
             return Resultado.Fallo(Error.NoEncontrado("cartera.no_encontrada", "La partida de cartera no existe."));
+        }
+
+        if (partida.Origen != OrigenCartera.SaldoInicial)
+        {
+            return Resultado.Fallo(Error.Conflicto("cartera.de_devolucion", $"«{partida.Referencia}» procede de un adeudo devuelto: anula la devolución o regístralo como importe no recuperado."));
         }
 
         var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.CarteraInicial, partida.Id, ct).ConfigureAwait(false);

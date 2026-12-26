@@ -434,7 +434,7 @@ public sealed class OperacionesTesoreriaEndpointsTests : IClassFixture<FabricaAp
     // ------------------------------------------------------------------ Remesas
 
     [Fact]
-    public async Task El_cobro_de_una_remesa_es_uno_y_el_adeudo_devuelto_sale_de_el()
+    public async Task El_cobro_de_una_remesa_es_uno_y_el_adeudo_devuelto_es_otra_operacion()
     {
         var (c, _, _, _) = await EmpresaAsync();
         await PonerAsync(c, "/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
@@ -448,14 +448,15 @@ public sealed class OperacionesTesoreriaEndpointsTests : IClassFixture<FabricaAp
         var cobro = L(await LeerAsync(c, $"{Operaciones}?origen=Remesa"), "operaciones").Single();
         (N(cobro, "importe"), N(cobro, "cuantosDocumentos"), T(cobro, "cuenta")).Should().Be((363m, 2m, "CaixaBank"));
         (await AsientoAsync(c, Id(cobro))).Should().BeEquivalentTo([("572", 363m, 0m), ("430", 0m, 121m), ("430", 0m, 242m)]);
-        (await RechazoAsync(await c.PostAsJsonAsync($"{Operaciones}/{Id(cobro)}/anular", new { Motivo = "Error" }), HttpStatusCode.Conflict)).Should().Be("operacion.de_remesa");
 
-        // Devuelto uno, el cobro se queda con el otro y su asiento se rehace.
+        // Devuelto uno, el cobro sigue entero: la devolución es otro movimiento de la cuenta, con su asiento.
         var linea = L(await LeerAsync(c, $"/tesoreria/remesas/{remesa}"), "lineas").Single(l => N(l, "importe") == 121m);
         await JsonAsync(await c.PostAsJsonAsync($"/tesoreria/remesas/{remesa}/lineas/{Id(linea)}/devolver", new { Motivo = "Sin fondos" }));
-        var queda = await LeerAsync(c, $"{Operaciones}/{Id(cobro)}");
-        (N(queda, "importe"), L(queda, "partidas").Length, T(queda, "estado")).Should().Be((242m, 1, "Registrada"));
-        (await AsientoAsync(c, Id(cobro))).Should().Equal(("572", 242m, 0m), ("430", 0m, 242m));
+        (await AsientoAsync(c, Id(cobro))).Should().HaveCount(3);
+        var devolucion = L(await LeerAsync(c, $"{Operaciones}?origen=Remesa"), "operaciones").Single(o => Id(o) != Id(cobro));
+        (N(devolucion, "importe"), T(devolucion, "tipo"), T(devolucion, "medio")).Should().Be((-121m, "Cobro", "Devolución de la remesa nº 1"));
+        (await AsientoAsync(c, Id(devolucion))).Should().BeEquivalentTo([("572", 0m, 121m), ("430", 121m, 0m)]);
+        (await RechazoAsync(await c.PostAsJsonAsync($"{Operaciones}/{Id(cobro)}/anular", new { Motivo = "Error" }), HttpStatusCode.Conflict)).Should().Be("remesa.linea_devuelta");
         (await PendienteAsync(c, una)).Should().Be(121m);
     }
 }
