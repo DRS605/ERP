@@ -18,14 +18,16 @@ internal static class CamposDeImpreso
     // Clave | nombre | formato | documentos: P presupuesto, V pedido, A albarán, F factura, D devolución, C pedido de compra, R albarán de compra.
     private const string Tabla = """
         # Documento
-        Documento | Clase de documento | Texto | PVAFDCR
-        Numero | Número | Texto | PVAFDCR
-        Fecha | Fecha | Fecha | PVAFDCR
-        Sello | Sello (anulada, cancelado, sustituido) | Texto | PVAFDCR
+        Documento | Clase de documento | Texto | PVAFDCRE
+        Numero | Número | Texto | PVAFDCRE
+        Fecha | Fecha | Fecha | PVAFDCRE
+        Sello | Sello (anulada, cancelado, sustituido) | Texto | PVAFDCRE
         Referencia | Referencia del cliente | Texto | PVAFD
         Referencia | Referencia del proveedor | Texto | C
         Referencia | Número de albarán del proveedor | Texto | R
-        Observaciones | Observaciones | Texto | PVAFDCR
+        Referencia | Referencia del proveedor para la devolución | Texto | E
+        Autorizacion | Autorización del proveedor (RMA) | Texto | E
+        Observaciones | Observaciones | Texto | PVAFDCRE
         FechaOperacion | Fecha de la operación, si es otra | Fecha | F
         PeriodoFacturado | Periodo facturado | Texto | F
         Vencimiento | Vencimiento único | Fecha | F
@@ -35,6 +37,7 @@ internal static class CamposDeImpreso
         MotivoRectificacion | Motivo de la rectificación | Texto | F
         MotivoAnulacion | Motivo de la anulación | Texto | F
         MotivoCierre | Motivo de la anulación o del cierre sin factura | Texto | R
+        MotivoCierre | Motivo de la anulación o del cierre | Texto | E
         Devolucion | Devolución que abona | Texto | F
         Validez | Válido hasta | Fecha | P
         AtencionDe | A la atención de | Texto | PC
@@ -48,31 +51,35 @@ internal static class CamposDeImpreso
         Comprador | Comprador | Texto | C
         SustituyeAlDel | Fecha del envío al que sustituye | Fecha | C
         VariasEntregas | Se entrega en varios lugares | Logico | C
-        HayReferencias | Alguna línea tiene referencia del proveedor | Logico | CR
+        HayReferencias | Alguna línea tiene referencia del proveedor | Logico | CRE
         Pedidos | Pedidos | Texto | AR
         VariosPedidos | Es de varios pedidos | Logico | AR
         Valorado | Albarán valorado | Logico | AR
-        Motivo | Motivo de la devolución | Texto | D
-        Albaranes | Albaranes de origen | Texto | D
-        VariosAlbaranes | Es de varios albaranes | Logico | D
+        Valorado | Devolución valorada | Logico | E
+        PorSalir | Pendiente de salida | Logico | E
+        Compensacion | Compensación solicitada | Texto | E
+        SeRepone | Se repone con otra mercancía | Logico | E
+        Motivo | Motivo de la devolución | Texto | DE
+        Albaranes | Albaranes de origen | Texto | DE
+        VariosAlbaranes | Es de varios albaranes | Logico | DE
         Facturas | Facturas de origen | Texto | D
         VariasFacturas | Es de varias facturas | Logico | D
         Reclamacion | Reclamación | Texto | D
         PorRecibir | Pendiente de recibir | Logico | D
         FechaRecepcion | Fecha de recepción | Fecha | D
-        Abonos | Facturas de abono | Texto | D
+        Abonos | Facturas de abono | Texto | DE
         # Comercial y transporte
         Comercial | Comercial | Texto | PVAF
-        Almacen | Almacén | Texto | PVAFDCR
-        Transportista | Transportista | Texto | PVAFDCR
+        Almacen | Almacén | Texto | PVAFDCRE
+        Transportista | Transportista | Texto | PVAFDCRE
         Incoterm | Incoterm | Texto | PVAFCR
-        Portes | Portes | Texto | PVAFCR
-        Matricula | Matrícula | Texto | ADR
+        Portes | Portes | Texto | PVAFCRE
+        Matricula | Matrícula | Texto | ADRE
         Conductor | Conductor | Texto | AR
-        FechaSalida | Fecha de salida | Fecha | AR
+        FechaSalida | Fecha de salida | Fecha | ARE
         FechaLlegada | Fecha de llegada | Fecha | AR
-        Bultos | Bultos | Entero | ADR
-        Peso | Peso en kg | Cantidad | AR
+        Bultos | Bultos | Entero | ADRE
+        Peso | Peso en kg | Cantidad | ARE
         # Pago
         FormaPago | Forma de pago | Texto | PVAFCR
         ProntoPago | Descuento por pronto pago | Porcentaje | F
@@ -81,7 +88,7 @@ internal static class CamposDeImpreso
         Cuenta.Bic | BIC (SWIFT) | Texto | F
         # Importes
         NombreImpuesto | Nombre del impuesto (IVA, IGIC) | Texto | PVAFCR
-        HayDescuentos | Alguna línea lleva descuento | Logico | PVAFCR
+        HayDescuentos | Alguna línea lleva descuento | Logico | PVAFCRE
         SumaLineas | Suma de las líneas | Importe | PVAFCR
         BaseImponible | Base imponible | Importe | PVAFCR
         CuotaImpuesto | Cuota del impuesto | Importe | PVAFCR
@@ -89,10 +96,10 @@ internal static class CamposDeImpreso
         PorcentajeRetencion | Porcentaje de retención | Porcentaje | F
         Retencion | Retención | Importe | F
         Suplidos | Suplidos | Importe | PVAF
-        Total | Total | Importe | PVAFCR
-        Divisa | Código de la moneda | Texto | PVAFDCR
-        Moneda | Moneda, si no es el euro | Texto | PVAFCR
-        Cambio | Cambio por euro | Precio | PVAFCR
+        Total | Total | Importe | PVAFCRE
+        Divisa | Código de la moneda | Texto | PVAFDCRE
+        Moneda | Moneda, si no es el euro | Texto | PVAFCRE
+        Cambio | Cambio por euro | Precio | PVAFCRE
         # Cliente
         Cliente.Nombre | Nombre | Texto | PVAFD
         Cliente.Nif | NIF | Texto | PVAFD
@@ -113,62 +120,65 @@ internal static class CamposDeImpreso
         Entrega.Nombre | Destinatario de la entrega | Texto | F
         Entrega.Domicilio | Dirección de envío | Texto | PVAF
         # Proveedor
-        Proveedor.Nombre | Nombre | Texto | CR
-        Proveedor.Nif | NIF | Texto | CR
-        Proveedor.Domicilio | Domicilio completo | Texto | CR
-        Proveedor.Codigo | Código | Texto | CR
-        Proveedor.NombreComercial | Nombre comercial | Texto | CR
-        Proveedor.Calle | Calle | Texto | CR
-        Proveedor.CodigoPostal | Código postal | Texto | CR
-        Proveedor.Poblacion | Población | Texto | CR
-        Proveedor.Provincia | Provincia | Texto | CR
-        Proveedor.Pais | País | Texto | CR
-        Proveedor.Email | Correo electrónico | Texto | CR
-        Proveedor.Tipo | Tipo de proveedor | Texto | CR
+        Proveedor.Nombre | Nombre | Texto | CRE
+        Proveedor.Nif | NIF | Texto | CRE
+        Proveedor.Domicilio | Domicilio completo | Texto | CRE
+        Proveedor.Codigo | Código | Texto | CRE
+        Proveedor.NombreComercial | Nombre comercial | Texto | CRE
+        Proveedor.Calle | Calle | Texto | CRE
+        Proveedor.CodigoPostal | Código postal | Texto | CRE
+        Proveedor.Poblacion | Población | Texto | CRE
+        Proveedor.Provincia | Provincia | Texto | CRE
+        Proveedor.Pais | País | Texto | CRE
+        Proveedor.Email | Correo electrónico | Texto | CRE
+        Proveedor.Tipo | Tipo de proveedor | Texto | CRE
         # Entrega
         Entrega.Nombre | Lugar de entrega | Texto | C
         Entrega.Domicilio | Dirección de entrega | Texto | C
         # Empresa
-        Empresa.Nombre | Razón social | Texto | PVAFDCR
-        Empresa.Nif | NIF | Texto | PVAFDCR
-        Empresa.Domicilio | Domicilio completo | Texto | PVAFDCR
-        Empresa.Calle | Calle | Texto | PVAFDCR
-        Empresa.CodigoPostal | Código postal | Texto | PVAFDCR
-        Empresa.Poblacion | Población | Texto | PVAFDCR
-        Empresa.Provincia | Provincia | Texto | PVAFDCR
-        Empresa.Telefono | Teléfono | Texto | PVAFDCR
-        Empresa.Web | Web | Texto | PVAFDCR
-        Empresa.Email | Correo electrónico | Texto | PVAFDCR
-        Empresa.Iban | IBAN de la empresa | Texto | PVAFDCR
-        Empresa.TextoPie | Texto de pie | Texto | PVAFDCR
+        Empresa.Nombre | Razón social | Texto | PVAFDCRE
+        Empresa.Nif | NIF | Texto | PVAFDCRE
+        Empresa.Domicilio | Domicilio completo | Texto | PVAFDCRE
+        Empresa.Calle | Calle | Texto | PVAFDCRE
+        Empresa.CodigoPostal | Código postal | Texto | PVAFDCRE
+        Empresa.Poblacion | Población | Texto | PVAFDCRE
+        Empresa.Provincia | Provincia | Texto | PVAFDCRE
+        Empresa.Telefono | Teléfono | Texto | PVAFDCRE
+        Empresa.Web | Web | Texto | PVAFDCRE
+        Empresa.Email | Correo electrónico | Texto | PVAFDCRE
+        Empresa.Iban | IBAN de la empresa | Texto | PVAFDCRE
+        Empresa.TextoPie | Texto de pie | Texto | PVAFDCRE
         # Página
-        Pagina | Número de página | Texto | PVAFDCR
-        Paginas | Total de páginas | Texto | PVAFDCR
-        Idioma | Idioma del documento | Texto | PVAFDCR
+        Pagina | Número de página | Texto | PVAFDCRE
+        Paginas | Total de páginas | Texto | PVAFDCRE
+        Idioma | Idioma del documento | Texto | PVAFDCRE
         # Líneas
-        Linea.Numero | Número de línea | Entero | PVAFDCR
-        Linea.Descripcion | Descripción | Texto | PVAFDCR
+        Linea.Numero | Número de línea | Entero | PVAFDCRE
+        Linea.Descripcion | Descripción | Texto | PVAFDCRE
         Linea.Detalle | Detalle estándar (referencia del cliente, componentes, lotes) | Texto | PVAFD
         Linea.Detalle | Detalle estándar (fecha de entrega, cantidad cancelada) | Texto | C
         Linea.Detalle | Detalle estándar (lotes, almacén) | Texto | R
-        Linea.Cantidad | Cantidad | Cantidad | PVAFDCR
-        Linea.Precio | Precio | Precio | PVAFCR
-        Linea.PrecioPendiente | Aviso de precio por fijar | Texto | AR
+        Linea.Detalle | Detalle estándar (lotes, motivo) | Texto | E
+        Linea.Cantidad | Cantidad | Cantidad | PVAFDCRE
+        Linea.Precio | Precio | Precio | PVAFCRE
+        Linea.PrecioPendiente | Aviso de precio por fijar | Texto | ARE
         Linea.Descuento | Descuento | Porcentaje | PVAF
-        Linea.Descuento | Primer descuento | Porcentaje | CR
-        Linea.Descuento2 | Segundo descuento | Porcentaje | CR
-        Linea.PrecioNeto | Precio con descuento | Precio | PVAFCR
+        Linea.Descuento | Primer descuento | Porcentaje | CRE
+        Linea.Descuento2 | Segundo descuento | Porcentaje | CRE
+        Linea.CantidadDevuelta | Cantidad devuelta al proveedor | Cantidad | R
+        Linea.PrecioNeto | Precio con descuento | Precio | PVAFCRE
         Linea.Impuesto | Tipo de impuesto | Porcentaje | PVAFCR
-        Linea.CodigoImpuesto | Código de impuesto | Texto | PVAFCR
-        Linea.Base | Importe sin impuestos | Decimales | PVAFCR
+        Linea.CodigoImpuesto | Código de impuesto | Texto | PVAFCRE
+        Linea.Base | Importe sin impuestos | Decimales | PVAFCRE
         Linea.EsConcepto | Es un concepto adicional | Logico | PVAF
         Linea.ReferenciaCliente | Referencia del cliente para el artículo | Texto | PVAFD
         Linea.Componentes | Componentes del kit | Texto | PVAFD
-        Linea.Lotes | Lotes | Texto | ADR
+        Linea.Lotes | Lotes | Texto | ADRE
         Linea.Caducidad | Caducidad más próxima | Fecha | R
-        Linea.Documento | Documento de origen | Texto | AFDR
-        Linea.Albaran | Número de albarán | Texto | FD
-        Linea.FechaAlbaran | Fecha del albarán | Fecha | FD
+        Linea.Documento | Documento de origen | Texto | AFDRE
+        Linea.Albaran | Número de albarán | Texto | FDE
+        Linea.AlbaranProveedor | Número de albarán del proveedor | Texto | E
+        Linea.FechaAlbaran | Fecha del albarán | Fecha | FDE
         Linea.Pedido | Número de pedido | Texto | AFR
         Linea.Presupuesto | Número de presupuesto | Texto | F
         Linea.SuReferencia | Referencia del cliente para el pedido | Texto | AF
@@ -176,32 +186,32 @@ internal static class CamposDeImpreso
         Linea.CantidadPedida | Cantidad pedida | Cantidad | VC
         Linea.CantidadCancelada | Cantidad cancelada | Cantidad | VC
         Linea.CantidadServida | Cantidad servida | Cantidad | V
-        Linea.Motivo | Motivo de la devolución | Texto | D
-        Linea.Referencia | Referencia del proveedor para el artículo | Texto | CR
+        Linea.Motivo | Motivo de la devolución | Texto | DE
+        Linea.Referencia | Referencia del proveedor para el artículo | Texto | CRE
         Linea.Unidad | Unidad en la que se pide | Texto | C
         Linea.Contenido | Unidades del artículo en cada unidad pedida | Cantidad | C
-        Linea.Unidad | Unidad de compra | Texto | R
-        Linea.Contenido | Unidades del artículo en cada unidad de compra | Cantidad | R
+        Linea.Unidad | Unidad de compra | Texto | RE
+        Linea.Contenido | Unidades del artículo en cada unidad de compra | Cantidad | RE
         Linea.CosteEntrada | Coste de entrada por unidad | Precio | R
         Linea.CantidadRecibida | Cantidad recibida | Cantidad | C
         Linea.FechaEntrega | Fecha de entrega de la línea | Fecha | C
         Linea.Almacen | Almacén de entrega de la línea | Texto | C
-        Linea.Almacen | Almacén de la línea | Texto | R
+        Linea.Almacen | Almacén de la línea | Texto | RE
         Linea.LugarEntrega | Lugar de entrega, si hay varios | Texto | C
         # Artículo de la línea
-        Linea.Articulo.Codigo | Código | Texto | PVAFDCR
-        Linea.Articulo.Nombre | Nombre | Texto | PVAFDCR
-        Linea.Articulo.Descripcion | Descripción ampliada | Texto | PVAFDCR
-        Linea.Articulo.CodigoBarras | Código de barras | Texto | PVAFDCR
-        Linea.Articulo.Marca | Marca | Texto | PVAFDCR
-        Linea.Articulo.Fabricante | Fabricante | Texto | PVAFDCR
-        Linea.Articulo.Familia | Familia | Texto | PVAFDCR
-        Linea.Articulo.Variante | Variante | Texto | PVAFDCR
-        Linea.Articulo.Unidad | Unidad de medida | Texto | PVAFDCR
-        Linea.Articulo.PesoNeto | Peso neto por unidad | Cantidad | PVAFDCR
-        Linea.Articulo.PesoBruto | Peso bruto por unidad | Cantidad | PVAFDCR
-        Linea.Articulo.Origen | País de origen | Texto | PVAFDCR
-        Linea.Articulo.CodigoIntrastat | Nomenclatura combinada | Texto | PVAFDCR
+        Linea.Articulo.Codigo | Código | Texto | PVAFDCRE
+        Linea.Articulo.Nombre | Nombre | Texto | PVAFDCRE
+        Linea.Articulo.Descripcion | Descripción ampliada | Texto | PVAFDCRE
+        Linea.Articulo.CodigoBarras | Código de barras | Texto | PVAFDCRE
+        Linea.Articulo.Marca | Marca | Texto | PVAFDCRE
+        Linea.Articulo.Fabricante | Fabricante | Texto | PVAFDCRE
+        Linea.Articulo.Familia | Familia | Texto | PVAFDCRE
+        Linea.Articulo.Variante | Variante | Texto | PVAFDCRE
+        Linea.Articulo.Unidad | Unidad de medida | Texto | PVAFDCRE
+        Linea.Articulo.PesoNeto | Peso neto por unidad | Cantidad | PVAFDCRE
+        Linea.Articulo.PesoBruto | Peso bruto por unidad | Cantidad | PVAFDCRE
+        Linea.Articulo.Origen | País de origen | Texto | PVAFDCRE
+        Linea.Articulo.CodigoIntrastat | Nomenclatura combinada | Texto | PVAFDCRE
         # Vencimientos
         Vencimiento.Numero | Número de plazo | Entero | F
         Vencimiento.Fecha | Fecha | Fecha | F
@@ -234,14 +244,14 @@ internal static class CamposDeImpreso
         _ => true,
     };
 
-    private static bool EsDeCompra(TipoImpreso tipo) => tipo is TipoImpreso.PedidoCompra or TipoImpreso.AlbaranCompra;
+    private static bool EsDeCompra(TipoImpreso tipo) => tipo is TipoImpreso.PedidoCompra or TipoImpreso.AlbaranCompra or TipoImpreso.DevolucionCompra;
 
     /// <summary>Para leer las fórmulas de un diseño de ese documento.</summary>
     public static IDiccionarioFormula Diccionario(TipoImpreso tipo, IReadOnlyList<CampoPropio> propios) => new Campos(De(tipo, propios).Select(c => c.Campo));
 
     private static Dictionary<TipoImpreso, List<CampoImpreso>> Leer()
     {
-        const string Letras = "PVAFDCR";
+        const string Letras = "PVAFDCRE";
         var leidos = Enum.GetValues<TipoImpreso>().ToDictionary(t => t, _ => new List<CampoImpreso>());
         var grupo = string.Empty;
         foreach (var renglon in Tabla.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))

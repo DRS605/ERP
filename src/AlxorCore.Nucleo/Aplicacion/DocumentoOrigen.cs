@@ -16,6 +16,7 @@ public static class OrigenesMovimiento
     public const string Recuento = "Recuento";
     public const string DocumentoAlmacen = "DocumentoAlmacen";
     public const string DevolucionVenta = "DevolucionVenta";
+    public const string DevolucionCompra = "DevolucionCompra";
 
     public const int LongitudMaxima = 20;
 }

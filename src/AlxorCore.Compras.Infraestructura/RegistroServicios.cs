@@ -33,6 +33,7 @@ public static class RegistroServicios
         servicios.AddScoped<INumerosUsados, NumerosDeCompras>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IOrigenGasto, OrigenGastoCompras>();
         servicios.AddScoped<IRepositorioAlbaranes, RepositorioAlbaranes>();
+        servicios.AddScoped<IRepositorioDevolucionesCompra, RepositorioDevolucionesCompra>();
         servicios.AddScoped<IConsultaRecepciones, ConsultaRecepciones>();
         servicios.AddScoped<IRepositorioConceptosPorDefecto, RepositorioConceptosPorDefecto>();
         servicios.AddScoped<IConsultaConceptosDeTerceros, ConsultaConceptosDeTerceros>();
@@ -42,6 +43,7 @@ public static class RegistroServicios
         servicios.AddScoped<DespacharSalidaCompras>();
         // Entrada automática al inventario al recibir albarán (requiere el módulo Inventario registrado).
         servicios.AddScoped<IEntradaInventarioCompras, EntradaInventarioCompras>();
+        servicios.AddScoped<ISalidaInventarioCompras, SalidaInventarioCompras>();
 
         servicios.AddScoped<CrearSolicitud>();
         servicios.AddScoped<DecidirSolicitud>();
@@ -97,6 +99,13 @@ public static class RegistroServicios
         servicios.AddScoped<PrepararLineasDeFactura>();
         servicios.AddScoped<EmpezarFacturaCompra>();
         servicios.AddScoped<ConsultarPendienteCompras>();
+        servicios.AddScoped<DevueltoDeAlbaranes>();
+        servicios.AddScoped<PreparacionDevolucionCompra>();
+        servicios.AddScoped<ConsultarPorDevolver>();
+        servicios.AddScoped<ObtenerDevolucionCompra>();
+        servicios.AddScoped<GestionDevolucionesCompra>();
+        servicios.AddScoped<AbonosDeDevolucion>();
+        servicios.AddScoped<ReponerDevolucionCompra>();
 
         return servicios;
     }

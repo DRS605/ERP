@@ -7,7 +7,11 @@ namespace AlxorCore.Compras.Aplicacion;
 
 /// <summary>Un albarán al que una factura le ha puesto precio.</summary>
 /// <param name="Contabilizado">Lo que decía su asiento antes de tenerlo.</param>
-internal sealed record AlbaranValorado(AlbaranCompra Albaran, IReadOnlyList<PedidoCompra> Pedidos, string Contabilizado);
+internal sealed record AlbaranValorado(AlbaranCompra Albaran, IReadOnlyList<PedidoCompra> Pedidos, string Contabilizado)
+{
+    /// <summary>La factura no le ha puesto precio, pero cambia lo que se espera de él: tiene mercancía devuelta.</summary>
+    public bool SoloPorLoDevuelto { get; init; }
+}
 
 /// <summary>
 /// Pone precio a la mercancía que se recibió sin saberlo: el que trae la factura del proveedor. No se guarda nada hasta que la factura está registrada.
@@ -68,6 +72,11 @@ public sealed class ValoracionDesdeFactura
         return Resultado.Ok<IReadOnlyList<AlbaranValorado>>(valorados);
     }
 
+    /// <summary>Los albaranes que tienen mercancía devuelta: facturarlos, o dejar de hacerlo, cambia lo que se espera de ellos. Se piden antes de anotar la factura.</summary>
+    internal static IReadOnlyList<AlbaranValorado> ConDevuelto(IEnumerable<AlbaranCompra> albaranes, IReadOnlyList<AlbaranValorado> valorados) =>
+        albaranes.DistinctBy(a => a.Id).Where(a => a.Lineas.Any(l => l.CantidadDevuelta > 0m) && !valorados.Any(v => v.Albaran.Id == a.Id))
+            .Select(a => new AlbaranValorado(a, [], ContabilidadAlbaranesCompra.QueSeContabiliza(a)) { SoloPorLoDevuelto = true }).ToList();
+
     /// <summary>Guarda los albaranes de una factura ya registrada, con lo que cambia al saberse el precio de los que no lo tenían: su coste en el almacén, su asiento y los precios del proveedor.</summary>
     internal async Task GuardarAsync(Guid empresaId, IReadOnlyList<AlbaranValorado> valorados, CancellationToken ct)
     {
@@ -87,7 +96,7 @@ public sealed class ValoracionDesdeFactura
             await _contabilidad.DespacharAsync(empresaId, anteriores, ct).ConfigureAwait(false);
         }
 
-        foreach (var (albaran, pedidos, _) in valorados)
+        foreach (var (albaran, pedidos, _) in valorados.Where(v => !v.SoloPorLoDevuelto))
         {
             await _precios.RegistrarAsync(empresaId, pedidos, albaran, null, ct).ConfigureAwait(false);
         }

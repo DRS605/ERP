@@ -16,12 +16,14 @@ public enum DocumentoPlastico
 
     /// <summary>Una entrada en el almacén: producción o alta de existencias.</summary>
     Almacen = 5,
+
+    DevolucionCompra = 6,
 }
 
 /// <summary>Plástico que se mueve con un documento de la empresa: una venta, una compra a otro país de la UE o lo que se fabrica.</summary>
 /// <param name="DocumentoId">La factura, el albarán o el pedido de compra que se abre; vacío en las entradas de almacén.</param>
 /// <param name="Kg">Kilos de plástico de toda la cantidad; de ellos, <paramref name="KgNoReciclado"/> no son reciclados.</param>
-/// <param name="FueraDeEspana">Una venta que sale de España.</param>
+/// <param name="FueraDeEspana">Una venta o una devolución al proveedor que sale de España.</param>
 /// <param name="FechaFactura">En una compra, la de la factura del proveedor, si ya está.</param>
 public sealed record OperacionPlastico(DocumentoPlastico Origen, Guid DocumentoId, string Documento, DateOnly Fecha, Guid ProductoId, string Articulo, ClavePlastico Clave,
     decimal Kg, decimal KgNoReciclado, RegimenPlastico Regimen, string? Tercero = null, string? Nif = null, bool Fabricado = false, bool FueraDeEspana = false, DateOnly? FechaFactura = null);
@@ -52,6 +54,9 @@ public interface IComprasPlastico
 {
     /// <summary>Lo que salió o se facturó hasta esa fecha de proveedores de otro Estado miembro, desde que existe el impuesto.</summary>
     Task<IReadOnlyList<OperacionPlastico>> AdquisicionesAsync(Guid empresaId, DateOnly hasta, CancellationToken ct = default);
+
+    /// <summary>Lo devuelto en esas fechas a proveedores de otro Estado miembro: sale de España igual que una venta fuera.</summary>
+    Task<IReadOnlyList<OperacionPlastico>> DevolucionesAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default);
 }
 
 /// <summary>Kilos de plástico de un artículo que hay en el almacén a una fecha.</summary>

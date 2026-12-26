@@ -5,7 +5,7 @@ import { regimenesDe, type ClavePlastico, type RegimenPlastico } from "./plastic
 export type ActividadPlastico = "Fabricante" | "Adquirente" | "Devolucion";
 export type DestinoPlastico = "Ingresar" | "SinCuota" | "Compensar" | "Devolver";
 export type ConceptoPlastico = "ExistenciaInicial" | "Fabricacion" | "Devolucion" | "Entrega" | "Baja" | "Adquisicion" | "EnvioFuera" | "Destruccion" | "Solicitud" | "EntregaNoHecha" | "VueltaAlAlmacen";
-export type OrigenPlastico = "Apunte" | "Factura" | "AlbaranVenta" | "AlbaranCompra" | "Almacen";
+export type OrigenPlastico = "Apunte" | "Factura" | "AlbaranVenta" | "AlbaranCompra" | "Almacen" | "DevolucionCompra";
 
 /** Un asiento del libro de un periodo. */
 export interface AsientoPlastico {

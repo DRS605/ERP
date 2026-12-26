@@ -79,15 +79,23 @@ internal static class PedidosDeAlbaranCompra
         }
     }
 
-    /// <summary>Lo que queda sin facturar de un albarán deja de esperarse en sus pedidos o, si se reabre, vuelve a esperarse.</summary>
-    /// <param name="signo">1 al cerrarlo sin factura, −1 al reabrirlo o anularlo.</param>
-    public static void AnotarSinFactura(AlbaranCompra albaran, IEnumerable<PedidoCompra> pedidos, int signo)
+    /// <summary>Hace un cambio en un albarán y lleva a sus pedidos lo que por él deja de esperarse en una factura (se cierra, se devuelve) o vuelve a esperarse.</summary>
+    /// <param name="pedidos">Todos los de las líneas que cambian.</param>
+    public static T Cambiar<T>(AlbaranCompra albaran, IEnumerable<PedidoCompra> pedidos, Func<T> cambio)
     {
+        var antes = albaran.Lineas.ToDictionary(l => l.Id, albaran.NoSeEspera);
+        var resultado = cambio();
         foreach (var pedido in pedidos)
         {
-            pedido.AnotarSinFactura(De(albaran, pedido.Id, l => signo * l.PendienteFacturar));
+            pedido.AnotarSinFactura(De(albaran, pedido.Id, l => albaran.NoSeEspera(l) - antes.GetValueOrDefault(l.Id)));
         }
+
+        return resultado;
     }
+
+    /// <summary>Los pedidos de los que trae mercancía, con seguimiento.</summary>
+    public static async Task<IReadOnlyList<PedidoCompra>> LeerAsync(IRepositorioPedidos pedidos, AlbaranCompra a, CancellationToken ct) =>
+        a.Lineas.Select(l => l.LineaPedidoId).OfType<Guid>().Distinct().ToList() is { Count: > 0 } lineas ? await pedidos.DeLineasAsync(a.EmpresaId, lineas, ct).ConfigureAwait(false) : [];
 
     private static List<(Guid LineaId, decimal Cantidad)> De(AlbaranCompra albaran, Guid pedidoId, Func<LineaAlbaran, decimal> cuanto) =>
         albaran.Lineas.Where(l => l.PedidoId == pedidoId && l.LineaPedidoId is not null).Select(l => (l.LineaPedidoId!.Value, cuanto(l))).Where(l => l.Item2 != 0m).ToList();
@@ -97,10 +105,13 @@ internal static class PedidosDeAlbaranCompra
 public sealed class AlmacenDeAlbaranesCompra
 {
     private readonly IEntradaInventarioCompras _inventario;
+    private readonly ISalidaInventarioCompras _salidas;
+    private readonly IRepositorioDevolucionesCompra _devoluciones;
     private readonly IAsignacionVentas? _asignacion;
 
-    public AlmacenDeAlbaranesCompra(IEntradaInventarioCompras inventario, IAsignacionVentas? asignacion = null)
+    public AlmacenDeAlbaranesCompra(IEntradaInventarioCompras inventario, ISalidaInventarioCompras salidas, IRepositorioDevolucionesCompra devoluciones, IAsignacionVentas? asignacion = null)
     {
+        (_salidas, _devoluciones) = (salidas, devoluciones);
         _inventario = inventario;
         _asignacion = asignacion;
     }
@@ -129,11 +140,31 @@ public sealed class AlmacenDeAlbaranesCompra
     }
 
     /// <summary>Deja lo que entró con el albarán como dice ahora. Falla si hay que quitar lo que ya no está.</summary>
-    internal Task<Resultado<IReadOnlyCollection<Guid>>> RehacerAsync(AlbaranCompra albaran, CancellationToken ct) =>
-        _inventario.RehacerAsync(albaran.EmpresaId, albaran.Id, Entradas(albaran).Select(e => e.Entrada).ToList(), ct);
+    internal async Task<Resultado<IReadOnlyCollection<Guid>>> RehacerAsync(AlbaranCompra albaran, CancellationToken ct)
+    {
+        var rehecho = await _inventario.RehacerAsync(albaran.EmpresaId, albaran.Id, Entradas(albaran).Select(e => e.Entrada).ToList(), ct).ConfigureAwait(false);
+        if (rehecho.EsCorrecto)
+        {
+            await CorregirLoDevueltoAsync(albaran, ct).ConfigureAwait(false);
+        }
 
-    /// <summary>Corrige el coste de lo que entró con el albarán, sin mover la mercancía.</summary>
-    internal Task CorregirCostesAsync(AlbaranCompra albaran, CancellationToken ct) => _inventario.CorregirCostesAsync(albaran.EmpresaId, albaran.Id, Entradas(albaran).Select(e => e.Entrada).ToList(), ct);
+        return rehecho;
+    }
+
+    /// <summary>Corrige el coste de lo que entró con el albarán, y el de lo que se haya devuelto de él, sin mover la mercancía.</summary>
+    internal async Task CorregirCostesAsync(AlbaranCompra albaran, CancellationToken ct)
+    {
+        await _inventario.CorregirCostesAsync(albaran.EmpresaId, albaran.Id, Entradas(albaran).Select(e => e.Entrada).ToList(), ct).ConfigureAwait(false);
+        await CorregirLoDevueltoAsync(albaran, ct).ConfigureAwait(false);
+    }
+
+    private async Task CorregirLoDevueltoAsync(AlbaranCompra albaran, CancellationToken ct)
+    {
+        foreach (var devolucion in (await _devoluciones.DeAlbaranesAsync(albaran.EmpresaId, [albaran.Id], ct).ConfigureAwait(false)).Where(d => d.HaSalido))
+        {
+            await _salidas.CorregirCostesAsync(devolucion, DevueltoDeAlbaranes.Costes(devolucion, [albaran]), ct).ConfigureAwait(false);
+        }
+    }
 
     internal Task<Resultado<IReadOnlyCollection<Guid>>> AnularAsync(AlbaranCompra albaran, CancellationToken ct) => _inventario.AnularAsync(albaran.EmpresaId, albaran.Id, ct);
 
@@ -473,10 +504,12 @@ public sealed class LiberarGastoDeCompras
     private readonly IRepositorioAlbaranes _albaranes;
     private readonly ContabilidadAlbaranesCompra _contabilidad;
     private readonly CosteDeAlbaranes _coste;
+    private readonly DevueltoDeAlbaranes _devuelto;
     private readonly IUnidadDeTrabajoCompras _unidad;
 
-    public LiberarGastoDeCompras(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, ContabilidadAlbaranesCompra contabilidad, CosteDeAlbaranes coste, IUnidadDeTrabajoCompras unidad)
+    public LiberarGastoDeCompras(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, ContabilidadAlbaranesCompra contabilidad, CosteDeAlbaranes coste, DevueltoDeAlbaranes devuelto, IUnidadDeTrabajoCompras unidad)
     {
+        _devuelto = devuelto;
         _coste = coste;
         _pedidos = pedidos;
         _albaranes = albaranes;
@@ -499,18 +532,15 @@ public sealed class LiberarGastoDeCompras
         {
             // Lo que llegó después de esa factura no se contabilizó al recibirlo, porque ya lo llevaba ella: ahora sí.
             var contabilizado = ContabilidadAlbaranesCompra.QueSeContabiliza(albaran);
-            if (albaran.Estado == EstadoAlbaranCompra.SinFactura && albaran.Lineas.Select(l => l.LineaPedidoId).OfType<Guid>().Distinct().ToList() is { Count: > 0 } suyas)
-            {
-                PedidosDeAlbaranCompra.AnotarSinFactura(albaran, await _pedidos.DeLineasAsync(empresaId, suyas, ct).ConfigureAwait(false), -1);
-            }
-
-            albaran.LiberarGasto(gastoId);
+            PedidosDeAlbaranCompra.Cambiar(albaran, await PedidosDeAlbaranCompra.LeerAsync(_pedidos, albaran, ct).ConfigureAwait(false), () => albaran.LiberarGasto(gastoId));
+            await _devuelto.PonerAlDiaAsync(albaran, null, ct).ConfigureAwait(false);
             if (!string.Equals(contabilizado, ContabilidadAlbaranesCompra.QueSeContabiliza(albaran), StringComparison.Ordinal))
             {
                 anteriores.Add(await _contabilidad.RenovarAsync(albaran, ct).ConfigureAwait(false));
             }
         }
 
+        await _devuelto.DeshacerAbonoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
         await _coste.SinFacturaAsync(empresaId, gastoId, albaranes, pedidos, ct).ConfigureAwait(false);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         if (anteriores.Count > 0)
@@ -529,6 +559,7 @@ public sealed class GestionAlbaranesCompra
     private readonly PreparacionAlbaranCompra _preparacion;
     private readonly ContabilidadAlbaranesCompra _contabilidad;
     private readonly CosteDeAlbaranes _coste;
+    private readonly DevueltoDeAlbaranes _devuelto;
     private readonly AlmacenDeAlbaranesCompra _almacen;
     private readonly PreciosAlRecibirPedido _precios;
     private readonly ReglasDeAlbaranCompra _reglas;
@@ -539,9 +570,10 @@ public sealed class GestionAlbaranesCompra
     private readonly IReloj _reloj;
 
     public GestionAlbaranesCompra(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, CabecerasDePedido cabeceras, PreparacionAlbaranCompra preparacion, ContabilidadAlbaranesCompra contabilidad,
-        CosteDeAlbaranes coste, AlmacenDeAlbaranesCompra almacen, PreciosAlRecibirPedido precios, ReglasDeAlbaranCompra reglas, MonedasDeDocumento monedas, ObtenerAlbaranCompra obtener, IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad,
-        IReloj reloj)
+        CosteDeAlbaranes coste, DevueltoDeAlbaranes devuelto, AlmacenDeAlbaranesCompra almacen, PreciosAlRecibirPedido precios, ReglasDeAlbaranCompra reglas, MonedasDeDocumento monedas, ObtenerAlbaranCompra obtener,
+        IAvisosPeticion avisos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
+        _devuelto = devuelto;
         _pedidos = pedidos;
         _albaranes = albaranes;
         _cabeceras = cabeceras;
@@ -625,7 +657,13 @@ public sealed class GestionAlbaranesCompra
             return No(noVale.Error);
         }
 
-        if (!antes.SequenceEqual(Entradas(albaran)) && (periodo ?? (fecha == fechaDeAntes ? null : await _reglas.PeriodoCerradoAsync(empresaId, fecha, ct).ConfigureAwait(false))) is { } enPeriodoCerrado)
+        var cambiaLaMercancia = !antes.SequenceEqual(Entradas(albaran));
+        if (cambiaLaMercancia && await _devuelto.ConDevolucionesAsync(albaran, "cambiar su mercancía, su fecha o su almacén", ct).ConfigureAwait(false) is { } conDevoluciones)
+        {
+            return No(conDevoluciones);
+        }
+
+        if (cambiaLaMercancia && (periodo ?? (fecha == fechaDeAntes ? null : await _reglas.PeriodoCerradoAsync(empresaId, fecha, ct).ConfigureAwait(false))) is { } enPeriodoCerrado)
         {
             return No(enPeriodoCerrado);
         }
@@ -640,6 +678,7 @@ public sealed class GestionAlbaranesCompra
         await _reglas.AvisarSiRepetidoAsync(albaran, ct).ConfigureAwait(false);
 
         await _coste.CalcularAsync(albaran, null, null, ct).ConfigureAwait(false);
+        await _devuelto.PonerAlDiaAsync(albaran, null, ct).ConfigureAwait(false);
 
         // Primero el almacén, que es lo único que puede fallar: si parte de la mercancía ya ha salido, no cambia nada.
         var tocados = await _almacen.RehacerAsync(albaran, ct).ConfigureAwait(false);
@@ -648,7 +687,7 @@ public sealed class GestionAlbaranesCompra
             return No(tocados.Error);
         }
 
-        await GuardarAsync(albaran, contabilizado, ct).ConfigureAwait(false);
+        await GuardarAsync(albaran, contabilizado, [], ct).ConfigureAwait(false);
         await _almacen.AsignarAsync(empresaId, tocados.Valor, ct).ConfigureAwait(false);
         if (d.Lineas is not null)
         {
@@ -703,30 +742,13 @@ public sealed class GestionAlbaranesCompra
         a.Lineas.Select(l => (l.ProductoId, l.Cantidad * l.FactorUnidad, l.AlmacenId ?? a.AlmacenId, a.Fecha, string.Join('|', l.Lotes))).ToList();
 
     /// <summary>Cierra lo que queda por facturar: el proveedor no lo va a cobrar (muestras, garantía, una reposición…). La mercancía se queda en el almacén.</summary>
-    public Task<Resultado<AlbaranDto>> CerrarAsync(Guid empresaId, Guid albaranId, string? motivo, CancellationToken ct = default) => CambiarEstadoAsync(empresaId, albaranId, (albaran, pedidos) =>
-    {
-        if (albaran.CerrarSinFactura(motivo, _reloj.AhoraUtc) is { EsFallo: true } no)
-        {
-            return no;
-        }
-
-        PedidosDeAlbaranCompra.AnotarSinFactura(albaran, pedidos, 1);
-        return Resultado.Ok();
-    }, ct);
+    public Task<Resultado<AlbaranDto>> CerrarAsync(Guid empresaId, Guid albaranId, string? motivo, CancellationToken ct = default) =>
+        CambiarEstadoAsync(empresaId, albaranId, a => a.CerrarSinFactura(motivo, _reloj.AhoraUtc), ct);
 
     /// <summary>Vuelve a dejar pendiente de facturar lo que se había cerrado.</summary>
-    public Task<Resultado<AlbaranDto>> ReabrirAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default) => CambiarEstadoAsync(empresaId, albaranId, (albaran, pedidos) =>
-    {
-        if (albaran.Reabrir() is { EsFallo: true } no)
-        {
-            return no;
-        }
+    public Task<Resultado<AlbaranDto>> ReabrirAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default) => CambiarEstadoAsync(empresaId, albaranId, a => a.Reabrir(), ct);
 
-        PedidosDeAlbaranCompra.AnotarSinFactura(albaran, pedidos, -1);
-        return Resultado.Ok();
-    }, ct);
-
-    private async Task<Resultado<AlbaranDto>> CambiarEstadoAsync(Guid empresaId, Guid albaranId, Func<AlbaranCompra, IReadOnlyList<PedidoCompra>, Resultado> cambio, CancellationToken ct)
+    private async Task<Resultado<AlbaranDto>> CambiarEstadoAsync(Guid empresaId, Guid albaranId, Func<AlbaranCompra, Resultado> cambio, CancellationToken ct)
     {
         await _unidad.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
         if (await _albaranes.ObtenerAsync(empresaId, albaranId, ct).ConfigureAwait(false) is not { } albaran)
@@ -735,12 +757,12 @@ public sealed class GestionAlbaranesCompra
         }
 
         var contabilizado = ContabilidadAlbaranesCompra.QueSeContabiliza(albaran);
-        if (cambio(albaran, await SusPedidosAsync(albaran, ct).ConfigureAwait(false)) is { EsFallo: true } no)
+        if (PedidosDeAlbaranCompra.Cambiar(albaran, await PedidosDeAlbaranCompra.LeerAsync(_pedidos, albaran, ct).ConfigureAwait(false), () => cambio(albaran)) is { EsFallo: true } no)
         {
             return No(no.Error);
         }
 
-        await GuardarAsync(albaran, contabilizado, ct).ConfigureAwait(false);
+        await GuardarAsync(albaran, contabilizado, [], ct).ConfigureAwait(false);
         return Resultado.Ok(await _obtener.CompletarAsync(albaran, ct).ConfigureAwait(false));
     }
 
@@ -760,19 +782,19 @@ public sealed class GestionAlbaranesCompra
             return No(noSePuede.Error);
         }
 
+        if (await _devuelto.ConDevolucionesAsync(albaran, "anularlo", ct).ConfigureAwait(false) is { } conDevoluciones)
+        {
+            return No(conDevoluciones);
+        }
+
         if (await _reglas.PeriodoCerradoAsync(albaran, "si no se va a facturar, ciérralo sin factura", ct).ConfigureAwait(false) is { } cerrado)
         {
             return No(cerrado);
         }
 
-        var pedidos = await SusPedidosAsync(albaran, ct).ConfigureAwait(false);
+        var pedidos = await PedidosDeAlbaranCompra.LeerAsync(_pedidos, albaran, ct).ConfigureAwait(false);
         var contabilizado = ContabilidadAlbaranesCompra.QueSeContabiliza(albaran);
-        if (albaran.Estado is EstadoAlbaranCompra.SinFactura)
-        {
-            PedidosDeAlbaranCompra.AnotarSinFactura(albaran, pedidos, -1);
-        }
-
-        if (albaran.Anular(motivo, _reloj.AhoraUtc) is { EsFallo: true } no)
+        if (PedidosDeAlbaranCompra.Cambiar(albaran, pedidos, () => albaran.Anular(motivo, _reloj.AhoraUtc)) is { EsFallo: true } no)
         {
             return No(no.Error);
         }
@@ -786,22 +808,26 @@ public sealed class GestionAlbaranesCompra
             return No(tocados.Error);
         }
 
-        await GuardarAsync(albaran, contabilizado, ct).ConfigureAwait(false);
+        // Si repone una devolución, el proveedor vuelve a deberla.
+        var deOtros = await _devuelto.DeshacerReposicionAsync(albaran, ct).ConfigureAwait(false);
+        await GuardarAsync(albaran, contabilizado, deOtros, ct).ConfigureAwait(false);
         return Resultado.Ok(await _obtener.CompletarAsync(albaran, ct).ConfigureAwait(false));
     }
 
-    private async Task<IReadOnlyList<PedidoCompra>> SusPedidosAsync(AlbaranCompra a, CancellationToken ct) =>
-        a.Lineas.Select(l => l.LineaPedidoId).OfType<Guid>().Distinct().ToList() is { Count: > 0 } lineas ? await _pedidos.DeLineasAsync(a.EmpresaId, lineas, ct).ConfigureAwait(false) : [];
-
     /// <param name="contabilizado">Lo que se contabilizaba de él antes de cambiarlo.</param>
-    private async Task GuardarAsync(AlbaranCompra albaran, string contabilizado, CancellationToken ct)
+    /// <param name="deOtros">Los asientos de otros albaranes que también hay que deshacer.</param>
+    private async Task GuardarAsync(AlbaranCompra albaran, string contabilizado, IReadOnlyList<Guid> deOtros, CancellationToken ct)
     {
-        var cambia = !string.Equals(contabilizado, ContabilidadAlbaranesCompra.QueSeContabiliza(albaran), StringComparison.Ordinal);
-        var anterior = cambia ? await _contabilidad.RenovarAsync(albaran, ct).ConfigureAwait(false) : (Guid?)null;
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        if (anterior is { } deAntes)
+        var anteriores = deOtros.ToList();
+        if (!string.Equals(contabilizado, ContabilidadAlbaranesCompra.QueSeContabiliza(albaran), StringComparison.Ordinal))
         {
-            await _contabilidad.DespacharAsync(albaran.EmpresaId, [deAntes], ct).ConfigureAwait(false);
+            anteriores.Add(await _contabilidad.RenovarAsync(albaran, ct).ConfigureAwait(false));
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        if (anteriores.Count > 0)
+        {
+            await _contabilidad.DespacharAsync(albaran.EmpresaId, anteriores, ct).ConfigureAwait(false);
         }
     }
 

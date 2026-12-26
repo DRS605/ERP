@@ -152,17 +152,25 @@ public sealed class DeclararPlastico
         if (actividad == ActividadPlastico.Adquirente)
         {
             var salidas = compras.Count == 0 && apuntes.Count == 0 ? []
-                : await _fuentes.Ventas.EntregasAsync(empresaId, ImpuestoPlastico.EnVigorDesde, periodo.FinPlazo, soloFuera: true, ct).ConfigureAwait(false);
+                : await EnviadoFueraAsync(empresaId, ImpuestoPlastico.EnVigorDesde, periodo.FinPlazo, ct).ConfigureAwait(false);
             return CalculoPlastico.DeAdquirente(periodo, compras, salidas, apuntes, Presentaciones(liquidaciones));
         }
 
         var adquirente = await _plastico.LiquidacionesAsync(empresaId, ActividadPlastico.Adquirente, ct: ct).ConfigureAwait(false);
         return CalculoPlastico.DeDevolucion(periodo, configuracion?.Mensual == true, compras,
-            await _fuentes.Ventas.EntregasAsync(empresaId, compras.Count == 0 ? periodo.Desde : ImpuestoPlastico.EnVigorDesde, periodo.Hasta, soloFuera: true, ct).ConfigureAwait(false),
+            await EnviadoFueraAsync(empresaId, compras.Count == 0 ? periodo.Desde : ImpuestoPlastico.EnVigorDesde, periodo.Hasta, ct).ConfigureAwait(false),
             apuntes, Presentaciones(adquirente), await _plastico.ApuntesAsync(empresaId, actividad, periodo.Hasta, ct).ConfigureAwait(false));
 
         static List<PresentacionPlastico> Presentaciones(IReadOnlyList<LiquidacionPlasticoDto> liquidaciones) =>
             liquidaciones.Select(l => new PresentacionPlastico(l.Desde, l.Hasta, l.Fecha)).ToList();
+    }
+
+    /// <summary>Lo que sale de España: lo vendido fuera y lo devuelto a proveedores de otro país.</summary>
+    private async Task<IReadOnlyList<OperacionPlastico>> EnviadoFueraAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct)
+    {
+        var ventas = await _fuentes.Ventas.EntregasAsync(empresaId, desde, hasta, soloFuera: true, ct).ConfigureAwait(false);
+        var devuelto = await _fuentes.Compras.DevolucionesAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+        return devuelto.Count == 0 ? ventas : ventas.Concat(devuelto).OrderBy(o => o.Fecha).ToList();
     }
 
     private string? Impedimento(ActividadPlastico actividad, PeriodoPlastico periodo, ConfiguracionPlastico? configuracion, IReadOnlyList<LiquidacionPlasticoDto> liquidaciones,

@@ -214,8 +214,9 @@ internal sealed partial class RevisorDeDisenos
     public static bool Admite(TipoImpreso tipo, TipoElemento elemento) => elemento switch
     {
         TipoElemento.QrTributario or TipoElemento.Avisos or TipoElemento.Contravalor or TipoElemento.Vencimientos or TipoElemento.CuentaCobro => tipo == TipoImpreso.Factura,
-        TipoElemento.Impuestos or TipoElemento.Totales => tipo != TipoImpreso.DevolucionVenta,
-        TipoElemento.Menciones => tipo is not (TipoImpreso.DevolucionVenta or TipoImpreso.PedidoCompra or TipoImpreso.AlbaranCompra),
+        TipoElemento.Impuestos => tipo is not (TipoImpreso.DevolucionVenta or TipoImpreso.DevolucionCompra),
+        TipoElemento.Totales => tipo != TipoImpreso.DevolucionVenta,
+        TipoElemento.Menciones => tipo is not (TipoImpreso.DevolucionVenta or TipoImpreso.PedidoCompra or TipoImpreso.AlbaranCompra or TipoImpreso.DevolucionCompra),
         _ => true,
     };
 

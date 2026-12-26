@@ -15,9 +15,11 @@ public sealed class ObtenerAlbaranCompra
     private readonly CabecerasDePedido _cabeceras;
     private readonly IvaDePedido _iva;
     private readonly PreciosAlRecibirPedido _precios;
+    private readonly IRepositorioDevolucionesCompra _devoluciones;
 
-    public ObtenerAlbaranCompra(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, IvaDePedido iva, PreciosAlRecibirPedido precios)
+    public ObtenerAlbaranCompra(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, CabecerasDePedido cabeceras, IvaDePedido iva, PreciosAlRecibirPedido precios, IRepositorioDevolucionesCompra devoluciones)
     {
+        _devoluciones = devoluciones;
         _albaranes = albaranes;
         _pedidos = pedidos;
         _cabeceras = cabeceras;
@@ -47,6 +49,8 @@ public sealed class ObtenerAlbaranCompra
                 PrecioPedido = l.SinPrecio || l.PrecioSinConceptos != pedida.PrecioUnitario || l.Descuento != pedida.Descuento || l.Descuento2 != pedida.Descuento2 ? pedida.PrecioUnitario : null,
             } : l).ToList(),
             Totales = await TotalesAsync(albaran, proveedor, dto.Conceptos, ct).ConfigureAwait(false),
+            Devoluciones = (await _devoluciones.DeAlbaranesAsync(albaran.EmpresaId, [albaran.Id], ct).ConfigureAwait(false)).OrderBy(d => d.Fecha).ThenBy(d => d.Numero)
+                .Select(d => new DevolucionDeAlbaranDto(d.Id, d.NumeroCompleto, d.Estado)).ToList(),
             ActualizarPrecios = await _precios.SeActualizanAsync(albaran.EmpresaId, ct).ConfigureAwait(false),
             FormaPagoProveedor = proveedor is null ? null : (await _cabeceras.FormaPagoHabitualAsync(albaran.EmpresaId, proveedor, ct).ConfigureAwait(false)).Nombre,
         };

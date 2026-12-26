@@ -74,6 +74,9 @@ public sealed record LineaFacturaCompraComando(string? Descripcion, decimal Cant
     /// <summary>En una rectificativa, la línea de la factura rectificada que corrige: el artículo es el suyo y, si no se indican, también su impuesto, su cuenta y su centro de coste.</summary>
     public Guid? RectificaLineaId { get; init; }
 
+    /// <summary>En una rectificativa, la línea de la devolución a proveedor que abona. Null al corregirla = la que tuviera.</summary>
+    public Guid? LineaDevolucionId { get; init; }
+
     /// <summary>La misma con su factura, ya comprobada.</summary>
     [JsonIgnore]
     public LineaRectificada? Rectificada { get; init; }

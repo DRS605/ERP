@@ -18,6 +18,7 @@ public enum DocumentoCorreo
     DevolucionVenta = 5,
     Reclamacion = 6,
     PedidoCompra = 7,
+    DevolucionCompra = 8,
 }
 
 /// <summary>
@@ -38,11 +39,13 @@ public sealed class DestinatariosDocumento
     private readonly IDestinatariosCorreo _destinatarios;
     private readonly IConsultaClientes _clientes;
     private readonly IRepositorioPedidos _pedidosCompra;
+    private readonly IRepositorioDevolucionesCompra _devolucionesCompra;
 
     public DestinatariosDocumento(IConsultaFacturas facturas, IConsultaPresupuestos presupuestos, IConsultaPedidosVenta pedidos,
         IConsultaAlbaranesVenta albaranes, IConsultaDevolucionesVenta devoluciones, GestionReclamaciones reclamaciones, IDestinatariosCorreo destinatarios, IConsultaClientes clientes,
-        IRepositorioPedidos pedidosCompra)
+        IRepositorioPedidos pedidosCompra, IRepositorioDevolucionesCompra devolucionesCompra)
     {
+        _devolucionesCompra = devolucionesCompra;
         _pedidosCompra = pedidosCompra;
         _clientes = clientes;
         _facturas = facturas;
@@ -77,6 +80,13 @@ public sealed class DestinatariosDocumento
             return await _pedidosCompra.ObtenerDtoAsync(empresaId, id, ct).ConfigureAwait(false) is not { } pedido
                 ? Resultado.Fallo<IReadOnlyList<DestinatarioCorreo>>(Error.NoEncontrado("pedido.no_encontrado", "El pedido no existe."))
                 : Resultado.Ok(pedido.ProveedorId is { } proveedor ? await _destinatarios.DeProveedorAsync(proveedor, UsoDe(documento), ct).ConfigureAwait(false) : []);
+        }
+
+        if (documento == DocumentoCorreo.DevolucionCompra)
+        {
+            return await _devolucionesCompra.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is not { } devuelta
+                ? Resultado.Fallo<IReadOnlyList<DestinatarioCorreo>>(ObtenerDevolucionCompra.NoExiste)
+                : Resultado.Ok(devuelta.ProveedorId is { } aQuien ? await _destinatarios.DeProveedorAsync(aQuien, UsoDe(documento), ct).ConfigureAwait(false) : []);
         }
 
         var cliente = await ClienteDeAsync(empresaId, documento, id, ct).ConfigureAwait(false);
@@ -143,7 +153,7 @@ public sealed class DestinatariosDocumento
         var recomendados = candidatos.Valor.Where(d => d.Recomendado).Select(d => d.Email).ToList();
         return recomendados.Count == 0
             ? Resultado.Fallo<string>(Error.Validacion("correo.destinatario",
-                $"El {(documento == DocumentoCorreo.PedidoCompra ? "proveedor" : "cliente")} no tiene email para enviarle este documento: añádelo en su ficha (pestaña Contacto) o indícalo al enviar."))
+                $"El {(documento is DocumentoCorreo.PedidoCompra or DocumentoCorreo.DevolucionCompra ? "proveedor" : "cliente")} no tiene email para enviarle este documento: añádelo en su ficha (pestaña Contacto) o indícalo al enviar."))
             : Resultado.Ok(string.Join(", ", recomendados));
     }
 

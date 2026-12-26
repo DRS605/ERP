@@ -56,6 +56,9 @@ public sealed record LineaAlbaranDto(Guid? LineaPedidoId, Guid? ProductoId, stri
 
     public decimal PendienteFacturar { get; init; }
 
+    /// <summary>Lo devuelto al proveedor que no repone: lo que no estaba facturado ya no se espera, y lo demás lo abona.</summary>
+    public decimal CantidadDevuelta { get; init; }
+
     /// <summary>En el que ha entrado, si no es el del albarán.</summary>
     public Guid? AlmacenId { get; init; }
 
@@ -84,6 +87,7 @@ public sealed record LineaAlbaranDto(Guid? LineaPedidoId, Guid? ProductoId, stri
             SinPrecio = l.SinValorar,
             CantidadFacturada = l.CantidadFacturada,
             PendienteFacturar = l.PendienteFacturar,
+            CantidadDevuelta = l.CantidadDevuelta,
             AlmacenId = l.AlmacenId,
             AlmacenNombre = l.AlmacenNombre,
             Conceptos = l.Conceptos,
@@ -93,6 +97,9 @@ public sealed record LineaAlbaranDto(Guid? LineaPedidoId, Guid? ProductoId, stri
 
 /// <summary>Un pedido del que un albarán trae mercancía.</summary>
 public sealed record PedidoDeAlbaranDto(Guid Id, string NumeroCompleto);
+
+/// <summary>Una devolución al proveedor de mercancía de un albarán.</summary>
+public sealed record DevolucionDeAlbaranDto(Guid Id, string NumeroCompleto, EstadoDevolucionCompra? Estado);
 
 /// <summary>Un albarán de compra. Los importes van en su moneda.</summary>
 /// <param name="PedidoId">El pedido del que trae mercancía, si es uno solo.</param>
@@ -168,6 +175,12 @@ public sealed record AlbaranDto(Guid Id, Guid? PedidoId, int Numero, string Nume
     /// <summary>Está en alguna factura: ni la mercancía, ni su fecha ni su moneda cambian ya.</summary>
     public bool ConFactura { get; init; }
 
+    /// <summary>Lo que se ha devuelto de él al proveedor. Solo al consultar uno.</summary>
+    public IReadOnlyList<DevolucionDeAlbaranDto> Devoluciones { get; init; } = [];
+
+    /// <summary>La devolución cuya mercancía repone. Null si no es una reposición.</summary>
+    public DevolucionDeAlbaranDto? Repone { get; init; }
+
     /// <summary>Por qué se anuló o se cerró sin factura, y cuándo.</summary>
     public string? MotivoCierre { get; init; }
 
@@ -210,6 +223,7 @@ public sealed record AlbaranDto(Guid Id, Guid? PedidoId, int Numero, string Nume
             PuedeCambiarse = !a.PuedeCambiarse().EsFallo,
             PuedeAnularse = !a.PuedeAnularse().EsFallo,
             ConFactura = a.Facturaciones.Count > 0,
+            Repone = a is { DevolucionId: { } devolucion, DevolucionNumero: { } suNumero } ? new DevolucionDeAlbaranDto(devolucion, suNumero, null) : null,
             MotivoCierre = a.MotivoCierre,
             CerradoEn = a.CerradoEn,
             CreadoEn = a.CreadoEn,
@@ -238,7 +252,7 @@ public sealed record AlbaranCompraResumen(Guid Id, string NumeroCompleto, DateOn
 
     /// <summary>Lo que falta por facturar de un albarán, sin IVA. Nada, si está anulado o cerrado sin factura.</summary>
     internal static decimal PendienteEnEuros(AlbaranCompra a) =>
-        a.Estado is EstadoAlbaranCompra.Anulado or EstadoAlbaranCompra.SinFactura or EstadoAlbaranCompra.Facturado ? 0m : a.Moneda.AEuros(Redondeo.Dos(a.Lineas.Sum(l => l.ImporteDe(l.PendienteFacturar)) + ConceptosPendientes(a)));
+        a.Estado is EstadoAlbaranCompra.Anulado or EstadoAlbaranCompra.SinFactura or EstadoAlbaranCompra.Facturado or EstadoAlbaranCompra.Devuelto ? 0m : a.Moneda.AEuros(Redondeo.Dos(a.Lineas.Sum(l => l.ImporteDe(l.PendienteFacturar)) + ConceptosPendientes(a)));
 
     private static decimal ConceptosPendientes(AlbaranCompra a) => a.ConceptosAparte.Where(c => !a.ConceptoFacturado(a.Conceptos[c.Orden - 1].Id)).Sum(c => c.Importe);
 }
@@ -269,6 +283,9 @@ public interface IRepositorioAlbaranes
     Task<IReadOnlyList<AlbaranCompra>> DeLineasAsync(Guid empresaId, IReadOnlyCollection<Guid> lineaIds, IReadOnlyCollection<Guid> conceptoIds, CancellationToken ct = default);
 
     /// <summary>Con seguimiento: los que facturó ese gasto.</summary>
+    /// <summary>Los que tienen mercancía que se puede devolver, sin seguimiento. Primero los últimos.</summary>
+    Task<IReadOnlyList<AlbaranCompra>> PorDevolverAsync(Guid empresaId, FiltroPorDevolver filtro, CancellationToken ct = default);
+
     Task<IReadOnlyList<AlbaranCompra>> ListarPorGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default);
 
     /// <summary>Con seguimiento: esos albaranes, los de esos pedidos y los que tienen algún ajuste de coste de esa factura. Sin los anulados.</summary>

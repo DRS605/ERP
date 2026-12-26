@@ -29,6 +29,9 @@ public sealed record DatosLineaAlbaran(DatosLineaCompra Linea, OrigenDeLinea? Or
     /// <summary>Aún no se sabe el precio: el proveedor lo dirá con su factura.</summary>
     public bool SinValorar { get; init; }
 
+    /// <summary>En una reposición, lo que costó cada unidad de la mercancía a la que sustituye, en euros. Null = no es una reposición, o el que tenía.</summary>
+    public decimal? CosteRepuesto { get; init; }
+
     internal Error? NoValida() => Linea.NoValida("albaran");
 }
 
@@ -58,7 +61,20 @@ public sealed class LineaAlbaran : LineaDeCompra
 
     public decimal CantidadFacturada { get; private set; }
 
-    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada);
+    /// <summary>Lo devuelto al proveedor que no ha de facturar o, si ya lo ha facturado, ha de abonar. Lo que repone no cuenta.</summary>
+    public decimal CantidadDevuelta { get; private set; }
+
+    /// <summary>De lo devuelto, lo que no estaba facturado: ya no se espera en ninguna factura.</summary>
+    public decimal CantidadDescontada => Math.Min(CantidadDevuelta, SinFacturar);
+
+    /// <summary>En una reposición, lo que costó cada unidad de la mercancía a la que sustituye, en euros.</summary>
+    public decimal? CosteRepuesto { get; private set; }
+
+    /// <summary>Lo que aún puede traer una factura: el proveedor puede facturar lo devuelto y abonarlo después.</summary>
+    public decimal SinFacturar => Math.Max(0m, Cantidad - CantidadFacturada);
+
+    /// <summary>Lo que se espera que facture.</summary>
+    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada - CantidadDevuelta);
 
     public decimal Importe => ImporteDe(Cantidad);
 
@@ -80,10 +96,13 @@ public sealed class LineaAlbaran : LineaDeCompra
 
     internal void Desfacturar(decimal cantidad) => CantidadFacturada = Math.Max(0m, Medida(CantidadFacturada - cantidad));
 
+    internal void AnotarDevuelta(decimal cantidad) => CantidadDevuelta = Math.Clamp(Medida(cantidad), 0m, Cantidad);
+
     private void Completar(DatosLineaAlbaran datos)
     {
         (PedidoId, LineaPedidoId) = (datos.Origen?.PedidoId, datos.Origen?.LineaPedidoId);
         (Lotes, Plastico, SinValorar) = ([.. datos.Lotes], datos.Plastico, datos.SinValorar);
+        CosteRepuesto = datos.CosteRepuesto is { } coste ? Precio(coste) : CosteRepuesto;
     }
 }
 

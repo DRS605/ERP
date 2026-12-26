@@ -4,10 +4,10 @@ using AlxorCore.Persistencia;
 
 namespace AlxorCore.Compras.Infraestructura;
 
-/// <summary>Los números que llevan los pedidos y los albaranes de compra.</summary>
+/// <summary>Los números que llevan los pedidos, los albaranes de compra y las devoluciones a proveedor.</summary>
 internal sealed class NumerosDeCompras : INumerosUsados
 {
-    private static readonly TipoDocumento[] Suyos = [TipoDocumento.PedidoCompra, TipoDocumento.AlbaranCompra];
+    private static readonly TipoDocumento[] Suyos = [TipoDocumento.PedidoCompra, TipoDocumento.AlbaranCompra, TipoDocumento.DevolucionCompra];
 
     private readonly ComprasDbContext _contexto;
 
@@ -35,6 +35,8 @@ internal sealed class NumerosDeCompras : INumerosUsados
             .Select(p => new FilaNumerada { Serie = p.Serie, Ejercicio = p.Ejercicio, Numero = p.Numero, Fecha = p.Fecha }),
         TipoDocumento.AlbaranCompra => _contexto.Albaranes.Where(a => a.EmpresaId == empresaId)
             .Select(a => new FilaNumerada { Serie = a.Serie, Ejercicio = a.Ejercicio, Numero = a.Numero, Fecha = a.Fecha }),
+        TipoDocumento.DevolucionCompra => _contexto.Devoluciones.Where(d => d.EmpresaId == empresaId)
+            .Select(d => new FilaNumerada { Serie = d.Serie, Ejercicio = d.Ejercicio, Numero = d.Numero, Fecha = d.Fecha }),
         _ => null,
     };
 }

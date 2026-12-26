@@ -1,0 +1,110 @@
+{
+  "id": "00000000-0000-0000-0000-0000000000a0",
+  "numeroCompleto": "DP2026/00001",
+  "fecha": "2026-03-18",
+  "proveedorId": "00000000-0000-0000-0000-000000000002",
+  "proveedorTexto": "Cooperativa Ejemplo",
+  "estado": "PorAbonar",
+  "compensacion": "Abono",
+  "causa": "Calidad",
+  "divisa": "EUR",
+  "cambio": 1,
+  "total": 430.32,
+  "porCompensar": 430.32,
+  "serie": "DP",
+  "ejercicio": 2026,
+  "fechaSalida": "2026-03-19",
+  "explicacion": "acidez superior a la acordada",
+  "autorizacion": "RMA-0457",
+  "referencia": "INC-2026-031",
+  "almacen": {
+    "id": "00000000-0000-0000-0000-000000000074",
+    "nombre": "Almacén central"
+  },
+  "transportista": {
+    "nombre": "Transportes Ejemplo SL"
+  },
+  "portes": "Debidos",
+  "matricula": "1234 BCD",
+  "bultos": 6,
+  "pesoKg": 112.4,
+  "observaciones": "Recogida en el muelle 3, de 8:00 a 13:00.",
+  "creadoEn": "2026-03-18T09:12:00+00:00",
+  "lineas": [
+    {
+      "id": "00000000-0000-0000-0000-0000000000a1",
+      "orden": 1,
+      "productoId": "00000000-0000-0000-0000-00000000001f",
+      "referenciaProveedor": "AOVE-5L-C4",
+      "descripcion": "Aceite de oliva virgen extra, garrafa de 5 litros",
+      "cantidad": 5,
+      "unidad": "caja",
+      "factorUnidad": 4,
+      "precioUnitario": 96,
+      "descuento": 10,
+      "descuento2": 5,
+      "importe": 410.4,
+      "codigoIva": "IVA4",
+      "sinPrecio": false,
+      "lotes": [
+        {
+          "codigo": "L26-0311",
+          "cantidad": 20
+        }
+      ],
+      "albaranId": "00000000-0000-0000-0000-000000000080",
+      "lineaAlbaranId": "00000000-0000-0000-0000-000000000081",
+      "albaranNumero": "AC2026/00001",
+      "albaranFecha": "2026-03-12",
+      "albaranReferencia": "A-26/0418",
+      "porCompensar": 5
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000000a2",
+      "orden": 2,
+      "productoId": "00000000-0000-0000-0000-000000000020",
+      "referenciaProveedor": "CR-22",
+      "descripcion": "Vino tinto crianza 75 cl",
+      "cantidad": 3,
+      "unidad": "ud",
+      "factorUnidad": 1,
+      "precioUnitario": 6.64,
+      "descuento": 0,
+      "descuento2": 0,
+      "importe": 19.92,
+      "codigoIva": "IVA21",
+      "sinPrecio": false,
+      "lotes": [
+        {
+          "codigo": "CR22-7",
+          "cantidad": 3
+        }
+      ],
+      "albaranId": "00000000-0000-0000-0000-000000000090",
+      "lineaAlbaranId": "00000000-0000-0000-0000-000000000091",
+      "albaranNumero": "AC2026/00003",
+      "albaranFecha": "2026-03-14",
+      "albaranReferencia": "A-26/0431",
+      "causa": "Deteriorada",
+      "porCompensar": 3
+    }
+  ],
+  "albaranes": [
+    {
+      "id": "00000000-0000-0000-0000-000000000080",
+      "numeroCompleto": "AC2026/00001",
+      "estado": "PendienteFacturar",
+      "referencia": "A-26/0418",
+      "fecha": "2026-03-12"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000090",
+      "numeroCompleto": "AC2026/00003",
+      "estado": "Facturado",
+      "referencia": "A-26/0431",
+      "fecha": "2026-03-14"
+    }
+  ],
+  "abonos": [],
+  "reposiciones": []
+}

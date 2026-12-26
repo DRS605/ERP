@@ -136,7 +136,10 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
       ["Centro de coste", centro && textoCentro(centro)],
     ] as [string, ReactNode][]),
     [a.pedidos.length === 1 ? "Pedido" : "Pedidos", a.pedidos.length > 0 && <DocumentosEnlazados documentos={a.pedidos.map((p) => ({ id: p.id, numero: p.numeroCompleto }))} base="/pedidos-compra" />],
+    [a.devoluciones?.length === 1 ? "Devolución al proveedor" : "Devoluciones al proveedor", !!a.devoluciones?.length && <DocumentosEnlazados documentos={a.devoluciones.map((d) => ({ id: d.id, numero: d.numeroCompleto, estado: d.estado ?? undefined }))} base="/devoluciones-compra" />],
+    ["Repone la devolución", a.repone && <Enlace a={`/devoluciones-compra/${a.repone.id}`} className="mono">{a.repone.numeroCompleto}</Enlace>],
   ];
+  const seDevuelve = a.estado !== "Anulado" && a.lineas.some((l) => l.productoId && l.cantidad > (l.cantidadDevuelta ?? 0));
 
   return (
     <ContextoMoneda.Provider value={edita ? moneda : monedaDe(a)}>
@@ -151,6 +154,7 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
             <button type="button" className="btn small terciario" onClick={avisando(() => imprimir("?valorado=false"))}>Imprimir sin precios</button>
             <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
             <OtrosDisenos tipo="AlbaranCompra" onElegir={(diseno) => avisando(() => imprimir(`?diseno=${diseno}`))()} />
+            {ir && puede && seDevuelve && <button type="button" className="btn small secondary" onClick={avisando(async () => { if (cambiado) await guardar(); ir(`/devoluciones-compra/nuevo?albaranes=${a.id}`); })}>Devolver</button>}
             {ir && sesion.tienePermiso("gasto.gestionar") && ["PendienteValorar", "PendienteFacturar", "FacturadoParcial"].includes(a.estado) && <button type="button" className="btn small secondary" onClick={avisando(facturar)}>Facturar</button>}
           </>
         }

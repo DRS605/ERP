@@ -192,9 +192,9 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
             ? []
             : (await movimientos.Where(m => m.Fecha <= fecha && m.AnulaMovimientoId == null && !_ctx.Movimientos.Any(x => x.AnulaMovimientoId == m.Id && x.Fecha <= fecha))
                     .OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn)
-                    .Select(m => new { m.ProductoId, m.Cantidad, CosteUnitario = m.CosteEstimado ? null : m.CosteUnitario }).ToListAsync(ct).ConfigureAwait(false))
+                    .Select(m => new { m.ProductoId, m.Tipo, m.Cantidad, CosteUnitario = m.CosteEstimado ? null : m.CosteUnitario }).ToListAsync(ct).ConfigureAwait(false))
                 .GroupBy(m => m.ProductoId)
-                .ToDictionary(g => g.Key, g => g.Select(m => new PasoValoracion(m.Cantidad, m.CosteUnitario)).ToList());
+                .ToDictionary(g => g.Key, g => g.Select(m => PasoValoracion.De(m.Tipo, m.Cantidad, m.CosteUnitario)).ToList());
 
         var resultado = new Dictionary<Guid, List<PasoValoracion>>();
         foreach (var id in ahora.Keys.Union(hasta.Keys).Union(despues.Keys))

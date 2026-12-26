@@ -48,6 +48,7 @@ public static class ClasesDeMovimiento
             TipoMovimientoInventario.TraspasoEntrada => ClaseMovimiento.TraspasoEntrada,
             TipoMovimientoInventario.TraspasoSalida => ClaseMovimiento.TraspasoSalida,
             TipoMovimientoInventario.Venta or TipoMovimientoInventario.DevolucionVenta => ClaseMovimiento.Venta,
+            TipoMovimientoInventario.DevolucionCompra => ClaseMovimiento.Compra,
             TipoMovimientoInventario.Consumo => ClaseMovimiento.Consumo,
             TipoMovimientoInventario.Ajuste => ClaseMovimiento.Regularizacion,
             _ when origen == OrigenesMovimiento.AlbaranCompra || (origen is null && Pone("Recepción")) => ClaseMovimiento.Compra,

@@ -74,9 +74,10 @@ public sealed class PrepararLineasDeFactura
     private readonly OrigenesDeFacturaCompra _origenes;
     private readonly ConceptosParaFactura _conceptos;
     private readonly CabecerasDePedido _cabeceras;
+    private readonly IAvisosPeticion _avisos;
 
-    public PrepararLineasDeFactura(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, OrigenesDeFacturaCompra origenes, ConceptosParaFactura conceptos, CabecerasDePedido cabeceras) =>
-        (_albaranes, _pedidos, _origenes, _conceptos, _cabeceras) = (albaranes, pedidos, origenes, conceptos, cabeceras);
+    public PrepararLineasDeFactura(IRepositorioAlbaranes albaranes, IRepositorioPedidos pedidos, OrigenesDeFacturaCompra origenes, ConceptosParaFactura conceptos, CabecerasDePedido cabeceras, IAvisosPeticion avisos) =>
+        (_albaranes, _pedidos, _origenes, _conceptos, _cabeceras, _avisos) = (albaranes, pedidos, origenes, conceptos, cabeceras, avisos);
 
     public async Task<Resultado<LineasParaFactura>> EjecutarAsync(Guid empresaId, PedirLineasDeFactura d, CancellationToken ct = default)
     {
@@ -138,6 +139,14 @@ public sealed class PrepararLineasDeFactura
             if (await _albaranes.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is not { } albaran)
             {
                 return No(ObtenerAlbaranCompra.NoExiste());
+            }
+
+            // Lo ya devuelto solo se factura si lo factura el proveedor, y entonces entero: lo abona después.
+            if (albaran.Estado == EstadoAlbaranCompra.Devuelto)
+            {
+                lineas.AddRange(albaran.Lineas.Where(l => l.SinFacturar > 0m).Select(l => De(l, l.SinFacturar)));
+                _avisos.Avisar($"La mercancía del albarán {albaran.NumeroCompleto} se ha devuelto al proveedor: al facturarla, la devolución queda pendiente de abonar.");
+                continue;
             }
 
             var pendientes = albaran.Lineas.Where(l => l.PendienteFacturar > 0m).ToList();

@@ -10,6 +10,7 @@ internal static class DisenosEstandar
     {
         [TipoImpreso.Presupuesto] = Presupuesto(), [TipoImpreso.PedidoVenta] = Pedido(), [TipoImpreso.AlbaranVenta] = Albaran(), [TipoImpreso.Factura] = Factura(),
         [TipoImpreso.DevolucionVenta] = Devolucion(), [TipoImpreso.PedidoCompra] = PedidoCompra(), [TipoImpreso.AlbaranCompra] = AlbaranCompra(),
+        [TipoImpreso.DevolucionCompra] = DevolucionCompra(),
     });
 
     public static Diseno De(TipoImpreso tipo) => PorTipo.Value[tipo];
@@ -117,6 +118,39 @@ internal static class DisenosEstandar
             {
                 Junta = true, Hueco = 26, Antes = 10,
                 Columnas = [ColumnaFranja.Con(Aclaracion("aclaracion", "Documento interno de recepción de mercancía.")) with { Abajo = true }, ColumnaFranja.Con(Firma("Recibido por (nombre y firma)"))],
+            });
+    }
+
+    private static Diseno DevolucionCompra()
+    {
+        ColumnaDiseno Cifra(string titulo, string valor, decimal ancho, string? si = "Valorado") => new(titulo, valor) { Ancho = ancho, Alineacion = Alineacion.Derecha, Condicion = si };
+        return Con(Cabecera(),
+            Franja.De(new Elemento { Id = "cliente", Tipo = TipoElemento.Cliente }),
+            Franja.De(Datos(
+                ("Motivo", "{Motivo}"), ("Motivo de la anulación", "{SI(VACIO(Sello); \"\"; MotivoCierre)}"), ("Albarán", "{SI(NO(VariosAlbaranes); Albaranes)}"), ("Albaranes", "{SI(VariosAlbaranes; Albaranes)}"),
+                ("Autorización", "{Autorizacion}"), ("Su referencia", "{Referencia}"), ("Compensación", "{Compensacion}"), ("Fecha de salida", "{FechaSalida}"), ("Almacén de salida", "{Almacen}"), ("Transportista", "{Transportista}"),
+                ("Portes", "{Portes}"), ("Matrícula", "{Matricula}"), ("Bultos", "{Bultos}"), ("Peso", "{Peso} kg"), ("Moneda", "{Moneda}"))) with { Junta = true },
+            Franja.De(new Elemento
+            {
+                Id = "lineas", Tipo = TipoElemento.Tabla, Grupo = "{Linea.Documento}", ReunirGrupos = true,
+                Columnas =
+                [
+                    new("Referencia", "{Linea.Referencia}") { Ancho = 84, Condicion = "HayReferencias" }, Descripcion, Cifra("Cantidad", "{UNIR(\" \"; Linea.Cantidad; Linea.Unidad)}", 62, null),
+                    Cifra("Precio", "{Linea.Precio}{Linea.PrecioPendiente}", 58), Cifra("Dto.", "{UNIR(\" + \"; Linea.Descuento; Linea.Descuento2)}", 54, "HayDescuentos"), Cifra("Base", "{Linea.Base}", 64),
+                ],
+            }),
+            new Franja { Junta = true, Hueco = 26, Condicion = "Valorado", Columnas = [new ColumnaFranja { Ancho = 1.1m }, ColumnaFranja.Con(new Elemento { Id = "totales", Tipo = TipoElemento.Totales })] },
+            Observaciones(),
+            new Franja
+            {
+                Junta = true, Hueco = 26, Antes = 10,
+                Columnas =
+                [
+                    ColumnaFranja.Con(
+                        Aclaracion("aclaracion", "Rogamos nos remitan la factura rectificativa correspondiente, con el número de esta devolución.") with { Condicion = "Y(VACIO(Sello); NO(SeRepone))" },
+                        Aclaracion("reposicion", "Rogamos la reposición de la mercancía devuelta, con el número de esta devolución en su albarán.") with { Condicion = "Y(VACIO(Sello); SeRepone)" }) with { Abajo = true },
+                    ColumnaFranja.Con(Firma("Recibí conforme (nombre, DNI y firma)")),
+                ],
             });
     }
 

@@ -23,6 +23,7 @@ const LISTAS: Record<TipoImpreso, { ruta: string; en: string }> = {
   DevolucionVenta: { ruta: "/devoluciones-venta", en: "devoluciones" },
   PedidoCompra: { ruta: "/compras/pedidos/lista", en: "pedidos" },
   AlbaranCompra: { ruta: "/compras/albaranes", en: "albaranes" },
+  DevolucionCompra: { ruta: "/compras/devoluciones", en: "devoluciones" },
 };
 
 /** Con qué documento de la empresa se ve el diseño: los últimos, o los que coincidan con lo que se busca. */

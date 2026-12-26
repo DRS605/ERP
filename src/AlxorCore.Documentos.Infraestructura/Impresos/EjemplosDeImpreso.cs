@@ -42,6 +42,7 @@ internal static class EjemplosDeImpreso
                 OtrasEntregas = p.Lineas.Where(l => l.AlmacenId is not null).ToDictionary(l => l.AlmacenId!.Value, l => new EntregaImpresa(l.AlmacenNombre, "Calle del Puerto 8\n46024 Valencia")),
             }, emisor)),
             TipoImpreso.AlbaranCompra => Con<AlbaranDto>(a => DocumentoParaVer.De(new AlbaranCompraImpreso(a with { Lineas = Repetir(a.Lineas, veces) }, Proveedor), emisor)),
+            TipoImpreso.DevolucionCompra => Con<DevolucionCompraDto>(d => DocumentoParaVer.De(new DevolucionCompraImpresa(d with { Lineas = Repetir(d.Lineas, veces) }, Proveedor), emisor)),
             TipoImpreso.DevolucionVenta => Con<DevolucionVentaDto>(d => DocumentoParaVer.De(new DevolucionImpresa(d with { Lineas = Repetir(d.Lineas, veces) }, Cliente), emisor)),
             _ => Con<FacturaDto>(f => DocumentoParaVer.De(f with { Lineas = Repetir(f.Lineas, veces) }, emisor)),
         };

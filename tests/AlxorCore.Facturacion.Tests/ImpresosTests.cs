@@ -66,7 +66,7 @@ public sealed class ImpresosTests
 
         // Lo que no sale en el ejemplo es lo que no tiene: nada que avisar, ni moneda, ni segunda página.
         var sinSitio = motor.Estandar(tipo).Elementos.Select(e => e.Id).Except(pagina.Zonas.Select(z => z.ElementoId));
-        sinSitio.Should().BeSubsetOf(["avisos", "contravalor", "menciones", "sustituido", "borrador", "continua", "empresa", "raya", "pie", "observaciones"]);
+        sinSitio.Should().BeSubsetOf(["avisos", "contravalor", "menciones", "sustituido", "borrador", "reposicion", "continua", "empresa", "raya", "pie", "observaciones"]);
     }
 
     [Theory]
@@ -315,6 +315,29 @@ public sealed class ImpresosTests
         almacen.Titulo.Anulado.Should().Be("Anulado");
         (almacen.Total, almacen.Sumas.Count, almacen.Cuadro.Count).Should().Be((null, 0, 0));
         Lineas(almacen, "{Linea.Precio}{Linea.Base}{Linea.Descuento}{Linea.CosteEntrada}").Should().OnlyContain(x => x.Length == 0).And.HaveCount(3, "sin valorar tampoco salen los conceptos adicionales");
+    }
+
+    [Fact]
+    public void Una_devolucion_a_proveedor_dice_de_que_albaran_suyo_es_cada_linea_con_su_lote_y_su_motivo()
+    {
+        var motor = Motor;
+        var ejemplo = motor.Ejemplo(TipoImpreso.DevolucionCompra, EjemplosDeImpreso.Empresa);
+        var impresa = (DevolucionCompraImpresa)ejemplo.Documento;
+        List<string> Lineas(DocumentoVisto v, string texto) => v.FilasDe("Linea").Select(f => new LectorDeDiseno(v, Propios, new Dictionary<string, IReadOnlyDictionary<string, string>>(), new DateOnly(2026, 3, 19)).Escribir(texto, f, "Linea")).ToList();
+        string Escribir(DocumentoVisto v, string texto) => new LectorDeDiseno(v, Propios, new Dictionary<string, IReadOnlyDictionary<string, string>>(), new DateOnly(2026, 3, 19)).Escribir(texto);
+
+        var visto = MotorImpresos.Ver(ejemplo, Con(motor.Estandar(TipoImpreso.DevolucionCompra)));
+        (visto.EtiquetaCliente, visto.Titulo.Numero, visto.Titulo.Anulado, visto.Total, visto.EtiquetaTotal).Should().Be(("Proveedor", "DP2026/00001", null, 430.32m, "Total sin IVA"));
+        Escribir(visto, "{Motivo} · {Albaranes} · {Autorizacion} · {Compensacion} · {Proveedor.Codigo}").Should().Be("Calidad no conforme: acidez superior a la acordada · A-26/0418, A-26/0431 · RMA-0457 · Abono · 400012");
+        Lineas(visto, "{Linea.Documento}").Should().Equal("Albarán A-26/0418 del 12/03/2026", "Albarán A-26/0431 del 14/03/2026");
+        Lineas(visto, "{Linea.Detalle}").Should().Equal("Lote L26-0311: 20", "Lote CR22-7: 3\nMotivo: Mercancía deteriorada en el transporte");
+        Lineas(visto, "{Linea.Base}").Should().Equal("410,40", "19,92");
+
+        // Sin importes, aunque el diseño los pida.
+        var sinImportes = MotorImpresos.Ver(DocumentoParaVer.De(impresa with { Valorada = false, Devolucion = impresa.Devolucion with { Estado = EstadoDevolucionCompra.Preparada } }, ejemplo.Emisor), null);
+        (sinImportes.Total, sinImportes.Titulo.Notas.Single()).Should().Be((null, "Pendiente de salida"));
+        Lineas(sinImportes, "{Linea.Precio}{Linea.Base}{Linea.Descuento}{Linea.PrecioNeto}").Should().OnlyContain(x => x.Length == 0);
+        Escribir(sinImportes, "{Total}{Moneda}").Should().BeEmpty();
     }
 
     [Theory]

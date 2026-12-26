@@ -859,6 +859,24 @@ $abonoDescarga = Call POST "/compras/facturas" @{ numeroFacturaProveedor = "TBA-
     rectifica = @{ metodo = "Diferencias"; causa = "DescuentoPosterior"; explicacion = "Espera en el muelle"; facturas = @(, @{ facturaId = $descargaCompra.id }) }
     lineas = @(, @{ rectificaLineaId = $descargaCompra.lineas[0].id; cantidad = 1; precioUnitario = -12 }) }
 Paso "rectificativas de compra $($abonoPapel.numeroCompleto), descontada de la factura del papel, y $($abonoDescarga.numeroCompleto), con $(-$abonoDescarga.total) EUR a favor de la empresa"
+# Devoluciones a proveedores: unas cajas de papel mojadas, ya abonadas; otras de otro albaran, pendientes de abono; unos zumos que aun no se habian facturado, y dos libros de los que el
+# proveedor ha repuesto uno.
+function Devolver($albaran, $linea, $cantidad, $dias, $causa, $mas = @{}) {
+    $suya = $albaran.lineas[$linea]
+    $devuelta = @{ lineaAlbaranId = $suya.id; cantidad = $cantidad }
+    if (@($suya.lotes).Count -gt 0) { $devuelta.lotes = @(, @{ codigo = $suya.lotes[0].codigo; cantidad = $cantidad }) }
+    Call POST "/compras/devoluciones" (@{ fecha = $hoyCompras.AddDays(-$dias).ToString("yyyy-MM-dd"); causa = $causa; enviar = $true; lineas = @(, $devuelta) } + $mas)
+}
+$mojadas = Devolver $entregasCompra[0] 0 3 6 "Deteriorada" @{ autorizacion = "RMA-2198"; explicacion = "Embalaje abierto y papel humedo" }
+$porAbonar = (Call GET "/compras/devoluciones/$($mojadas.id)/abono").lineas[0]
+$abonoMojadas = Call POST "/compras/facturas" @{ numeroFacturaProveedor = "R-37/26"; fechaFactura = $hoyCompras.AddDays(-4).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-3).ToString("yyyy-MM-dd")
+    concepto = "Abono del papel devuelto"; rectifica = @{ metodo = "Diferencias"; causa = "DevolucionMercancia"; facturas = @(, @{ facturaId = $porAbonar.facturaId }) }
+    lineas = @(, @{ rectificaLineaId = $porAbonar.lineaFacturaId; lineaDevolucionId = $porAbonar.lineaDevolucionId; cantidad = -$porAbonar.cantidad }) }
+$atascan = Devolver $entregasCompra[1] 0 2 2 "Calidad" @{ autorizacion = "RMA-2231"; explicacion = "Se atasca en la impresora" }
+$zumosDevueltos = Devolver $juntos 0 12 0 "Caducada"
+$librosMal = Devolver $juntos 1 2 0 "Defectuosa" @{ compensacion = "Reposicion"; autorizacion = "DEV-118"; explicacion = "Encuadernacion suelta" }
+$repuesto = Call POST "/compras/devoluciones/$($librosMal.id)/reposicion" @{ referencia = "ALB-21702"; lineas = @(, @{ lineaId = $librosMal.lineas[0].id; cantidad = 1 }) }
+Paso "devoluciones a proveedores $($mojadas.numeroCompleto), abonada con $($abonoMojadas.numeroCompleto), $($atascan.numeroCompleto), pendiente de abono, $($zumosDevueltos.numeroCompleto), sin facturar, y $($librosMal.numeroCompleto), repuesta en parte con $($repuesto.numeroCompleto)"
 # La puesta en marcha que facturan los americanos en dolares: se paga en ellos y sale algo menos de lo que valia al registrarla.
 $puestaEnMarcha = Call POST "/compras/facturas" @{ proveedorId = $boston; numeroFacturaProveedor = "BP-10442"; fechaFactura = $hoyCompras.AddDays(-15).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-14).ToString("yyyy-MM-dd")
     concepto = "Puesta en marcha a distancia"; lineas = @(@{ descripcion = "Asistencia para la puesta en marcha de la precintadora"; cantidad = 4; precioUnitario = 95; codigoIva = "ISP"; cuenta = "623" }) }
@@ -896,6 +914,10 @@ $presentada = Call POST "/impuesto-plastico/presentadas" @{ actividad = "Adquire
     justificante = "5921234567890" }
 $null = Call POST "/impuesto-plastico/presentadas/$($presentada.id)/pago" @{ fecha = (NoDespues ($inicio.AddDays(18))) }
 ComprarFilm 25 (NoAntes ($dia.AddDays(-12))) "BL-7902"
+$sobraFilm = Call GET "/compras/devoluciones/por-devolver?proveedorId=$frances" | ForEach-Object { $_ } | Where-Object { $_.referencia -eq "BL-7902" } | Select-Object -First 1
+$devolucionFilm = Call POST "/compras/devoluciones" @{ causa = "Exceso"; autorizacion = "RET-0457"; transportistaId = $ebx; portes = "Debidos"; bultos = 1; pesoKg = 13; observaciones = "Recogida en el muelle 2, de 8:00 a 14:00."
+    lineas = @(, @{ lineaAlbaranId = $sobraFilm.lineas[0].lineaAlbaranId; cantidad = 5 }) }
+Paso "devolucion $($devolucionFilm.numeroCompleto) a Francia, pendiente de que la recoja el transportista"
 $otra = VenderFuera $bandeja 3000 (NoAntes ($dia.AddDays(-3)))
 # Un descuento por lo que suman las dos, de trimestres distintos: una sola rectificativa con lo que cambia, y el 349 corrige el trimestre que ya se declaro.
 $rapel = Call POST "/facturas/rectificar" @{ facturaIds = @($una.id, $otra.id); metodo = "Diferencias"; causa = "DescuentoPosterior"; motivo = "Rapel del semestre"

@@ -241,7 +241,7 @@ internal sealed class LibroAlmacen(InventarioDbContext ctx, AlxorCore.Catalogo.A
 
     /// <summary>Lo que va de un almacén a otro vale lo que valga entonces, y no cambia lo que tiene la empresa.</summary>
     private static MovimientoValorado Anotar(LibroValoracion libro, Apunte a) =>
-        a.EsTraspaso ? new MovimientoValorado(libro.Ahora.CosteUnitario, a.Cantidad * libro.Ahora.CosteUnitario) : libro.Anotar(new PasoValoracion(a.Cantidad, a.Coste));
+        a.EsTraspaso ? new MovimientoValorado(libro.Ahora.CosteUnitario, a.Cantidad * libro.Ahora.CosteUnitario) : libro.Anotar(PasoValoracion.De(a.Tipo, a.Cantidad, a.Coste));
 
     /// <summary>Los movimientos hasta la fecha, por orden, sin lo que ese día ya estaba anulado.</summary>
     private async Task<List<Apunte>> ApuntesAsync(Guid empresaId, Guid? productoId, DateOnly hasta, CancellationToken ct) =>

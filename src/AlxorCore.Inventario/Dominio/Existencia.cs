@@ -25,6 +25,9 @@ public enum TipoMovimientoInventario
 
     /// <summary>Vuelta al almacén de lo vendido (anulación de la factura o rectificativa a la baja).</summary>
     DevolucionVenta = 8,
+
+    /// <summary>Lo que se devuelve a un proveedor. En positivo, lo que vuelve al anular la devolución.</summary>
+    DevolucionCompra = 9,
 }
 
 /// <summary>

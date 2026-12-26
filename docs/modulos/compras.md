@@ -174,7 +174,9 @@ sale con las condiciones del proveedor, como la de un pedido.
   se toma el dato en el que coinciden todos; si difieren la forma de pago o el centro, se avisa. La `FechaSalida` de lo comprado en otro país de la UE decide en qué
   periodo tributa su [envase de plástico](modelo-592.md).
 - **Estados.** `PendienteValorar` (hay líneas sin precio) → `PendienteFacturar` → `FacturadoParcial` → `Facturado`; o bien `SinFactura` (cerrado con un motivo; se puede
-  reabrir) y `Anulado`.
+  reabrir), `Devuelto` (devuelto por completo sin facturar) y `Anulado`.
+- **Devoluciones.** La mercancía se devuelve al proveedor con su [propio documento](devoluciones-compra.md). El albarán muestra lo devuelto de cada línea; con devoluciones no se anula ni cambia
+  su mercancía.
 - **Almacén.** Cada artículo entra en el almacén de su línea o en el del albarán, con su lote, al coste de la compra: precio con sus descuentos, conceptos en el precio y
   parte de los que van al coste, en euros. Sin precio, entra a un coste estimado, que se corrige al valorarlo o al facturarlo. Las facturas
   [lo corrigen](#coste-de-entrada-y-facturas-c4d).

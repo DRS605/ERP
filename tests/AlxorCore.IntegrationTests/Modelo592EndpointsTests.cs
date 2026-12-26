@@ -205,6 +205,37 @@ public sealed class Modelo592EndpointsTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
+    public async Task Lo_devuelto_a_un_proveedor_de_la_UE_cuenta_como_enviado_fuera()
+    {
+        var (c, hoy) = await EmpresaAsync();
+        var film = await ArticuloAsync(c, "Film alimentario 500 m", 0.5m);
+        var frances = await RecibirAsync(c, film, 200m, "2030-01-08");
+        var espanol = await RecibirAsync(c, film, 50m, "2030-01-08", "ES");
+        await FacturaProveedorAsync(c, frances, "2030-01-18");
+        await FacturaProveedorAsync(c, espanol, "2030-01-18");
+        hoy.Es(5, 3);
+        var devuelta = await DevolverAsync(c, frances, 40m);
+        await DevolverAsync(c, espanol, 10m);
+
+        // 100 kg, 20 de ellos devueltos en plazo: exentos.
+        hoy.Es(10, 4);
+        var primero = await PeriodoAsync(c, "Adquirente", "1T");
+        Casillas(primero).Should().Be((80m, 80m, 36m, 0m, 0m, 36m));
+        Lista(primero, "libro").Select(a => (Texto(a, "regimen"), Numero(a, "kg"))).Should().Equal(("Sujeto", 80m), ("ReenviadoFuera", 20m));
+
+        // Si se anula la devolución, tributa todo.
+        await CrearAsync(c, $"/compras/devoluciones/{devuelta}/anular", new { Motivo = "No salió" });
+        Casillas(await PeriodoAsync(c, "Adquirente", "1T")).Kg.Should().Be(100m);
+    }
+
+    /// <summary>Devuelve al proveedor una parte de lo recibido con ese pedido.</summary>
+    private static async Task<Guid> DevolverAsync(HttpClient c, Guid pedido, decimal cantidad)
+    {
+        var albaran = await LeerAsync(c, $"/compras/albaranes/{Id((await LeerAsync(c, $"/compras/pedidos/{pedido}/albaranes"))[0])}");
+        return Id(await CrearAsync(c, "/compras/devoluciones", new { Enviar = true, Lineas = new[] { new { LineaAlbaranId = Id(Lista(albaran, "lineas")[0]), Cantidad = cantidad } } }));
+    }
+
+    [Fact]
     public async Task Quien_fabrica_lleva_su_contabilidad_y_declara_lo_que_entrega()
     {
         var (c, hoy) = await EmpresaAsync();

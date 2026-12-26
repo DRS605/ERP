@@ -117,6 +117,9 @@ public enum TipoDocumento
 
     /// <summary>Factura rectificativa expedida por la empresa en nombre de su proveedor, con serie propia (RD 1619/2012, art. 6.1.a).</summary>
     AutofacturaRectificativa = 15,
+
+    /// <summary>Devolución de mercancía a un proveedor.</summary>
+    DevolucionCompra = 16,
 }
 
 /// <summary>De quién es la serie: general de la empresa, o de los documentos de alguien. Gana la de quien está más cerca del documento: cliente o proveedor, centro y empresa.</summary>

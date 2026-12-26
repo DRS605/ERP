@@ -133,6 +133,7 @@ internal sealed class MotorImpresos(ImpresorDeDocumentos impresor, IReloj reloj)
             DevolucionImpresa devolucion => VistasDeDocumentos.De(devolucion with { Ajuste = ajuste }, d.Emisor),
             PedidoCompraImpreso compra => VistasDeDocumentos.De(compra with { Ajuste = ajuste }, d.Emisor),
             AlbaranCompraImpreso recibido => VistasDeDocumentos.De(recibido with { Ajuste = ajuste }, d.Emisor),
+            DevolucionCompraImpresa devuelta => VistasDeDocumentos.De(devuelta with { Ajuste = ajuste }, d.Emisor),
             _ => throw new ArgumentOutOfRangeException(nameof(d), d.Tipo, null),
         };
     }

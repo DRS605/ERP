@@ -77,7 +77,10 @@ internal static partial class VistasDeDocumentos
         // Sin valorar no lleva ningún importe, los pida el diseño o no.
         var (totales, conceptos) = (Totales(valorado ? a.Totales : null), Conceptos(valorado ? a.Conceptos : []));
         var impuesto = t[Impuesto.NombreDe((a.Totales?.Desglose.Select(d => (string?)d.CodigoIva) ?? []).Concat(a.Lineas.Select(l => l.CodigoIva)))];
-        var titulo = new TituloImpreso(t["Albarán de compra"], a.NumeroCompleto, t.Dia(a.Fecha)) { Anulado = a.Estado == EstadoAlbaranCompra.Anulado ? t["Anulado"] : null };
+        var titulo = new TituloImpreso(t["Albarán de compra"], a.NumeroCompleto, t.Dia(a.Fecha)) 
+        {
+            Anulado = a.Estado == EstadoAlbaranCompra.Anulado ? t["Anulado"] : null, Notas = a.Estado == EstadoAlbaranCompra.Devuelto ? [t["Devuelto al proveedor"]] : [],
+        };
         var (porcentajes, ficha, numeros) = (Porcentajes(totales), apoyo.Proveedor, a.Pedidos.ToDictionary(p => p.Id, p => p.NumeroCompleto));
         var valores = DeTodos(t, emisor, titulo, a.Fecha);
         Importes(valores, t, totales, valorado ? a.NetoLineas : null, conceptos, a.Divisa, a.Cambio, impuesto, valorado && a.Lineas.Any(l => l.Descuento != 0m || l.Descuento2 != 0m));
@@ -107,17 +110,71 @@ internal static partial class VistasDeDocumentos
                 Precio = conPrecio ? l.PrecioUnitario : null, Descuento = valorado ? l.Descuento : 0m, CodigoIva = l.CodigoIva, Base = conPrecio ? l.Importe : null,
                 PorcentajeIva = conPrecio && l.CodigoIva is { } codigo && porcentajes.TryGetValue(codigo, out var iva) ? iva : null, Origen = pedido is null || numeros.Count < 2 ? null : t.Con("Pedido {0}", pedido),
                 Detalles = l.Lotes.Where(x => !string.IsNullOrWhiteSpace(x.Codigo)).Select(x => x.Caducidad is { } dia ? t.Con("Lote {0}: {1}. Caducidad: {2}", x.Codigo, t.Cantidad(x.Cantidad), t.Dia(dia)) : t.Con("Lote {0}: {1}", x.Codigo, t.Cantidad(x.Cantidad)))
-                    .Concat(l.AlmacenNombre is { } otro && l.AlmacenId != a.AlmacenId ? [t.Con("Almacén: {0}", otro)] : []).ToList(),
+                    .Concat(l.AlmacenNombre is { } otro && l.AlmacenId != a.AlmacenId ? [t.Con("Almacén: {0}", otro)] : [])
+                    .Concat(l.CantidadDevuelta > 0m ? [t.Con("Cantidad devuelta: {0}", t.Cantidad(l.CantidadDevuelta))] : []).ToList(),
                 Otros =
                 [
                     ("Linea.Descuento2", valorado && l.Descuento2 != 0m ? l.Descuento2 : null), ("Linea.PrecioNeto", conPrecio ? l.PrecioUnitario * (1m - (l.Descuento / 100m)) * (1m - (l.Descuento2 / 100m)) : null),
                     ("Linea.PrecioPendiente", valorado && l.SinPrecio ? t["Por fijar"] : null), ("Linea.CosteEntrada", conPrecio ? (l.CosteEntrada * a.Cambio) ?? l.CosteUnitario : null), ("Linea.Referencia", l.ReferenciaProveedor), ("Linea.Unidad", l.Unidad),
-                    ("Linea.Contenido", l.FactorUnidad != 1m ? l.FactorUnidad : null), ("Linea.Almacen", l.AlmacenNombre ?? a.AlmacenNombre), ("Linea.Pedido", pedido),
+                    ("Linea.Contenido", l.FactorUnidad != 1m ? l.FactorUnidad : null), ("Linea.Almacen", l.AlmacenNombre ?? a.AlmacenNombre), ("Linea.Pedido", pedido), ("Linea.CantidadDevuelta", l.CantidadDevuelta != 0m ? l.CantidadDevuelta : null),
                     ("Linea.Lotes", string.Join(", ", l.Lotes.Select(x => x.Codigo).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct())), ("Linea.Caducidad", l.Lotes.Min(x => x.Caducidad)),
                 ],
             }, l.Id, conceptos, porcentajes);
         }));
         visto.Poner(CamposDeImpreso.Impuesto, FilasDeImpuestos(t, visto.Cuadro));
+        return visto;
+    }
+
+    /// <summary>La mercancía que se devuelve a un proveedor.</summary>
+    public static DocumentoVisto De(DevolucionCompraImpresa impresa, EmpresaDto emisor)
+    {
+        var d = impresa.Devolucion;
+        var (t, apoyo, valorada, repone) = (TextosImpreso.De(impresa.Idioma), Apoyo(impresa.Ajuste), impresa.Valorada, d.Compensacion == CompensacionDevolucion.Reposicion);
+        var preparada = d.Estado == EstadoDevolucionCompra.Preparada;
+        var titulo = new TituloImpreso(t["Devolución a proveedor"], d.NumeroCompleto, t.Dia(d.Fecha))
+        {
+            Anulado = d.Estado == EstadoDevolucionCompra.Anulada ? t["Anulada"] : null, Notas = preparada ? [t["Pendiente de salida"]] : [],
+        };
+        string Motivo(CausaDevolucionCompra causa) => t[GenerarPdfDevolucionCompra.NombreDe(causa)];
+
+        // El proveedor conoce sus albaranes por el número que les dio él.
+        static string Suyo(string numero, string? referencia) => string.IsNullOrWhiteSpace(referencia) ? numero : referencia;
+        var (ficha, albaranes) = (apoyo.Proveedor, d.Lineas.Where(l => l.AlbaranId is not null).Select(l => Suyo(l.AlbaranNumero ?? string.Empty, l.AlbaranReferencia)).Distinct().ToList());
+        var valores = DeTodos(t, emisor, titulo, d.Fecha);
+        DelProveedor(valores, t, impresa.Proveedor, ficha);
+        Poner(valores,
+            ("Motivo", d.Explicacion is { Length: > 0 } explicacion ? $"{Motivo(d.Causa)}: {explicacion}" : Motivo(d.Causa)), ("MotivoCierre", d.MotivoCierre), ("Referencia", d.Referencia), ("Autorizacion", d.Autorizacion),
+            ("Observaciones", d.Observaciones), ("Albaranes", string.Join(", ", albaranes)), ("VariosAlbaranes", albaranes.Count > 1), ("Abonos", string.Join(", ", d.Abonos.Select(a => Suyo(a.NumeroCompleto, a.Referencia)))),
+            ("Compensacion", t[repone ? "Reposición" : "Abono"]), ("SeRepone", repone), ("Valorado", valorada), ("PorSalir", preparada), ("FechaSalida", d.FechaSalida),
+            ("Almacen", d.Almacen.Nombre), ("Transportista", d.Transportista.Nombre), ("Portes", PlantillaImpreso.EscribirPortes(t, (PortesFactura)(int)d.Portes)), ("Matricula", d.Matricula), ("Bultos", (decimal?)d.Bultos),
+            ("Peso", d.PesoKg), ("HayReferencias", d.Lineas.Any(l => !string.IsNullOrWhiteSpace(l.ReferenciaProveedor))), ("HayDescuentos", valorada && d.Lineas.Any(l => l.Descuento != 0m || l.Descuento2 != 0m)),
+            ("Total", valorada ? d.Total : null), ("Divisa", d.Divisa), ("Moneda", valorada ? t.Moneda(d.Divisa) : null), ("Cambio", d.Cambio));
+        DelTercero(valores, apoyo, "proveedor", ficha?.Id);
+
+        var visto = new DocumentoVisto(TipoImpreso.DevolucionCompra, t, emisor, titulo, impresa.Proveedor, valores)
+        {
+            EtiquetaCliente = t["Proveedor"], Divisa = d.Divisa, Total = valorada ? d.Total : null, EtiquetaTotal = t["Total sin IVA"],
+        };
+        var varios = d.Lineas.Select(l => l.AlbaranId).Distinct().Skip(1).Any();
+        visto.Poner(CamposDeImpreso.Linea, d.Lineas.Select(l =>
+        {
+            var conPrecio = valorada && !l.SinPrecio;
+            var albaran = l.AlbaranNumero is { } numero ? Suyo(numero, l.AlbaranReferencia) : null;
+            return De(t, apoyo, new LineaVista(l.Descripcion, l.Cantidad, l.ProductoId)
+            {
+                Precio = conPrecio ? l.PrecioUnitario : null, Descuento = valorada ? l.Descuento : 0m, CodigoIva = l.CodigoIva, Base = conPrecio ? l.Importe : null,
+                Origen = !varios || albaran is null ? null : t.Con("Albarán {0} del {1}", albaran, l.AlbaranFecha is { } dia ? t.Dia(dia) : string.Empty),
+                Detalles = l.Lotes.Select(x => t.Con("Lote {0}: {1}", x.Codigo, t.Cantidad(x.Cantidad)))
+                    .Concat(l.Causa is { } causa && causa != d.Causa ? [t.Con("Motivo: {0}", Motivo(causa))] : []).ToList(),
+                Otros =
+                [
+                    ("Linea.Descuento2", valorada && l.Descuento2 != 0m ? l.Descuento2 : null), ("Linea.PrecioNeto", conPrecio ? l.PrecioUnitario * (1m - (l.Descuento / 100m)) * (1m - (l.Descuento2 / 100m)) : null),
+                    ("Linea.PrecioPendiente", valorada && l.SinPrecio ? t["Por fijar"] : null), ("Linea.Referencia", l.ReferenciaProveedor), ("Linea.Unidad", l.Unidad), ("Linea.Contenido", l.FactorUnidad != 1m ? l.FactorUnidad : null),
+                    ("Linea.Almacen", l.AlmacenNombre ?? d.Almacen.Nombre), ("Linea.Lotes", string.Join(", ", l.Lotes.Select(x => x.Codigo).Distinct())), ("Linea.Albaran", l.AlbaranNumero),
+                    ("Linea.AlbaranProveedor", l.AlbaranReferencia), ("Linea.FechaAlbaran", l.AlbaranFecha), ("Linea.Motivo", Motivo(l.Causa ?? d.Causa)),
+                ],
+            }, false);
+        }));
         return visto;
     }
 

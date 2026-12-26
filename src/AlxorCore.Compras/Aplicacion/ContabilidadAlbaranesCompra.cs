@@ -70,7 +70,7 @@ public sealed class ContabilidadAlbaranesCompra
     // Cada línea se redondea como lo hará la factura, para que esta regularice el mismo importe. Lo que la factura ya llevaba antes de llegar no se vuelve a reconocer.
     private static List<LineaContabilizable> Lineas(AlbaranCompra a) =>
         a.Estado == EstadoAlbaranCompra.Anulado ? []
-            : a.Lineas.Select(l => new LineaContabilizable(l.ProductoId, a.Moneda.AEuros(l.ImporteDe((a.Estado == EstadoAlbaranCompra.SinFactura ? l.CantidadFacturada : l.Cantidad) - a.Anticipado(l)))))
+            : a.Lineas.Select(l => new LineaContabilizable(l.ProductoId, a.Moneda.AEuros(l.ImporteDe(l.Cantidad - a.NoSeEspera(l) - a.Anticipado(l)))))
                 .Where(l => l.Base > 0m).ToList();
 
     private static string CodigoIva(AlbaranCompra a) => a.Lineas.Select(l => l.CodigoIva).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is [{ } unico] ? unico : Impuesto.IvaGeneral.Codigo;

@@ -17,6 +17,10 @@ public sealed record EntradaDeLoteDto(DateOnly Fecha, decimal Cantidad, string? 
     public Guid? AlbaranId { get; init; }
 }
 
+/// <summary>Lo que se ha devuelto del lote a un proveedor.</summary>
+/// <param name="Autorizacion">El número con el que el proveedor la autorizó.</param>
+public sealed record DevueltoDeLoteDto(DateOnly Fecha, decimal Cantidad, Guid? DevolucionId, string? Documento, Guid? ProveedorId, string? Proveedor, string? Autorizacion);
+
 /// <summary>Una venta del lote, o de algo que lo lleva.</summary>
 /// <param name="Cantidad">Lo que salió con ese documento menos lo que volvió.</param>
 /// <param name="TipoDocumento">«Albaran», «Factura» o «Ticket». Null si no se encuentra.</param>
@@ -39,14 +43,22 @@ public sealed record QuedaDeLoteDto(Guid LoteId, Guid ProductoId, string Articul
 /// <param name="Usado">Gastado en fabricar o al clasificar.</param>
 /// <param name="Otros">Consumos, salidas y ajustes.</param>
 /// <param name="SinJustificar">Lo que no cuadra: existencias cargadas o cambiadas sin movimiento. Lo normal es 0.</param>
-public sealed record BalanceDeLoteDto(decimal Entrado, decimal Vendido, decimal Usado, decimal Otros, decimal Queda, decimal SinJustificar);
+public sealed record BalanceDeLoteDto(decimal Entrado, decimal Vendido, decimal Usado, decimal Otros, decimal Queda, decimal SinJustificar)
+{
+    /// <summary>Lo devuelto a los proveedores.</summary>
+    public decimal Devuelto { get; init; }
+}
 
 /// <summary>La trazabilidad completa de un lote: de quién vino, de qué se hizo, en qué se ha usado y quién lo tiene.</summary>
 /// <param name="Cortada">Hay tantos pasos que no están todos.</param>
 public sealed record TrazabilidadLoteDto(Guid LoteId, Guid ProductoId, string? Referencia, string Articulo, string? Unidad, string Lote, string? LoteProveedor, DateOnly? Caducidad,
     DateOnly? FechaFabricacion, string? Origen, Guid? ProveedorId, string? Proveedor, string? ProveedorTelefono, string? ProveedorEmail, string? Retenido, DateOnly Dia, BalanceDeLoteDto Balance,
     IReadOnlyList<EntradaDeLoteDto> Entradas, IReadOnlyList<PasoTrazabilidad> HechoCon, IReadOnlyList<PasoTrazabilidad> UsadoEn, IReadOnlyList<VentaDeLoteDto> Ventas,
-    IReadOnlyList<ClienteAfectadoDto> Clientes, IReadOnlyList<QuedaDeLoteDto> Queda, bool Cortada);
+    IReadOnlyList<ClienteAfectadoDto> Clientes, IReadOnlyList<QuedaDeLoteDto> Queda, bool Cortada)
+{
+    /// <summary>Lo devuelto a los proveedores, sin las devoluciones anuladas.</summary>
+    public IReadOnlyList<DevueltoDeLoteDto> Devoluciones { get; init; } = [];
+}
 
 /// <summary>
 /// Junta lo que sabe el almacén de un lote con las compras y las ventas: es el informe que pide una inspección y con el que se retira un
@@ -58,6 +70,7 @@ public sealed class GenerarTrazabilidadLote
 
     private readonly TrazabilidadLote _trazabilidad;
     private readonly IConsultaRecepciones _recepciones;
+    private readonly IRepositorioDevolucionesCompra _devoluciones;
     private readonly IConsultaDestinosVenta _destinos;
     private readonly IConsultaClientes _clientes;
     private readonly IConsultaProveedores _proveedores;
@@ -65,11 +78,12 @@ public sealed class GenerarTrazabilidadLote
     private readonly IConsultaArticulosInventario _articulos;
     private readonly IReloj _reloj;
 
-    public GenerarTrazabilidadLote(TrazabilidadLote trazabilidad, IConsultaRecepciones recepciones, IConsultaDestinosVenta destinos, IConsultaClientes clientes, IConsultaProveedores proveedores,
+    public GenerarTrazabilidadLote(TrazabilidadLote trazabilidad, IConsultaRecepciones recepciones, IRepositorioDevolucionesCompra devoluciones, IConsultaDestinosVenta destinos, IConsultaClientes clientes, IConsultaProveedores proveedores,
         IConsultaSujetos sujetos, IConsultaArticulosInventario articulos, IReloj reloj)
     {
         _trazabilidad = trazabilidad;
         _recepciones = recepciones;
+        _devoluciones = devoluciones;
         _destinos = destinos;
         _clientes = clientes;
         _proveedores = proveedores;
@@ -101,7 +115,10 @@ public sealed class GenerarTrazabilidadLote
                 var suArticulo = nombres.GetValueOrDefault(e.Lote.ProductoId);
                 return new QuedaDeLoteDto(e.Lote.Id, e.Lote.ProductoId, suArticulo?.Nombre ?? "(artículo)", suArticulo?.Unidad, e.Lote.Codigo, e.Stock, e.Reservado, e.Lote.BloqueoVigente(hoy)?.Tipo.ToString());
             }).ToList(),
-            cadena.Cortada));
+            cadena.Cortada)
+        {
+            Devoluciones = await DevueltoAsync(empresaId, suyos, ct).ConfigureAwait(false),
+        });
     }
 
     private static BalanceDeLoteDto Balance(List<MovimientoDto> movimientos, decimal queda)
@@ -111,8 +128,9 @@ public sealed class GenerarTrazabilidadLote
         var entrado = Suma(m => Es(m, TipoMovimientoInventario.Entrada));
         var vendido = -Suma(EsDeVenta);
         var usado = -Suma(m => m.OperacionId is not null && Es(m, TipoMovimientoInventario.Salida));
+        var devuelto = -Suma(m => Es(m, TipoMovimientoInventario.DevolucionCompra));
         var otros = -Suma(m => Es(m, TipoMovimientoInventario.Consumo) || Es(m, TipoMovimientoInventario.Ajuste) || (m.OperacionId is null && Es(m, TipoMovimientoInventario.Salida)));
-        return new BalanceDeLoteDto(entrado, vendido, usado, otros, queda, ReglaReparto.Redondear(queda - (entrado - vendido - usado - otros)));
+        return new BalanceDeLoteDto(entrado, vendido, usado, otros, queda, ReglaReparto.Redondear(queda - (entrado - vendido - usado - devuelto - otros))) { Devuelto = devuelto };
     }
 
     private async Task<List<EntradaDeLoteDto>> EntradasAsync(Guid empresaId, List<MovimientoDto> suyos, CancellationToken ct)
@@ -126,6 +144,19 @@ public sealed class GenerarTrazabilidadLote
             var compra = EsCompra(m) ? recepciones.GetValueOrDefault(new EntradaApuntada(m.Referencia!, m.CreadoEn)) : null;
             return new EntradaDeLoteDto(m.Fecha, m.Cantidad, m.Motivo, compra is null ? m.Referencia : $"Albarán {compra.Numero}", compra?.PedidoId, compra?.ProveedorId, compra?.Proveedor, compra?.SuAlbaran) { AlbaranId = compra?.AlbaranId };
         });
+    }
+
+    private async Task<List<DevueltoDeLoteDto>> DevueltoAsync(Guid empresaId, List<MovimientoDto> suyos, CancellationToken ct)
+    {
+        // Lo de una devolución anulada se compensa con lo que la deshace.
+        var salidas = suyos.Where(m => Es(m, TipoMovimientoInventario.DevolucionCompra)).GroupBy(m => (m.OrigenId, m.Referencia))
+            .Select(g => (Primera: g.OrderBy(m => m.CreadoEn).First(), Cantidad: ReglaReparto.Redondear(-g.Sum(m => m.Cantidad)))).Where(s => s.Cantidad != 0m).ToList();
+        var documentos = await _devoluciones.ApuntadasAsync(empresaId, salidas.Select(s => s.Primera.OrigenId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
+        return salidas.OrderBy(s => s.Primera.Fecha).ThenBy(s => s.Primera.CreadoEn).Select(s =>
+        {
+            var d = s.Primera.OrigenId is { } id ? documentos.GetValueOrDefault(id) : null;
+            return new DevueltoDeLoteDto(s.Primera.Fecha, s.Cantidad, d is null ? null : s.Primera.OrigenId, d?.NumeroCompleto ?? s.Primera.Referencia, d?.ProveedorId, d?.Proveedor, d?.Autorizacion);
+        }).ToList();
     }
 
     private async Task<IReadOnlyList<VentaDeLoteDto>> VentasAsync(Guid empresaId, IReadOnlyList<MovimientoDto> movimientos, IReadOnlyDictionary<Guid, ArticuloInventario> nombres, CancellationToken ct)

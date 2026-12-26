@@ -93,6 +93,8 @@ internal sealed class ConfiguracionAlbaran : IEntityTypeConfiguration<AlbaranCom
         builder.Property(a => a.MotivoCierre).HasColumnName("motivo_cierre").HasMaxLength(AlbaranCompra.LongitudMaximaMotivo);
         builder.Property(a => a.CerradoEn).HasColumnName("cerrado_en");
         builder.Property(a => a.ContableId).HasColumnName("contable_id").IsRequired();
+        builder.Property(a => a.DevolucionId).HasColumnName("devolucion_id");
+        builder.Property(a => a.DevolucionNumero).HasColumnName("devolucion_numero").HasMaxLength(30);
         builder.EnSuMoneda();
 
         builder.Property(a => a.AlmacenId).HasColumnName("almacen_id");
@@ -122,6 +124,8 @@ internal sealed class ConfiguracionAlbaran : IEntityTypeConfiguration<AlbaranCom
             l.Property(x => x.LineaPedidoId).HasColumnName("linea_pedido_id");
             l.Property(x => x.SinValorar).HasColumnName("sin_valorar").IsRequired();
             l.Property(x => x.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
+            l.Property(x => x.CantidadDevuelta).HasColumnName("cantidad_devuelta").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
+            l.Property(x => x.CosteRepuesto).HasColumnName("coste_repuesto").HasColumnType("numeric(18,6)");
             l.Property(x => x.Lotes).HasColumnName("lotes").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
                 .HasConversion(ConversionJson.Lista<LoteAlbaran>(), ConversionJson.ComparadorLista<LoteAlbaran>());
             l.Property(x => x.Plastico).HasColumnName("plastico").HasColumnType("jsonb")
@@ -227,27 +231,48 @@ internal sealed class RepositorioAlbaranes : IRepositorioAlbaranes
             consulta = ConAlgoPendiente(consulta);
         }
 
-        if (!string.IsNullOrWhiteSpace(filtro.Texto))
-        {
-            var patron = $"%{MapeoDeCompras.Literal(filtro.Texto.Trim())}%";
-            var conEseLote = _contexto.Database.SqlQuery<Guid>($"""
-                SELECT l.albaran_id AS "Value" FROM compras.linea_albaran l JOIN compras.albaran_compra a ON a.id = l.albaran_id
-                WHERE a.empresa_id = {empresaId} AND EXISTS (SELECT 1 FROM jsonb_array_elements(l.lotes) x WHERE x->>'codigo' ILIKE {patron} OR x->>'loteProveedor' ILIKE {patron})
-                """);
-            consulta = consulta.Where(a => EF.Functions.ILike(a.ProveedorTexto, patron, "\\")
-                || (a.Referencia != null && EF.Functions.ILike(a.Referencia, patron, "\\"))
-                || EF.Functions.ILike(a.Serie == null ? a.Numero.ToString() : a.Serie + a.Ejercicio.ToString() + "/" + a.Numero.ToString().PadLeft(5, '0'), patron, "\\")
-                || a.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\") || (l.ReferenciaProveedor != null && EF.Functions.ILike(l.ReferenciaProveedor, patron, "\\")))
-                || conEseLote.Contains(a.Id)
-                || _contexto.Pedidos.Any(p => a.Lineas.Any(l => l.PedidoId == p.Id)
-                    && EF.Functions.ILike(p.Serie == null ? p.Numero.ToString() : p.Serie + p.Ejercicio.ToString() + "/" + p.Numero.ToString().PadLeft(5, '0'), patron, "\\")));
-        }
-
-        var albaranes = await consulta.OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Ejercicio).ThenByDescending(a => a.Numero)
+        var albaranes = await ConTexto(consulta, empresaId, filtro.Texto).OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Ejercicio).ThenByDescending(a => a.Numero)
             .Take(FiltroAlbaranesCompra.Maximo + 1).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
         var suyos = albaranes.Take(FiltroAlbaranesCompra.Maximo).ToList();
         var numeros = await _pedidos.NumerosAsync(empresaId, suyos.SelectMany(a => a.PedidoIds).Distinct().ToList(), ct).ConfigureAwait(false);
         return new ListaAlbaranesCompra(suyos.ConvertAll(a => AlbaranCompraResumen.De(a, numeros)), albaranes.Count > FiltroAlbaranesCompra.Maximo);
+    }
+
+    /// <summary>Los que llevan el texto en su número, en el del proveedor, en el de su pedido, en un artículo o en un lote.</summary>
+    private IQueryable<AlbaranCompra> ConTexto(IQueryable<AlbaranCompra> albaranes, Guid empresaId, string? texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto))
+        {
+            return albaranes;
+        }
+
+        var patron = $"%{MapeoDeCompras.Literal(texto.Trim())}%";
+        var conEseLote = _contexto.Database.SqlQuery<Guid>($"""
+            SELECT l.albaran_id AS "Value" FROM compras.linea_albaran l JOIN compras.albaran_compra a ON a.id = l.albaran_id
+            WHERE a.empresa_id = {empresaId} AND EXISTS (SELECT 1 FROM jsonb_array_elements(l.lotes) x WHERE x->>'codigo' ILIKE {patron} OR x->>'loteProveedor' ILIKE {patron})
+            """);
+        return albaranes.Where(a => EF.Functions.ILike(a.ProveedorTexto, patron, "\\")
+            || (a.Referencia != null && EF.Functions.ILike(a.Referencia, patron, "\\"))
+            || EF.Functions.ILike(a.Serie == null ? a.Numero.ToString() : a.Serie + a.Ejercicio.ToString() + "/" + a.Numero.ToString().PadLeft(5, '0'), patron, "\\")
+            || a.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\") || (l.ReferenciaProveedor != null && EF.Functions.ILike(l.ReferenciaProveedor, patron, "\\")))
+            || conEseLote.Contains(a.Id)
+            || _contexto.Pedidos.Any(p => a.Lineas.Any(l => l.PedidoId == p.Id)
+                && EF.Functions.ILike(p.Serie == null ? p.Numero.ToString() : p.Serie + p.Ejercicio.ToString() + "/" + p.Numero.ToString().PadLeft(5, '0'), patron, "\\")));
+    }
+
+    public async Task<IReadOnlyList<AlbaranCompra>> PorDevolverAsync(Guid empresaId, FiltroPorDevolver filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var consulta = _contexto.Albaranes.AsNoTracking().Where(a => a.EmpresaId == empresaId && a.Estado != EstadoAlbaranCompra.Anulado
+            && (filtro.ProveedorId == null || a.ProveedorId == filtro.ProveedorId)
+            && (filtro.FacturaId == null || a.Facturaciones.Any(f => f.GastoId == filtro.FacturaId)));
+        if (filtro.AlbaranIds is { Count: > 0 } ids)
+        {
+            consulta = consulta.Where(a => ids.Contains(a.Id));
+        }
+
+        return await ConTexto(consulta, empresaId, filtro.Texto).OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Ejercicio).ThenByDescending(a => a.Numero)
+            .Take(FiltroPorDevolver.Maximo).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<string?> OtroConReferenciaAsync(Guid empresaId, Guid proveedorId, string referencia, Guid salvo, CancellationToken ct = default)

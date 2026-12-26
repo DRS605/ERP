@@ -102,6 +102,8 @@ misma serie y cuenta en el periodo en que se registra (LIVA art. 114.Dos.2.º). 
   rectificado o `I`, y las facturas rectificadas. El libro de recibidas dice a cuál rectifica.
 - **Las que expide la empresa.** La de una autofactura o un recibo de compensación la emite también la empresa, con su propia serie (`AFR`) y su impreso, que cita la factura rectificada.
 
+La rectificativa de una [devolución a proveedor](devoluciones-compra.md) se propone desde ella y queda enlazada línea a línea (`LineaDevolucionId`).
+
 ### Factura del proveedor
 
 Un gasto es la factura que expidió el proveedor, así que guarda cómo la identificó él:

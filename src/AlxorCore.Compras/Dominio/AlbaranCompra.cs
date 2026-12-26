@@ -34,6 +34,9 @@ public enum EstadoAlbaranCompra
     SinFactura = 5,
 
     Anulado = 6,
+
+    /// <summary>Se ha devuelto todo al proveedor antes de que lo facturara.</summary>
+    Devuelto = 7,
 }
 
 /// <summary>El proveedor de un albarán, como era ese día.</summary>
@@ -128,6 +131,11 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
 
     public DateTimeOffset? CerradoEn { get; private set; }
 
+    /// <summary>La devolución al proveedor cuya mercancía repone, y su número. Null si no es una reposición.</summary>
+    public Guid? DevolucionId { get; private set; }
+
+    public string? DevolucionNumero { get; private set; }
+
     /// <summary>Con qué identificador está contabilizado: cambia cada vez que hay que volver a contabilizarlo.</summary>
     public Guid ContableId { get; private set; }
 
@@ -219,7 +227,41 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
     public decimal? CosteDeEntrada(LineaAlbaran linea)
     {
         ArgumentNullException.ThrowIfNull(linea);
-        return linea.SinValorar ? null : Math.Max(0m, (linea.CosteUnitario * Cambio) + (AjustesDeCoste.Where(a => a.LineaId == linea.Id).Sum(a => a.Importe) / linea.Cantidad));
+        if (linea.SinValorar)
+        {
+            return null;
+        }
+
+        // Lo que traen las facturas es de lo que se queda: lo devuelto sin facturar no lo lleva ninguna.
+        var seQueda = linea.Cantidad - linea.CantidadDescontada is > 0m and var queda ? queda : linea.Cantidad;
+        return Math.Max(0m, (linea.CosteRepuesto ?? (linea.CosteUnitario * Cambio)) + (AjustesDeCoste.Where(a => a.LineaId == linea.Id).Sum(a => a.Importe) / seQueda));
+    }
+
+    /// <summary>De una línea, lo que no se espera en ninguna factura: lo devuelto que no estaba facturado o, si se ha cerrado, todo lo que faltaba.</summary>
+    public decimal NoSeEspera(LineaAlbaran linea)
+    {
+        ArgumentNullException.ThrowIfNull(linea);
+        return Estado switch
+        {
+            EstadoAlbaranCompra.Anulado => 0m,
+            EstadoAlbaranCompra.SinFactura => linea.SinFacturar,
+            _ => linea.CantidadDescontada,
+        };
+    }
+
+    /// <summary>Anota lo que se ha devuelto de cada línea al proveedor y no repone.</summary>
+    public void AnotarDevuelto(IReadOnlyDictionary<Guid, decimal> devuelto)
+    {
+        ArgumentNullException.ThrowIfNull(devuelto);
+        _lineas.ForEach(l => l.AnotarDevuelta(devuelto.GetValueOrDefault(l.Id)));
+        RecalcularEstado();
+    }
+
+    /// <summary>Dice que su mercancía repone la de una devolución: el proveedor no la factura.</summary>
+    internal void Reponer(Guid devolucionId, string numero, DateTimeOffset ahora)
+    {
+        (DevolucionId, DevolucionNumero) = (devolucionId, numero);
+        (Estado, MotivoCierre, CerradoEn) = (EstadoAlbaranCompra.SinFactura, $"Reposición de la devolución {numero}", ahora);
     }
 
     /// <summary>Pone los ajustes de coste que tiene ahora en lugar de los de antes.</summary>
@@ -272,6 +314,7 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
     {
         EstadoAlbaranCompra.Facturado => Resultado.Fallo(Error.Conflicto("albaran.facturado", $"El albarán {NumeroCompleto} ya está facturado: para modificarlo, anula antes su factura.")),
         EstadoAlbaranCompra.Anulado => Resultado.Fallo(Error.Conflicto("albaran.anulado", $"El albarán {NumeroCompleto} está anulado.")),
+        EstadoAlbaranCompra.SinFactura when DevolucionNumero is not null => Resultado.Fallo(EsReposicion("para corregirlo, anúlalo y regístralo de nuevo")),
         EstadoAlbaranCompra.SinFactura => Resultado.Fallo(Error.Conflicto("albaran.cerrado", $"El albarán {NumeroCompleto} está cerrado sin factura: reábrelo para modificarlo.")),
         _ => Resultado.Ok(),
     };
@@ -473,7 +516,7 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
 
         foreach (var l in lineas)
         {
-            if (_lineas.Find(x => x.Id == l.Linea.Id) is not { } linea || l.Cantidad <= 0m || l.Cantidad > linea.PendienteFacturar)
+            if (_lineas.Find(x => x.Id == l.Linea.Id) is not { } linea || l.Cantidad <= 0m || l.Cantidad > linea.SinFacturar)
             {
                 return Resultado.Fallo(Error.Validacion("albaran.factura_invalida", "Una línea a facturar no corresponde al albarán."));
             }
@@ -523,6 +566,11 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
             return no;
         }
 
+        if (Estado is EstadoAlbaranCompra.Devuelto)
+        {
+            return Resultado.Fallo(Error.Conflicto("albaran.devuelto", $"La mercancía del albarán {NumeroCompleto} se ha devuelto al proveedor: no tiene nada pendiente de facturar."));
+        }
+
         if ((SinMotivo(motivo, "Indica el motivo del cierre sin factura.") ?? NoCabe(motivo, LongitudMaximaMotivo, "El motivo no puede")) is { } noVale)
         {
             return Resultado.Fallo(noVale);
@@ -538,6 +586,11 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
         if (Estado is not EstadoAlbaranCompra.SinFactura)
         {
             return Resultado.Fallo(Error.Conflicto("albaran.no_cerrado", $"El albarán {NumeroCompleto} no está cerrado sin factura."));
+        }
+
+        if (DevolucionId is not null)
+        {
+            return Resultado.Fallo(EsReposicion("no se factura"));
         }
 
         (Estado, MotivoCierre, CerradoEn) = (EstadoAlbaranCompra.PendienteFacturar, null, null);
@@ -620,11 +673,14 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
             return;
         }
 
-        Estado = _lineas.TrueForAll(l => l.PendienteFacturar <= 0m) ? EstadoAlbaranCompra.Facturado
-            : _lineas.Exists(l => l.CantidadFacturada > 0m) ? EstadoAlbaranCompra.FacturadoParcial
-            : _lineas.Exists(l => l.SinValorar) ? EstadoAlbaranCompra.PendienteValorar
+        var facturado = _lineas.Exists(l => l.CantidadFacturada > 0m);
+        Estado = _lineas.TrueForAll(l => l.PendienteFacturar <= 0m) ? (facturado ? EstadoAlbaranCompra.Facturado : EstadoAlbaranCompra.Devuelto)
+            : facturado ? EstadoAlbaranCompra.FacturadoParcial
+            : _lineas.Exists(l => l is { SinValorar: true, PendienteFacturar: > 0m }) ? EstadoAlbaranCompra.PendienteValorar
             : EstadoAlbaranCompra.PendienteFacturar;
     }
+
+    private Error EsReposicion(string queHacer) => Error.Conflicto("albaran.reposicion", $"El albarán {NumeroCompleto} repone la mercancía de la devolución {DevolucionNumero}: {queHacer}.");
 
     private static (Guid? Id, string? Nombre) DeMaestro(Guid? id, string? nombre) => id is { } suyo && suyo != Guid.Empty ? (suyo, Recortar(nombre, PedidoCompra.LongitudMaximaTexto)) : (null, null);
 

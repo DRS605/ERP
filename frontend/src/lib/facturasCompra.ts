@@ -1,6 +1,7 @@
 // Facturas de compra: las de proveedores y acreedores y los documentos que la empresa expide en su lugar. Sus datos, en qué están, los filtros de la lista, y la cabecera y las líneas que se escriben.
 import type { RepartoCargo } from "./cargosVenta";
 import { claveConcepto, paraLiquidar, type ConceptoDeAcreedor, type ConceptoLiquidado } from "./conceptosAcreedor";
+import type { DocumentoDeDevolucion } from "./devolucionesCompra";
 import type { DocumentoExpedido } from "./documentosCompra";
 import { plazoEscrito, type PlazoEscrito } from "./facturas";
 import { hoyIso } from "./hoy";
@@ -79,6 +80,8 @@ export interface FacturaCompraAbierta {
   factura: FacturaCompra; formaPago: { id: string | null; nombre: string | null }; albaranes: DocumentoDeFactura[]; pedidos: DocumentoDeFactura[]; adjuntos: AdjuntoFactura[];
   /** Las que la rectifican. */
   rectificativas?: RectificativaDeFactura[];
+  /** Las devoluciones de su mercancía o, en una rectificativa, las que abona. */
+  devoluciones?: DocumentoDeDevolucion[];
 }
 /** POST /compras/facturas/calcular. */
 export interface FacturaCompraPrevista { factura: FacturaCompra; avisos: string[] }
@@ -147,6 +150,8 @@ export interface LineaFacturaForm extends LineaEscrita {
   origen?: { lineaAlbaranId: string | null; lineaPedidoId: string | null; conceptoId: string | null; documento: string; ruta?: string };
   /** La línea de la factura que rectifica: su artículo y su unidad son los suyos. */
   rectifica?: { facturaId: string; lineaId: string | null; numero: string };
+  /** La línea de la devolución al proveedor que abona. */
+  devolucion?: { id: string; lineaId: string; numero: string };
   /** Los conceptos adicionales de otras compras y ventas que paga. Los de una línea ya guardada están en ella. */
   liquida?: ConceptoLiquidado[];
   /** Los albaranes a cuyo coste se carga. Los de una línea ya guardada están en ella hasta que se cambian. */
@@ -230,7 +235,7 @@ export function cuerpoLineaFactura(l: LineaFacturaForm, n = 0) {
     id: l.guardada?.id ?? null, productoId: l.productoId || null, descripcion: l.descripcion.trim() || `Línea ${n + 1}`, referenciaProveedor: l.referencia.trim() || null, cantidad: Number(l.cantidad) || 0, unidad: l.unidad || null,
     precioUnitario: Number(l.precioUnitario) || 0, descuento, descuento2, importe: l.importe, codigoIva: l.codigoIva || null, porcentajeAutoliquidado: numero(l.autoliquidado), porcentajeDeducible: l.deducible.trim() === "" ? (l.guardada ? 100 : null) : numero(l.deducible),
     cuenta: l.cuenta.trim() || null, centroCosteId: l.centroCosteId || null, suplido: l.suplido, lineaAlbaranId: l.origen?.lineaAlbaranId ?? null, lineaPedidoId: l.origen?.lineaPedidoId ?? null, conceptoId: l.origen?.conceptoId ?? null,
-    liquida: l.liquida?.map(paraLiquidar) ?? null, imputa: l.imputa ? { reparto: l.imputa.reparto, albaranes: l.imputa.albaranes.map((a) => a.id) } : null, rectificaLineaId: l.rectifica?.lineaId ?? null,
+    liquida: l.liquida?.map(paraLiquidar) ?? null, imputa: l.imputa ? { reparto: l.imputa.reparto, albaranes: l.imputa.albaranes.map((a) => a.id) } : null, rectificaLineaId: l.rectifica?.lineaId ?? null, lineaDevolucionId: l.devolucion?.lineaId ?? null,
   };
 }
 

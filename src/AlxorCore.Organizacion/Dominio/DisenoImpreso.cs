@@ -16,7 +16,8 @@ public sealed class DisenoImpreso : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Los documentos que tienen diseño. El de las facturas vale también para rectificativas y tickets en papel A4.</summary>
     public static IReadOnlyList<TipoDocumento> Documentos { get; } =
-        [TipoDocumento.Presupuesto, TipoDocumento.PedidoVenta, TipoDocumento.AlbaranVenta, TipoDocumento.Factura, TipoDocumento.DevolucionVenta, TipoDocumento.PedidoCompra, TipoDocumento.AlbaranCompra];
+        [TipoDocumento.Presupuesto, TipoDocumento.PedidoVenta, TipoDocumento.AlbaranVenta, TipoDocumento.Factura, TipoDocumento.DevolucionVenta, TipoDocumento.PedidoCompra, TipoDocumento.AlbaranCompra,
+            TipoDocumento.DevolucionCompra];
 
     private DisenoImpreso(Guid id)
         : base(id, Guid.Empty)

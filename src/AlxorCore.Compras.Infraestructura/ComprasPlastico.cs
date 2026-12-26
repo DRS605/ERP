@@ -33,15 +33,7 @@ internal sealed class ComprasPlastico : IComprasPlastico
             return [];
         }
 
-        var proveedores = new Dictionary<Guid, ProveedorDto>();
-        foreach (var id in albaranes.Select(a => a.ProveedorId!.Value).Distinct())
-        {
-            if (await _proveedores.ObtenerAsync(id, ct).ConfigureAwait(false) is { } ficha && PaisesUe.EsDeOtroEstado(ficha.Pais, ficha.NifIva))
-            {
-                proveedores[id] = ficha;
-            }
-        }
-
+        var proveedores = await DeOtroEstadoAsync(albaranes.Select(a => a.ProveedorId!.Value), ct).ConfigureAwait(false);
         var deFuera = albaranes.Where(a => proveedores.ContainsKey(a.ProveedorId!.Value)).ToList();
         var facturas = await _gastos.FechasAsync(empresaId, deFuera.SelectMany(a => a.GastoIds).Distinct().ToList(), ct).ConfigureAwait(false);
         var resultado = new List<OperacionPlastico>();
@@ -60,5 +52,42 @@ internal sealed class ComprasPlastico : IComprasPlastico
         }
 
         return resultado.Where(o => o.Fecha <= hasta || o.FechaFactura <= hasta).ToList();
+    }
+
+    public async Task<IReadOnlyList<OperacionPlastico>> DevolucionesAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        var devoluciones = await _contexto.Devoluciones.AsNoTracking()
+            .Where(d => d.EmpresaId == empresaId && d.ProveedorId != null && d.Estado != EstadoDevolucionCompra.Anulada && d.FechaSalida >= desde && d.FechaSalida <= hasta)
+            .OrderBy(d => d.FechaSalida).ThenBy(d => d.CreadoEn).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        var proveedores = devoluciones.Count == 0 ? [] : await DeOtroEstadoAsync(devoluciones.Select(d => d.ProveedorId!.Value), ct).ConfigureAwait(false);
+        var deFuera = devoluciones.Where(d => proveedores.ContainsKey(d.ProveedorId!.Value)).ToList();
+        var albaranes = deFuera.SelectMany(d => d.AlbaranIds).Distinct().ToList();
+        var recibido = (await _contexto.Albaranes.AsNoTracking().Where(a => a.EmpresaId == empresaId && albaranes.Contains(a.Id)).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false))
+            .SelectMany(a => a.Lineas).Where(l => l.Plastico is not null && l.Cantidad > 0m).ToDictionary(l => l.Id);
+
+        // El plástico es el que se anotó al recibir la mercancía, en proporción a lo que se devuelve.
+        return (from d in deFuera
+                let proveedor = proveedores[d.ProveedorId!.Value]
+                from l in d.Lineas
+                let entro = l.LineaAlbaranId is { } linea ? recibido.GetValueOrDefault(linea) : null
+                where entro is not null && l.ProductoId is not null
+                let p = entro.Plastico!
+                select new OperacionPlastico(DocumentoPlastico.DevolucionCompra, d.Id, $"Devolución {d.NumeroCompleto}", d.FechaSalida!.Value, l.ProductoId!.Value, p.Articulo, p.Clave, p.Kg * l.Cantidad / entro.Cantidad,
+                    p.KgNoReciclado * l.Cantidad / entro.Cantidad, p.Regimen, proveedor.Nombre, proveedor.NifIva ?? proveedor.NifFiscal, FueraDeEspana: true)).ToList();
+    }
+
+    /// <summary>De esos proveedores, los que son de otro país de la UE.</summary>
+    private async Task<Dictionary<Guid, ProveedorDto>> DeOtroEstadoAsync(IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        var proveedores = new Dictionary<Guid, ProveedorDto>();
+        foreach (var id in ids.Distinct())
+        {
+            if (await _proveedores.ObtenerAsync(id, ct).ConfigureAwait(false) is { } ficha && PaisesUe.EsDeOtroEstado(ficha.Pais, ficha.NifIva))
+            {
+                proveedores[id] = ficha;
+            }
+        }
+
+        return proveedores;
     }
 }

@@ -154,6 +154,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
         acciones={
           <>
             {edita && rectificativas.length === 0 && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular</button>}
+            {ir && !rectifica && f.estado === "Registrado" && a.albaranes.length > 0 && sesion.tienePermiso("compra.gestionar") && <button type="button" className="btn small secondary" onClick={() => ir(`/devoluciones-compra/nuevo?factura=${f.id}`)}>Devolver mercancía</button>}
             {ir && puede && f.estado === "Registrado" && !rectificativas.some((r) => r.metodo === "Sustitucion") && <button type="button" className="btn small secondary" onClick={() => ir(`/facturas-compra/nuevo?rectifica=${f.id}`)}>Registrar rectificativa</button>}
             {f.documentoExpedido && <button type="button" className="btn small secondary" onClick={avisando(() => descargarDocumentoCompra(f))}>Imprimir</button>}
           </>
@@ -215,6 +216,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
                 <DatosDocumento datos={[
                   [a.albaranes.length === 1 ? "Albarán" : "Albaranes", a.albaranes.length > 0 && <DocumentosEnlazados documentos={a.albaranes.map((x) => ({ id: x.id, numero: x.numeroCompleto }))} base="/albaranes-compra" />],
                   [a.pedidos.length === 1 ? "Pedido" : "Pedidos", a.pedidos.length > 0 && <DocumentosEnlazados documentos={a.pedidos.map((x) => ({ id: x.id, numero: x.numeroCompleto }))} base="/pedidos-compra" />],
+                  [a.devoluciones?.length === 1 ? "Devolución al proveedor" : "Devoluciones al proveedor", !!a.devoluciones?.length && <DocumentosEnlazados documentos={a.devoluciones.map((x) => ({ id: x.id, numero: x.numeroCompleto, estado: x.estado ?? undefined }))} base="/devoluciones-compra" />],
                 ]} />
                 <h3 className="seccion-ficha">Documentos adjuntos</h3>
                 <Adjuntos adjuntos={a.adjuntos} puede={puede} tipos={TIPOS_ADJUNTO_FACTURA} nombre="Documentos adjuntos" textoAnadir="Adjuntar documento" vacio="Sin documentos." ruta={(id) => `/compras/facturas/${f.id}/adjuntos/${id}`}

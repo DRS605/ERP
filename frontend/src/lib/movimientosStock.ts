@@ -73,7 +73,7 @@ export const describirHueco = (h: Hueco, unidad?: string | null) =>
 /** Nombre legible de cada tipo de movimiento del libro de existencias. */
 export const TIPO_MOVIMIENTO: Record<string, string> = {
   Entrada: "Entrada", Salida: "Salida", Ajuste: "Ajuste", TraspasoSalida: "Traspaso (salida)", TraspasoEntrada: "Traspaso (entrada)",
-  Consumo: "Consumo", Venta: "Venta", DevolucionVenta: "Devolución de venta",
+  Consumo: "Consumo", Venta: "Venta", DevolucionVenta: "Devolución de venta", DevolucionCompra: "Devolución a proveedor",
 };
 /** Un consumo en positivo es lo que vuelve al anularlo. */
 export const nombreMovimiento = (m: { tipo: string; cantidad: number }) => (m.tipo === "Consumo" && m.cantidad > 0 ? "Consumo anulado" : TIPO_MOVIMIENTO[m.tipo] ?? m.tipo);

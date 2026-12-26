@@ -17,13 +17,14 @@ import { redondear } from "./redondeo";
 import { numeroDeTexto } from "./tabla";
 import type { CondicionPortes } from "./tipos";
 
-export type EstadoAlbaranCompra = "PendienteValorar" | "PendienteFacturar" | "FacturadoParcial" | "Facturado" | "SinFactura" | "Anulado";
+export type EstadoAlbaranCompra = "PendienteValorar" | "PendienteFacturar" | "FacturadoParcial" | "Facturado" | "SinFactura" | "Anulado" | "Devuelto";
 export const ESTADOS_ALBARAN_COMPRA: Record<EstadoAlbaranCompra, { nombre: string; clase: string }> = {
   PendienteValorar: { nombre: "Sin precio", clase: "warn" },
   PendienteFacturar: { nombre: "Sin facturar", clase: "warn" },
   FacturadoParcial: { nombre: "Facturado en parte", clase: "warn" },
   Facturado: { nombre: "Facturado", clase: "ok" },
   SinFactura: { nombre: "Cerrado sin factura", clase: "" },
+  Devuelto: { nombre: "Devuelto", clase: "" },
   Anulado: { nombre: "Anulado", clase: "err" },
 };
 
@@ -49,6 +50,8 @@ export interface LineaAlbaranCompra {
   codigoIva?: string | null;
   sinPrecio?: boolean;
   cantidadFacturada: number; pendienteFacturar: number;
+  /** Lo que ha vuelto al proveedor. */
+  cantidadDevuelta?: number;
   /** Donde ha entrado, si no es donde el albarán. */
   almacenId?: string | null; almacenNombre?: string | null;
   conceptos?: CargoDeLinea[];
@@ -79,6 +82,10 @@ export interface AlbaranCompra extends ConMoneda {
   actualizarPrecios?: boolean;
   avisos?: string[] | null;
   ajustesDeCoste?: AjusteDeCoste[];
+  /** Las devoluciones al proveedor de su mercancía. */
+  devoluciones?: { id: string; numeroCompleto: string; estado?: string | null }[];
+  /** La devolución que repone. */
+  repone?: DocumentoCompra | null;
 }
 
 /** Una fila de la lista (GET /compras/albaranes). Los importes, en euros y sin impuestos. */

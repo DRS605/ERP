@@ -185,6 +185,7 @@ public static class ImpresosAlmacen
         nameof(TipoMovimientoInventario.TraspasoSalida) => "Traspaso (salida)",
         nameof(TipoMovimientoInventario.TraspasoEntrada) => "Traspaso (entrada)",
         nameof(TipoMovimientoInventario.DevolucionVenta) => "Devolución de venta",
+        nameof(TipoMovimientoInventario.DevolucionCompra) => "Devolución a proveedor",
         _ => tipo,
     };
 

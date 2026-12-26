@@ -4745,6 +4745,29 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
   max-width: 820px;
   margin: 0 0 6px;
 }
+.lotes-devueltos {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px 28px;
+  margin: 0 0 12px;
+}
+.lotes-devueltos .su-titulo {
+  flex: 0 0 100%;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lotes-devueltos label {
+  margin: 0;
+}
+.lotes-devueltos .lote-devuelto {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lote-devuelto input {
+  width: 96px;
+}
 .como-vuelve .su-lote {
   align-self: end;
   min-height: 36px;

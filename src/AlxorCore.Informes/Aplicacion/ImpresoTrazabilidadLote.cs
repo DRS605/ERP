@@ -53,11 +53,18 @@ public static class ImpresoTrazabilidadLote
             new("Existencias", ConUnidad(b.Queda, t.Unidad), Tono: b.Queda > 0m && t.Retenido is null ? TonoFichaPdf.Aviso : TonoFichaPdf.Normal),
             new("Clientes con entregas", Cantidad(t.Clientes.Count)),
         };
+        if (b.Devuelto != 0m)
+        {
+            cifras.Insert(3, new FichaPdfCifra("Devuelto a proveedores", ConUnidad(b.Devuelto, t.Unidad)));
+        }
 
+        var devuelto = new FichaPdfSeccion("Devuelto a proveedores", [Col("Fecha", 0.9f), Col("Documento", 1.4f), Col("Proveedor", 2.2f), Col("Autorización", 1.2f), Num("Cantidad")],
+            t.Devoluciones.Select(d => Fila(Fecha(d.Fecha), d.Documento ?? "", d.Proveedor ?? "", d.Autorizacion ?? "", ConUnidad(d.Cantidad, t.Unidad))).ToList());
         return new FichaPdf("TRAZABILIDAD DE LOTE", $"{t.Lote} · {t.Articulo} · a {Fecha(t.Dia)}", datos, cifras,
         [
             new("Procedencia", [Col("Fecha", 0.9f), Col("Movimiento", 1.6f), Col("Documento", 1.3f), Col("Proveedor", 2.2f), Col("Albarán", 1.2f), Num("Cantidad")],
                 t.Entradas.Select(e => Fila(Fecha(e.Fecha), e.Motivo ?? "", e.Documento ?? "", e.Proveedor ?? "", e.SuAlbaran ?? "", ConUnidad(e.Cantidad, t.Unidad))).ToList(), SinDatos: "No hay ninguna entrada registrada."),
+            .. t.Devoluciones.Count > 0 ? [devuelto] : Array.Empty<FichaPdfSeccion>(),
             new("Componentes utilizados", Pasos("Consumo"), t.HechoCon.Select(Paso).ToList(), SinDatos: "Sin fabricación propia."),
             new("Uso en fabricación", Pasos("Fabricado"), t.UsadoEn.Select(Paso).ToList(), SinDatos: "Sin uso en fabricación."),
             new("Clientes afectados", [Col("Cliente", 2f), Col("Teléfono", 1.4f), Col("Email", 1.8f), Col("En poder del cliente", 2.6f), Col("Documentos", 1.6f)],
@@ -76,6 +83,8 @@ public static class ImpresoTrazabilidadLote
         var filas = new List<string> { FormatoPrecios.Fila(["Apartado", "Nivel", "Fecha", "Artículo", "Lote", "Lote del proveedor", "Cantidad", "Unidad", "Movimiento", "Documento", "Tercero", "Teléfono", "Email", "Dirección de envío"]) };
         filas.AddRange(t.Entradas.Select(e => FormatoPrecios.Fila(["Entrada", "", Fecha(e.Fecha), t.Articulo, t.Lote, t.LoteProveedor, Cantidad(e.Cantidad), t.Unidad, e.Motivo,
             string.Join(" · ", new[] { e.Documento, e.SuAlbaran }.Where(x => !string.IsNullOrWhiteSpace(x))), e.Proveedor, t.ProveedorTelefono, t.ProveedorEmail, ""])));
+        filas.AddRange(t.Devoluciones.Select(d => FormatoPrecios.Fila(["Devolución a proveedor", "", Fecha(d.Fecha), t.Articulo, t.Lote, t.LoteProveedor, Cantidad(-d.Cantidad), t.Unidad, "Devolución a proveedor",
+            string.Join(" · ", new[] { d.Documento, d.Autorizacion }.Where(x => !string.IsNullOrWhiteSpace(x))), d.Proveedor, "", "", ""])));
         filas.AddRange(t.HechoCon.Select(p => DePaso("Fabricado con", p)));
         filas.AddRange(t.UsadoEn.Select(p => DePaso("Usado en", p)));
         var contactos = t.Clientes.Where(c => c.ClienteId is not null).ToDictionary(c => c.ClienteId!.Value);

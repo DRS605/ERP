@@ -956,6 +956,23 @@ def main():
         "rectifica": {"metodo": "Diferencias", "causa": "DescuentoPosterior", "explicacion": "Espera en el muelle", "facturas": [{"facturaId": descarga["id"]}]},
         "lineas": [{"rectificaLineaId": descarga["lineas"][0]["id"], "cantidad": 1, "precioUnitario": -12}]})
     paso(f"rectificativas de compra {abono_papel['numeroCompleto']}, descontada de la factura del papel, y {abono_descarga['numeroCompleto']}, con {-abono_descarga['total']:.2f} € a favor de la empresa")
+    # Devoluciones a proveedores: unas cajas de papel mojadas, ya abonadas; otras de otro albarán, pendientes de abono; unos zumos que aún no se habían facturado, y dos libros de los que el
+    # proveedor ha repuesto uno.
+    def devolver(albaran, linea, cantidad, dias, causa, **mas):
+        suya = albaran["lineas"][linea]
+        lotes = [{"codigo": suya["lotes"][0]["codigo"], "cantidad": cantidad}] if suya["lotes"] else None
+        return llamar("POST", "/compras/devoluciones", {"fecha": (HOY - timedelta(days=dias)).isoformat(), "causa": causa, "lineas": [{"lineaAlbaranId": suya["id"], "cantidad": cantidad, "lotes": lotes}], "enviar": True, **mas})
+    mojadas = devolver(entregas[0], 0, 3, 6, "Deteriorada", autorizacion="RMA-2198", explicacion="Embalaje abierto y papel húmedo")
+    por_abonar = llamar("GET", f"/compras/devoluciones/{mojadas['id']}/abono")["lineas"][0]
+    abono_mojadas = llamar("POST", "/compras/facturas", {"numeroFacturaProveedor": "R-37/26", "fechaFactura": (HOY - timedelta(days=4)).isoformat(), "fecha": (HOY - timedelta(days=3)).isoformat(), "concepto": "Abono del papel devuelto",
+        "rectifica": {"metodo": "Diferencias", "causa": "DevolucionMercancia", "facturas": [{"facturaId": por_abonar["facturaId"]}]},
+        "lineas": [{"rectificaLineaId": por_abonar["lineaFacturaId"], "lineaDevolucionId": por_abonar["lineaDevolucionId"], "cantidad": -por_abonar["cantidad"]}]})
+    atascan = devolver(entregas[1], 0, 2, 2, "Calidad", autorizacion="RMA-2231", explicacion="Se atasca en la impresora")
+    zumos_devueltos = devolver(juntos, 0, 12, 0, "Caducada")
+    libros_mal = devolver(juntos, 1, 2, 0, "Defectuosa", compensacion="Reposicion", autorizacion="DEV-118", explicacion="Encuadernación suelta")
+    repuesto = llamar("POST", f"/compras/devoluciones/{libros_mal['id']}/reposicion", {"referencia": "ALB-21702", "lineas": [{"lineaId": libros_mal["lineas"][0]["id"], "cantidad": 1}]})
+    paso(f"devoluciones a proveedores {mojadas['numeroCompleto']}, abonada con {abono_mojadas['numeroCompleto']}, {atascan['numeroCompleto']}, pendiente de abono, {zumos_devueltos['numeroCompleto']}, sin facturar, "
+         f"y {libros_mal['numeroCompleto']}, repuesta en parte con {repuesto['numeroCompleto']}")
     # La puesta en marcha que facturan los americanos en dólares: se paga en ellos y sale algo menos de lo que valía al registrarla.
     puesta_en_marcha = llamar("POST", "/compras/facturas", {"proveedorId": boston, "numeroFacturaProveedor": "BP-10442", "fechaFactura": (HOY - timedelta(days=15)).isoformat(), "fecha": (HOY - timedelta(days=14)).isoformat(),
         "concepto": "Puesta en marcha a distancia", "lineas": [{"descripcion": "Asistencia para la puesta en marcha de la precintadora", "cantidad": 4, "precioUnitario": 95, "codigoIva": "ISP", "cuenta": "623"}]})
@@ -985,6 +1002,10 @@ def main():
         "justificante": "5921234567890"})
     llamar("POST", f"/impuesto-plastico/presentadas/{presentada['id']}/pago", {"fecha": min(inicio + timedelta(days=18), HOY).isoformat()})
     comprar_film(25, max(inicio, HOY - timedelta(days=12)), "BL-7902")
+    sobra = next(a for a in llamar("GET", f"/compras/devoluciones/por-devolver?proveedorId={frances}") if a["referencia"] == "BL-7902")
+    devolucion_film = llamar("POST", "/compras/devoluciones", {"causa": "Exceso", "autorizacion": "RET-0457", "transportistaId": ebx, "portes": "Debidos", "bultos": 1, "pesoKg": 13, "observaciones": "Recogida en el muelle 2, de 8:00 a 14:00.",
+                                                             "lineas": [{"lineaAlbaranId": sobra["lineas"][0]["lineaAlbaranId"], "cantidad": 5}]})
+    paso(f"devolución {devolucion_film['numeroCompleto']} a Francia, pendiente de que la recoja el transportista")
     otra = vender_fuera(bandeja, 3000, max(inicio, HOY - timedelta(days=3)))
     # Un descuento por lo que suman las dos, de trimestres distintos: una sola rectificativa con lo que cambia, y el 349 corrige el trimestre que ya se declaró.
     rapel = llamar("POST", "/facturas/rectificar", {"facturaIds": [una["id"], otra["id"]], "metodo": "Diferencias", "causa": "DescuentoPosterior", "motivo": "Rápel del semestre",

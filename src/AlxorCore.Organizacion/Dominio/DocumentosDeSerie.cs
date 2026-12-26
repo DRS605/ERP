@@ -45,6 +45,7 @@ public static class DocumentosDeSerie
         new(TipoDocumento.CartaPorte, "CP", "Cartas de porte", 5) { PuedeIrSinPrefijo = true, TieneTercero = false },
         new(TipoDocumento.PedidoCompra, "PC", "Pedidos de compra", 5) { PuedeIrSinPrefijo = true, DeCompra = true },
         new(TipoDocumento.AlbaranCompra, "AC", "Albaranes de compra", 5) { PuedeIrSinPrefijo = true, DeCompra = true },
+        new(TipoDocumento.DevolucionCompra, "DP", "Devoluciones a proveedor", 5) { DeCompra = true },
         new(TipoDocumento.FacturaCompra, "FC", "Facturas de compra", 5) { DeCompra = true },
         new(TipoDocumento.ReciboCompensacion, "RC", "Recibos de compensación", 6) { DeCompra = true },
         new(TipoDocumento.Autofactura, "AF", "Autofacturas", 6) { DeCompra = true },

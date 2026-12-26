@@ -157,6 +157,7 @@ function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codig
               {origen?.documento && (ruta ? <Enlace a={ruta} className="mono entero">{origen.documento}</Enlace> : <span className="mono entero">{origen.documento}</span>)}
               <DocumentosPagados conceptos={l.liquida ?? l.guardada?.liquida} />
               {l.rectifica?.numero && <Enlace a={`/facturas-compra/${l.rectifica.facturaId}`} className="mono entero">{l.rectifica.numero}</Enlace>}
+              {l.devolucion && <Enlace a={`/devoluciones-compra/${l.devolucion.id}`} className="mono entero">{l.devolucion.numero}</Enlace>}
               <button type="button" className="enlace" aria-expanded={abierta} aria-label={`Contabilización de ${nombre}`} onClick={() => setAbierta((x) => !x)}>Contabilización</button>
             </span>
           </div>

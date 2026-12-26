@@ -14,6 +14,7 @@ import { RecuperarParaFactura } from "../components/RecuperarParaFactura";
 import { useCampoSerie } from "../components/SelectorSerie";
 import { api } from "../lib/cliente";
 import { conceptosApartados, cuantosConceptos } from "../lib/conceptosAcreedor";
+import { facturasPorAbonar, rectificativaDeDevoluciones, type AbonoDeDevolucion } from "../lib/devolucionesCompra";
 import { documentoPara } from "../lib/documentosCompra";
 import {
   conLasDeDocumentos, cuantoPendiente, cuerpoAdjuntoFactura, cuerpoFacturaCompra, facturaCompraVacia, facturaPorCalcular, faltaEnFactura, lineaDeFactura, queSuma, sinUsar, TIPOS_ADJUNTO_FACTURA, type FacturaCompra, type FacturaCompraAbierta,
@@ -31,7 +32,7 @@ import type { Proveedor } from "../lib/tipos";
 import { useToast } from "../lib/toast";
 
 interface Props {
-  /** Con qué se abre: ?proveedor=, ?albaranes= y ?pedidos= con uno o varios documentos separados por comas, ?conceptos= con los que se han seleccionado de un acreedor, o ?rectifica= con la factura que corrige. */
+  /** Con qué se abre: ?proveedor=, ?albaranes= y ?pedidos= con uno o varios documentos separados por comas, ?conceptos= con los que se han seleccionado de un acreedor, ?rectifica= con la factura que corrige o ?devoluciones= con las del proveedor que abona. */
   consulta: URLSearchParams;
   onHecho: (factura: FacturaCompra) => void;
   onCerrar: () => void;
@@ -82,7 +83,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaFacturaForm[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
   const articuloDe = useArticulosDeLineas(form.lineas);
   const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos: SIN_CONCEPTOS, poner, moneda, fecha: deCambio });
-  const conDocumentos = form.lineas.some((l) => l.origen) || !!rectifica?.facturas.some((f) => f.facturaId);
+  const conDocumentos = form.lineas.some((l) => l.origen || l.devolucion) || !!rectifica?.facturas.some((f) => f.facturaId);
   useMonedaPropuesta(conDocumentos && suMoneda ? { ...suMoneda, obligada: true } : para && { divisa: para.divisa, cambio: "", obligada: false }, { form, poner, cambiarDivisa });
   useCuotasDeLineas(form, poner);
 
@@ -111,7 +112,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
   }
   /** Una rectificativa no factura albaranes ni pedidos, ni una factura abona líneas de otra. */
   const cambiarTipo = (rectificativa: boolean) =>
-    setForm((f) => ({ ...f, plazos: null, rectifica: rectificativa ? rectificacionVacia() : null, lineas: f.lineas.filter((l) => (rectificativa ? !l.origen && !l.liquida && !sinUsar(l) : !l.rectifica)) }));
+    setForm((f) => ({ ...f, plazos: null, rectifica: rectificativa ? rectificacionVacia() : null, lineas: f.lineas.filter((l) => (rectificativa ? !l.origen && !l.liquida && !sinUsar(l) : !l.rectifica && !l.devolucion)) }));
   /** Con el proveedor llegan lo habitual en él y lo que tiene por facturar. */
   async function empezar(p: Proveedor, traidas?: LineasParaFactura, conLinea = true) {
     setError("");
@@ -140,6 +141,19 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
         rectificadas([factura]);
         return;
       }
+      const devoluciones = lista(consulta, "devoluciones");
+      if (devoluciones.length > 0) {
+        const abonos = await Promise.all(devoluciones.map((d) => api.get<AbonoDeDevolucion>(`/compras/devoluciones/${d}/abono`)));
+        const facturas = await Promise.all(facturasPorAbonar(abonos).map(async (f) => (await api.get<FacturaCompraAbierta>(`/compras/facturas/${f}`)).factura));
+        const { proveedorId, proveedorTexto, divisa } = abonos[0];
+        if (proveedorId) await empezar(await api.get<Proveedor>(`/proveedores/${proveedorId}`), undefined, false);
+        else setSinFicha(proveedorTexto);
+        const { rectifica: suya, lineas } = rectificativaDeDevoluciones(abonos, facturas);
+        if (facturas.length > 0) rectificadas(facturas);
+        else setSuMoneda({ divisa, cambio: "" });
+        setForm((f) => ({ ...f, rectifica: suya, lineas }));
+        return;
+      }
       const [albaranes, pedidos] = [lista(consulta, "albaranes"), lista(consulta, "pedidos")];
       const apartados = conceptosApartados(consulta.get("conceptos"));
       const pedido = apartados ?? (albaranes.length + pedidos.length > 0 ? { albaranes, pedidos } : null);
@@ -161,7 +175,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
     setPara(null);
     setSuMoneda(null);
     setIrpf(null);
-    setForm((f) => ({ ...f, formaPagoId: "", porcentajeIrpf: "", claveRetencion: "", plazos: null, rectifica: f.rectifica && { ...f.rectifica, facturas: [] }, lineas: f.lineas.filter((l) => !l.origen && !l.liquida && !l.rectifica) }));
+    setForm((f) => ({ ...f, formaPagoId: "", porcentajeIrpf: "", claveRetencion: "", plazos: null, rectifica: f.rectifica && { ...f.rectifica, facturas: [] }, lineas: f.lineas.filter((l) => !l.origen && !l.liquida && !l.rectifica && !l.devolucion) }));
   }
 
   async function guardar() {

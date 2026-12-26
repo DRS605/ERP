@@ -3,7 +3,13 @@ using AlxorCore.Nucleo.Comun;
 namespace AlxorCore.Inventario.Dominio;
 
 /// <summary>Un movimiento de un artículo visto por la valoración: lo que entra (+) o sale (−) y, si se conoce, su coste.</summary>
-public readonly record struct PasoValoracion(decimal Cantidad, decimal? Coste);
+public readonly record struct PasoValoracion(decimal Cantidad, decimal? Coste)
+{
+    /// <summary>Se devuelve al proveedor: sale a lo que costó, no a lo que valga entonces lo que hay.</summary>
+    public bool AlProveedor { get; init; }
+
+    public static PasoValoracion De(TipoMovimientoInventario tipo, decimal cantidad, decimal? coste) => new(cantidad, coste) { AlProveedor = tipo == TipoMovimientoInventario.DevolucionCompra };
+}
 
 /// <summary>Las existencias de un artículo ya valoradas.</summary>
 /// <param name="CosteSalida">Coste de la próxima unidad que salga (en FIFO, el de la capa más antigua que queda).</param>
@@ -22,9 +28,9 @@ public readonly record struct MovimientoValorado(decimal Coste, decimal Importe)
 /// <item><b>Estándar</b>: el coste de la ficha.</item>
 /// <item><b>Última compra</b>: el de la última entrada con coste.</item>
 /// <item><b>PMP</b>: precio medio ponderado móvil. Cada entrada con coste lo recalcula con lo que quedaba en ese momento;
-/// las salidas no lo cambian.</item>
+/// las salidas no lo cambian, salvo lo que se devuelve al proveedor, que se lleva lo que costó.</item>
 /// <item><b>FIFO</b>: cada entrada es una capa con su coste y las salidas gastan las más antiguas; lo que hay vale lo que
-/// suman las capas que quedan.</item>
+/// suman las capas que quedan. Lo que se devuelve al proveedor gasta antes las capas que entraron a ese coste.</item>
 /// </list>
 /// Lo que entra sin coste (un recuento, una devolución) lo hace al coste que lleva el artículo en ese momento y,
 /// si aún no tiene ninguno, al de la ficha.
@@ -87,6 +93,19 @@ public sealed class LibroValoracion
 
     private decimal PorMedio(PasoValoracion paso)
     {
+        if (paso is { AlProveedor: true, Cantidad: < 0m, Coste: { } costo } && Cantidad > 0m)
+        {
+            var (antes, quedan) = (Cantidad * _coste, Cantidad + paso.Cantidad);
+            if (quedan <= 0m)
+            {
+                return paso.Cantidad * _coste;
+            }
+
+            var despues = Math.Max(0m, antes + (paso.Cantidad * costo));
+            _coste = despues / quedan;
+            return despues - antes;
+        }
+
         if (paso is not { Cantidad: > 0m, Coste: { } coste })
         {
             return paso.Cantidad * _coste;
@@ -114,6 +133,30 @@ public sealed class LibroValoracion
         }
 
         var (sale, importe) = (-paso.Cantidad, 0m);
+        if (paso is { AlProveedor: true, Coste: { } costo })
+        {
+            // De las que entraron a lo que costó, primero la última.
+            for (var i = _capas.Count - 1; i >= _primera && sale > 0m; i--)
+            {
+                var (hay, coste) = _capas[i];
+                if (coste != costo)
+                {
+                    continue;
+                }
+
+                var gasta = Math.Min(hay, sale);
+                (sale, importe) = (sale - gasta, importe + (gasta * coste));
+                if (gasta == hay)
+                {
+                    _capas.RemoveAt(i);
+                }
+                else
+                {
+                    _capas[i] = (hay - gasta, coste);
+                }
+            }
+        }
+
         while (sale > 0m && _primera < _capas.Count)
         {
             var (hay, coste) = _capas[_primera];

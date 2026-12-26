@@ -160,6 +160,7 @@ function Linea({ linea: l, n, articulo, columnas, nueva, unidades, proveedorId, 
     leerDescuento(l.descuento) === null && <MalDescuento key="dto" />,
     pendiente !== null && entra > pendiente && <span key="mas" className="mal">Supera lo pendiente del pedido en {cantidadCon(redondear(entra - pendiente, 4), l.unidad)}.</span>,
     facturada && <span key="facturada">Facturado: {cantidadCon(g!.cantidadFacturada, l.unidad)}.</span>,
+    !!g?.cantidadDevuelta && <span key="devuelta">Devuelto: {cantidadCon(g.cantidadDevuelta, l.unidad)}.</span>,
     otroPrecio && !facturada && (
       <span key="pedido">
         Precio del pedido: {unitario(deSuPedido.precio, DECIMALES_PRECIO)}{deSuPedido.descuento && ` −${deSuPedido.descuento} %`}.{" "}
@@ -276,6 +277,7 @@ function LineasLeidasDeAlbaran({ lineas, conceptos, totales }: { lineas: LineaAl
                   {l.pedidoNumero && l.pedidoId && <span className="dato-menor">Pedido <Enlace a={`/pedidos-compra/${l.pedidoId}`} className="mono">{l.pedidoNumero}</Enlace></span>}
                   {l.lotes.length > 0 && <span className="dato-menor">Lote <span className="mono">{lotesEscritos(l.lotes)}</span></span>}
                   {l.almacenNombre && <span className="dato-menor">{l.almacenNombre}</span>}
+                  {!!l.cantidadDevuelta && <span className="dato-menor">Devuelto: {cantidadCon(l.cantidadDevuelta, l.unidad)}</span>}
                   {!!l.conceptos?.length && <NotaCargos cargos={l.conceptos} costeDeEntrada={l.costeUnitario} />}
                 </div>
               </td>

@@ -26,19 +26,20 @@ internal sealed record DocumentosDeFactura(IReadOnlyList<AlbaranCompra> Albarane
     /// <summary>Anota en cada documento lo que le ha facturado una factura ya registrada.</summary>
     public Resultado Facturar(Guid gastoId)
     {
-        foreach (var pedido in Pedidos)
+        // Primero los albaranes: si se factura algo que se había devuelto, su pedido vuelve a esperarlo.
+        foreach (var albaran in Albaranes)
         {
-            var (lineas, conceptos) = (DePedido.GetValueOrDefault(pedido.Id) ?? [], Conceptos.GetValueOrDefault(pedido.Id) ?? []);
-            if (lineas.Count + conceptos.Count > 0 && pedido.Facturar(gastoId, lineas, conceptos) is { EsFallo: true } no)
+            var (lineas, conceptos) = (DeAlbaran.GetValueOrDefault(albaran.Id) ?? [], Conceptos.GetValueOrDefault(albaran.Id) ?? []);
+            if (lineas.Count + conceptos.Count > 0 && PedidosDeAlbaranCompra.Cambiar(albaran, Pedidos, () => albaran.Facturar(gastoId, lineas, conceptos)) is { EsFallo: true } no)
             {
                 return no;
             }
         }
 
-        foreach (var albaran in Albaranes)
+        foreach (var pedido in Pedidos)
         {
-            var (lineas, conceptos) = (DeAlbaran.GetValueOrDefault(albaran.Id) ?? [], Conceptos.GetValueOrDefault(albaran.Id) ?? []);
-            if (lineas.Count + conceptos.Count > 0 && albaran.Facturar(gastoId, lineas, conceptos) is { EsFallo: true } no)
+            var (lineas, conceptos) = (DePedido.GetValueOrDefault(pedido.Id) ?? [], Conceptos.GetValueOrDefault(pedido.Id) ?? []);
+            if (lineas.Count + conceptos.Count > 0 && pedido.Facturar(gastoId, lineas, conceptos) is { EsFallo: true } no)
             {
                 return no;
             }
@@ -127,7 +128,7 @@ public sealed class OrigenesDeFacturaCompra
                 return Error.Conflicto("albaran.sin_valorar", $"«{linea.Descripcion}» no tiene precio en el albarán {albaran.NumeroCompleto}: indícalo antes de facturarlo.");
             }
 
-            if (NoCabe(l, linea.PendienteFacturar - antes, linea.Descripcion, linea.Unidad, $"el albarán {albaran.NumeroCompleto}") is { } noCabe)
+            if (NoCabe(l, linea.SinFacturar - antes, linea.Descripcion, linea.Unidad, $"el albarán {albaran.NumeroCompleto}") is { } noCabe)
             {
                 return noCabe;
             }
@@ -174,11 +175,15 @@ public sealed class OrigenesDeFacturaCompra
         {
             foreach (var (id, (pedido, linea)) in _pedidas)
             {
-                var cantidad = _dePedido.GetValueOrDefault(id) + _deAlbaran.Where(a => suyas[a.Key].Linea.LineaPedidoId == id).Sum(a => a.Value);
-                if (cantidad > 0m && (!SeFactura(pedido) || cantidad > linea.PendienteFacturar))
+                var recibido = _deAlbaran.Where(a => suyas[a.Key].Linea.LineaPedidoId == id).Select(a => (suyas[a.Key].Linea, Cantidad: a.Value)).ToList();
+                var cantidad = _dePedido.GetValueOrDefault(id) + recibido.Sum(r => r.Cantidad);
+
+                // Lo devuelto que el proveedor factura vuelve a esperarse.
+                var pendiente = linea.PendienteFacturar + recibido.Sum(r => Math.Max(0m, r.Cantidad - r.Linea.PendienteFacturar));
+                if (cantidad > 0m && (!SeFactura(pedido) || cantidad > pendiente))
                 {
                     return !SeFactura(pedido) ? NoConfirmado(pedido)
-                        : Error.Conflicto("gasto.cantidad_superada", $"«{linea.Descripcion}»: en el pedido {pedido.NumeroCompleto} quedan {ConUnidad(linea.PendienteFacturar, linea.Unidad)} por facturar, y la factura trae {cantidad.EnEspanol()}.");
+                        : Error.Conflicto("gasto.cantidad_superada", $"«{linea.Descripcion}»: en el pedido {pedido.NumeroCompleto} quedan {ConUnidad(pendiente, linea.Unidad)} por facturar, y la factura trae {cantidad.EnEspanol()}.");
                 }
             }
 

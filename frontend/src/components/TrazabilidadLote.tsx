@@ -71,6 +71,7 @@ export function TrazabilidadLote({ lote, puede, onCambio }: Props) {
           <span><strong>{cantidadCon(b.entrado, t.unidad)}</strong> en total</span>
           {b.vendido !== 0 && <span><strong>{cantidad(b.vendido)}</strong> en ventas</span>}
           {b.usado !== 0 && <span><strong>{cantidad(b.usado)}</strong> en fabricación</span>}
+          {!!b.devuelto && <span><strong>{cantidad(b.devuelto)}</strong> en devoluciones a proveedores</span>}
           {b.otros !== 0 && <span><strong>{cantidad(b.otros)}</strong> en consumos y ajustes</span>}
           <span><strong>{cantidad(b.queda)}</strong> en el almacén</span>
           {b.sinJustificar !== 0 && <span className="neg"><strong>{cantidad(b.sinJustificar)}</strong> sin justificar</span>}
@@ -109,8 +110,27 @@ export function TrazabilidadLote({ lote, puede, onCambio }: Props) {
           </tbody>
         </table>
       )}
+      {(t.devoluciones?.length ?? 0) > 0 && (
+        <>
+          <h3 className="seccion-ficha">Devoluciones a proveedores</h3>
+          <table className="tabla-ficha" aria-label="Devoluciones a proveedores">
+            <thead><tr><th>Fecha</th><th>Devolución</th><th>Proveedor</th><th>Autorización</th><th className="num">Cantidad</th></tr></thead>
+            <tbody>
+              {t.devoluciones!.map((d, i) => (
+                <tr key={i}>
+                  <td data-titulo="Fecha">{fecha(d.fecha)}</td>
+                  <td data-titulo="Devolución">{d.devolucionId ? <Enlace a={`/devoluciones-compra/${d.devolucionId}`}>{d.documento}</Enlace> : d.documento}</td>
+                  <td data-titulo="Proveedor">{d.proveedorId ? <Enlace a={`/proveedores/${d.proveedorId}`}>{d.proveedor}</Enlace> : d.proveedor}</td>
+                  <td data-titulo="Autorización" className="mono">{d.autorizacion}</td>
+                  <td className="num" data-titulo="Cantidad">{cantidadCon(d.cantidad, t.unidad)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
       {t.hechoCon.length > 0 && <><h3 className="seccion-ficha">Generado con</h3>{pasos(t.hechoCon, "Generado con", ["Consumido", "Origen"])}</>}
-      {varios && <><h3 className="seccion-ficha">Usado en la fabricación de</h3>{pasos(t.usadoEn, "Usado en la fabricación de", ["Aceptar", "Documento"])}</>}
+      {varios && <><h3 className="seccion-ficha">Usado en la fabricación de</h3>{pasos(t.usadoEn, "Usado en la fabricación de", ["Fabricado", "Documento"])}</>}
 
       <h3 className="seccion-ficha">{t.clientes.length === 0 ? "Clientes" : t.clientes.length === 1 ? "Entregado a un cliente" : `Entregado a ${t.clientes.length} clientes`}</h3>
       {t.clientes.length === 0 ? <p className="vacio-ficha">Sin entregas a clientes.</p> : (
