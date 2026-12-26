@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
-import { claveLinea, type Cartera, type LineaCartera, type SentidoCartera } from "../lib/operaciones";
+import { claveLinea, estaLibre, type Cartera, type LineaCartera, type SentidoCartera } from "../lib/operaciones";
 import { marcarFilas } from "./MarcaFilas";
 import { Modal } from "./Modal";
 import { TablaCartera } from "./TablaCartera";
 
 /** Selecciona vencimientos pendientes para añadirlos a un cobro o un pago. */
-export function SelectorVencimientos({ sentido, tercero, incluidos, onElegir, onCerrar }: {
+export function SelectorVencimientos({ sentido, tercero, incluidos, admite, onElegir, onCerrar }: {
   sentido: SentidoCartera;
   /** Se proponen los suyos. Null: todos. */
   tercero: { id: string; nombre: string } | null;
   /** Los que ya están (`claveLinea`). */
   incluidos: Set<string>;
+  /** Los que se pueden añadir. Sin ella, todos. */
+  admite?: (l: LineaCartera) => boolean;
   onElegir: (lineas: LineaCartera[]) => void;
   onCerrar: () => void;
 }) {
@@ -29,7 +31,7 @@ export function SelectorVencimientos({ sentido, tercero, incluidos, onElegir, on
     }, texto ? 250 : 0);
     return () => { vigente = false; clearTimeout(espera); };
   }, [sentido, suyo, texto]);
-  const lineas = useMemo(() => (cartera?.lineas ?? []).filter((l) => !incluidos.has(claveLinea(l))), [cartera, incluidos]);
+  const lineas = useMemo(() => (cartera?.lineas ?? []).filter((l) => !incluidos.has(claveLinea(l)) && (!admite || admite(l))), [cartera, incluidos, admite]);
   const marcar = useCallback((claves: string[], marcado: boolean) => setElegidos((e) => marcarFilas(e, claves, marcado)), []);
 
   return (
@@ -44,7 +46,7 @@ export function SelectorVencimientos({ sentido, tercero, incluidos, onElegir, on
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {!cartera && !error && <p className="muted">Cargando…</p>}
-      {cartera && <TablaCartera sentido={sentido} lineas={lineas} elegidos={elegidos} onMarcar={marcar} onFila={(l) => l.remesa === null && marcar([claveLinea(l)], !elegidos.has(claveLinea(l)))} />}
+      {cartera && <TablaCartera sentido={sentido} lineas={lineas} elegidos={elegidos} onMarcar={marcar} onFila={(l) => estaLibre(l) && marcar([claveLinea(l)], !elegidos.has(claveLinea(l)))} />}
     </Modal>
   );
 }

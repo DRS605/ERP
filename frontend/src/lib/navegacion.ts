@@ -120,7 +120,7 @@ export const AREAS: Area[] = [
     clave: "tesoreria",
     etiqueta: "Tesorería",
     grupos: [
-      { titulo: "Cartera", entradas: [e("/cobros", "Cobros"), e("/pagos", "Pagos"), e("/remesas", "Remesas de adeudos"), e("/remesas-pago", "Remesas de pago")] },
+      { titulo: "Cartera", entradas: [e("/cobros", "Cobros"), e("/pagos", "Pagos"), e("/remesas", "Remesas de adeudos"), e("/remesas-pago", "Remesas de pago"), e("/efectos", "Pagarés y cheques")] },
       { titulo: "Mostrador", entradas: [e("/cierres-caja", "Cierres de caja"), e("/cajas", "Cajas")] },
       { titulo: "Bancos", entradas: [e("/cuentas-bancarias", "Cuentas bancarias"), e("/movimientos-tesoreria", "Movimientos de tesorería"), e("/conciliacion", "Conciliación"), e("/financiacion", "Financiación")] },
       { titulo: "Análisis", entradas: [e("/prevision-tesoreria", "Previsión de tesorería"), e("/riesgo-clientes", "Riesgo de clientes"), e("/diferencias-cambio", "Diferencias de cambio")] },

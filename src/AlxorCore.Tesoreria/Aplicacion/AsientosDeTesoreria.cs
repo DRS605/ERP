@@ -7,7 +7,8 @@ using AlxorCore.Tesoreria.Dominio;
 namespace AlxorCore.Tesoreria.Aplicacion;
 
 /// <summary>Un asiento que hay que anular.</summary>
-public sealed record AsientoDeTesoreria(Guid EmpresaId, string OrigenTipo, Guid OrigenId);
+/// <param name="Dia">El día en que dejó de valer. Null = se corrige en su propia fecha.</param>
+public sealed record AsientoDeTesoreria(Guid EmpresaId, string OrigenTipo, Guid OrigenId, DateOnly? Dia = null);
 
 /// <summary>
 /// Manda a contabilizar los cobros, los pagos, los traspasos, los movimientos directos y los cierres de caja. Lo que se hace en una caja va en un solo asiento, el de su cierre, para que un día de
@@ -37,7 +38,8 @@ public sealed class AsientosDeTesoreria
     public Task AnularAsync(AsientoDeTesoreria asiento, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(asiento);
-        return _reversion.RevertirEnSuFechaAsync(asiento.EmpresaId, asiento.OrigenTipo, asiento.OrigenId, ct);
+        return asiento.Dia is { } dia ? _reversion.RevertirElDiaAsync(asiento.EmpresaId, asiento.OrigenTipo, asiento.OrigenId, dia, ct)
+            : _reversion.RevertirEnSuFechaAsync(asiento.EmpresaId, asiento.OrigenTipo, asiento.OrigenId, ct);
     }
 
     public async Task OperacionAsync(OperacionTesoreria operacion, CancellationToken ct = default)
@@ -134,7 +136,28 @@ public sealed class AsientosDeTesoreria
         }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Lo que se reclama a un cliente por los gastos de un adeudo devuelto.</summary>
+    /// <summary>El registro de un pagaré o de una letra: la deuda pasa a los efectos comerciales hasta que se cobra o se carga.</summary>
+    public async Task EfectoAsync(Efecto efecto, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(efecto);
+        if (efecto.ContableId is not { } id)
+        {
+            return;
+        }
+
+        var pago = efecto.Sentido == SentidoMovimiento.Pago;
+        var apuntes = new List<ApunteContabilizable> { new(CuentasDeTesoreria.DeEfectos(efecto.Sentido), pago ? 0m : efecto.Importe, pago ? efecto.Importe : 0m, $"{efecto.Nombre} {efecto.Tercero}") };
+        foreach (var p in efecto.Partidas)
+        {
+            var cuenta = (await _documentos.LeerAsync(efecto.EmpresaId, p.TipoDocumento, p.DocumentoId, ct).ConfigureAwait(false))?.CuentaDeTerceros ?? (pago ? CuentasDeTesoreria.Proveedores : CuentasDeTesoreria.Clientes);
+            apuntes.Add(new ApunteContabilizable(cuenta, pago ? p.Importe : 0m, pago ? 0m : p.Importe, $"{efecto.Nombre} {p.Referencia}", efecto.TerceroId));
+        }
+
+        await _cola.EncolarAsync(efecto.EmpresaId, new DocumentoContabilizable(SentidoContable.Tesoreria, OrigenesContabilizacion.Efecto, id, efecto.Nombre, efecto.TerceroId, efecto.Tercero, efecto.FechaContable, 0m, string.Empty,
+            0m, 0m, 0m, efecto.Importe) { Apuntes = apuntes }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Lo que se añade a la deuda sin factura: los gastos de una devolución o los intereses de una renovación.</summary>
     public Task CargoAsync(PartidaCarteraInicial partida, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(partida);
@@ -142,7 +165,10 @@ public sealed class AsientosDeTesoreria
         return _cola.EncolarAsync(partida.EmpresaId, new DocumentoContabilizable(SentidoContable.Tesoreria, OrigenesContabilizacion.CargoCliente, partida.Id, texto, partida.TerceroId, partida.TerceroNombre, partida.FechaEmision,
             0m, string.Empty, 0m, 0m, 0m, partida.Importe)
         {
-            Apuntes = [new(CuentasDeTesoreria.Clientes, partida.Importe, 0m, texto, partida.TerceroId), new(CuentasDeTesoreria.DiferenciaPositiva, 0m, partida.Importe, texto)],
+            Apuntes = partida.Sentido == SentidoMovimiento.Pago
+                ? [new(CuentasDeTesoreria.InteresesPagados, partida.Importe, 0m, texto), new(CuentasDeTesoreria.Proveedores, 0m, partida.Importe, texto, partida.TerceroId)]
+                : [new(CuentasDeTesoreria.Clientes, partida.Importe, 0m, texto, partida.TerceroId),
+                    new(partida.Origen == OrigenCartera.Intereses ? CuentasDeTesoreria.InteresesCobrados : CuentasDeTesoreria.DiferenciaPositiva, 0m, partida.Importe, texto)],
         }, ct);
     }
 
@@ -160,7 +186,7 @@ public sealed class AsientosDeTesoreria
         {
             var suyo = $"{(pago ? "Pago" : "Cobro")} {p.Numero}";
             var cuenta = p.Cuenta ?? (pago ? CuentasDeTesoreria.Proveedores : CuentasDeTesoreria.Clientes);
-            apuntes.Add(new ApunteContabilizable(cuenta, pago ? p.Importe : 0m, pago ? 0m : p.Importe, suyo, p.TerceroId));
+            apuntes.Add(new ApunteContabilizable(cuenta, pago ? p.Importe : 0m, pago ? 0m : p.Importe, suyo, p.Cuenta is null ? p.TerceroId : null));
             if (p.DiferenciaCambio != 0m)
             {
                 apuntes.Add(Cambio(pago ? -p.DiferenciaCambio : p.DiferenciaCambio, p.Numero));

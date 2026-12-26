@@ -238,7 +238,7 @@ public sealed class RemesaPorVencimientoTests : IClassFixture<FabricaApiPruebas>
 
         var anularFactura = await cli.PostAsJsonAsync($"/facturas/{factura.Id}/anular", new { Motivo = "Error" });
         anularFactura.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await anularFactura.Content.ReadAsStringAsync()).Should().Contain("remesa de adeudos nº 1");
+        (await anularFactura.Content.ReadAsStringAsync()).Should().Contain("cobro en curso con la remesa nº 1");
 
         (await cli.PostAsJsonAsync($"/tesoreria/remesas/{remesa.RemesaId}/anular", new { })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await cli.PostAsJsonAsync($"/facturas/{factura.Id}/anular", new { Motivo = "Error" })).StatusCode.Should().Be(HttpStatusCode.OK);

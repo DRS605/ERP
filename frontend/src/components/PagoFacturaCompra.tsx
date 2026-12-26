@@ -73,7 +73,7 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
   }, [f.id, puede, pendiente]);
   if (!pagos) return <p className="muted">Cargando…</p>;
   const hecho = () => { setHaciendo(null); onCambio(); };
-  const siguiente = pagos.vencimientos.find((v) => v.pendiente > 0 && v.remesaId === null);
+  const siguiente = pagos.vencimientos.find((v) => v.pendiente > 0 && v.remesaId === null && !v.efectos?.length);
   const nombre = f.numeroFacturaProveedor || f.numeroCompleto || f.concepto;
   return (
     <>
@@ -86,7 +86,7 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
               <tr key={v.numero}>
                 <td data-titulo="Fecha">{fecha(v.fecha)}</td><td data-titulo="Importe" className="num">{dinero(v.importeDivisa ?? v.importe)}</td><td data-titulo="Pendiente" className="num">{v.pendiente !== 0 ? dinero(v.pendienteDivisa ?? v.pendiente) : ""}</td>
                 <td data-titulo="Situación">
-                  {v.remesaId && !v.remesaPagada ? <Enlace a={rutaDeRemesa("Pago", v.remesaId)}>En la remesa {v.remesaNumero}</Enlace> : f.estado !== "Registrado" ? "" : v.pendiente < 0 ? <span className="pill info">A favor</span> : v.pendiente === 0 ? <span className="pill ok">{v.importe < 0 ? "Liquidado" : "Pagado"}</span>
+                  {v.remesaId && !v.remesaPagada ? <Enlace a={rutaDeRemesa("Pago", v.remesaId)}>En la remesa {v.remesaNumero}</Enlace> : f.estado !== "Registrado" ? "" : v.pendiente > 0 && v.efectos?.length ? <span className="lista-efectos">{v.efectos.map((e) => <Enlace key={e.id} a={`/efectos/${e.id}`}>{e.nombre}</Enlace>)}</span> : v.pendiente < 0 ? <span className="pill info">A favor</span> : v.pendiente === 0 ? <span className="pill ok">{v.importe < 0 ? "Liquidado" : "Pagado"}</span>
                     : v.vencido ? <span className="pill err">Vencido</span> : v.pendiente < v.importe ? <span className="pill info">Pagado en parte</span> : <span className="pill warn">Pendiente de pago</span>}
                 </td>
               </tr>

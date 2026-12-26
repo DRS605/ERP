@@ -18,6 +18,9 @@ public sealed record PagoVencimientoDto(int Numero, DateOnly Fecha, decimal Impo
     public decimal? ImporteDivisa { get; init; }
 
     public decimal? PendienteDivisa { get; init; }
+
+    /// <summary>Los pagarés, cheques o letras emitidos que lo documentan y no se han cargado.</summary>
+    public IReadOnlyList<EfectoDeVencimiento> Efectos { get; init; } = [];
 }
 
 /// <summary>Un pago que se ha hecho de la factura. En negativo, dinero que ha devuelto el proveedor.</summary>
@@ -94,12 +97,13 @@ public sealed class PagosDeFacturaCompra
         var enDivisa = factura.TotalEnOtraMoneda is null ? null : factura.PendientePorVencimiento(pagadoDivisa, enDivisa: true, asignado).ToDictionary(p => p.Numero);
         var vencimientos = factura.PendientePorVencimiento(pagado, asignado: asignado).Select(p =>
         {
-            var remesa = remesados.Where(l => l.NumeroVencimiento == p.Numero).OrderByDescending(l => l.RemesaNumero).FirstOrDefault();
+            var remesa = remesados.Where(l => l.NumeroVencimiento == p.Numero && l.Efecto is null).OrderByDescending(l => l.RemesaNumero).FirstOrDefault();
             var pendiente = vale ? p.Pendiente : 0m;
             return new PagoVencimientoDto(p.Numero, p.Fecha, p.Importe, pendiente, pendiente > 0m && p.Fecha < _reloj.Hoy, remesa?.RemesaId, remesa?.RemesaNumero, remesa?.MovimientoId is not null)
             {
                 ImporteDivisa = enDivisa?[p.Numero].Importe,
                 PendienteDivisa = enDivisa is null ? null : vale ? enDivisa[p.Numero].Pendiente : 0m,
+                Efectos = remesados.Where(l => l.NumeroVencimiento == p.Numero).Select(l => l.Efecto).OfType<EfectoDeVencimiento>().OrderBy(e => e.Vencimiento).ToList(),
             };
         }).ToList();
         var anulada = factura.Estado == nameof(EstadoGasto.Anulado);

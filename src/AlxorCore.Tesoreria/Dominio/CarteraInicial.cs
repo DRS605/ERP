@@ -13,6 +13,9 @@ public enum OrigenCartera
 
     /// <summary>Los gastos que se reclaman al cliente por un adeudo devuelto.</summary>
     GastosDevolucion = 2,
+
+    /// <summary>Los intereses que se añaden a la deuda al renovar un efecto.</summary>
+    Intereses = 3,
 }
 
 /// <summary>
@@ -86,6 +89,22 @@ public sealed class PartidaCarteraInicial : RaizAgregadoEmpresa<Guid>
         if (partida.EsCorrecto)
         {
             partida.Valor.Origen = OrigenCartera.GastosDevolucion;
+        }
+
+        return partida;
+    }
+
+    /// <summary>Los intereses de un aplazamiento, a favor de la empresa si renueva un cliente y a su cargo si renueva ella.</summary>
+    /// <param name="efectos">Los números de los que se renuevan.</param>
+    public static Resultado<PartidaCarteraInicial> DeIntereses(Guid empresaId, SentidoMovimiento sentido, Guid? terceroId, string terceroNombre, string efectos, decimal importe, DateOnly fecha, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(terceroNombre);
+        var referencia = $"Intereses de renovación {efectos}";
+        var partida = Crear(empresaId, sentido, terceroId, terceroNombre.Length <= LongitudMaximaTercero ? terceroNombre : terceroNombre[..LongitudMaximaTercero],
+            referencia.Length <= LongitudMaximaReferencia ? referencia : referencia[..LongitudMaximaReferencia], importe, fecha, fecha, reloj);
+        if (partida.EsCorrecto)
+        {
+            partida.Valor.Origen = OrigenCartera.Intereses;
         }
 
         return partida;

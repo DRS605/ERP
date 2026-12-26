@@ -91,7 +91,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
     poner({ formaPagoId });
     try {
       const p = await api.get<{ vencimientos: { fecha: string; importe: number }[]; cuentaCobro: CuentaCobro | null }>(`/facturas/${f.id}/vencimientos/propuesta${formaPagoId ? `?formaPagoId=${formaPagoId}` : ""}`);
-      const enRemesa = new Map((cobro?.vencimientos ?? []).filter((v) => v.remesaNumero !== null).map((v) => [`${v.fecha}|${v.importe}`, v.numero]));
+      const enRemesa = new Map((cobro?.vencimientos ?? []).filter((v) => v.remesaNumero !== null || !!v.efectos?.length).map((v) => [`${v.fecha}|${v.importe}`, v.numero]));
       poner({
         formaPagoId, cuentaId: !p.cuentaCobro ? "" : p.cuentaCobro.cuentaId ?? CUENTA_DE_LA_EMPRESA,
         plazos: p.vencimientos.map((v) => plazoEscrito({ ...v, numero: enRemesa.get(`${v.fecha}|${v.importe}`) })),
@@ -108,6 +108,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
   const otras = cuentas.filter((c) => c.id !== suya);
   const situacion = (v: NonNullable<ReturnType<typeof plazo>>) =>
     v.remesaNumero !== null && !v.remesaCobrada ? <Enlace a={rutaDeRemesa("Cobro", v.remesaId!)}>En la remesa {v.remesaNumero}</Enlace>
+    : v.pendiente > 0 && v.efectos?.length ? <span className="lista-efectos">{v.efectos.map((e) => <Enlace key={e.id} a={`/efectos/${e.id}`}>{e.nombre}</Enlace>)}</span>
     : v.pendiente < 0 ? <span className="pill info">A favor del cliente</span>
     : v.pendiente === 0 ? <span className="pill ok">Cobrado</span>
     : v.vencido ? <span className="pill err">Vencido</span>
@@ -137,7 +138,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
           <tbody>
             {form.plazos.map((p, i) => {
               const v = plazo(p);
-              const fijo = !edita || (!!v && v.remesaNumero !== null);
+              const fijo = !edita || (!!v && (v.remesaNumero !== null || !!v.efectos?.length));
               const igual = !!v && v.fecha === p.fecha && importeDe(v) === Number(p.importe);
               return (
                 <tr key={p.clave}>

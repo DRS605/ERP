@@ -172,20 +172,24 @@ internal static class CalculoLiquidacion
 }
 
 /// <summary>
-/// Deja una remesa como estaba cuando se anula la operación de una de sus liquidaciones: los adeudos cobrados vuelven a estar por cobrar y los devueltos, en la remesa, sin los gastos que se
-/// reclamaban al cliente.
+/// Deja una remesa o un efecto como estaban cuando se anula la operación de una de sus liquidaciones: lo cobrado vuelve a estar por cobrar y lo devuelto, en la remesa o en la cartera, sin los
+/// gastos que se reclamaban al cliente.
 /// </summary>
 public sealed class DeshacerRemesas
 {
     private readonly IRepositorioRemesas _remesas;
     private readonly IRepositorioRemesasPago _pagos;
+    private readonly IRepositorioEfectos _efectos;
+    private readonly CoberturaDeEfectos _cobertura;
     private readonly IRepositorioCarteraInicial _cartera;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly LectorDocumentos _documentos;
     private readonly IAvisosPeticion _avisos;
+    private readonly IReloj _reloj;
 
-    public DeshacerRemesas(IRepositorioRemesas remesas, IRepositorioRemesasPago pagos, IRepositorioCarteraInicial cartera, IRepositorioMovimientos movimientos, LectorDocumentos documentos, IAvisosPeticion avisos) =>
-        (_remesas, _pagos, _cartera, _movimientos, _documentos, _avisos) = (remesas, pagos, cartera, movimientos, documentos, avisos);
+    public DeshacerRemesas(IRepositorioRemesas remesas, IRepositorioRemesasPago pagos, IRepositorioEfectos efectos, CoberturaDeEfectos cobertura, IRepositorioCarteraInicial cartera, IRepositorioMovimientos movimientos,
+        LectorDocumentos documentos, IAvisosPeticion avisos, IReloj reloj) =>
+        (_remesas, _pagos, _efectos, _cobertura, _cartera, _movimientos, _documentos, _avisos, _reloj) = (remesas, pagos, efectos, cobertura, cartera, movimientos, documentos, avisos, reloj);
 
     /// <summary>Por qué no se puede anular la operación. Null si se puede.</summary>
     internal async Task<Error?> NoSeDeshaceAsync(OperacionTesoreria operacion, IReadOnlyList<Movimiento> movimientos, CancellationToken ct)
@@ -194,6 +198,11 @@ public sealed class DeshacerRemesas
         if (operacion.Origen == OrigenOperacion.RemesaPago)
         {
             return (await DePagosAsync(operacion, ct).ConfigureAwait(false))?.NoSeDeshace(ids);
+        }
+
+        if (operacion.Origen == OrigenOperacion.Efecto)
+        {
+            return (await _efectos.DeOperacionAsync(operacion.EmpresaId, operacion.Id, ct).ConfigureAwait(false)).Select(e => e.NoSeDeshace(operacion.Id)).FirstOrDefault(e => e is not null);
         }
 
         return (await DeAsync(operacion, ids, ct).ConfigureAwait(false)).Select(r => r.NoSeDeshace(operacion.Id, ids)).FirstOrDefault(e => e is not null);
@@ -206,6 +215,11 @@ public sealed class DeshacerRemesas
         if (operacion.Origen == OrigenOperacion.RemesaPago)
         {
             return await DePagosAsync(operacion, ct).ConfigureAwait(false) is { } suya ? await PagosAsync(suya, operacion.Id, ids, ct).ConfigureAwait(false) : null;
+        }
+
+        if (operacion.Origen == OrigenOperacion.Efecto)
+        {
+            return await EfectosAsync(operacion, ct).ConfigureAwait(false);
         }
 
         foreach (var remesa in await DeAsync(operacion, ids, ct).ConfigureAwait(false))
@@ -234,6 +248,28 @@ public sealed class DeshacerRemesas
             if (facturada)
             {
                 AvisarDeLaFactura();
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<Error?> EfectosAsync(OperacionTesoreria operacion, CancellationToken ct)
+    {
+        foreach (var efecto in await _efectos.DeOperacionAsync(operacion.EmpresaId, operacion.Id, ct).ConfigureAwait(false))
+        {
+            var cargo = operacion.Id == efecto.OperacionDevolucionId ? efecto.CargoGastosId : null;
+            var hecho = efecto.Deshacer(operacion.Id, _reloj.Hoy);
+            if (hecho.EsFallo)
+            {
+                return hecho.Error;
+            }
+
+            // Si ya se ha saldado, remesado o documentado de otra forma, la devolución no se puede deshacer.
+            if (((hecho.Valor ? await _cobertura.NoVuelveAsync(efecto, ct).ConfigureAwait(false) : null)
+                    ?? (cargo is { } suyo ? await QuitarCargoAsync(efecto.EmpresaId, suyo, ct).ConfigureAwait(false) : null)) is { } no)
+            {
+                return no;
             }
         }
 
@@ -288,7 +324,7 @@ public sealed class DeshacerRemesas
         {
             if (vivas.FirstOrDefault(v => v.Tipo == l.Tipo && v.DocumentoId == l.DocumentoId && v.NumeroVencimiento == l.Vencimiento && (!pagos || v.MovimientoId is null)) is { } otra)
             {
-                return Error.Conflicto("remesa.vencimiento_remesado", $"{l.Descripcion} ya está en la {otra.Remesa}.");
+                return Error.Conflicto("remesa.vencimiento_remesado", otra.Efecto is null ? $"{l.Descripcion} ya está en {otra.Donde}." : $"{l.Descripcion} {otra.Situacion}.");
             }
         }
 

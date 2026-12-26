@@ -15,20 +15,20 @@ public interface IConsultaPagosDocumento
     Task<decimal> TotalCobradoFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
 
     /// <summary>
-    /// Número de la remesa de adeudos aún sin cobrar en la que va algún vencimiento de la factura (null si
-    /// no va en ninguna): mientras el banco puede cargarla, la factura no se debe anular.
+    /// La remesa de adeudos sin cobrar o el efecto en cartera con algún vencimiento de la factura: «la remesa de adeudos nº 3»,
+    /// «el pagaré nº 8200123». Null si no tiene: mientras se puede cobrar así, la factura no se debe anular.
     /// </summary>
-    Task<int?> RemesaPendienteFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
+    Task<string?> CobroEnCursoAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
 
     /// <summary>
-    /// Número de la remesa de pagos sin pagar en la que va algún vencimiento de la factura de compra, o ella misma si es un abono. Null si no va en
-    /// ninguna: mientras el banco puede pagarla, no se debe anular ni cambiar su importe.
+    /// La remesa de pagos sin pagar o el efecto emitido con algún vencimiento de la factura de compra, o con ella misma si es un abono. Null si no
+    /// tiene: mientras se puede pagar así, no se debe anular ni cambiar su importe.
     /// </summary>
-    Task<int?> RemesaPendienteGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) => Task.FromResult<int?>(null);
+    Task<string?> PagoEnCursoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) => Task.FromResult<string?>(null);
 
     /// <summary>
-    /// Qué vencimientos de la factura, por su número, van en una remesa: los que el banco puede cargar y los que ya cargó y no se han
-    /// devuelto. Su fecha y su importe son los del recibo, así que no pueden cambiar.
+    /// Qué vencimientos de la factura, por su número, van en una remesa o en un efecto: los que se pueden cargar y los que ya se cargaron y no se
+    /// han devuelto. Su fecha y su importe son los del recibo o los del efecto, así que no pueden cambiar.
     /// </summary>
     Task<IReadOnlyCollection<int>> PlazosEnRemesaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
 }

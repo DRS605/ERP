@@ -1734,6 +1734,32 @@ def main():
                                               "conceptos": [{"concepto": "InteresesDeudores", "importe": 86.4}, {"concepto": "ComisionBancaria", "importe": 37.5, "descripcion": "Comisión de no dispuesto"}]})
     paso(f"cobro {cobrado['numero']} de {len(cobrado['partidas'])} vencimientos, pago {pagado['numero']} de {len(pagado['partidas'])}, traspaso {traspaso['numero']}, intereses de la póliza y un cobro anulado")
 
+    # Pagarés y cheques: recibidos en cartera, uno vencido, uno renovado con intereses, un cheque ingresado y un pagaré devuelto con sus gastos; y dos emitidos a un proveedor, uno entregado.
+    print("Pagarés y cheques")
+    dentro = lambda dias: (HOY + timedelta(days=dias)).isoformat()
+    def vendida(cual, dias, base):
+        f = llamar("POST", "/facturas", {"clienteId": clientes[cual], "formaPagoId": formas["transferencia30"], "fechaEmision": hace(dias), "lineas": [
+            {"descripcion": "Suministro de equipos", "cantidad": 1, "precioUnitario": base, "codigoIva": "IVA21"}]})
+        return {"tipo": "Factura", "documentoId": f["id"], "numero": 1}
+    def documentar(sentido, vencimientos, fecha, cuenta, *documentos, **mas):
+        return llamar("POST", "/tesoreria/efectos", {"sentido": sentido, "vencimientos": vencimientos, "fecha": fecha, "cuentaBancariaId": cuenta, "efectos": [
+            {"clase": clase, "numero": numero, "vencimiento": vence, "importe": importe, **mas} for clase, numero, vence, importe in documentos]})
+    documentar("Cobro", [vendida(1, 6, 1840), vendida(1, 5, 920)], hace(2), operativa, ("Pagare", "8200123", dentro(43), None), entidad="Cajamar")
+    documentar("Cobro", [vendida(1, 55, 640)], hace(50), operativa, ("Pagare", "8200098", hace(3), None), entidad="Cajamar")
+    aplazado = documentar("Cobro", [vendida(3, 40, 1500)], hace(35), operativa, ("Pagare", "7711040", dentro(2), None), entidad="Ibercaja")[0]
+    renovados = llamar("POST", "/tesoreria/efectos/renovar", {"efectos": [aplazado["id"]], "intereses": 25, "nuevos": [
+        {"clase": "Pagare", "numero": "7711058", "vencimiento": dentro(32), "importe": 900},
+        {"clase": "Pagare", "numero": "7711059", "vencimiento": dentro(62), "importe": round(aplazado["importe"] + 25 - 900, 2)}]})
+    cheque = documentar("Cobro", [vendida(3, 20, 310)], hace(6), operativa, ("Cheque", "3300417", hace(6), None), entidad="Ibercaja", cruzado=True)[0]
+    llamar("POST", "/tesoreria/efectos/liquidar", {"efectos": [cheque["id"]], "fecha": hace(5)})
+    impagado = documentar("Cobro", [vendida(2, 48, 780)], hace(45), operativa, ("Pagare", "5500231", hace(9), None), entidad="Banco Santander")[0]
+    llamar("POST", "/tesoreria/efectos/liquidar", {"efectos": [impagado["id"]], "gastos": {"comisiones": 4.5, "iva": 0}})
+    llamar("POST", "/tesoreria/efectos/devolver", {"efectos": [{"id": impagado["id"], "motivo": "Falta de fondos", "gastos": 38.6}], "fecha": hace(6), "repercutir": True})
+    emitidos = documentar("Pago", [por_pagar("distribuidora", "DG-0958", "Cartelería y rotulación", 12, 1950, "627")], hace(4), pagos,
+                          ("Pagare", "4400017", dentro(26), 1180), ("Pagare", "4400018", dentro(56), 1179.5))
+    llamar("POST", f"/tesoreria/efectos/{emitidos[0]['id']}/entregar", {"fecha": hace(3)})
+    paso(f"6 recibidos: 4 en cartera ({', '.join(x['numero'] for x in renovados)} renuevan el {aplazado['numero']}), un cheque ingresado y un pagaré devuelto; y 2 pagarés emitidos")
+
     print("\n¡Listo! Datos de demo cargados.")
     credenciales()
 

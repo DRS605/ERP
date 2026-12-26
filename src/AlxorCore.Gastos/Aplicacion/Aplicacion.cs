@@ -934,9 +934,9 @@ public sealed class AnularGasto
             return Resultado.Fallo<GastoDto>(impide);
         }
 
-        if (await _pagos.RemesaPendienteGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false) is { } remesa)
+        if (await _pagos.PagoEnCursoAsync(empresaId, gastoId, ct).ConfigureAwait(false) is { } enCurso)
         {
-            return Resultado.Fallo<GastoDto>(CorregirGasto.EnRemesa(gasto, remesa, "para anularla, debe quitarse de la remesa"));
+            return Resultado.Fallo<GastoDto>(CorregirGasto.ConPagoEnCurso(gasto, enCurso, "para anularla, debe quitarse de él"));
         }
 
         // Lo que se descontó de un abono vuelve a deberse; un reembolso, en cambio, es dinero que ya entró.

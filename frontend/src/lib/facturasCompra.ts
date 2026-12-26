@@ -7,6 +7,7 @@ import { plazoEscrito, type PlazoEscrito } from "./facturas";
 import { hoyIso } from "./hoy";
 import type { DatosDua, DuaDeFactura, FacturaQueLiquida } from "./importaciones";
 import { cuerpoMoneda, esEuro, monedaEscrita, type ConMoneda } from "./moneda";
+import type { EfectoDeVencimiento } from "./operaciones";
 import { conArticulo, importeEscrito, leerDescuento, lineaVacia, precioTexto, textoDescuento, type LineaEscrita, type ProductoCompra } from "./pedidosCompra";
 import { redondear } from "./redondeo";
 import { cuerpoRectificacion, enNegativo, faltaEnRectificacion, rectificacionEscrita, type RectificacionCompra, type RectificacionEscrita, type RectificativaDeFactura } from "./rectificativasCompra";
@@ -114,7 +115,7 @@ export interface PagosFacturaCompra {
   total: number; pagado: number; pendiente: number; situacion: SituacionFacturaCompra; divisa?: string; pendienteDivisa?: number | null; diferenciaCambio?: number;
   /** La cuenta propia por la que se paga al proveedor. */
   cuentaBancariaId?: string | null;
-  vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; importeDivisa?: number | null; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaPagada: boolean }[];
+  vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; importeDivisa?: number | null; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaPagada: boolean; efectos?: EfectoDeVencimiento[] }[];
   pagos: { id: string; /** El pago en el que se registró. */ operacionId?: string | null; operacion?: string | null; fecha: string; importe: number; importeDivisa?: number | null; /** Los euros que salieron. */ enBanco?: number; /** Positiva, ganancia. */ diferenciaCambio?: number; metodo: string | null; remesaNumero: number | null; remesaId?: string | null; turnoCajaId?: string | null; /** La otra factura, si se han compensado. */ compensadaCon?: { id: string; numeroCompleto: string } | null }[];
 }
 

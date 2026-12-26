@@ -61,8 +61,8 @@ public sealed class CarteraDePagos
             var destino = destinos[l.DocumentoId];
             var motivo = MotivoDe(destino, formato);
             return new VencimientoPagableDto(l.Tipo, l.DocumentoId, l.Vencimiento ?? 1, l.Plazos, l.Numero, l.Registro, l.Concepto, l.TerceroId, destino.Nombre, l.Emision, l.Vence, l.Importe, l.Pendiente, l.FormaPago,
-                destino.Cuenta is { } c ? CuentaIban.Formatear(c.Iban) : null, destino.Cuenta?.Titular, destino.Banco?.Id, destino.Banco?.Alias, motivo is null && l.RemesaId is null,
-                motivo is null ? null : char.ToUpperInvariant(motivo[0]) + motivo[1..], destino.Bloqueado, l.RemesaId, l.Remesa);
+                destino.Cuenta is { } c ? CuentaIban.Formatear(c.Iban) : null, destino.Cuenta?.Titular, destino.Banco?.Id, destino.Banco?.Alias, motivo is null && l.Libre,
+                motivo is null ? l.Efecto is { } e ? $"Está documentado en {e.ConArticulo}." : null : char.ToUpperInvariant(motivo[0]) + motivo[1..], destino.Bloqueado, l.RemesaId, l.Remesa);
         }).ToList());
     }
 
@@ -78,7 +78,7 @@ public sealed class CarteraDePagos
 
         var hoy = _reloj.Hoy;
         var lineas = (await _cartera.EjecutarAsync(empresaId, new FiltroCartera(SentidoMovimiento.Pago), ct).ConfigureAwait(false)).Lineas
-            .Where(l => l.Tipo == TipoDocumentoTesoreria.Gasto && l.Pendiente > 0m && l.RemesaId is null).ToList();
+            .Where(l => l.Tipo == TipoDocumentoTesoreria.Gasto && l.Pendiente > 0m && l.Libre).ToList();
         var destinos = await DestinosAsync(empresaId, lineas, null, cargo.Valor, hoy, ct).ConfigureAwait(false);
         return Resultado.Ok<IReadOnlyList<GastoPagableDto>>(lineas.GroupBy(l => l.DocumentoId).Select(g =>
             {
@@ -309,7 +309,7 @@ public sealed class GenerarRemesaPago
 
         foreach (var v in sueltos.Where(v => !enteros.Contains(v.DocumentoId)))
         {
-            if (pendiente[v.DocumentoId].FirstOrDefault(l => l.Tipo == v.Tipo && (l.Vencimiento ?? 1) == v.Numero) is not { } linea)
+            if (pendiente[v.DocumentoId].Where(l => l.Tipo == v.Tipo && (l.Vencimiento ?? 1) == v.Numero).MaxBy(l => l.Libre) is not { } linea)
             {
                 omitidos.Add(await SinPendienteAsync(v.DocumentoId, v.Numero, ct).ConfigureAwait(false));
                 continue;
@@ -368,7 +368,7 @@ public sealed class GenerarRemesaPago
         foreach (var (linea, importe) in pedidos)
         {
             var destino = destinos[linea.DocumentoId];
-            if ((linea.Remesa is { } otra ? $"ya está en la remesa de pagos nº {otra}." : CarteraDePagos.MotivoDe(destino, formato)) is { } motivo)
+            if ((linea.Efecto is { } efecto ? $"está documentado en {efecto.ConArticulo}." : linea.Remesa is { } otra ? $"ya está en la remesa de pagos nº {otra}." : CarteraDePagos.MotivoDe(destino, formato)) is { } motivo)
             {
                 omitidos.Add($"{Nombre(linea)}: {motivo}");
                 continue;

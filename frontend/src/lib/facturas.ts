@@ -4,6 +4,7 @@ import type { CalculoCargo, CargoDeLinea } from "./cargosVenta";
 import type { ImporteCentro } from "./centrosCoste";
 import { formatearIban } from "./iban";
 import { dineroEn, type ConMoneda } from "./moneda";
+import type { EfectoDeVencimiento } from "./operaciones";
 import { nombreDePais } from "./paises";
 import type { PlasticoDeLinea } from "./plastico";
 import type { CondicionPortes } from "./tipos";
@@ -353,7 +354,7 @@ export interface CobroFactura {
   /** En negativo, lo que el cliente tiene a favor. */
   pendiente: number;
   situacion: SituacionFactura;
-  vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaCobrada: boolean }[];
+  vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaCobrada: boolean; efectos?: EfectoDeVencimiento[] }[];
   cobros: { id: string; /** El cobro en el que se registró. */ operacionId?: string | null; operacion?: string | null; fecha: string; importe: number; metodo: string | null; remesaNumero: number | null; remesaId?: string | null; importeDivisa?: number | null; diferenciaCambio?: number; compensadaCon?: { id: string; numeroCompleto: string } | null }[];
   /** Lo que falta en la moneda de la factura, si no es el euro. */
   pendienteDivisa?: number | null;

@@ -236,9 +236,9 @@ public sealed class CorregirGasto
             }
         }
 
-        if ((antes.Cobrable != ahora.Cobrable || antes.Plazos != ahora.Plazos) && await _pagos.RemesaPendienteGastoAsync(gasto.EmpresaId, gasto.Id, ct).ConfigureAwait(false) is { } remesa)
+        if ((antes.Cobrable != ahora.Cobrable || antes.Plazos != ahora.Plazos) && await _pagos.PagoEnCursoAsync(gasto.EmpresaId, gasto.Id, ct).ConfigureAwait(false) is { } enCurso)
         {
-            return EnRemesa(gasto, remesa, "sus importes, sus vencimientos y su proveedor no se pueden modificar");
+            return ConPagoEnCurso(gasto, enCurso, "sus importes, sus vencimientos y su proveedor no se pueden modificar");
         }
 
         var pagado = antes.Cobrable == ahora.Cobrable ? 0m : await _pagos.TotalPagadoGastoAsync(gasto.EmpresaId, gasto.Id, ct).ConfigureAwait(false);
@@ -250,8 +250,8 @@ public sealed class CorregirGasto
     }
 
     /// <summary>Mientras el banco puede pagarla, su importe y a quién se paga son los de la remesa.</summary>
-    internal static Error EnRemesa(Gasto gasto, int remesa, string queHacer) =>
-        Error.Conflicto("gasto.en_remesa", $"La factura de compra {gasto.NumeroCompleto} está incluida en la remesa de pagos nº {remesa}: {queHacer}.");
+    internal static Error ConPagoEnCurso(Gasto gasto, string enCurso, string queHacer) =>
+        Error.Conflicto("gasto.en_remesa", $"La factura de compra {gasto.NumeroCompleto} tiene un pago en curso con {enCurso}: {queHacer}.");
 
     private async Task<Resultado<GastoDto>> GuardarAsync(Guid empresaId, Gasto gasto, Foto antes, Foto ahora, string? tipo, string? cuenta, Guid solicitante, CancellationToken ct)
     {

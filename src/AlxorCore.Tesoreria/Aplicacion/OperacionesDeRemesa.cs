@@ -6,21 +6,21 @@ using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
 
-/// <summary>La remesa de la que sale una operación.</summary>
-/// <param name="Nombre">«Remesa nº 3»: el medio con el que se registran sus cobros o sus pagos.</param>
-internal sealed record RemesaDeOrigen(Guid EmpresaId, Guid Id, OrigenOperacion Origen, string Nombre)
+/// <summary>La remesa o el efecto del que sale una operación.</summary>
+/// <param name="Nombre">«Remesa nº 3», «Pagaré nº 8200123»: el medio con el que se registran sus cobros o sus pagos.</param>
+internal sealed record RemesaDeOrigen(Guid EmpresaId, Guid Id, OrigenOperacion Origen, SentidoMovimiento Sentido, string Nombre)
 {
-    public static RemesaDeOrigen De(RemesaAdeudos r) => new(r.EmpresaId, r.Id, OrigenOperacion.Remesa, $"Remesa nº {r.Numero}");
+    public static RemesaDeOrigen De(RemesaAdeudos r) => new(r.EmpresaId, r.Id, OrigenOperacion.Remesa, SentidoMovimiento.Cobro, $"Remesa nº {r.Numero}");
 
-    public static RemesaDeOrigen De(RemesaPago r) => new(r.EmpresaId, r.Id, OrigenOperacion.RemesaPago, $"Remesa de pagos nº {r.Numero}");
+    public static RemesaDeOrigen De(RemesaPago r) => new(r.EmpresaId, r.Id, OrigenOperacion.RemesaPago, SentidoMovimiento.Pago, $"Remesa de pagos nº {r.Numero}");
 
-    public TipoOperacion Tipo => Origen == OrigenOperacion.RemesaPago ? TipoOperacion.Pago : TipoOperacion.Cobro;
+    public static RemesaDeOrigen De(Efecto e) => new(e.EmpresaId, e.Id, OrigenOperacion.Efecto, e.Sentido, e.Nombre);
 
-    public SentidoMovimiento Sentido => Origen == OrigenOperacion.RemesaPago ? SentidoMovimiento.Pago : SentidoMovimiento.Cobro;
+    public TipoOperacion Tipo => Sentido == SentidoMovimiento.Pago ? TipoOperacion.Pago : TipoOperacion.Cobro;
 }
 
-/// <summary>Un vencimiento de una remesa que se cobra, se paga o se devuelve.</summary>
-/// <param name="Id">El de su línea en la remesa.</param>
+/// <summary>Un vencimiento de una remesa o de un efecto que se cobra, se paga o se devuelve.</summary>
+/// <param name="Id">El de su línea en la remesa o en el efecto.</param>
 /// <param name="Descripcion">El documento y, si tiene varios, el plazo.</param>
 /// <param name="Importe">En negativo, el documento vuelve a estar pendiente: es una devolución o un abono que se descuenta.</param>
 internal sealed record VencimientoDeRemesa(Guid Id, TipoDocumentoTesoreria Tipo, Guid DocumentoId, int Vencimiento, string Referencia, string Descripcion, decimal Importe, Guid? TerceroId, string Tercero)
@@ -30,9 +30,19 @@ internal sealed record VencimientoDeRemesa(Guid Id, TipoDocumentoTesoreria Tipo,
 
     public static VencimientoDeRemesa De(LineaRemesaPago l, bool devuelto) =>
         new(l.Id, l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Referencia, l.Descripcion, devuelto ? -l.Importe : l.Importe, l.ProveedorId, l.ProveedorNombre);
+
+    /// <summary>Al liquidarlo se cancela la cuenta de sus efectos comerciales, si se registró en ella. Al devolverlo se debe de nuevo el documento.</summary>
+    public static VencimientoDeRemesa De(Efecto e, PartidaEfecto p, bool devuelto) =>
+        new(p.Id, p.TipoDocumento, p.DocumentoId, p.NumeroVencimiento, p.Referencia, p.Descripcion, devuelto ? -p.Importe : p.Importe, e.TerceroId, e.Tercero)
+        {
+            Cuenta = devuelto || e.ContableId is null ? null : CuentasDeTesoreria.DeEfectos(e.Sentido),
+        };
+
+    /// <summary>La cuenta en la que está la deuda, si no es la del cliente o la del proveedor.</summary>
+    public string? Cuenta { get; init; }
 }
 
-/// <summary>Las operaciones de la cuenta con lo que hace el banco con una remesa, sea de adeudos o de pagos. Se guardan con ella.</summary>
+/// <summary>Las operaciones de la cuenta con lo que hace el banco con una remesa o con un efecto. Se guardan con ellos.</summary>
 public sealed class OperacionesDeRemesa
 {
     private readonly IRepositorioMovimientos _movimientos;
@@ -71,8 +81,9 @@ public sealed class OperacionesDeRemesa
             }
 
             movimientos.Add(movimiento.Valor.Del(v.Vencimiento));
-            partidas.Add(await _documentos.LeerAsync(remesa.EmpresaId, v.Tipo, v.DocumentoId, ct).ConfigureAwait(false) is { } documento ? documento.Partida(movimiento.Valor)
-                : new PartidaOperacion(v.Tipo, v.DocumentoId, v.Referencia, v.Vencimiento, movimiento.Valor.Importe, null, null, 0m, v.TerceroId, v.Tercero));
+            var partida = await _documentos.LeerAsync(remesa.EmpresaId, v.Tipo, v.DocumentoId, ct).ConfigureAwait(false) is { } documento ? documento.Partida(movimiento.Valor)
+                : new PartidaOperacion(v.Tipo, v.DocumentoId, v.Referencia, v.Vencimiento, movimiento.Valor.Importe, null, null, 0m, v.TerceroId, v.Tercero);
+            partidas.Add(v.Cuenta is null ? partida : partida with { Cuenta = v.Cuenta });
             hechos[v.Id] = movimiento.Valor.Id;
         }
 

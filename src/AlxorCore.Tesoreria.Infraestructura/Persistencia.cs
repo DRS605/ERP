@@ -35,6 +35,8 @@ public sealed class TesoreriaDbContext : DbContextEmpresaBase
 
     public DbSet<RemesaPago> RemesasPago => Set<RemesaPago>();
 
+    public DbSet<Efecto> Efectos => Set<Efecto>();
+
     public DbSet<Caja> Cajas => Set<Caja>();
 
     public DbSet<TurnoCaja> TurnosCaja => Set<TurnoCaja>();
@@ -458,7 +460,11 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMand
             .SelectMany(r => r.Lineas.Where(l => l.Estado == EstadoLineaPago.Rechazada && documentoIds.Contains(l.DocumentoId))
                 .Select(l => new DevolucionAnterior(l.DocumentoId, l.NumeroVencimiento, r.Numero, l.FechaRechazo, l.CodigoRechazo, l.MotivoRechazo)))
             .ToListAsync(ct).ConfigureAwait(false);
-        return [.. adeudos, .. pagos];
+        var efectos = await _contexto.Efectos.AsNoTracking()
+            .Where(e => e.EmpresaId == empresaId && e.FechaDevolucion != null)
+            .SelectMany(e => e.Partidas.Where(p => documentoIds.Contains(p.DocumentoId)).Select(p => new { p.DocumentoId, p.NumeroVencimiento, e.Clase, e.Numero, e.Registro, e.FechaDevolucion, e.MotivoDevolucion }))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return [.. adeudos, .. pagos, .. efectos.Select(e => new DevolucionAnterior(e.DocumentoId, e.NumeroVencimiento, e.Registro, e.FechaDevolucion, Efecto.NombreDe(e.Clase, e.Numero), e.MotivoDevolucion))];
     }
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, CancellationToken ct = default)
@@ -486,7 +492,19 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMand
             .Where(r => r.EmpresaId == empresaId)
             .SelectMany(r => r.Lineas.Where(l => l.Estado == EstadoLineaPago.Incluida && documentoIds.Contains(l.DocumentoId)).Select(l => new { Linea = l, r.Id, r.Numero, r.Estado }))
             .ToListAsync(ct).ConfigureAwait(false);
-        return [.. adeudos, .. pagos.Select(p => DePago(p.Linea, p.Id, p.Numero, p.Estado))];
+        var efectos = await _contexto.Efectos.AsNoTracking()
+            .Where(e => e.EmpresaId == empresaId && e.Estado == EstadoEfecto.EnCartera)
+            .SelectMany(e => e.Partidas.Where(p => documentoIds.Contains(p.DocumentoId))
+                .Select(p => new { p.TipoDocumento, p.DocumentoId, p.NumeroVencimiento, p.Importe, e.Id, e.Clase, e.Numero, e.Registro, e.Vencimiento, e.Sentido }))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return
+        [
+            .. adeudos, .. pagos.Select(p => DePago(p.Linea, p.Id, p.Numero, p.Estado)),
+            .. efectos.Select(e => new LineaRemesaViva(e.TipoDocumento, e.DocumentoId, e.NumeroVencimiento, e.Importe, null, e.Id, e.Registro, EstadoRemesa.Generada)
+            {
+                DePago = e.Sentido == SentidoMovimiento.Pago, Efecto = new EfectoDeVencimiento(e.Id, e.Clase, e.Numero, e.Vencimiento, e.Importe),
+            }),
+        ];
     }
 
     private static LineaRemesaViva DePago(LineaRemesaPago l, Guid remesaId, int numero, EstadoRemesaPago estado) =>

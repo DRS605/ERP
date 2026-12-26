@@ -274,8 +274,9 @@ public sealed class RegistrarCobro
         var enRemesa = (await remesas.LineasVivasAsync(empresaId, [documentoId], ct).ConfigureAwait(false)).Where(l => l.Tipo == tipo && l.PorCargar).ToList();
         if (enRemesa.Count > 0 && liquidado + importeRedondeado + enRemesa.Sum(l => l.Importe) > totalDocumento)
         {
-            return Resultado.Fallo<SaldoDto>(Error.Conflicto("movimiento.en_remesa", $"El importe está incluido en la {enRemesa[0].Remesa}: " + (enRemesa[0].DePago
-                ? "registra su pago en la remesa o quítalo de ella." : "registra su cobro en la remesa o quítalo de ella.")));
+            return Resultado.Fallo<SaldoDto>(Error.Conflicto("movimiento.en_remesa", $"El importe {enRemesa[0].Situacion}: " + (enRemesa[0].Efecto is not null
+                ? sentido == SentidoMovimiento.Pago ? "registra su cargo en la ficha del efecto o anúlalo." : "registra su cobro en la ficha del efecto o anúlalo."
+                : enRemesa[0].DePago ? "registra su pago en la remesa o quítalo de ella." : "registra su cobro en la remesa o quítalo de ella.")));
         }
 
         var fechaMovimiento = fecha ?? reloj.Hoy;
@@ -375,6 +376,9 @@ public sealed record CobroVencimientoDto(int Numero, DateOnly Fecha, decimal Imp
 {
     /// <summary>Lo que falta en la moneda de la factura. Null si es el euro.</summary>
     public decimal? PendienteDivisa { get; init; }
+
+    /// <summary>Los pagarés, cheques o letras en cartera que lo documentan.</summary>
+    public IReadOnlyList<EfectoDeVencimiento> Efectos { get; init; } = [];
 }
 
 /// <summary>Una factura con la que se ha compensado otra.</summary>
@@ -471,11 +475,12 @@ public sealed class ConsultarSaldo
         var vale = EstadosVentaFactura.Cuenta(factura.Estado);
         var vencimientos = RepartoVencimientos.Calcular(plazos, cobrado, asignado.Euros).Select(p =>
         {
-            var recibo = recibos.Where(l => l.NumeroVencimiento == p.Numero).OrderByDescending(l => l.RemesaNumero).FirstOrDefault();
+            var recibo = recibos.Where(l => l.NumeroVencimiento == p.Numero && l.Efecto is null).OrderByDescending(l => l.RemesaNumero).FirstOrDefault();
             var pendiente = vale ? p.Pendiente : 0m;
             return new CobroVencimientoDto(p.Numero, p.Fecha, p.Importe, pendiente, pendiente > 0m && p.Fecha < _reloj.Hoy, recibo?.RemesaId, recibo?.RemesaNumero, recibo?.MovimientoId is not null)
             {
                 PendienteDivisa = enDivisa is null ? null : vale ? enDivisa[p.Numero] : 0m,
+                Efectos = recibos.Where(l => l.NumeroVencimiento == p.Numero).Select(l => l.Efecto).OfType<EfectoDeVencimiento>().OrderBy(e => e.Vencimiento).ToList(),
             };
         }).ToList();
         var faltaDivisa = factura.EnDivisa is not { } deEsta ? (decimal?)null : vale ? Redondeo.Dos(deEsta.Total - cobradoDivisa) : 0m;
@@ -644,7 +649,7 @@ public sealed class DeshacerMovimiento
         if (await _remesas.LineaDelCobroAsync(empresaId, movimientoId, ct).ConfigureAwait(false) is { } linea)
         {
             return Resultado.Fallo(Error.Conflicto("movimiento.de_remesa",
-                linea.DePago ? $"Este pago es de la {linea.Remesa}: registra su rechazo desde la remesa." : $"Este cobro es de la remesa de adeudos nº {linea.RemesaNumero}: devuelve el adeudo desde la remesa."));
+                linea.DePago ? $"Este pago es de {linea.Donde}: registra su rechazo desde la remesa." : $"Este cobro es de la remesa de adeudos nº {linea.RemesaNumero}: devuelve el adeudo desde la remesa."));
         }
 
         if (movimiento.EsDeImpago)
@@ -653,9 +658,15 @@ public sealed class DeshacerMovimiento
                 "Registrado por la rectificativa que recuperó el IVA de un impago: si ya no procede, vuelve a repercutirlo desde «IVA de impagados»."));
         }
 
-        // El que salda varios vencimientos o lleva gastos se anula entero.
-        if (movimiento.OperacionId is { } suya && await _operaciones.ObtenerAsync(empresaId, suya, ct).ConfigureAwait(false) is { Viva: true } operacion && operacion.Partidas.Count + operacion.Conceptos.Count > 1)
+        // El de un efecto lo tiene que saber el efecto, y el que salda varios vencimientos o lleva gastos se anula entero.
+        if (movimiento.OperacionId is { } suya && await _operaciones.ObtenerAsync(empresaId, suya, ct).ConfigureAwait(false) is { Viva: true } operacion
+            && (operacion.Origen == OrigenOperacion.Efecto || operacion.Partidas.Count + operacion.Conceptos.Count > 1))
         {
+            if (operacion.Origen == OrigenOperacion.Efecto)
+            {
+                return Resultado.Fallo(Error.Conflicto("movimiento.de_efecto", $"{movimiento.Metodo}: anula {operacion.NumeroCompleto} o registra la devolución en la ficha del efecto."));
+            }
+
             return Resultado.Fallo(Error.Conflicto("movimiento.de_operacion", $"Forma parte de {operacion.NumeroCompleto}, que salda varios vencimientos o incluye otros conceptos: anula la operación completa."));
         }
 

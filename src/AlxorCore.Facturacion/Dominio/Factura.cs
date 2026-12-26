@@ -797,7 +797,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
                 $"Los vencimientos suman {Moneda.Formatear(suma)} y la factura es de {Moneda.Formatear(TotalDocumento)}."));
         }
 
-        // Los que van en una remesa conservan su número, que es por el que se les busca; los demás se numeran por fecha con los que quedan libres.
+        // Los que van en una remesa o en un pagaré conservan su número, que es por el que se les busca; los demás se numeran por fecha con los que quedan libres.
         var quietos = _vencimientos.Where(v => enRemesa.Contains(v.Numero)).ToList();
         var libres = nuevos.ToList();
         foreach (var quieto in quietos)
@@ -805,7 +805,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             if (!libres.Remove(new NuevoVencimiento(quieto.Fecha, quieto.ImporteDocumento)))
             {
                 return Resultado.Fallo(Error.Conflicto("factura.vencimiento_en_remesa",
-                    $"El vencimiento del {quieto.Fecha:dd/MM/yyyy} ({Moneda.Formatear(quieto.ImporteDocumento)}) va en una remesa y no puede cambiar. Para cambiarlo, devuelve antes su recibo o anula la remesa."));
+                    $"El vencimiento del {quieto.Fecha:dd/MM/yyyy} ({Moneda.Formatear(quieto.ImporteDocumento)}) está en una remesa o documentado en un pagaré, un cheque o una letra. Anula antes la remesa o el documento, o registra su devolución."));
             }
         }
 

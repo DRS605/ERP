@@ -111,6 +111,25 @@ internal sealed class UnidadDeTrabajoTesoreria : IUnidadDeTrabajoTesoreria
             }
         }
 
+        foreach (var e in _contexto.ChangeTracker.Entries<Efecto>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            var tenia = e.State == EntityState.Added ? null : Antes(e, x => x.ContableId);
+            if (tenia == e.Entity.ContableId)
+            {
+                continue;
+            }
+
+            if (tenia is { } anterior)
+            {
+                sobran.Add(new AsientoDeTesoreria(e.Entity.EmpresaId, OrigenesContabilizacion.Efecto, anterior, e.Entity.FinContable));
+            }
+
+            if (e.Entity.ContableId is not null)
+            {
+                faltan.Add(ct => _asientos.EfectoAsync(e.Entity, ct));
+            }
+        }
+
         return (sobran, faltan);
     }
 

@@ -148,10 +148,10 @@ public sealed class AnularFactura
                     $"La factura tiene cobros registrados ({cobrado:F2} €). Deshaz los cobros antes de anularla, o emite una rectificativa."));
             }
 
-            if (await _cobros.RemesaPendienteFacturaAsync(empresaId, facturaId, ct).ConfigureAwait(false) is { } remesa)
+            if (await _cobros.CobroEnCursoAsync(empresaId, facturaId, ct).ConfigureAwait(false) is { } enCurso)
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.en_remesa",
-                    $"La factura está en la remesa de adeudos nº {remesa}, en curso en el banco. Anula la remesa o devuelve sus adeudos antes de anular la factura."));
+                    $"La factura tiene un cobro en curso con {enCurso}: anúlalo o registra su devolución antes de anular la factura."));
             }
 
             if (await _cartas.DeEntregasAsync(empresaId, [], [facturaId], ct).ConfigureAwait(false) is [var carta, ..])

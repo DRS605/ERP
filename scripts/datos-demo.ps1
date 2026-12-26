@@ -1633,7 +1633,7 @@ Write-Host "Remesas de pagos"
 $cuentaPagos = $cuentasPropias["ES9121000418450200051332"]
 $null = Call PUT "/aprobaciones/reglas" @{ tipoDocumento = "RemesaPago"; activa = $true; niveles = @(@{ desde = 4000; nombre = "Gerencia"; aprobadores = @($login.usuario.id) }) }
 function PorPagar($quien, $numero, $concepto, [int]$dias, $base, $iva = "IVA21") {
-    $cuenta = if ($numero -eq "DG-0911") { "627" } else { "602" }
+    $cuenta = if ($numero -like "DG-*") { "627" } else { "602" }
     $f = Call POST "/compras/facturas" @{ proveedorId = $proveedores[$quien]; numeroFacturaProveedor = $numero; concepto = $concepto; fechaFactura = (Hace $dias); fecha = (Hace $dias)
         lineas = @(@{ descripcion = $concepto; cantidad = 1; precioUnitario = $base; codigoIva = $iva; cuenta = $cuenta }) }
     return @{ tipo = "Gasto"; documentoId = $f.id; numero = 1 }
@@ -1676,6 +1676,32 @@ $traspaso = Call POST "/tesoreria/operaciones" @{ tipo = "Traspaso"; fecha = (Ge
 $null = Call POST "/tesoreria/operaciones" @{ tipo = "Apunte"; fecha = (Get-Date).AddDays(-2).ToString("yyyy-MM-dd"); cuentaBancariaId = $poliza; referencia = "Liquidacion trimestral"
     conceptos = @(@{ concepto = "InteresesDeudores"; importe = 86.4 }, @{ concepto = "ComisionBancaria"; importe = 37.5; descripcion = "Comision de no dispuesto" }) }
 Paso "cobro $($cobrado.numero) de $(@($cobrado.partidas).Count) vencimientos, pago $($pagado.numero) de $(@($pagado.partidas).Count), traspaso $($traspaso.numero), intereses de la poliza y un cobro anulado"
+
+# Pagares y cheques: recibidos en cartera, uno vencido, uno renovado con intereses, un cheque ingresado y un pagare devuelto con sus gastos; y dos emitidos a un proveedor, uno entregado.
+Write-Host "Pagares y cheques"
+function Dentro([int]$dias) { return (Get-Date).AddDays($dias).ToString("yyyy-MM-dd") }
+function Vendida([int]$cual, [int]$dias, $base) {
+    $f = Call POST "/facturas" @{ clienteId = $clientes[$cual]; formaPagoId = $formas["transferencia30"]; fechaEmision = (Hace $dias)
+        lineas = @(@{ descripcion = "Suministro de equipos"; cantidad = 1; precioUnitario = $base; codigoIva = "IVA21" }) }
+    return @{ tipo = "Factura"; documentoId = $f.id; numero = 1 }
+}
+function Documentar($sentido, $vencimientos, $fecha, $cuenta, $documentos) {
+    return @(Call POST "/tesoreria/efectos" @{ sentido = $sentido; vencimientos = @($vencimientos); fecha = $fecha; cuentaBancariaId = $cuenta; efectos = @($documentos) })
+}
+$null = Documentar "Cobro" @((Vendida 1 6 1840), (Vendida 1 5 920)) (Hace 2) $operativa @(@{ clase = "Pagare"; numero = "8200123"; vencimiento = (Dentro 43); entidad = "Cajamar" })
+$null = Documentar "Cobro" @((Vendida 1 55 640)) (Hace 50) $operativa @(@{ clase = "Pagare"; numero = "8200098"; vencimiento = (Hace 3); entidad = "Cajamar" })
+$aplazado = (Documentar "Cobro" @((Vendida 3 40 1500)) (Hace 35) $operativa @(@{ clase = "Pagare"; numero = "7711040"; vencimiento = (Dentro 2); entidad = "Ibercaja" }))[0]
+$null = Call POST "/tesoreria/efectos/renovar" @{ efectos = @($aplazado.id); intereses = 25; nuevos = @(
+    @{ clase = "Pagare"; numero = "7711058"; vencimiento = (Dentro 32); importe = 900 }, @{ clase = "Pagare"; numero = "7711059"; vencimiento = (Dentro 62); importe = [math]::Round($aplazado.importe + 25 - 900, 2) }) }
+$cheque = (Documentar "Cobro" @((Vendida 3 20 310)) (Hace 6) $operativa @(@{ clase = "Cheque"; numero = "3300417"; vencimiento = (Hace 6); entidad = "Ibercaja"; cruzado = $true }))[0]
+$null = Call POST "/tesoreria/efectos/liquidar" @{ efectos = @($cheque.id); fecha = (Hace 5) }
+$impagado = (Documentar "Cobro" @((Vendida 2 48 780)) (Hace 45) $operativa @(@{ clase = "Pagare"; numero = "5500231"; vencimiento = (Hace 9); entidad = "Banco Santander" }))[0]
+$null = Call POST "/tesoreria/efectos/liquidar" @{ efectos = @($impagado.id); gastos = @{ comisiones = 4.5; iva = 0 } }
+$null = Call POST "/tesoreria/efectos/devolver" @{ efectos = @(@{ id = $impagado.id; motivo = "Falta de fondos"; gastos = 38.6 }); fecha = (Hace 6); repercutir = $true }
+$emitidos = Documentar "Pago" @((PorPagar "distribuidora" "DG-0958" "Carteleria y rotulacion" 12 1950)) (Hace 4) $cuentaPagos @(
+    @{ clase = "Pagare"; numero = "4400017"; vencimiento = (Dentro 26); importe = 1180 }, @{ clase = "Pagare"; numero = "4400018"; vencimiento = (Dentro 56); importe = 1179.5 })
+$null = Call POST "/tesoreria/efectos/$($emitidos[0].id)/entregar" @{ fecha = (Hace 3) }
+Paso "6 recibidos: 4 en cartera, dos de ellos de una renovacion, un cheque ingresado y un pagare devuelto; y 2 pagares emitidos"
 
 Write-Host "`nListo! Datos de demo cargados."
 Credenciales

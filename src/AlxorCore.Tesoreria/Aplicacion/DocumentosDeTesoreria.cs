@@ -36,6 +36,8 @@ internal static class CuentasDeTesoreria
 {
     public const string Clientes = "430";
     public const string Proveedores = "400";
+    public const string EfectosPorCobrar = "4310";
+    public const string EfectosPorPagar = "401";
     public const string Caja = "570";
     public const string Banco = "572";
     public const string PendienteDeAplicar = "555";
@@ -44,6 +46,11 @@ internal static class CuentasDeTesoreria
     public const string CambioNegativo = "668";
     public const string DiferenciaPositiva = "759";
     public const string DiferenciaNegativa = "659";
+    public const string InteresesCobrados = "769";
+    public const string InteresesPagados = "669";
+
+    /// <summary>La de los pagarés y las letras hasta que se cobran o se cargan.</summary>
+    public static string DeEfectos(SentidoMovimiento sentido) => sentido == SentidoMovimiento.Pago ? EfectosPorPagar : EfectosPorCobrar;
 }
 
 /// <summary>Lee los documentos que se cobran o se pagan.</summary>

@@ -397,6 +397,46 @@ no había salido de la cuenta, solo se anota. Los códigos de cuenta avisan de r
 | Pago | 400 de cada proveedor, 626 | 572 |
 | Rechazo | 572, 626 | 400 de cada proveedor |
 
+## Pagarés, cheques y letras (TS5)
+
+Un **efecto** (`Efecto`) es un pagaré, un cheque o una letra: recibido de un cliente (`Cobro`) o emitido a un proveedor (`Pago`). Documenta uno o varios vencimientos (`PartidaEfecto`) y tiene su número de registro, correlativo por
+empresa y sentido, además del número del propio documento.
+
+- **No salda la factura.** Queda pendiente hasta que se cobra o se carga. Mientras, la cartera la enseña con el vencimiento del efecto y no se puede cobrar por otro medio, incluir en una remesa, compensar ni anular (`movimiento.en_remesa`,
+  `factura.en_remesa`, `gasto.en_remesa`).
+- **Registro.** Los vencimientos de un tercero se reparten entre los efectos que entrega, por fecha (`RepartoEfectos`). La suma debe ser la misma (`efecto.importe_distinto`). Un efecto puede cubrir solo una parte: el resto sigue libre.
+  Los abonos se descuentan. El mismo número, clase y tercero no se repite mientras esté en vigor (`efecto.repetido`). Solo documentos en euros.
+- **Cobro o cargo.** Uno o varios a la vez, cada uno en su vencimiento o todos en una fecha, con las comisiones de la entidad. Una operación por efecto, de origen `Efecto`.
+- **Devolución.** De los que están en cartera o ya cobrados, con su motivo y sus gastos, que se pueden reclamar al cliente (partida de cartera `GastosDevolucion`). Si se había cobrado, es otra operación, en negativo y con su fecha. Se
+  deshace anulando esa operación; si no se había cobrado, con `restituir`.
+- **Renovación.** Uno o varios, en cartera o devueltos, se sustituyen por otros, con intereses. Los intereses son una partida propia de la cartera (`Intereses`), sin IVA, que se retira si se anula el efecto que la lleva sin cobrarse.
+- **Entrega.** De los emitidos se anota cuándo se entregan.
+- **Anulación.** Solo en cartera y con motivo. Libera sus vencimientos.
+
+| Asiento | Debe | Haber |
+|---|---|---|
+| Recepción de un pagaré o una letra | 4310 | 430 |
+| Cobro | 572, 626 | 4310 |
+| Devolución de uno cobrado | 430, 626 | 572 |
+| Emisión de un pagaré o una letra | 400 | 401 |
+| Cargo | 401, 626 | 572 |
+| Intereses de una renovación | 430 (669) | 769 (400) |
+
+Los cheques no tienen asiento de registro: se contabilizan al ingresarlos o al cargarse, contra 430 o 400. Devuelto o renovado sin cobrar, el asiento de registro se revierte ese día; anulado, en su fecha.
+
+**Pantallas.** «Pagarés y cheques» (`/efectos`), con recibidos y emitidos: el cobro, la devolución y la renovación de los seleccionados. Se registran desde ahí o desde la cartera, con los vencimientos seleccionados. La factura enlaza el efecto
+que documenta cada vencimiento.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` · `POST` | `/tesoreria/efectos` | Lista (`sentido`, `estado`, `vivos`, `desde`, `hasta`, `cuenta`, `tercero`, `texto`) y registro de uno o varios. |
+| `GET` · `PUT` | `/tesoreria/efectos/{id}` | Su ficha y la corrección de sus datos, en cartera; después, solo las observaciones. |
+| `GET` | `/tesoreria/efectos/{id}/asiento` | Su asiento de registro. |
+| `POST` | `/tesoreria/efectos/liquidar` · `/devolver` · `/renovar` | De uno o varios. |
+| `POST` | `/tesoreria/efectos/{id}/entregar` · `/anular` · `/restituir` | |
+
+Hace falta `cobro.registrar` para los recibidos y `pago.registrar` para los emitidos. Con `informe.leer` se consultan.
+
 ## Composición
 
 Tesorería consulta los totales de los documentos a **Facturación** (`IConsultaFacturas`) y **Gastos**
@@ -420,6 +460,7 @@ Esquema **`tesoreria`**:
   plazo que salda (`numero_vencimiento`). Migración `OperacionesDeTesoreria`, que también numera lo que ya había.
 - `remesa_pago` (RLS por empresa; único por `empresa_id, numero`) y su hija `linea_remesa_pago` (índice único parcial sobre el vencimiento
   con estado `Incluida`). Migración `RemesasDePago`, que añade a `cuenta_bancaria` la versión de los ficheros SEPA (`version_sepa`).
+- `efecto` (RLS por empresa; único por `empresa_id, sentido, registro`) y su hija `partida_efecto`. Migración `PagaresYCheques`.
 - `remesa_adeudos` (RLS por empresa; único por `empresa_id, numero`) y su hija
   `linea_remesa_adeudos` (índice único parcial `ux_linea_remesa_vencimiento_vivo` sobre
   `tipo_documento, documento_id, numero_vencimiento` donde `estado = 'Incluida'`). Migración
@@ -433,6 +474,7 @@ Esquema **`tesoreria`**:
   asientos, cierre de caja, remesas, permisos, periodos cerrados y varios a la vez.
 - **Remesas de adeudos** (`RemesaAdeudosTests`, `FicheroAdeudosTests`, `RemesasDeCobroEndpointsTests`, `RemesaPorVencimientoTests`, `RemesaSepaEndpointsTests`, `CondicionesRemesaTests`): al cobro y al descuento,
   comisiones con IVA, devoluciones antes y después de cobrar, gastos reclamados, fichero del banco, quitar adeudos, permisos y dos devoluciones a la vez.
+- **Pagarés y cheques** (`EfectoTests`, `PagaresYChequesEndpointsTests`): reparto, asientos, cobro con comisión, devolución antes y después de cobrar, gastos reclamados, renovación con intereses, anulación, permisos y varios a la vez.
 - **Unitarios**: validación de importe y derivación del estado de saldo; qué euros salda lo que se paga en otra moneda;
   devoluciones, descuentos entre facturas y lo que queda a favor en cada vencimiento.
 - **Integración**: cobro parcial → total (Parcial → Liquidado), rechazo de sobrepago (409),

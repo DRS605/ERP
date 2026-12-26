@@ -49,7 +49,16 @@ public sealed record LineaRemesaViva(TipoDocumentoTesoreria Tipo, Guid Documento
     /// <summary>Va en una remesa de pagos.</summary>
     public bool DePago { get; init; }
 
-    public string Remesa => DePago ? $"remesa de pagos nº {RemesaNumero}" : $"remesa nº {RemesaNumero}";
+    /// <summary>El efecto que lo documenta, si no es una remesa.</summary>
+    public EfectoDeVencimiento? Efecto { get; init; }
+
+    public Guid? EfectoId => Efecto?.Id;
+
+    /// <summary>«la remesa nº 3», «el pagaré nº 8200123».</summary>
+    public string Donde => Efecto?.ConArticulo ?? (DePago ? $"la remesa de pagos nº {RemesaNumero}" : $"la remesa nº {RemesaNumero}");
+
+    /// <summary>«está incluido en la remesa nº 3», «está documentado en el pagaré nº 8200123».</summary>
+    public string Situacion => Efecto is null ? $"está incluido en {Donde}" : $"está documentado en {Donde}";
 
     /// <summary>El banco ya ha anticipado su importe.</summary>
     public bool Anticipada { get; init; }
@@ -461,8 +470,9 @@ internal sealed record DocumentoRemesable(
         var e = Domiciliacion(v.Fecha > hoy ? v.Fecha : hoy, null, ibanAbono);
         var m = e.Mandato;
         var iban = m?.IbanFormateado ?? (IbanCargo(null) is { } i ? CuentaIban.Formatear(i) : null);
+        var (motivo, enRemesa) = viva?.Efecto is null ? (e.Motivo, viva) : ($"{viva.Situacion}.", null);
         return new VencimientoRemesableDto(Tipo.ToString(), DocumentoId, v.Numero, TotalPlazos, Referencia, ClienteId, ClienteNombre, v.Fecha, v.Importe,
-            v.Pendiente, e.Motivo is null, e.Motivo, viva?.RemesaId, viva?.RemesaNumero, m?.Referencia, m?.CodigoEsquema, m?.SiguienteSecuencia, iban,
+            v.Pendiente, motivo is null, motivo, enRemesa?.RemesaId, enRemesa?.RemesaNumero, m?.Referencia, m?.CodigoEsquema, m?.SiguienteSecuencia, iban,
             BancoPropio?.Id, BancoPropio?.Alias);
     }
 }
@@ -653,7 +663,7 @@ public sealed class GenerarRemesaAdeudos
 
                 if (d.Viva(v.Numero) is { } viva)
                 {
-                    omitidas.Add($"{texto}: ya está en la remesa nº {viva.RemesaNumero}.");
+                    omitidas.Add(viva.Efecto is null ? $"{texto}: ya está en {viva.Donde}." : $"{texto}: {viva.Situacion}.");
                     continue;
                 }
 

@@ -19,6 +19,12 @@ public sealed record LineaCartera(TipoDocumentoTesoreria Tipo, Guid DocumentoId,
     /// <summary>El banco ya ha anticipado su importe.</summary>
     public bool Descontado { get; init; }
 
+    /// <summary>El pagaré, el cheque o la letra que lo documenta. Lo que queda del vencimiento va en otra línea.</summary>
+    public EfectoDeVencimiento? Efecto { get; init; }
+
+    /// <summary>Se puede cobrar o pagar por otro medio: no está en una remesa ni documentado en un efecto.</summary>
+    public bool Libre => Remesa is null && Efecto is null;
+
     /// <summary>Las veces que lo ha devuelto el banco.</summary>
     public int Devoluciones { get; init; }
 
@@ -86,22 +92,45 @@ public sealed class ConsultarCartera
             }
         }
 
+        var efectos = new Dictionary<(Guid, int), List<EfectoDeVencimiento>>();
         var (enRemesa, devueltos) = (new Dictionary<(Guid, int), LineaRemesaViva>(), new Dictionary<(Guid, int), List<DevolucionAnterior>>());
         if (documentos.ConvertAll(d => d.Id) is { Count: > 0 } ids)
         {
-            enRemesa = (await _remesas.LineasVivasAsync(empresaId, ids, ct).ConfigureAwait(false)).Where(l => l.PorCargar)
-                .GroupBy(l => (l.DocumentoId, l.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.First());
+            var vivas = (await _remesas.LineasVivasAsync(empresaId, ids, ct).ConfigureAwait(false)).Where(l => l.PorCargar).ToList();
+            efectos = vivas.Where(l => l.Efecto is not null).GroupBy(l => (l.DocumentoId, l.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.Select(l => l.Efecto!).OrderBy(e => e.Vencimiento).ToList());
+            enRemesa = vivas.Where(l => l.Efecto is null).GroupBy(l => (l.DocumentoId, l.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.First());
             devueltos = (await _remesas.DevolucionesAsync(empresaId, ids, ct).ConfigureAwait(false)).GroupBy(d => (d.DocumentoId, d.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.OrderBy(d => d.Fecha).ThenBy(d => d.RemesaNumero).ToList());
         }
 
-        var lineas = documentos.SelectMany(d => Lineas(d, asignado.GetValueOrDefault(d.Id), hoy)).Where(l => filtro.Hasta is null || l.Vence <= filtro.Hasta).Select(EnBanco)
+        var lineas = documentos.SelectMany(d => Lineas(d, asignado.GetValueOrDefault(d.Id), hoy)).SelectMany(PorEfecto).Where(l => filtro.Hasta is null || l.Vence <= filtro.Hasta).Select(EnBanco)
             .OrderBy(l => l.Vence).ThenBy(l => l.Tercero, StringComparer.CurrentCultureIgnoreCase).ThenBy(l => l.Numero, StringComparer.Ordinal).ToList();
         var debe = lineas.Where(l => l.Pendiente > 0m).ToList();
         return new CarteraDto(hoy, Redondeo.Dos(debe.Sum(l => l.Pendiente)), Redondeo.Dos(debe.Where(l => l.DiasVencido > 0).Sum(l => l.Pendiente)), Redondeo.Dos(-lineas.Where(l => l.Pendiente < 0m).Sum(l => l.Pendiente)),
             lineas, leidos.Count > MaximoDocumentos);
 
+        // Lo documentado vence cuando el efecto, y se cobra o se paga con él.
+        IEnumerable<LineaCartera> PorEfecto(LineaCartera l)
+        {
+            var queda = l.Pendiente;
+            foreach (var e in efectos.GetValueOrDefault((l.DocumentoId, l.Vencimiento ?? 1)) ?? [])
+            {
+                queda = Redondeo.Dos(queda - e.Importe);
+                yield return l with { Efecto = e, Vence = e.Vencimiento, Pendiente = e.Importe, DiasVencido = e.Importe > 0m ? Math.Max(0, hoy.DayNumber - e.Vencimiento.DayNumber) : 0 };
+            }
+
+            if (queda != 0m)
+            {
+                yield return queda == l.Pendiente ? l : l with { Pendiente = queda };
+            }
+        }
+
         LineaCartera EnBanco(LineaCartera l)
         {
+            if (l.Efecto is not null)
+            {
+                return l;
+            }
+
             // Un abono va entero, como si tuviera un solo vencimiento.
             var plazo = l.Vencimiento ?? 1;
             var con = enRemesa.TryGetValue((l.DocumentoId, plazo), out var suya) ? l with { Remesa = suya.RemesaNumero, RemesaId = suya.RemesaId, Descontado = suya.Anticipada } : l;

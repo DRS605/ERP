@@ -48,6 +48,7 @@ import { MovimientosTesoreria } from "./pages/MovimientosTesoreria";
 import { Pagos } from "./pages/Pagos";
 import { Remesas } from "./pages/Remesas";
 import { RemesasPago } from "./pages/RemesasPago";
+import { Efectos } from "./pages/Efectos";
 import { Conciliacion } from "./pages/Conciliacion";
 import { PrevisionTesoreria } from "./pages/PrevisionTesoreria";
 import { Financiacion } from "./pages/Financiacion";
@@ -166,6 +167,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/movimientos-tesoreria/:id?", element: <MovimientosTesoreria /> },
   { path: "/remesas/:id?", element: <Remesas /> },
   { path: "/remesas-pago/:id?", element: <RemesasPago /> },
+  { path: "/efectos/:id?", element: <Efectos /> },
   { path: "/conciliacion", element: <Conciliacion /> },
   { path: "/prevision-tesoreria", element: <PrevisionTesoreria /> },
   { path: "/financiacion", element: <Financiacion /> },

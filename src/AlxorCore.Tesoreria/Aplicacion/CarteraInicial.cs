@@ -210,9 +210,9 @@ public sealed class EliminarPartidaCartera
             return Resultado.Fallo(sinPermiso);
         }
 
-        if (partida.Origen != OrigenCartera.SaldoInicial)
+        if (partida.Origen == OrigenCartera.GastosDevolucion)
         {
-            return Resultado.Fallo(Error.Conflicto("cartera.de_devolucion", $"«{partida.Referencia}» procede de un adeudo devuelto: anula la devolución o regístralo como importe no recuperado."));
+            return Resultado.Fallo(Error.Conflicto("cartera.de_devolucion", $"«{partida.Referencia}» procede de una devolución: anula la devolución o regístralo como importe no recuperado."));
         }
 
         var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.CarteraInicial, partida.Id, ct).ConfigureAwait(false);
@@ -223,7 +223,7 @@ public sealed class EliminarPartidaCartera
 
         if ((await _remesas.LineasVivasAsync(empresaId, [partida.Id], ct).ConfigureAwait(false)).FirstOrDefault(l => l.PorCargar) is { } remesada)
         {
-            return Resultado.Fallo(Error.Conflicto("cartera.en_remesa", $"«{partida.Referencia}» está incluida en la {remesada.Remesa}: para eliminarla, debe quitarse de la remesa."));
+            return Resultado.Fallo(Error.Conflicto("cartera.en_remesa", $"«{partida.Referencia}» tiene un cobro o un pago en curso con {remesada.Donde}: anúlalo antes de eliminarla."));
         }
 
         _repositorio.Eliminar(partida);

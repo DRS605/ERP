@@ -25,17 +25,12 @@ public sealed class ConsultaPagosDocumento : IConsultaPagosDocumento
     public Task<decimal> TotalCobradoFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) =>
         _movimientos.SumaAsync(TipoDocumentoTesoreria.Factura, facturaId, ct);
 
-    public async Task<int?> RemesaPendienteFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) =>
-        (await _remesas.LineasVivasAsync(empresaId, [facturaId], ct).ConfigureAwait(false))
-            .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.PorCargar)
-            .Select(l => (int?)l.RemesaNumero)
-            .FirstOrDefault();
+    public Task<string?> CobroEnCursoAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) => EnCursoAsync(empresaId, TipoDocumentoTesoreria.Factura, facturaId, ct);
 
-    public async Task<int?> RemesaPendienteGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) =>
-        (await _remesas.LineasVivasAsync(empresaId, [gastoId], ct).ConfigureAwait(false))
-            .Where(l => l.Tipo == TipoDocumentoTesoreria.Gasto && l.PorCargar)
-            .Select(l => (int?)l.RemesaNumero)
-            .FirstOrDefault();
+    public Task<string?> PagoEnCursoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) => EnCursoAsync(empresaId, TipoDocumentoTesoreria.Gasto, gastoId, ct);
+
+    private async Task<string?> EnCursoAsync(Guid empresaId, TipoDocumentoTesoreria tipo, Guid documentoId, CancellationToken ct) =>
+        (await _remesas.LineasVivasAsync(empresaId, [documentoId], ct).ConfigureAwait(false)).FirstOrDefault(l => l.Tipo == tipo && l.PorCargar)?.Donde;
 
     public async Task<IReadOnlyCollection<int>> PlazosEnRemesaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) =>
         (await _remesas.LineasVivasAsync(empresaId, [facturaId], ct).ConfigureAwait(false))

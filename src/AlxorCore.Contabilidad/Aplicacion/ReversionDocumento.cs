@@ -29,11 +29,14 @@ public sealed class ReversionDocumento : IReversionContable
     public async Task<bool> TieneAsientoAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) =>
         await _pendientes.ObtenerPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false) is { Estado: EstadoContabilizacion.Contabilizado };
 
-    public Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) => RevertirAsync(empresaId, origenTipo, origenId, enSuFecha: false, ct);
+    public Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) => RevertirAsync(empresaId, origenTipo, origenId, enSuFecha: false, null, ct);
 
-    public Task RevertirEnSuFechaAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) => RevertirAsync(empresaId, origenTipo, origenId, enSuFecha: true, ct);
+    public Task RevertirEnSuFechaAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) => RevertirAsync(empresaId, origenTipo, origenId, enSuFecha: true, null, ct);
 
-    private async Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, bool enSuFecha, CancellationToken ct)
+    public Task RevertirElDiaAsync(Guid empresaId, string origenTipo, Guid origenId, DateOnly dia, CancellationToken ct = default) =>
+        RevertirAsync(empresaId, origenTipo, origenId, enSuFecha: false, dia, ct);
+
+    private async Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, bool enSuFecha, DateOnly? dia, CancellationToken ct)
     {
         var doc = await _pendientes.ObtenerPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false);
         if (doc is null || doc.Estado == EstadoContabilizacion.Anulado)
@@ -51,7 +54,7 @@ public sealed class ReversionDocumento : IReversionContable
                     .Select(a => new LineaAsiento(a.CuentaCodigo, a.Haber, a.Debe, a.Concepto))
                     .ToList();
                 // En un ejercicio ya cerrado no se añaden asientos.
-                var fecha = enSuFecha && !await _asientos.TieneCierreAsync(empresaId, original.Ejercicio, ct).ConfigureAwait(false) ? original.Fecha : _reloj.Hoy;
+                var fecha = (enSuFecha ? original.Fecha : dia) is { } pedida && !await _asientos.TieneCierreAsync(empresaId, pedida.Year, ct).ConfigureAwait(false) ? pedida : _reloj.Hoy;
                 var ejercicio = fecha.Year;
                 var numero = await _asientos.SiguienteNumeroAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
                 var concepto = "Anulación · " + original.Concepto;

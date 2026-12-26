@@ -50,6 +50,8 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
     /// <summary>Con el que se apunta lo que se descuenta de otra factura.</summary>
     public const string MetodoCompensacion = "Compensación";
 
+    public const int LongitudMaximaMetodo = 40;
+
     /// <summary>El IVA de lo que el cliente no paga, que se ha recuperado de Hacienda y deja de deberle a la empresa.</summary>
     public const string MetodoIvaRecuperado = "IVA recuperado";
 

@@ -47,6 +47,9 @@ public enum OrigenOperacion
     /// <summary>Los pagos de una remesa de pagos.</summary>
     RemesaPago = 6,
 
+    /// <summary>El cobro, el cargo o la devolución de un pagaré, un cheque o una letra.</summary>
+    Efecto = 7,
+
     /// <summary>De antes de que los cobros y los pagos se numerasen.</summary>
     Anterior = 9,
 }

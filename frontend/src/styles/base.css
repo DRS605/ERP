@@ -943,6 +943,24 @@ html.embebida body {
 .documento-recuperable h3 .casilla {
   margin: 0;
 }
+/* Las cláusulas de un pagaré o un cheque, en una fila. */
+.casillas-efecto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+}
+.casillas-efecto .casilla {
+  margin: 0;
+}
+/* Los efectos que documentan un vencimiento, uno debajo de otro. */
+.lista-efectos {
+  display: inline-grid;
+  gap: 2px;
+}
+.lista-renovados {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
 /* Varias marcas juntas en una celda. */
 .pills {
   display: inline-flex;

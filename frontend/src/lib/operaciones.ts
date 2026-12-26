@@ -9,12 +9,15 @@ export const RUTA_OPERACIONES = "/tesoreria/operaciones";
 export type SentidoCartera = "Cobro" | "Pago";
 export type TipoOperacion = SentidoCartera | "Traspaso" | "Apunte";
 export type EstadoOperacion = "Registrada" | "Anulada";
-export type OrigenOperacion = "Manual" | "Mostrador" | "Remesa" | "RemesaPago" | "Anterior";
+export type OrigenOperacion = "Manual" | "Mostrador" | "Remesa" | "RemesaPago" | "Efecto" | "Anterior";
 export type TipoDocumentoTesoreria = "Factura" | "Gasto" | "CarteraInicial";
 
 /** Los cobros los gestiona quien puede cobrar; el resto, quien puede pagar. */
 export const gestiona = (tipo: TipoOperacion) => sesion.tienePermiso(tipo === "Cobro" ? "cobro.registrar" : "pago.registrar");
 export const consulta = (tipo: TipoOperacion) => gestiona(tipo) || sesion.tienePermiso("informe.leer");
+
+/** El pagaré, el cheque o la letra con el que está documentado un vencimiento, o parte de él. */
+export interface EfectoDeVencimiento { id: string; clase: "Pagare" | "Cheque" | "Letra"; numero: string; vencimiento: string; importe: number; nombre: string }
 
 /** Un vencimiento pendiente (GET /tesoreria/cartera). En negativo, un saldo a favor del cliente o de la empresa. */
 export interface LineaCartera {
@@ -24,6 +27,8 @@ export interface LineaCartera {
   formaPago: string | null; medio: string | null; cuentaBancariaId: string | null;
   /** La remesa en la que está: de adeudos o, si es un pago, de pagos. */
   remesa: number | null; remesaId?: string | null;
+  /** El pagaré, el cheque o la letra que lo documenta. */
+  efecto?: EfectoDeVencimiento | null;
   /** El banco lo ha anticipado con su remesa. */
   descontado?: boolean;
   /** Cuántas veces lo ha devuelto el banco, la última fecha y su motivo. */
@@ -58,7 +63,7 @@ export const TIPOS_OPERACION: { valor: TipoOperacion; nombre: string }[] = [
   { valor: "Cobro", nombre: "Cobro" }, { valor: "Pago", nombre: "Pago" }, { valor: "Traspaso", nombre: "Traspaso" }, { valor: "Apunte", nombre: "Movimiento directo" },
 ];
 export const nombreTipo = (tipo: TipoOperacion) => TIPOS_OPERACION.find((t) => t.valor === tipo)?.nombre ?? tipo;
-const ORIGENES: Record<OrigenOperacion, string> = { Manual: "", Mostrador: "Mostrador", Remesa: "Remesa de adeudos", RemesaPago: "Remesa de pagos", Anterior: "Anterior a la numeración" };
+const ORIGENES: Record<OrigenOperacion, string> = { Manual: "", Mostrador: "Mostrador", Remesa: "Remesa de adeudos", RemesaPago: "Remesa de pagos", Efecto: "Pagaré o cheque", Anterior: "Anterior a la numeración" };
 export const nombreOrigen = (origen: OrigenOperacion) => ORIGENES[origen] ?? "";
 
 const MEDIOS: Record<string, string> = { Domiciliacion: "Domiciliación", Pagare: "Pagaré o cheque" };
@@ -79,7 +84,10 @@ export interface FiltrosOperaciones { texto: string; tipo: "" | TipoOperacion; e
 export const filtrosOperaciones = (): FiltrosOperaciones => ({ texto: "", tipo: "", estado: "", cuenta: "", desde: inicioDeMes(hoyIso()), hasta: "" });
 
 // ------------------------------------------------------------------------------------------ Un cobro o un pago nuevo
-export const claveLinea = (l: { documentoId: string; vencimiento: number | null }) => `${l.documentoId}-${l.vencimiento ?? 0}`;
+/** Lo que documenta cada efecto es otra línea del mismo vencimiento. */
+export const claveLinea = (l: { documentoId: string; vencimiento: number | null; efecto?: { id: string } | null }) => `${l.documentoId}-${l.vencimiento ?? 0}${l.efecto ? `-${l.efecto.id}` : ""}`;
+/** Se puede cobrar o pagar por otro medio: no está en una remesa ni documentado en un efecto. */
+export const estaLibre = (l: LineaCartera) => l.remesa === null && !l.efecto;
 
 /** Un vencimiento que se va a cobrar o pagar. */
 export interface PartidaNueva {
