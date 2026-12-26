@@ -5,7 +5,7 @@ import { hoyIso } from "../lib/hoy";
 import { dineroEn, esEuro } from "../lib/moneda";
 import { redondear } from "../lib/redondeo";
 import { useToast } from "../lib/toast";
-import { CampoCaja, useCajaDeCobro } from "./CampoCaja";
+import { useLugar } from "./CampoLugar";
 import { Campo } from "./Ficha";
 import { useImporteEnBanco } from "./ImporteEnBanco";
 import { Modal } from "./Modal";
@@ -25,6 +25,8 @@ interface Props {
   /** Se propone cobrar solo el vencimiento que toca. Si no, todo. */
   soloElPrimero?: boolean;
   metodo?: string;
+  /** Su cuenta de ingreso. */
+  cuentaId?: string | null;
   /** Es dinero que se le devuelve de lo que tiene a favor, que se da en negativo en `plazos`. */
   devolver?: boolean;
   onHecho: () => void;
@@ -32,7 +34,7 @@ interface Props {
 }
 
 /** Apunta un cobro de una factura, entero o en parte, o el dinero que se le devuelve al cliente. Si no va en euros, lo que se paga en su moneda y lo que entra o sale del banco. */
-export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = "Transferencia", devolver, onHecho, onCerrar }: Props) {
+export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = "Transferencia", cuentaId, devolver, onHecho, onCerrar }: Props) {
   const toast = useToast();
   const euro = esEuro(factura.divisa);
   const divisa = factura.divisa ?? "";
@@ -44,12 +46,11 @@ export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = 
   const [importe, setImporte] = useState(String(suma(soloElPrimero ? porPagar.slice(0, 1) : porPagar)));
   const [fecha, setFecha] = useState(hoyIso());
   const [metodo, setMetodo] = useState(suyo);
-  const [enCaja, setEnCaja] = useState<string | null>(null);
-  const { abiertas, caja } = useCajaDeCobro(metodo, enCaja);
+  const lugar = useLugar({ id: "co_lugar", medio: metodo, cuentaId });
   const banco = useImporteEnBanco({ id: "co_banco", divisa: factura.divisa, importe, fecha, plazos: porPagar, sale: devolver });
 
   async function cobrar() {
-const datos = { ...banco.cuerpo(), fecha: fecha || null, metodo, ...(caja && { cajaId: caja }) };
+const datos = { ...banco.cuerpo(), fecha: fecha || null, metodo, ...lugar.cuerpo };
     if (devolver) await api.post(`/facturas/${factura.id}/devolver`, datos);
     else await api.post("/cobros", { facturaId: factura.id, ...datos });
     toast(devolver ? "Devolución registrada." : "Cobro registrado.", "ok");
@@ -67,7 +68,7 @@ const datos = { ...banco.cuerpo(), fecha: fecha || null, metodo, ...(caja && { c
         <Campo etiqueta="Método" id="co_metodo" ancho={2}>
           <select id="co_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>{METODOS_COBRO.filter((m) => !devolver || m.valor !== "Domiciliacion").map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
         </Campo>
-        <CampoCaja id="co_caja" etiqueta={devolver ? "Salida de caja" : "Entrada en caja"} abiertas={abiertas} caja={caja} onCambio={setEnCaja} />
+        {lugar.campo}
         {banco.campo}
       </div>
     </Modal>

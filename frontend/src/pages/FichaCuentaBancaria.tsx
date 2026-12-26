@@ -3,6 +3,7 @@ import { Confirmacion } from "../components/BajaTercero";
 import { BuscadorProveedor } from "../components/BuscadorProveedor";
 import { Elegir } from "../components/CargosDocumento";
 import { Enlace } from "../components/Enlace";
+import { ExtractoDeCuenta } from "../components/ExtractoDeCuenta";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { Modal } from "../components/Modal";
 import { api } from "../lib/cliente";
@@ -137,6 +138,8 @@ export function FichaCuentaBancaria({ cuenta, siguienteCodigo, pestana, onCerrar
     },
   ];
 
+  if (actual) pestanas.splice(1, 0, { id: "movimientos", titulo: "Movimientos", contenido: <ExtractoDeCuenta cuentaId={actual.id} activa={actual.activa} onCambio={() => { void api.get<CuentaBancaria>(`${RUTA_CUENTAS}/${actual.id}`).then(setActual).catch(() => undefined); onCambio(); }} /> });
+
   return (
     <>
       <Ficha titulo={actual ? actual.alias : "Nueva cuenta bancaria"} pestanas={pestanas} inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} onGuardar={guardar} onCerrar={onCerrar}
@@ -144,6 +147,7 @@ export function FichaCuentaBancaria({ cuenta, siguienteCodigo, pestana, onCerrar
           <>
             <span className="mono">{actual.codigo}</span>
             <span>· {nombreTipoCuenta(actual.tipo)}</span>
+            {actual.saldoCalculado !== undefined && <span>· Saldo <strong>{eur(actual.saldoCalculado)}</strong></span>}
             <span>· Saldo del banco <strong>{eur(actual.saldoActual)}</strong>{actual.saldoActualizadoEn && ` a ${fechaHora(actual.saldoActualizadoEn)}`}</span>
             {actual.saldoContable !== null && actual.saldoContable !== undefined && <span>· Saldo contable <strong>{eur(actual.saldoContable)}</strong></span>}
             {actual.predeterminada && <span className="pill ok">Predeterminada</span>}

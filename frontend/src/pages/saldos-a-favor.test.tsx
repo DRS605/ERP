@@ -13,7 +13,6 @@ import type { Compensables } from "../lib/cobros";
 import type { CobroFactura } from "../lib/facturas";
 import { facturaDePrueba, facturaEnLista } from "../lib/facturas.fixture";
 import { hoyIso } from "../lib/hoy";
-import { Cobros } from "./Cobros";
 import { Facturas } from "./Facturas";
 
 const liso = (t: string | null) => (t ?? "").replace(/\u00a0/g, " ");
@@ -37,10 +36,6 @@ beforeEach(() => {
   datos = {
     "/facturas/lista": { hayMas: false, facturas: [facturaEnLista({ situacion: "AFavor", cobrado: 181.5, pendiente: -60.5, proximoVencimiento: null })] },
     "/facturas/f1": facturaDePrueba(), "/facturas/f1/cobro": COBRO, "/facturas/f1/compensables": OTRAS,
-    "/informes/cartera-vencimientos": {
-      totalPendiente: 0, vencimientos: [], totalAFavor: 60.5,
-      aFavor: [{ facturaId: "f1", numeroCompleto: "FA2026/000001", clienteId: "c1", clienteNombre: "ACME SL", fechaEmision: "2026-12-01", importe: 60.5, divisa: "EUR", importeDivisa: null }],
-    },
     "/divisas/USD/cambio": { divisa: "USD", fecha: hoyIso(), tasaEur: 0.8, porEuro: 1.25 },
   };
   get.mockImplementation((r: string) => Promise.resolve(datos[r.split("?")[0]] ?? []));
@@ -48,7 +43,7 @@ beforeEach(() => {
   del.mockResolvedValue({});
 });
 function montar(ruta: string) {
-  const router = createMemoryRouter([{ path: "/facturas/:id?", element: <Facturas /> }, { path: "/cobros", element: <Cobros /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
+  const router = createMemoryRouter([{ path: "/facturas/:id?", element: <Facturas /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
   render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
 }
 async function cobros() {
@@ -147,35 +142,6 @@ describe("Lo que el cliente tiene a favor en una factura", () => {
     expect(liso(dialogo.textContent)).toContain("Diferencia de cambio: +0,40 €.");
     fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar devolución" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f1/devolver", { importe: 9.6, importeDivisa: 12, fecha: hoyIso(), metodo: "Transferencia" }));
-  });
-});
-
-describe("La cartera de cobros", () => {
-  it("lleva aparte lo que tienen a favor los clientes, y desde ahí se salda", async () => {
-    montar("/cobros");
-    const seccion = await screen.findByRole("region", { name: "A favor de los clientes" });
-    expect(liso(document.body.textContent)).toContain("A favor de clientes: 60,50 €");
-    expect(within(seccion).getByRole("button", { name: "FA2026/000001" })).toBeInTheDocument();
-    fireEvent.click(within(seccion).getByRole("button", { name: "Descontar de otra factura" }));
-    const dialogo = await screen.findByRole("dialog", { name: "Compensar el saldo de FA2026/000001" });
-    fireEvent.click(await within(dialogo).findByRole("button", { name: "Descontar" }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f1/compensar", { facturas: [{ facturaId: "f2", importe: 36.3 }, { facturaId: "f3", importe: 24.2 }], fecha: hoyIso() }));
-    fireEvent.click(await screen.findByRole("button", { name: "Devolver" }));
-    expect(await screen.findByRole("dialog", { name: "Devolver dinero de FA2026/000001" })).toBeInTheDocument();
-  });
-
-  it("si no hay otra factura por pagar, lo dice; y sin permiso solo se mira", async () => {
-    datos["/facturas/f1/compensables"] = { ...OTRAS, facturas: [] };
-    montar("/cobros");
-    fireEvent.click(await screen.findByRole("button", { name: "Descontar de otra factura" }));
-    expect(liso((await screen.findByText(/Sin otra factura pendiente/)).textContent)).toBe("Sin otra factura pendiente de la que descontar 60,50 €.");
-  });
-
-  it("sin permiso para cobrar no hay botones", async () => {
-    permisos.todos = false;
-    montar("/cobros");
-    expect(await screen.findByRole("region", { name: "A favor de los clientes" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Devolver" })).toBeNull();
   });
 });
 

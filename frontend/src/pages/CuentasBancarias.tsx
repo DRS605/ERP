@@ -32,7 +32,8 @@ export function CuentasBancarias() {
     { clave: "banco", titulo: "Entidad", filtro: "opciones", valor: (c) => c.banco ?? "", render: (c) => c.banco },
     { clave: "iban", titulo: "IBAN", valor: (c) => formatearIban(c.iban), render: (c) => <span className="mono entero">{formatearIban(c.iban)}</span> },
     { clave: "subcuenta", titulo: "Cuenta contable", valor: (c) => c.subcuenta ?? "", render: (c) => <span className="mono">{c.subcuenta}</span> },
-    { clave: "saldo", titulo: "Saldo del banco", numerica: true, suma: (t) => eur(t), valor: (c) => c.saldoActual, render: (c) => <><strong>{eur(c.saldoActual)}</strong>{c.saldoActualizadoEn && <span className="dato-menor">{fechaHora(c.saldoActualizadoEn)}</span>}</> },
+    { clave: "calculado", titulo: "Saldo", numerica: true, suma: (t) => eur(t), valor: (c) => c.saldoCalculado ?? 0, render: (c) => <strong>{eur(c.saldoCalculado ?? 0)}</strong> },
+    { clave: "saldo", titulo: "Saldo del banco", numerica: true, suma: (t) => eur(t), valor: (c) => c.saldoActual, render: (c) => <>{eur(c.saldoActual)}{c.saldoActualizadoEn && <span className="dato-menor">{fechaHora(c.saldoActualizadoEn)}</span>}</> },
   ];
   const tabla = useTabla(columnas, filas);
 

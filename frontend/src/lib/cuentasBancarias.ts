@@ -23,6 +23,8 @@ export interface CuentaBancaria {
   subcuenta: string | null; identificadorAcreedor: string | null; sufijoOrdenante: string | null; acreedorId: string | null; acreedor: string | null;
   oficina: string | null; gestor: string | null; telefono: string | null; email: string | null; observaciones: string | null;
   condiciones: CondicionesBancarias; saldoInicial: number; fechaSaldoInicial: string | null;
+  /** El inicial más lo registrado desde entonces. */
+  saldoCalculado?: number;
   /** Último saldo del banco. */
   saldoActual: number; saldoActualizadoEn: string | null;
   /** Null sin contabilidad completa. Solo en la ficha. */

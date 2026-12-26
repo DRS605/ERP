@@ -1598,5 +1598,32 @@ Paso "4 documentos por aprobar; el $($campana.numeroCompleto), ya con la firma d
 Paso "5 solicitudes de compra: la $($consumibles.numero) pedida en parte con el $($pedidoSolicitado.numero), la $($guantes.numero) por pedir, la $($transpaleta.numero) pendiente de firma, una rechazada y otra en borrador"
 Paso "3 peticiones de oferta: la $($envases.numero) con tres ofertas por comparar, la $($proteccion.numero) a la espera de respuesta y la $($oficina.numero) adjudicada con el $(($adjudicados | ForEach-Object { $_.numero }) -join ' y el ')"
 
+# Tesoreria: un cobro y un pago de varios vencimientos a la vez, un traspaso entre cuentas, unos intereses y un cobro anulado.
+Write-Host "Tesoreria"
+$cuentasPropias = @{}
+foreach ($c in (Call GET "/tesoreria/cuentas-bancarias")) { $cuentasPropias[$c.iban -replace " ", ""] = $c.id }
+$operativa = $cuentasPropias["ES2000810200280001234567"]; $cuentaPagos = $cuentasPropias["ES9121000418450200051332"]; $poliza = $cuentasPropias["ES1720852066623456789011"]
+function Saldar($sentido, $cuenta, [int]$dias, [int]$cuantos, $mas = @{}) {
+    # Los del tercero que mas tiene pendientes en euros y sin remesa.
+    $dia = (Get-Date).AddDays(-$dias).ToString("yyyy-MM-dd")
+    $suyos = (Call GET "/tesoreria/cartera?sentido=$sentido").lineas |
+        Where-Object { $_.divisa -eq "EUR" -and -not $_.remesa -and $_.pendiente -gt 0 -and $_.terceroId -and "$($_.emision)".Substring(0, 10) -le $dia } |
+        Group-Object terceroId | Sort-Object Count -Descending | Select-Object -First 1
+    if (-not $suyos) { return $null }
+    $cuerpo = @{ tipo = $sentido; fecha = $dia; cuentaBancariaId = $cuenta; medio = "Transferencia"
+        partidas = @($suyos.Group | Select-Object -First $cuantos | ForEach-Object { @{ tipo = $_.tipo; documentoId = $_.documentoId; vencimiento = $_.vencimiento; importe = $_.pendiente } }) }
+    foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
+    return Call POST "/tesoreria/operaciones" $cuerpo
+}
+$cobrado = Saldar "Cobro" $operativa 1 2 @{ referencia = "TRF 0088412"; conceptos = @(@{ concepto = "ComisionBancaria"; importe = 1.2 }) }
+$pagado = Saldar "Pago" $cuentaPagos 1 2 @{ referencia = "Pago semanal"; conceptos = @(@{ concepto = "ComisionBancaria"; importe = 0.6 }) }
+$porError = Saldar "Cobro" $operativa 0 1 @{ referencia = "TRF 0088530" }
+if ($porError) { $null = Call POST "/tesoreria/operaciones/$($porError.id)/anular" @{ motivo = "El ingreso era de otro cliente" } }
+$traspaso = Call POST "/tesoreria/operaciones" @{ tipo = "Traspaso"; fecha = (Get-Date).AddDays(-3).ToString("yyyy-MM-dd"); cuentaBancariaId = $operativa; destinoCuentaId = $cuentaPagos; importe = 6000
+    medio = "Transferencia"; notas = "Provision para los pagos de fin de mes"; conceptos = @(@{ concepto = "ComisionBancaria"; importe = 0.45 }) }
+$null = Call POST "/tesoreria/operaciones" @{ tipo = "Apunte"; fecha = (Get-Date).AddDays(-2).ToString("yyyy-MM-dd"); cuentaBancariaId = $poliza; referencia = "Liquidacion trimestral"
+    conceptos = @(@{ concepto = "InteresesDeudores"; importe = 86.4 }, @{ concepto = "ComisionBancaria"; importe = 37.5; descripcion = "Comision de no dispuesto" }) }
+Paso "cobro $($cobrado.numero) de $(@($cobrado.partidas).Count) vencimientos, pago $($pagado.numero) de $(@($pagado.partidas).Count), traspaso $($traspaso.numero), intereses de la poliza y un cobro anulado"
+
 Write-Host "`nListo! Datos de demo cargados."
 Credenciales

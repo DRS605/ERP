@@ -44,6 +44,7 @@ import { PedidosVenta } from "./pages/PedidosVenta";
 import { Recepcion } from "./pages/Recepcion";
 import { CuentasBancarias } from "./pages/CuentasBancarias";
 import { Cobros } from "./pages/Cobros";
+import { MovimientosTesoreria } from "./pages/MovimientosTesoreria";
 import { Pagos } from "./pages/Pagos";
 import { Remesas } from "./pages/Remesas";
 import { Conciliacion } from "./pages/Conciliacion";
@@ -158,9 +159,10 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/facturacion-bloque", element: <FacturacionEnBloque /> },
   { path: "/recepcion/:id?", element: <Recepcion /> },
   { path: "/cuentas-bancarias/:id?", element: <CuentasBancarias /> },
-  { path: "/cobros", element: <Cobros /> },
+  { path: "/cobros/:id?", element: <Cobros /> },
   { path: "/diferencias-cambio", element: <DiferenciasCambio /> },
-  { path: "/pagos", element: <Pagos /> },
+  { path: "/pagos/:id?", element: <Pagos /> },
+  { path: "/movimientos-tesoreria/:id?", element: <MovimientosTesoreria /> },
   { path: "/remesas", element: <Remesas /> },
   { path: "/conciliacion", element: <Conciliacion /> },
   { path: "/prevision-tesoreria", element: <PrevisionTesoreria /> },

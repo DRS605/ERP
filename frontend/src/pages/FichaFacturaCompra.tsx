@@ -12,7 +12,8 @@ import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { ImpuestosFacturaCompra, ImpuestosLeidos, TotalesFacturaCompra } from "../components/ImpuestosFacturaCompra";
 import { LineasFacturaCompra, LineasFacturaLeidas, useCuentasDeCompra } from "../components/LineasFacturaCompra";
 import { LineasPorAbonar } from "../components/LineasPorAbonar";
-import { AsientoDeFactura, PagoFacturaCompra, usePagosDeFactura, VencimientosEscritos } from "../components/PagoFacturaCompra";
+import { AsientoDocumento } from "../components/AsientoDocumento";
+import { PagoFacturaCompra, usePagosDeFactura, VencimientosEscritos } from "../components/PagoFacturaCompra";
 import { RecuperarParaFactura } from "../components/RecuperarParaFactura";
 import { textoCentro } from "../lib/centrosCoste";
 import { useAprobaciones } from "../lib/aprobaciones";
@@ -219,7 +220,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
               ? <VencimientosEscritos plazos={form.plazos} onCambio={(plazos) => poner({ plazos })} factura={prevista} textoDescartar="Descartar los cambios" />
               : <PagoFacturaCompra factura={f} pagos={pagos} medio={maestros.formasPago.find((x) => x.id === f.formaPagoId)?.medio} onEditar={edita && !pagada && aPagar ? () => poner({ plazos: plazosDeFactura(prevista) }) : undefined} onCambio={() => { leerPagos(); void onCambio(); }} />,
           },
-          { id: "contabilidad", titulo: "Contabilidad", contenido: <AsientoDeFactura id={f.id} version={a} /> },
+          { id: "contabilidad", titulo: "Contabilidad", contenido: <AsientoDocumento ruta={`/compras/facturas/${f.id}/asiento`} version={a} etiqueta="Asiento de la factura" /> },
           {
             id: "documentos", titulo: "Documentos", contenido: (
               <>

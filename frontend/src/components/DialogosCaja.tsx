@@ -8,6 +8,7 @@ import { imprimirRollo } from "../lib/imprimirRollo";
 import { EFECTIVO } from "../lib/mostrador";
 import { redondear } from "../lib/redondeo";
 import { useToast } from "../lib/toast";
+import { useCuentasPropias } from "./CobroDeFactura";
 import { Enlace } from "./Enlace";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
@@ -72,12 +73,16 @@ export function ApunteDeCaja({ cajaId, tipo: suyo = "Salida", onHecho, onCerrar 
   const [motivo, setMotivo] = useState<MotivoApunte>(motivosDe(suyo)[0].valor);
   const [importe, setImporte] = useState("");
   const [concepto, setConcepto] = useState("");
+  const cuentas = useCuentasPropias(true);
+  const [cuentaId, setCuentaId] = useState("");
+  const cuenta = cuentaId || cuentas.find((c) => c.predeterminada)?.id || cuentas[0]?.id || "";
+  const conBanco = motivo === "Banco" && cuentas.length > 0;
   const cambiar = (t: TipoApunte) => { setTipo(t); if (!motivosDe(t).some((m) => m.valor === motivo)) setMotivo(motivosDe(t)[0].valor); };
   return (
     <Modal conEscape titulo="Entrada o salida de dinero" textoGuardar={tipo === "Entrada" ? "Registrar entrada" : "Registrar salida"} onCerrar={onCerrar} onGuardar={async () => {
       if (!(numero(importe) > 0)) throw new Error("Indica el importe.");
       if (pideConcepto(motivo) && !concepto.trim()) throw new Error(motivo === "Compra" ? "Indica el concepto de la compra." : motivo === "Anticipo" ? "Indica el destinatario." : "Indica el destino.");
-      onHecho(await api.post<TurnoCaja>(`/cajas/${cajaId}/turno/apuntes`, { tipo, motivo, importe: numero(importe), concepto: concepto.trim() || null }));
+      onHecho(await api.post<TurnoCaja>(`/cajas/${cajaId}/turno/apuntes`, { tipo, motivo, importe: numero(importe), concepto: concepto.trim() || null, ...(conBanco && { cuentaBancariaId: cuenta }) }));
     }}>
       <div className="segmentado separado" role="group" aria-label="Entrada o salida">
         {(["Salida", "Entrada"] as const).map((t) => <button key={t} type="button" className={tipo === t ? "activo" : ""} aria-pressed={tipo === t} onClick={() => cambiar(t)}>{t === "Salida" ? "Salida de caja" : "Entrada en caja"}</button>)}
@@ -87,6 +92,7 @@ export function ApunteDeCaja({ cajaId, tipo: suyo = "Salida", onHecho, onCerrar 
         <Campo etiqueta="Motivo" id="cp_motivo" ancho={4}>
           <select id="cp_motivo" value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoApunte)}>{motivosDe(tipo).map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
         </Campo>
+        {conBanco && <Campo etiqueta="Cuenta bancaria" id="cp_cuenta" ancho={6}><select id="cp_cuenta" value={cuenta} onChange={(e) => setCuentaId(e.target.value)}>{cuentas.map((c) => <option key={c.id} value={c.id}>{c.alias}</option>)}</select></Campo>}
         <Campo etiqueta={motivo === "Compra" ? "Concepto" : motivo === "Anticipo" ? "Destinatario" : "Concepto"} id="cp_concepto" ancho={6}><input id="cp_concepto" maxLength={200} value={concepto} onChange={(e) => setConcepto(e.target.value)} /></Campo>
       </div>
       {motivo === "Compra" && <p className="nota-campo" role="note">Con factura, regístrala en Facturas de compra y págala desde esta caja para deducir el IVA.</p>}

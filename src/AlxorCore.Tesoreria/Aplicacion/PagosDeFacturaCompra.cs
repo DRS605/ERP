@@ -1,5 +1,6 @@
 using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Gastos.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -53,6 +54,9 @@ public sealed record PagoFacturaCompraDto(decimal Total, decimal Pagado, decimal
     /// <summary>Lo que falta en ella. Null si es el euro.</summary>
     public decimal? PendienteDivisa { get; init; }
 
+    /// <summary>La cuenta propia por la que se paga al proveedor. Null = la predeterminada.</summary>
+    public Guid? CuentaBancariaId { get; init; }
+
     /// <summary>Lo que se ha ganado o perdido con el cambio en sus pagos.</summary>
     public decimal DiferenciaCambio { get; init; }
 }
@@ -64,10 +68,11 @@ public sealed class PagosDeFacturaCompra
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IRepositorioRemesas _remesas;
     private readonly IRepositorioOperaciones _operaciones;
+    private readonly ICondicionesTerceros _condiciones;
     private readonly IReloj _reloj;
 
-    public PagosDeFacturaCompra(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IRepositorioOperaciones operaciones, IReloj reloj) =>
-        (_gastos, _movimientos, _remesas, _operaciones, _reloj) = (gastos, movimientos, remesas, operaciones, reloj);
+    public PagosDeFacturaCompra(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IRepositorioOperaciones operaciones, ICondicionesTerceros condiciones, IReloj reloj) =>
+        (_gastos, _movimientos, _remesas, _operaciones, _condiciones, _reloj) = (gastos, movimientos, remesas, operaciones, condiciones, reloj);
 
     public async Task<Resultado<PagoFacturaCompraDto>> EjecutarAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default)
     {
@@ -113,6 +118,7 @@ public sealed class PagosDeFacturaCompra
             }).ToList())
         {
             Divisa = factura.Divisa,
+            CuentaBancariaId = factura.ProveedorId is { } p ? (await _condiciones.ProveedorAsync(empresaId, p, ct).ConfigureAwait(false))?.CuentaBancariaEmpresaId : null,
             PendienteDivisa = faltaDivisa,
             DiferenciaCambio = Redondeo.Dos(pagos.Sum(m => m.ResultadoCambio)),
         });

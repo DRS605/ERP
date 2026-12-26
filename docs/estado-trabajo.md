@@ -1966,7 +1966,14 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **V5c · VERI\*FACTU** ✅ — el registro de cada factura se genera en el formato oficial de la AEAT, con su clave de régimen y su calificación, y se remite con el certificado de la empresa: cola en orden, espera entre
   envíos, reintentos, respuesta de cada registro, subsanación de los rechazados, aviso permanente, entorno de pruebas y de producción, y comprobación de la cadena. **Arreglado**: el fichero anterior no cumplía el esquema de
   la AEAT. Falta la prueba con la AEAT real, que requiere un certificado, y el NIF del fabricante. Migraciones `RegistrosDeFacturacion`, `ClavesDeDeclaracion` y `RemisionVerifactu`. Ver `modulos/verifactu.md`.
-- Siguiente: el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **Diseñador de impresos** ✅ — los documentos se modifican en pantalla (bloques, campos, fórmulas, condiciones, imágenes) con la vista previa real, y cada diseño se asigna a la empresa, a una serie o a un
+  cliente. Ver `modulos/disenos-impresos.md`.
+- **Compras** ✅ (C1–C9) — pedido, albarán, factura y devolución a página completa; rectificativas recibidas; importaciones con su DUA e intracomunitarias; conceptos adicionales con su acreedor; solicitudes, peticiones
+  de oferta, aprobaciones por niveles y buzón de facturas; documentos pendientes y análisis de compras; adjuntos y avisos por correo. Ver `modulos/compras.md`, `gastos.md`, `aprobaciones.md` y `recepcion.md`.
+- **Tesorería** (en curso) — **TS1** ✅: la cuenta bancaria y la caja completas, con su cuenta contable propia, lo pactado con la entidad y el saldo calculado. **TS2** ✅: cobros, pagos, traspasos y movimientos directos
+  como documento numerado, de varios vencimientos, con sus gastos, su asiento, su anulación y su justificante; cartera con selección múltiple y extracto de cada cuenta. **Arreglado**: con solo el permiso de cobros se
+  podía deshacer un pago. Migraciones `CuentasBancariasCompletas`, `OperacionesDeTesoreria`, `ContabilizarTesoreria` y `SeriesDeTesoreria`. Ver `modulos/tesoreria.md`.
+- Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

@@ -13,7 +13,6 @@ import { conSuSigno, eurosQueSalda } from "../lib/cobros";
 import type { CobroFactura } from "../lib/facturas";
 import { facturaDePrueba, facturaEnLista } from "../lib/facturas.fixture";
 import { anioActual, hoyIso } from "../lib/hoy";
-import { Cobros } from "./Cobros";
 import { DiferenciasCambio } from "./DiferenciasCambio";
 import { Facturas } from "./Facturas";
 
@@ -39,7 +38,6 @@ beforeEach(() => {
   datos = {
     "/facturas/lista": { hayMas: false, facturas: [facturaEnLista()] }, "/facturas/f1": FACTURA, "/facturas/f1/cobro": COBRO, "/divisas/USD/cambio": { divisa: "USD", fecha: hoyIso(), tasaEur: 0.8, porEuro: 1.25 },
     "/tesoreria/diferencias-cambio": DIFERENCIAS,
-    "/informes/cartera-vencimientos": { totalPendiente: 13.58, vencimientos: [{ facturaId: "f1", numeroCompleto: "FA2026/000001", clienteNombre: "Kansas Produce", totalPlazos: 2, diasVencido: 0, tramo: "", divisa: "USD", ...plazo(2, "2099-12-31", 13.58, 16.3) }] },
   };
   get.mockImplementation((r: string) => {
     const dato = datos[r.split("?")[0]] ?? [];
@@ -50,7 +48,7 @@ beforeEach(() => {
 });
 function montar(ruta: string) {
   const router = createMemoryRouter([
-    { path: "/facturas/:id?", element: <Facturas /> }, { path: "/cobros", element: <Cobros /> }, { path: "/diferencias-cambio", element: <DiferenciasCambio /> }, { path: "*", element: <p>otra pantalla</p> },
+    { path: "/facturas/:id?", element: <Facturas /> }, { path: "/diferencias-cambio", element: <DiferenciasCambio /> }, { path: "*", element: <p>otra pantalla</p> },
   ], { initialEntries: [ruta] });
   render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
 }
@@ -94,24 +92,17 @@ describe("Cobrar una factura en dólares", () => {
   it("en la factura se ve cada cobro en su moneda, lo que entró y la diferencia", async () => {
     datos["/facturas/f1/cobro"] = {
       ...COBRO, cobrado: 16.67, pendiente: 13.58, pendienteDivisa: 16.3, diferenciaCambio: 0.33, vencimientos: [{ ...COBRO.vencimientos[0], pendiente: 0, pendienteDivisa: 0 }, COBRO.vencimientos[1]],
-      cobros: [{ id: "m1", fecha: "2026-12-01", importe: 16.67, metodo: "Transferencia", remesaNumero: null, importeDivisa: 20, diferenciaCambio: 0.33 }],
+      cobros: [{ id: "m1", operacionId: "o1", operacion: "CB2026/000001", fecha: "2026-12-01", importe: 16.67, metodo: "Transferencia", remesaNumero: null, importeDivisa: 20, diferenciaCambio: 0.33 }],
     };
     montar("/facturas/f1");
     fireEvent.click(await screen.findByRole("tab", { name: "Vencimientos y cobros" }));
     const cobros = await screen.findByRole("table", { name: "Cobros de la factura" });
-    expect(within(cobros).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Fecha", "Método", "Importe, USD", "En el banco", "Diferencia de cambio", ""]);
+    expect(within(cobros).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Fecha", "Número", "Método", "Importe, USD", "En el banco", "Diferencia de cambio", ""]);
     expect(liso(cobros.textContent)).toContain("20,00 USD17,00 €+0,33 €");
+    expect(within(cobros).getByRole("button", { name: "CB2026/000001" })).toBeInTheDocument();
     expect(liso(document.body.textContent)).toContain("Pendiente: 16,30 USD");
     fireEvent.click(within(cobros).getByRole("button", { name: "Deshacer" }));
     expect(liso((await screen.findByRole("alertdialog")).textContent)).toContain("Los 20,00 USD del 01/12/2026 vuelven a quedar pendientes de cobro.");
-  });
-
-  it("desde la cartera se cobra el vencimiento en su moneda", async () => {
-    montar("/cobros");
-    const fila = (await screen.findByText("FA2026/000001")).closest("tr")!;
-    expect(liso(fila.textContent)).toContain("13,58 €16,30 USD");
-    fireEvent.click(fila);
-    expect(await screen.findByLabelText("Importe cobrado (USD)")).toHaveValue(16.3);
   });
 });
 

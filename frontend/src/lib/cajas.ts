@@ -19,7 +19,7 @@ export interface Caja {
 }
 
 export type TipoApunte = "Entrada" | "Salida";
-export type MotivoApunte = "Cambio" | "Banco" | "CajaFuerte" | "Compra" | "Anticipo" | "Otro";
+export type MotivoApunte = "Cambio" | "Banco" | "CajaFuerte" | "Compra" | "Anticipo" | "OtraCaja" | "Otro";
 export interface ApunteCaja { id: string; tipo: TipoApunte; motivo: MotivoApunte; importe: number; concepto: string | null; quien: string; en: string }
 /** Los importes van en null para quien cierra a ciegas y aún no ha contado. */
 export interface FormaDeCaja { metodo: string; operaciones: number; cobrado: number | null; esperado: number | null; contado: number | null; diferencia: number | null }
@@ -48,7 +48,7 @@ const MOTIVOS: Record<TipoApunte, [MotivoApunte, string][]> = {
   Salida: [["Banco", "Ingreso en el banco"], ["CajaFuerte", "A la caja fuerte"], ["Compra", "Compra"], ["Anticipo", "Anticipo"], ["Cambio", "Cambio"], ["Otro", "Otro"]],
 };
 export const motivosDe = (tipo: TipoApunte) => MOTIVOS[tipo].map(([valor, nombre]) => ({ valor, nombre }));
-export const nombreMotivo = (tipo: TipoApunte, motivo: MotivoApunte) => [...MOTIVOS[tipo], ...MOTIVOS.Entrada, ...MOTIVOS.Salida].find(([valor]) => valor === motivo)?.[1] ?? "Otro";
+export const nombreMotivo = (tipo: TipoApunte, motivo: MotivoApunte) => [...MOTIVOS[tipo], ...MOTIVOS.Entrada, ...MOTIVOS.Salida].find(([valor]) => valor === motivo)?.[1] ?? (motivo === "OtraCaja" ? "Traspaso con otra caja" : "Otro");
 /** De estos hay que decir algo más: qué se ha comprado, para quién es… */
 export const pideConcepto = (motivo: MotivoApunte) => motivo === "Compra" || motivo === "Anticipo" || motivo === "Otro";
 

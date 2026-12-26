@@ -1660,6 +1660,33 @@ def main():
     paso(f"5 solicitudes de compra: la {consumibles['numero']} pedida en parte con el {pedido['numero']}, la {guantes['numero']} por pedir, la {transpaleta['numero']} pendiente de firma, una rechazada y otra en borrador")
     paso(f"3 peticiones de oferta: la {envases['numero']} con tres ofertas por comparar, la {proteccion['numero']} a la espera de respuesta y la {oficina['numero']} adjudicada con el {' y el '.join(x['numero'] for x in adjudicados)}")
 
+    # Tesorería: un cobro y un pago de varios vencimientos a la vez, un traspaso entre cuentas, unos intereses y un cobro anulado.
+    print("Tesorería")
+    cuentas = {c["alias"]: c["id"] for c in llamar("GET", "/tesoreria/cuentas-bancarias")}
+    operativa, pagos, poliza = cuentas["Sabadell operativa"], cuentas["CaixaBank pagos"], cuentas["Póliza Ibercaja"]
+    hace = lambda dias: (HOY - timedelta(days=dias)).isoformat()
+    def saldar(sentido, medio, cuenta, dias, cuantos=2, **mas):
+        # Los del tercero que más tiene pendientes en euros y sin remesa.
+        por_tercero = {}
+        for l in llamar("GET", f"/tesoreria/cartera?sentido={sentido}")["lineas"]:
+            if l["divisa"] == "EUR" and not l["remesa"] and l["pendiente"] > 0 and l["terceroId"] and l["emision"] <= hace(dias):
+                por_tercero.setdefault(l["terceroId"], []).append(l)
+        if not por_tercero:
+            return None
+        suyos = max(por_tercero.values(), key=len)[:cuantos]
+        return llamar("POST", "/tesoreria/operaciones", {"tipo": sentido, "fecha": hace(dias), "cuentaBancariaId": cuenta, "medio": medio,
+            "partidas": [{"tipo": l["tipo"], "documentoId": l["documentoId"], "vencimiento": l["vencimiento"], "importe": l["pendiente"]} for l in suyos], **mas})
+    cobrado = saldar("Cobro", "Transferencia", operativa, 1, referencia="TRF 0088412", conceptos=[{"concepto": "ComisionBancaria", "importe": 1.2}])
+    pagado = saldar("Pago", "Transferencia", pagos, 1, referencia="Pago semanal", conceptos=[{"concepto": "ComisionBancaria", "importe": 0.6}])
+    por_error = saldar("Cobro", "Transferencia", operativa, 0, cuantos=1, referencia="TRF 0088530")
+    if por_error:
+        llamar("POST", f"/tesoreria/operaciones/{por_error['id']}/anular", {"motivo": "El ingreso era de otro cliente"})
+    traspaso = llamar("POST", "/tesoreria/operaciones", {"tipo": "Traspaso", "fecha": hace(3), "cuentaBancariaId": operativa, "destinoCuentaId": pagos, "importe": 6000, "medio": "Transferencia",
+                                                          "notas": "Provisión para los pagos de fin de mes", "conceptos": [{"concepto": "ComisionBancaria", "importe": 0.45}]})
+    llamar("POST", "/tesoreria/operaciones", {"tipo": "Apunte", "fecha": hace(2), "cuentaBancariaId": poliza, "referencia": "Liquidación trimestral",
+                                              "conceptos": [{"concepto": "InteresesDeudores", "importe": 86.4}, {"concepto": "ComisionBancaria", "importe": 37.5, "descripcion": "Comisión de no dispuesto"}]})
+    paso(f"cobro {cobrado['numero']} de {len(cobrado['partidas'])} vencimientos, pago {pagado['numero']} de {len(pagado['partidas'])}, traspaso {traspaso['numero']}, intereses de la póliza y un cobro anulado")
+
     print("\n¡Listo! Datos de demo cargados.")
     credenciales()
 

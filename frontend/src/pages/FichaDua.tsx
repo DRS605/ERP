@@ -8,7 +8,8 @@ import { DatosDocumento } from "../components/DocumentoLeido";
 import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { useCuentasDeCompra } from "../components/LineasFacturaCompra";
-import { AsientoDeFactura, PagoFacturaCompra, usePagosDeFactura } from "../components/PagoFacturaCompra";
+import { AsientoDocumento } from "../components/AsientoDocumento";
+import { PagoFacturaCompra, usePagosDeFactura } from "../components/PagoFacturaCompra";
 import { useAprobaciones } from "../lib/aprobaciones";
 import { api } from "../lib/cliente";
 import { textoCentro } from "../lib/centrosCoste";
@@ -138,7 +139,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
             ),
           },
           ...(conPago ? [{ id: "pagos", titulo: "Vencimientos y pagos", contenido: <PagoFacturaCompra factura={f} pagos={pagos} medio={maestros.formasPago.find((x) => x.id === f.formaPagoId)?.medio} onCambio={() => { leerPagos(); void onCambio(); }} /> }] : []),
-          { id: "contabilidad", titulo: "Contabilidad", contenido: <AsientoDeFactura id={f.id} version={a} /> },
+          { id: "contabilidad", titulo: "Contabilidad", contenido: <AsientoDocumento ruta={`/compras/facturas/${f.id}/asiento`} version={a} etiqueta="Asiento de la factura" /> },
           {
             id: "documentos", titulo: "Documentos",
             contenido: (

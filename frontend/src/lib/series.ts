@@ -22,6 +22,9 @@ export const DOCUMENTOS_CON_SERIE = [
   { tipo: "ReciboCompensacion", nombre: "Recibos de compensación (REAGP)" },
   { tipo: "Autofactura", nombre: "Autofacturas" },
   { tipo: "AutofacturaRectificativa", nombre: "Autofacturas rectificativas" },
+  { tipo: "Cobro", nombre: "Cobros" },
+  { tipo: "Pago", nombre: "Pagos" },
+  { tipo: "MovimientoTesoreria", nombre: "Traspasos y movimientos de tesorería" },
 ] as const;
 export type TipoConSerie = (typeof DOCUMENTOS_CON_SERIE)[number]["tipo"];
 export const nombreDeDocumentos = (tipo: TipoConSerie) => DOCUMENTOS_CON_SERIE.find((d) => d.tipo === tipo)?.nombre ?? tipo;

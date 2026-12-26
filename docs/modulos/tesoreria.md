@@ -44,11 +44,17 @@ movimiento directo del banco (`MT2026/00001`, un mismo contador). Los `movimient
 - **Asiento** (con la contabilidad completa y «Contabilizar tesorería»): banco o caja contra el cliente o el proveedor, una línea por documento, más los conceptos y las diferencias de cambio (768/668). **Todo lo de
   una caja va en un solo asiento, el de su cierre**: cobros, pagos, entradas y salidas, diferencias (659/759) y lo retirado. Al anular, se revierte en su fecha.
 - **Saldo de la cuenta bancaria**: su saldo inicial más las operaciones posteriores (`saldoCalculado`), y su extracto en `/tesoreria/cuentas-bancarias/{id}/movimientos`.
-- **Permisos.** `cobro.registrar` para los cobros; `pago.registrar` para los pagos, los traspasos y los movimientos directos (403 `tesoreria.sin_permiso`).
+- **Permisos.** `cobro.registrar` para los cobros; `pago.registrar` para los pagos, los traspasos y los movimientos directos (403 `tesoreria.sin_permiso`). Con `informe.leer` se consulta todo sin registrar ni
+  corregir nada.
+- **Justificante** en PDF de cada operación (`ImpresoOperacion`), con lo que salda, sus gastos y, si está anulada, su motivo.
 - **Cierre de periodo**: los tres tipos (`Cobro`, `Pago`, `MovimientoTesoreria`) se pueden cerrar hasta un día.
 - **Lo anterior a la actualización** se numera por fecha con origen `Anterior`, sin cuenta y sin asiento. «Contabilizar tesorería» queda desactivado en las empresas que ya existían y activado en las nuevas.
 
 La **cartera** (`/tesoreria/cartera?sentido=Cobro|Pago`) da los vencimientos pendientes, uno por línea, y los saldos a favor en negativo, para seleccionarlos juntos.
+
+**Pantallas.** «Cobros» y «Pagos» enseñan los vencimientos pendientes y, en «Registrados», las operaciones. Con uno o varios seleccionados se registra el cobro o el pago (`NuevaOperacion`), con sus gastos en otra
+pestaña, y se abre su ficha (`FichaOperacion`): documentos, conceptos, asiento, justificante, corrección y anulación. «Movimientos de tesorería» lista todas y da de alta traspasos y movimientos directos. La ficha
+de la cuenta bancaria tiene su extracto. Los diálogos de cobrar o pagar desde una factura preguntan la cuenta o la caja (`CampoLugar`) y proponen la del documento.
 
 `UnidadDeTrabajoTesoreria` lo hace en un sitio: al guardar, da operación a los movimientos que no la tienen (`/cobros`, `/pagos`, el mostrador, las remesas), quita de la suya los que se borran y manda a
 Contabilidad lo que cambia. Los turnos se piden siempre en este orden: caja → documentos (por id) → serie.
@@ -63,6 +69,7 @@ Contabilidad lo que cambia. Los turnos se piden siempre en este orden: caja → 
 | `GET` · `PUT` | `/tesoreria/operaciones/{id}` | según el tipo | La operación y su corrección. |
 | `POST` | `/tesoreria/operaciones/{id}/anular` | según el tipo | `{ motivo }`. |
 | `GET` | `/tesoreria/operaciones/{id}/asiento` | según el tipo | Su asiento o el del cierre de su caja. |
+| `GET` | `/tesoreria/operaciones/{id}/pdf` | según el tipo | Su justificante. |
 | `GET` | `/tesoreria/cuentas-bancarias/{id}/movimientos?desde=&hasta=` | `empresa.ajustes` o `pago.registrar` | Extracto con el saldo después de cada movimiento. |
 | `POST` | `/cobros` | permiso `cobro.registrar` | Registra un cobro de una factura. Si va en otra moneda, `importeDivisa` es lo que ha pagado e `importe`, los euros que han entrado (0 = al cambio del día). |
 | `POST` | `/pagos` | permiso `pago.registrar` | Registra un pago de un gasto. |

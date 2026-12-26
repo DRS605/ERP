@@ -5,7 +5,6 @@ import { ProveedorToast } from "../lib/toast";
 const { get, post, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put: vi.fn(), del } }));
 
-import { Pagos } from "./Pagos";
 import { Financiacion } from "./Financiacion";
 import { PrevisionTesoreria } from "./PrevisionTesoreria";
 import { Conciliacion } from "./Conciliacion";
@@ -15,37 +14,8 @@ function montar(C: () => React.JSX.Element) {
   return render(<ProveedorToast><C /></ProveedorToast>);
 }
 
-const CARTERA_PAGOS = {
-  alaFecha: "2026-12-20", totalPendiente: 181, totalVencido: 60.5,
-  vencimientos: [
-    { gastoId: "g1", concepto: "Factura luz", numeroFacturaProveedor: "E-55", proveedorNombre: "Endesa", fechaGasto: "2026-11-01", numero: 1, totalPlazos: 2, fecha: "2026-12-01", importe: 60.5, pendiente: 60.5, diasVencido: 19, tramo: "1-30 días" },
-    { gastoId: "g1", concepto: "Factura luz", numeroFacturaProveedor: "E-55", proveedorNombre: "Endesa", fechaGasto: "2026-11-01", numero: 2, totalPlazos: 2, fecha: "2026-12-31", importe: 60.5, pendiente: 60.5, diasVencido: 0, tramo: "Por vencer" },
-    { gastoId: "g2", concepto: "Gasoil", numeroFacturaProveedor: null, proveedorNombre: "Repsol", fechaGasto: "2026-12-10", numero: 1, totalPlazos: 1, fecha: "2026-12-25", importe: 60, pendiente: 60, diasVencido: 0, tramo: "Por vencer" },
-  ],
-};
-
 describe("Tesorería (2): pagos, financiación, previsión, conciliación, remesas", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); del.mockReset(); });
-
-  it("Pagos lista la cartera plazo a plazo y paga el pendiente del plazo elegido", async () => {
-    get.mockImplementation((r: string) => Promise.resolve(r === "/informes/cartera-pagos" ? CARTERA_PAGOS : []));
-    post.mockResolvedValue({});
-    montar(Pagos);
-    expect(await screen.findByText("Vencido: 60,50 €")).toBeInTheDocument();
-    expect(screen.getByText("Pendiente total: 181,00 €")).toBeInTheDocument();
-    // Un gasto a dos plazos sale en dos filas, cada una con su vencimiento.
-    expect(screen.getByText("1/2")).toBeInTheDocument();
-    expect(screen.getByText("2/2")).toBeInTheDocument();
-    expect(screen.getByText("Vencido 19 d")).toBeInTheDocument();
-    expect(screen.getAllByText("Fra. E-55 · 01/11/2026")).toHaveLength(2);
-    expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/\/saldo$/));
-
-    fireEvent.click(screen.getByText("2/2"));
-    expect((await screen.findByLabelText("Importe (€)") as HTMLInputElement).value).toBe("60.5");
-    expect(screen.getByRole("dialog")).toHaveTextContent("importe pendiente 60,50 €. Plazo 2 de 2, vence el 31/12/2026.");
-    fireEvent.click(screen.getByText("Registrar pago"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/pagos", expect.objectContaining({ gastoId: "g1", importe: 60.5 })));
-  });
 
   it("La remesa de pagos lista los gastos pagables con la cuenta del proveedor y paga desde el banco de cargo elegido", async () => {
     const BANCOS = [

@@ -13,7 +13,6 @@ import { totalEscrito, facturaCompraVacia, lineaDeFactura, type FacturaCompra } 
 import { causaDeCompra, conCausa, faltaEnRectificacion, rectificacionVacia, rectificadaSinRegistrar } from "../lib/rectificativasCompra";
 import { Conciliacion } from "./Conciliacion";
 import { FacturasCompra } from "./FacturasCompra";
-import { Pagos } from "./Pagos";
 
 const NORTE = { id: "pr4", sujetoId: "s4", codigo: "4", nombre: "Cartonajes Norte SL", regimenIva: "General", codigoIvaDefecto: null, divisa: null, porcentajeIrpfDefecto: 0 };
 /** Diez cajas a 12,10 € y cien metros de film a 0,50 € con un 10 % de descuento. */
@@ -46,7 +45,7 @@ const calcular = ({ factura }: { factura: Mandado }) => {
 
 function montar(ruta: string, mas: Record<string, unknown> = {}) {
   datos = { ...BASE(), ...mas };
-  const router = createMemoryRouter([{ path: "/facturas-compra/:id?", element: <FacturasCompra /> }, { path: "/pagos", element: <Pagos /> }, { path: "/conciliacion", element: <Conciliacion /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
+  const router = createMemoryRouter([{ path: "/facturas-compra/:id?", element: <FacturasCompra /> }, { path: "/conciliacion", element: <Conciliacion /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
   render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
   return router;
 }
@@ -245,25 +244,6 @@ describe("Las listas", () => {
     expect(fila).toHaveTextContent("Liquidada");
     poner("Documento", "Rectificativa");
     await waitFor(() => expect(get).toHaveBeenCalledWith("/compras/facturas?rectificativas=true"));
-  });
-
-  it("los pagos enseñan aparte lo que deben los proveedores y lo saldan", async () => {
-    montar("/pagos", {
-      "/informes/cartera-pagos": {
-        alaFecha: "2026-12-25", totalPendiente: 100, totalVencido: 0, vencimientos: [], totalAFavor: 20,
-        aFavor: [{ gastoId: "r1", numero: "FC2026/00002", numeroFacturaProveedor: "R-1", concepto: "Cajas", proveedorNombre: "Cartonajes Norte SL", fecha: "2026-12-20", importe: 20, divisa: "EUR", importeDivisa: null }],
-      },
-      "/compras/facturas/r1/compensables": { aFavor: true, saldo: 20, divisa: "EUR", facturas: [] },
-    });
-    const zona = await screen.findByRole("region", { name: "Saldos a favor de la empresa" });
-    expect(zona).toHaveTextContent("Cartonajes Norte SL");
-    expect(screen.getByText(/A favor de la empresa: 20,00/)).toBeInTheDocument();
-    pulsar("Registrar reembolso");
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Registrar reembolso" }));
-    await waitFor(() => expect(mandado("/compras/facturas/r1/reembolso")).toMatchObject({ importe: 20 }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    pulsar("Descontar de otra factura");
-    expect(await within(dialogo()).findByText(/Sin otra factura pendiente de la que descontar 20,00/)).toBeInTheDocument();
   });
 
   it("la conciliación casa un abono del banco con lo que debe un proveedor", async () => {

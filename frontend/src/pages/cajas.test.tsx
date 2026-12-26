@@ -14,6 +14,7 @@ import { ProveedorToast } from "../lib/toast";
 import { Cajas } from "./Cajas";
 import { CierresCaja } from "./CierresCaja";
 import { Mostrador } from "./Mostrador";
+import { cartera, lineaCartera, operacion } from "../lib/operaciones.fixture";
 import { Pagos } from "./Pagos";
 
 const liso = (t: string | null) => (t ?? "").replace(/\u00a0/g, " ");
@@ -50,7 +51,7 @@ beforeEach(() => {
     "/inventario/almacenes": [{ id: "al1", nombre: "Tienda" }, { id: "al2", nombre: "Central" }],
     "/series/activas": [{ tipoDocumento: "Ticket", prefijo: "T", nombre: "Tickets" }, { tipoDocumento: "Ticket", prefijo: "TT", nombre: "Terraza" }, { tipoDocumento: "Factura", prefijo: "FA", nombre: "Facturas" }],
     "/tickets/opciones": { metodos: ["Efectivo", "Tarjeta", "Bizum"], cobrosMaximos: 10, maximoTicket: 3000 }, "/tickets/articulos": [{ id: "p1", referencia: "A1", nombre: "Agua", unidad: "ud", precio: 2, hay: 20 }],
-    "/informes/cartera-pagos": { totalPendiente: 80, vencimientos: [{ gastoId: "g1", concepto: "Hielo", numeroFacturaProveedor: "H-1", proveedorNombre: "Hielos SL", fechaGasto: "2026-12-20", numero: 1, totalPlazos: 1, fecha: "2026-12-24", importe: 80, pendiente: 80, diasVencido: 0, tramo: "" }] },
+    "/tesoreria/operaciones/o1": operacion({ tipo: "Pago" }), "/tesoreria/cartera": cartera(lineaCartera({ tipo: "Gasto", documentoId: "g1", numero: "H-1", concepto: "Hielo", tercero: "Hielos SL", terceroId: null, pendiente: 80, importe: 80 })),
   };
   get.mockImplementation((r: string) => Promise.resolve(datos[r.split("?")[0]] ?? []));
   post.mockImplementation(async (r: string, c: { lineas?: unknown[] } & Record<string, unknown>) => {
@@ -58,6 +59,7 @@ beforeEach(() => {
     if (r === "/tickets") return { id: c.id, numeroCompleto: "T2026/000012", tipo: "Simplificada", total: 2 };
     if (r.endsWith("/abrir")) return caja({ id: r.split("/")[2], turno: ABIERTA });
     if (r.endsWith("/cerrar")) return CERRADO;
+    if (r === "/tesoreria/operaciones") return operacion({ tipo: "Pago" });
     return turno();
   });
   put.mockImplementation(async () => turno());
@@ -66,7 +68,7 @@ beforeEach(() => {
 
 function montar(ruta: string) {
   const router = createMemoryRouter([
-    { path: "/cajas/:id?", element: <Cajas /> }, { path: "/cierres-caja/:id?", element: <CierresCaja /> }, { path: "/tpv", element: <Mostrador /> }, { path: "/pagos", element: <Pagos /> }, { path: "*", element: <p>otra pantalla</p> },
+    { path: "/cajas/:id?", element: <Cajas /> }, { path: "/cierres-caja/:id?", element: <CierresCaja /> }, { path: "/tpv", element: <Mostrador /> }, { path: "/pagos/:id?", element: <Pagos /> }, { path: "*", element: <p>otra pantalla</p> },
   ], { initialEntries: [ruta] });
   render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
   return router;
@@ -275,11 +277,24 @@ describe("Pagar un gasto desde la caja", () => {
   it("en efectivo propone la que está abierta y por transferencia ninguna", async () => {
     montar("/pagos");
     fireEvent.click((await screen.findByText("Hielo")).closest("tr")!);
-    expect(await screen.findByLabelText("Salida de caja")).toHaveValue("");
-    escribir("Método", "Efectivo");
-    expect(screen.getByLabelText("Salida de caja")).toHaveValue("k1");
-    expect(within(screen.getByLabelText("Salida de caja")).queryByRole("option", { name: "Feria" })).toBeNull();
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^(Registrar|Guardar|Pagar)/ }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/pagos", expect.objectContaining({ gastoId: "g1", metodo: "Efectivo", cajaId: "k1" })));
+    expect(await screen.findByLabelText("Caja")).toHaveValue("");
+    escribir("Medio de pago", "Efectivo");
+    expect(screen.getByLabelText("Caja")).toHaveValue("caja:k1");
+    expect(within(screen.getByLabelText("Caja")).queryByRole("option", { name: "Feria" })).toBeNull();
+    pulsar("Registrar pago");
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/operaciones", expect.objectContaining({ tipo: "Pago", medio: "Efectivo", cajaId: "k1", partidas: [{ tipo: "Gasto", documentoId: "g1", vencimiento: 1, importe: 80 }] })));
+  });
+
+  it("lo que se lleva al banco dice a qué cuenta", async () => {
+    datos["/cajas"] = [caja({ turno: { ...ABIERTA, convieneRetirar: true } })];
+    datos["/tesoreria/cuentas-bancarias/opciones"] = [{ id: "b1", alias: "Principal", iban: "ES21", activa: true, predeterminada: true }, { id: "b2", alias: "Ahorro", iban: "ES22", activa: true }];
+    montar("/tpv");
+    await screen.findByText(/^Más de/);
+    pulsar("Retirar efectivo");
+    escribir("Importe (€)", "300");
+    await waitFor(() => expect(screen.getByLabelText("Cuenta bancaria")).toHaveValue("b1"));
+    escribir("Cuenta bancaria", "b2");
+    pulsar("Registrar salida");
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/cajas/k1/turno/apuntes", { tipo: "Salida", motivo: "Banco", importe: 300, concepto: null, cuentaBancariaId: "b2" }));
   });
 });

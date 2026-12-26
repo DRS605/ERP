@@ -7,6 +7,7 @@ import {
 import { eur, fecha } from "../lib/format";
 import type { FormaPago } from "../lib/formasPago";
 import { esEuro, importeEn, useDinero, useMonedaEnUso } from "../lib/moneda";
+import { consulta } from "../lib/operaciones";
 import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
@@ -17,7 +18,7 @@ import { Enlace } from "./Enlace";
 import { Campo, SelectorMaestro } from "./Ficha";
 import { METODOS_COBRO, RegistrarCobro } from "./RegistrarCobro";
 
-export interface CuentaPropia { id: string; alias: string; iban: string; banco?: string | null; activa: boolean }
+export interface CuentaPropia { id: string; alias: string; iban: string; banco?: string | null; activa: boolean; predeterminada?: boolean }
 /** Las cuentas de la empresa en las que se puede ingresar. */
 export function useCuentasPropias(activo: boolean): CuentaPropia[] {
   const [cuentas, setCuentas] = useState<CuentaPropia[]>([]);
@@ -168,11 +169,12 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
       {!cobro ? null : cobro.cobros.length === 0 ? <p>Sin cobros registrados.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Cobros de la factura">
-            <thead><tr><th>Fecha</th><th>Método</th><th className="num">{importeEn(divisa)}</th>{!euro && <><th className="num">En el banco</th><th className="num">Diferencia de cambio</th></>}{puedeCobrar && <th />}</tr></thead>
+            <thead><tr><th>Fecha</th><th>Número</th><th>Método</th><th className="num">{importeEn(divisa)}</th>{!euro && <><th className="num">En el banco</th><th className="num">Diferencia de cambio</th></>}{puedeCobrar && <th />}</tr></thead>
             <tbody>
               {cobro.cobros.map((c) => (
                 <tr key={c.id}>
                   <td data-titulo="Fecha">{fecha(c.fecha)}</td>
+                  <td data-titulo="Número">{c.operacion && (consulta("Cobro") ? <Enlace a={`/cobros/${c.operacionId}`} className="mono entero">{c.operacion}</Enlace> : <span className="mono entero">{c.operacion}</span>)}</td>
                   <td data-titulo="Método">{deImpago(c.metodo) ? <>{c.metodo}{c.compensadaCon && <> <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></>}</> : c.remesaNumero !== null ? `Remesa ${c.remesaNumero}` : c.compensadaCon ? <>{c.importe < 0 ? "Descontado de" : "Descontado con"} <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></> : c.importe < 0 ? `Devuelto al cliente${c.metodo ? ` · ${nombreMetodo(c.metodo)}` : ""}` : nombreMetodo(c.metodo)}</td>
                   <td data-titulo="Importe" className="num">{dinero(c.importeDivisa ?? c.importe)}</td>
                   {!euro && (
@@ -199,7 +201,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
       )}
       {saldando === "descontar" && compensables && <CompensarFactura factura={f} compensables={compensables} onCerrar={() => setSaldando(null)} onHecho={() => { setSaldando(null); onCambio(); }} />}
       {saldando === "devolver" && cobro && (
-        <RegistrarCobro devolver factura={f} plazos={[cobro]} onCerrar={() => setSaldando(null)} onHecho={() => { setSaldando(null); onCambio(); }} />
+        <RegistrarCobro devolver factura={f} plazos={[cobro]} cuentaId={f.cuentaCobro?.cuentaId} onCerrar={() => setSaldando(null)} onHecho={() => { setSaldando(null); onCambio(); }} />
       )}
     </>
   );

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { plazosDeFactura, type AsientoFacturaCompra, type FacturaCompra, type PagosFacturaCompra } from "../lib/facturasCompra";
+import { plazosDeFactura, type FacturaCompra, type PagosFacturaCompra } from "../lib/facturasCompra";
 import type { PlazoEscrito } from "../lib/facturas";
 import { conSuSigno, type Compensables } from "../lib/cobros";
 import { eur, fecha } from "../lib/format";
 import { dineroEn, esEuro, importeEn, useMonedaEnUso } from "../lib/moneda";
+import { consulta } from "../lib/operaciones";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
@@ -108,11 +109,12 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
       {pagos.pagos.length === 0 ? <p className="vacio-ficha">Sin pagos registrados.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Pagos de la factura">
-            <thead><tr><th>Fecha</th><th>Método</th><th className="num">{importeEn(f.divisa)}</th>{!euro && <><th className="num">Salida de banco</th><th className="num">Diferencia de cambio</th></>}{puede && <th />}</tr></thead>
+            <thead><tr><th>Fecha</th><th>Número</th><th>Método</th><th className="num">{importeEn(f.divisa)}</th>{!euro && <><th className="num">Salida de banco</th><th className="num">Diferencia de cambio</th></>}{puede && <th />}</tr></thead>
             <tbody>
               {pagos.pagos.map((p) => (
                 <tr key={p.id}>
                   <td data-titulo="Fecha">{fecha(p.fecha)}</td>
+                  <td data-titulo="Número">{p.operacion && (consulta("Pago") ? <Enlace a={`/pagos/${p.operacionId}`} className="mono entero">{p.operacion}</Enlace> : <span className="mono entero">{p.operacion}</span>)}</td>
                   <td data-titulo="Método">
                     {p.compensadaCon ? <>{p.importe < 0 ? "Descontado de" : "Descontado con"} <Enlace a={`/facturas-compra/${p.compensadaCon.id}`} className="mono entero">{p.compensadaCon.numeroCompleto}</Enlace></>
                       : p.remesaNumero !== null ? `Remesa ${p.remesaNumero}` : `${p.importe < 0 ? "Reembolso. " : ""}${METODOS_COBRO.find((m) => m.valor === p.metodo)?.nombre ?? p.metodo ?? ""}`}
@@ -127,12 +129,12 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
         </div>
       )}
       {haciendo === "pago" && siguiente && (
-        <RegistrarPago factura={{ id: f.id, titulo: nombre, proveedor: f.proveedorTexto || "Proveedor", divisa: f.divisa }} plazo={siguiente} metodo={metodoDeMedio(medio)} onCerrar={() => setHaciendo(null)} onHecho={hecho}
+        <RegistrarPago factura={{ id: f.id, titulo: nombre, proveedor: f.proveedorTexto || "Proveedor", divisa: f.divisa }} plazo={siguiente} metodo={metodoDeMedio(medio)} cuentaId={pagos.cuentaBancariaId} onCerrar={() => setHaciendo(null)} onHecho={hecho}
           detalle={`${pagos.vencimientos.length > 1 ? `Plazo ${siguiente.numero} de ${pagos.vencimientos.length}, vence` : "Vence"} el ${fecha(siguiente.fecha)}`} />
       )}
       {haciendo === "reembolso" && (
         <RegistrarPago reembolso factura={{ id: f.id, titulo: nombre, proveedor: f.proveedorTexto || "Proveedor", divisa: f.divisa }} plazo={{ pendiente: -pagos.pendiente, pendienteDivisa: pagos.pendienteDivisa ? -pagos.pendienteDivisa : pagos.pendienteDivisa }}
-          metodo={metodoDeMedio(medio)} onCerrar={() => setHaciendo(null)} onHecho={hecho} />
+          metodo={metodoDeMedio(medio)} cuentaId={pagos.cuentaBancariaId} onCerrar={() => setHaciendo(null)} onHecho={hecho} />
       )}
       {haciendo === "compensar" && compensables && <CompensarFactura compra factura={{ id: f.id, numeroCompleto: nombre }} compensables={compensables} onCerrar={() => setHaciendo(null)} onHecho={hecho} />}
       {deshacer && (
@@ -157,36 +159,4 @@ export function usePagosDeFactura(id: string, version: unknown) {
   }, [id]);
   useEffect(leer, [leer, version]);
   return { pagos, leer };
-}
-
-/** El asiento de una factura, o por qué no se ha contabilizado. */
-export function AsientoDeFactura({ id, version }: { id: string; version: unknown }) {
-  const [asiento, setAsiento] = useState<AsientoFacturaCompra | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let vigente = true;
-    setError("");
-    api.get<AsientoFacturaCompra>(`/compras/facturas/${id}/asiento`).then((a) => vigente && setAsiento(a?.apuntes ? a : null)).catch((e: Error) => vigente && setError(e.message));
-    return () => { vigente = false; };
-  }, [id, version]);
-  if (error) return <p className="aviso error" role="alert">{error}</p>;
-  if (!asiento) return <p className="muted">Cargando…</p>;
-  if (asiento.apuntes.length === 0) return <p className="vacio-ficha">{asiento.motivo || "Pendiente de contabilizar."}</p>;
-  const suma = (que: "debe" | "haber") => asiento.apuntes.reduce((t, a) => t + a[que], 0);
-  return (
-    <>
-      <p className="cabecera-asiento">Asiento <strong className="mono">{asiento.numero}</strong>, {asiento.fecha && fecha(asiento.fecha)}: {asiento.concepto}</p>
-      <div className="tabla-desplazable">
-        <table className="tabla-ficha" aria-label="Asiento de la factura">
-          <thead><tr><th>Cuenta</th><th>Nombre</th><th className="num">Debe</th><th className="num">Haber</th></tr></thead>
-          <tbody>
-            {asiento.apuntes.map((a, i) => (
-              <tr key={i}><td data-titulo="Cuenta" className="mono">{a.cuenta}</td><td data-titulo="Nombre">{a.nombre}</td><td data-titulo="Debe" className="num">{a.debe !== 0 ? eur(a.debe) : ""}</td><td data-titulo="Haber" className="num">{a.haber !== 0 ? eur(a.haber) : ""}</td></tr>
-            ))}
-          </tbody>
-          <tfoot><tr><td colSpan={2}><strong>Total</strong></td><td className="num"><strong>{eur(suma("debe"))}</strong></td><td className="num"><strong>{eur(suma("haber"))}</strong></td></tr></tfoot>
-        </table>
-      </div>
-    </>
-  );
 }

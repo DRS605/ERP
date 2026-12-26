@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using Npgsql;
+using UglyToad.PdfPig;
 using Xunit;
 
 namespace AlxorCore.IntegrationTests;
@@ -353,6 +354,50 @@ public sealed class OperacionesTesoreriaEndpointsTests : IClassFixture<FabricaAp
         (await RechazoAsync(await marta.PostAsJsonAsync(Operaciones, new { Tipo = "Traspaso" }), HttpStatusCode.Forbidden)).Should().Be("tesoreria.sin_permiso");
         var delPago = Id(L(await LeerAsync(c, $"/gastos/{compra}/saldo"), "movimientos").Single());
         (await marta.DeleteAsync(new Uri($"/tesoreria/movimientos/{delPago}", UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Quien_solo_consulta_los_ve_pero_no_los_toca()
+    {
+        var (c, empresa, caixa, _) = await EmpresaAsync();
+        var compra = await CompraAsync(c, await ProveedorAsync(c), 100m, "F-1");
+        var pago = Id(await CrearAsync(c, Operaciones, new { Tipo = "Pago", CuentaBancariaId = caixa, Partidas = new[] { Salda(compra, 21m, tipo: "Gasto") } }));
+        var marta = await EntraAsync(c, empresa, "informe.leer");
+
+        L(await LeerAsync(marta, "/tesoreria/cartera?sentido=Pago"), "lineas").Should().ContainSingle(l => N(l, "pendiente") == 100m);
+        L(await LeerAsync(marta, Operaciones), "operaciones").Should().ContainSingle(o => T(o, "tipo") == "Pago");
+        Id(await LeerAsync(marta, $"{Operaciones}/{pago}")).Should().Be(pago);
+        (await marta.GetAsync(new Uri($"{Operaciones}/{pago}/pdf", UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await RechazoAsync(await marta.PutAsJsonAsync($"{Operaciones}/{pago}", new { Notas = "Mía" }), HttpStatusCode.Forbidden)).Should().Be("tesoreria.sin_permiso");
+        (await RechazoAsync(await marta.PostAsJsonAsync($"{Operaciones}/{pago}/anular", new { Motivo = "Error" }), HttpStatusCode.Forbidden)).Should().Be("tesoreria.sin_permiso");
+        (await RechazoAsync(await marta.PostAsJsonAsync(Operaciones, new { Tipo = "Traspaso" }), HttpStatusCode.Forbidden)).Should().Be("tesoreria.sin_permiso");
+    }
+
+    [Fact]
+    public async Task El_justificante_dice_lo_que_salda_y_lo_que_pasa_por_el_banco()
+    {
+        var (c, _, caixa, ibercaja) = await EmpresaAsync();
+        var factura = await FacturaAsync(c, await ClienteAsync(c), 100m);
+        var cobro = await CrearAsync(c, Operaciones, new
+        {
+            Tipo = "Cobro", CuentaBancariaId = caixa, Medio = "Transferencia", Referencia = "TRF 8841", Partidas = new[] { Salda(Id(factura), 121m) }, Conceptos = new[] { new { Concepto = "ComisionBancaria", Importe = 2.5m } },
+        });
+        var traspaso = await CrearAsync(c, Operaciones, new { Tipo = "Traspaso", CuentaBancariaId = caixa, DestinoCuentaId = ibercaja, Importe = 50m });
+
+        var texto = await JustificanteAsync(c, Id(cobro));
+        texto.Should().ContainAll("Justificante de cobro", T(cobro, "numero"), T(factura, "numeroCompleto"), "Bar La Plaza SL", "CaixaBank", "TRF 8841", "121,00", "2,50", "118,50").And.NotContain("ANULADO");
+        (await JustificanteAsync(c, Id(traspaso))).Should().ContainAll("Traspaso entre cuentas", "CaixaBank", "Ibercaja", "50,00");
+
+        await CrearAsync(c, $"{Operaciones}/{Id(cobro)}/anular", new { Motivo = "Importe equivocado" });
+        (await JustificanteAsync(c, Id(cobro))).Should().ContainAll("ANULADO", "Importe equivocado");
+    }
+
+    private static async Task<string> JustificanteAsync(HttpClient c, Guid operacion)
+    {
+        var r = await c.GetAsync(new Uri($"{Operaciones}/{operacion}/pdf", UriKind.Relative));
+        r.StatusCode.Should().Be(HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
+        using var pdf = PdfDocument.Open(await r.Content.ReadAsByteArrayAsync());
+        return string.Join('\n', pdf.GetPages().Select(p => string.Join(' ', p.GetWords().Select(w => w.Text))));
     }
 
     [Fact]

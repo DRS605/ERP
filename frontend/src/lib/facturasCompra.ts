@@ -112,13 +112,10 @@ export interface ListaFacturasCompra { facturas: FacturaCompraEnLista[]; hayMas:
 /** GET /compras/facturas/{id}/pagos. En euros y, si la factura va en otra moneda, en la suya. */
 export interface PagosFacturaCompra {
   total: number; pagado: number; pendiente: number; situacion: SituacionFacturaCompra; divisa?: string; pendienteDivisa?: number | null; diferenciaCambio?: number;
+  /** La cuenta propia por la que se paga al proveedor. */
+  cuentaBancariaId?: string | null;
   vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; importeDivisa?: number | null; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaPagada: boolean }[];
-  pagos: { id: string; fecha: string; importe: number; importeDivisa?: number | null; /** Los euros que salieron. */ enBanco?: number; /** Positiva, ganancia. */ diferenciaCambio?: number; metodo: string | null; remesaNumero: number | null; turnoCajaId?: string | null; /** La otra factura, si se han compensado. */ compensadaCon?: { id: string; numeroCompleto: string } | null }[];
-}
-/** GET /compras/facturas/{id}/asiento. */
-export interface AsientoFacturaCompra {
-  estado: "Pendiente" | "Contabilizado" | "Anulado" | null; motivo: string | null; asientoId: string | null; numero: number | null; fecha: string | null; concepto: string | null;
-  apuntes: { cuenta: string; nombre: string | null; concepto: string | null; debe: number; haber: number }[];
+  pagos: { id: string; /** El pago en el que se registró. */ operacionId?: string | null; operacion?: string | null; fecha: string; importe: number; importeDivisa?: number | null; /** Los euros que salieron. */ enBanco?: number; /** Positiva, ganancia. */ diferenciaCambio?: number; metodo: string | null; remesaNumero: number | null; turnoCajaId?: string | null; /** La otra factura, si se han compensado. */ compensadaCon?: { id: string; numeroCompleto: string } | null }[];
 }
 
 // ---------------------------------------------------------------------------- Lo que se puede facturar

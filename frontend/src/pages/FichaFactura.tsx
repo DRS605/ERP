@@ -225,7 +225,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
       {dialogo === "enviar" && <EnviarDocumento que={`la factura ${f.numeroCompleto}`} ruta={`/facturas/${f.id}`} idioma={f.idioma} onCerrar={() => setDialogo(null)} onEnviado={() => void onCambio()} />}
       {canjear && <CambiarPorFactura tickets={canjear} onHecha={() => void onCambio()} onCerrar={() => setCanjear(null)} />}
       {cobrando && cobro && (
-        <RegistrarCobro factura={f} plazos={cobro.vencimientos} soloElPrimero metodo={metodoDeMedio(formasPago.find((x) => x.id === f.formaPagoId)?.medio)} onCerrar={() => setCobrando(false)}
+        <RegistrarCobro factura={f} plazos={cobro.vencimientos} soloElPrimero cuentaId={f.cuentaCobro?.cuentaId} metodo={metodoDeMedio(formasPago.find((x) => x.id === f.formaPagoId)?.medio)} onCerrar={() => setCobrando(false)}
           onHecho={() => { setCobrando(false); void onCambio(); }} />
       )}
     </ContextoMoneda.Provider>
