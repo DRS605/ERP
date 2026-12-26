@@ -383,6 +383,10 @@ qué no lo demás está en `ficheros-bancarios.md`.
 | Rechazada | todas sus transferencias rechazadas | — |
 | Anulada | `anular`, sin pagos registrados | Libera todos sus vencimientos. |
 
+**Confirming.** Cada cuenta bancaria dice qué formato admite su entidad y el número de contrato: el **estándar de la Asociación Española de Factoring** (registros de 250 posiciones; el que se propone) o el basado en el **Cuaderno 68**
+(registros de 100, con su número de pago y dígito de control). El detalle de cada fichero está en `ficheros-bancarios.md`. El banco trata con el proveedor, así que el fichero lleva su NIF, su domicilio y su correo de pagos: si falta alguno
+obligatorio se avisa al generarla.
+
 **Rechazos.** El banco rechaza transferencias enteras, con su código SEPA (AC04, AM04…). El pago no se borra: el rechazo es otra operación, en negativo y con su fecha, y las facturas vuelven a estar pendientes. Si la transferencia
 no había salido de la cuenta, solo se anota. Los códigos de cuenta avisan de revisar la del proveedor. Las comisiones, en el pago y en el rechazo, siguen las mismas reglas que en las remesas de adeudos.
 

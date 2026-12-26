@@ -124,28 +124,68 @@ public sealed class CarteraDePagos
 }
 
 /// <summary>Los ficheros que se entregan al banco para que pague.</summary>
-internal static class FicherosDePago
+public sealed class FicherosDePago
 {
+    private readonly IRepositorioCuentasBancarias _bancos;
+    private readonly IConsultaProveedores _proveedores;
+    private readonly IDestinatariosCorreo _correos;
+    private readonly IAvisosPeticion _avisos;
+    private readonly IReloj _reloj;
+
+    public FicherosDePago(IRepositorioCuentasBancarias bancos, IConsultaProveedores proveedores, IDestinatariosCorreo correos, IAvisosPeticion avisos, IReloj reloj) =>
+        (_bancos, _proveedores, _correos, _avisos, _reloj) = (bancos, proveedores, correos, avisos, reloj);
+
+    /// <summary>Rehace el fichero de una remesa guardada, con su cuenta de cargo.</summary>
+    internal async Task<Error?> RehacerAsync(RemesaPago remesa, EmpresaDto empresa, CancellationToken ct) =>
+        await GenerarAsync(remesa, empresa, await CuentaAsync(remesa, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+
     /// <summary>Construye el fichero de la remesa con lo que lleva en ese momento.</summary>
-    public static void Generar(RemesaPago remesa, EmpresaDto empresa, CuentaCargoPago cargo, DateTimeOffset ahora)
+    internal async Task<Error?> GenerarAsync(RemesaPago remesa, EmpresaDto empresa, CuentaCargoPago cargo, CancellationToken ct)
     {
+        var ahora = _reloj.Ahora;
         var nombre = string.Create(CultureInfo.InvariantCulture, $"{remesa.Numero:D5}-{remesa.FechaEjecucion:yyyyMMdd}");
         if (remesa.Formato == FormatoRemesaPago.Confirming)
         {
-            remesa.AdjuntarFichero($"confirming-{nombre}.txt", FicheroConfirming.Construir(remesa, empresa, cargo), null);
-            return;
+            if (cargo.Confirming == FormatoConfirming.Cuaderno68 && FicheroConfirming.PagosCuaderno68(remesa) > FicheroConfirming.PagosMaximosCuaderno68)
+            {
+                return Error.Validacion("remesa.demasiados_pagos", $"El Cuaderno 68 admite hasta {FicheroConfirming.PagosMaximosCuaderno68} pagos por remesa: repártelos en varias.");
+            }
+
+            remesa.AdjuntarFichero($"confirming-{nombre}.txt", FicheroConfirming.Construir(remesa, empresa, cargo, await ProveedoresAsync(remesa, ct).ConfigureAwait(false)), null);
+            return null;
         }
 
         var mensaje = FicheroTransferencias.Identificador(remesa.Numero, ahora);
         remesa.AdjuntarFichero($"transferencias-{nombre}.xml",
             FicheroTransferencias.Construir(remesa, new OrdenanteDePagos(empresa.RazonSocial, cargo.NifSufijo(empresa.Nif), remesa.IbanCargo, cargo.Bic, cargo.Version), mensaje, ahora), mensaje);
+        return null;
     }
 
     /// <summary>La cuenta de cargo de una remesa ya generada, esté como esté en el maestro.</summary>
-    public static async Task<CuentaCargoPago> CuentaAsync(RemesaPago remesa, IRepositorioCuentasBancarias bancos, CancellationToken ct)
+    private async Task<CuentaCargoPago> CuentaAsync(RemesaPago remesa, CancellationToken ct) =>
+        CuentaCargoPago.De(remesa.CuentaBancariaId is { } id ? await _bancos.ObtenerAsync(remesa.EmpresaId, id, ct).ConfigureAwait(false) : null, remesa.IbanCargo);
+
+    /// <summary>En un confirming el banco trata con el proveedor: necesita su domicilio y su correo.</summary>
+    private async Task<IReadOnlyDictionary<Guid, ProveedorDeConfirming>> ProveedoresAsync(RemesaPago remesa, CancellationToken ct)
     {
-        var cuenta = remesa.CuentaBancariaId is { } id ? await bancos.ObtenerAsync(remesa.EmpresaId, id, ct).ConfigureAwait(false) : null;
-        return new CuentaCargoPago(cuenta?.Id, remesa.IbanCargo, cuenta?.Bic) { Sufijo = cuenta?.SufijoOrdenante, Version = cuenta?.VersionSepa ?? VersionSepa.V2009 };
+        var suyos = new Dictionary<Guid, ProveedorDeConfirming>();
+        foreach (var id in remesa.Lineas.Where(l => l.Estado == EstadoLineaPago.Incluida).Select(l => l.ProveedorId).OfType<Guid>().Distinct())
+        {
+            if (await _proveedores.ObtenerAsync(id, ct).ConfigureAwait(false) is not { } proveedor)
+            {
+                continue;
+            }
+
+            var correos = await _correos.DeProveedorAsync(id, UsoCorreo.Pagos, ct).ConfigureAwait(false);
+            suyos[id] = ProveedorDeConfirming.De(proveedor, correos.OrderByDescending(c => c.Recomendado).Select(c => c.Email).FirstOrDefault() ?? proveedor.Email);
+        }
+
+        if (suyos.Values.Where(p => p.Falta.Count > 0).Select(p => $"{p.Nombre} ({string.Join(", ", p.Falta)})").ToList() is { Count: > 0 } incompletos)
+        {
+            _avisos.Avisar($"Datos obligatorios del confirming sin completar en la ficha del proveedor: {string.Join("; ", incompletos)}.");
+        }
+
+        return suyos;
     }
 
     /// <summary>El primer día, después de uno, en el que trabajan los bancos.</summary>
@@ -196,15 +236,16 @@ public sealed class GenerarRemesaPago
     private readonly OperacionesDeRemesa _banco;
     private readonly AprobacionDeRemesas _aprobacion;
     private readonly GestionRemesasPago _gestion;
+    private readonly FicherosDePago _ficheros;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IUsuariosDeEmpresa _usuarios;
     private readonly IReloj _reloj;
 
     public GenerarRemesaPago(CarteraDePagos cartera, IConsultaGastos gastos, IConsultaEmpresas empresas, IRepositorioCuentasBancarias cuentas, IRepositorioRemesasPago remesas, OperacionesDeRemesa banco,
-        AprobacionDeRemesas aprobacion, GestionRemesasPago gestion, IUnidadDeTrabajoTesoreria unidad, IUsuariosDeEmpresa usuarios, IReloj reloj)
+        AprobacionDeRemesas aprobacion, GestionRemesasPago gestion, FicherosDePago ficheros, IUnidadDeTrabajoTesoreria unidad, IUsuariosDeEmpresa usuarios, IReloj reloj)
     {
         (_cartera, _gastos, _empresas, _cuentas, _remesas, _banco) = (cartera, gastos, empresas, cuentas, remesas, banco);
-        (_aprobacion, _gestion, _unidad, _usuarios, _reloj) = (aprobacion, gestion, unidad, usuarios, reloj);
+        (_aprobacion, _gestion, _ficheros, _unidad, _usuarios, _reloj) = (aprobacion, gestion, ficheros, unidad, usuarios, reloj);
     }
 
     /// <summary>Un vencimiento que va en la remesa, con lo que se paga de él.</summary>
@@ -298,7 +339,11 @@ public sealed class GenerarRemesaPago
             return Fallo(remesa.Error);
         }
 
-        FicherosDePago.Generar(remesa.Valor, empresa, cargo.Valor, _reloj.Ahora);
+        if (await _ficheros.GenerarAsync(remesa.Valor, empresa, cargo.Valor, ct).ConfigureAwait(false) is { } noSale)
+        {
+            return Fallo(noSale);
+        }
+
         var aprobar = await _aprobacion.RequiereAsync(remesa.Valor, ct).ConfigureAwait(false);
         if (aprobar)
         {

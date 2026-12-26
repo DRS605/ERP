@@ -122,6 +122,39 @@ public sealed class RemesasDePagoEndpointsTests : IClassFixture<FabricaApiPrueba
 
     private static async Task<string> RolAsync(HttpClient jefe, params string[] permisos) => T(await CrearAsync(jefe, "/roles", new { nombre = string.Join(" y ", permisos), permisos }), "codigo")!;
 
+    // ------------------------------------------------------------------ Confirming
+
+    [Fact]
+    public async Task El_confirming_sale_en_el_formato_de_la_entidad_con_los_datos_del_proveedor()
+    {
+        var e = await PrepararAsync();
+        var vega = await LeerAsync(e.C, $"/proveedores/{e.Vega}");
+        await PonerAsync(e.C, $"/proveedores/{e.Vega}", new { Nombre = T(vega, "nombre"), NifFiscal = "A28123453", Calle = "Calle del Molino 7", CodigoPostal = "46980", Poblacion = "Paterna", Provincia = "Valencia", Pais = "ES", Email = "administracion@vega.example" });
+        (await LeerAsync(e.C, $"/tesoreria/cuentas-bancarias/{e.Cuenta}")).GetProperty("formatoConfirming").GetString().Should().Be("Aef");
+
+        // Lo que falta en la ficha del proveedor y el banco exige se avisa al generarla.
+        var hecha = await e.C.PostAsJsonAsync(Remesas, new { Formato = "Confirming", Vencimientos = new[] { Entero(e.Una), Entero(e.DeVega) }, CuentaBancariaId = e.Cuenta, Agrupar = true });
+        JsonSerializer.Deserialize<string[]>(Uri.UnescapeDataString(hecha.Headers.GetValues("X-Avisos").Single()))
+            .Should().Equal("Datos obligatorios del confirming sin completar en la ficha del proveedor: Envases del Segura SL (domicilio, código postal, población).");
+        var remesa = Id((await JsonAsync(hecha)).GetProperty("remesa"));
+        var fichero = await LeerAsync(e.C, $"{Remesas}/{remesa}/fichero");
+        T(fichero, "nombreArchivo").Should().StartWith("confirming-00001-").And.EndWith(".txt");
+        var lineas = T(fichero, "contenido")!.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        lineas.Should().OnlyContain(l => l.Length == 250);
+        string.Concat(lineas.Select(l => l[0])).Should().Be("12" + "3456" + "3456" + "7");
+        lineas.Single(l => l.StartsWith("3PLASTICOS", StringComparison.Ordinal)).Should().Contain("CALLE DEL MOLINO 7").And.Contain("PATERNA").And.Contain("46980");
+        lineas.Should().Contain(l => l.StartsWith("4administracion@vega.example")).And.Contain(l => l.StartsWith("4cobros@envases.es"));
+
+        // Con otra entidad: su contrato y el Cuaderno 68. El fichero se rehace con lo que tenga la cuenta.
+        await PonerAsync(e.C, $"/tesoreria/cuentas-bancarias/{e.Cuenta}", new { FormatoConfirming = "Cuaderno68", ContratoConfirming = " conf-77 ", SufijoOrdenante = "002" });
+        T(await LeerAsync(e.C, $"/tesoreria/cuentas-bancarias/{e.Cuenta}"), "contratoConfirming").Should().Be("CONF-77");
+        await CrearAsync(e.C, $"{Remesas}/{remesa}/quitar", new { Lineas = new[] { Id(L(await LeerAsync(e.C, $"{Remesas}/{remesa}"), "lineas").Single(l => T(l, "referencia") == "E-10")) } });
+        lineas = T(await LeerAsync(e.C, $"{Remesas}/{remesa}/fichero"), "contenido")!.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        lineas.Should().OnlyContain(l => l.Length == 100 && l.Substring(2, 2) == "59" && l.Substring(13, 3) == "002");
+        lineas.Select(l => l[..2]).Should().Equal("03", "06", "06", "06", "06", "06", "06", "06", "06", "08");
+        (await RechazoAsync(await e.C.PutAsJsonAsync($"/tesoreria/cuentas-bancarias/{e.Cuenta}", new { ContratoConfirming = new string('9', 21) }), HttpStatusCode.BadRequest)).Should().Be("cuenta.contrato_largo");
+    }
+
     // ------------------------------------------------------------------ Pago
 
     [Fact]

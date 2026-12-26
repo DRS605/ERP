@@ -192,6 +192,8 @@ internal sealed class ConfiguracionCuentaBancaria : IEntityTypeConfiguration<Cue
         builder.Property(c => c.IdentificadorAcreedor).HasColumnName("identificador_acreedor").HasMaxLength(CuentaBancaria.LongitudMaximaIdentificador);
         builder.Property(c => c.SufijoOrdenante).HasColumnName("sufijo_ordenante").HasMaxLength(CuentaBancaria.LongitudSufijo);
         builder.Property(c => c.VersionSepa).HasColumnName("version_sepa").HasMaxLength(10).HasConversion<string>().IsRequired();
+        builder.Property(c => c.FormatoConfirming).HasColumnName("formato_confirming").HasMaxLength(15).HasConversion<string>().IsRequired();
+        builder.Property(c => c.ContratoConfirming).HasColumnName("contrato_confirming").HasMaxLength(CuentaBancaria.LongitudMaximaContrato);
         builder.Property(c => c.AcreedorId).HasColumnName("acreedor_id");
         builder.Property(c => c.Oficina).HasColumnName("oficina").HasMaxLength(CuentaBancaria.LongitudMaximaTexto);
         builder.Property(c => c.Gestor).HasColumnName("gestor").HasMaxLength(CuentaBancaria.LongitudMaximaTexto);

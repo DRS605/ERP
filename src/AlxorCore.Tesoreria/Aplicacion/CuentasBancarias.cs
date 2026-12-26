@@ -36,6 +36,10 @@ public sealed record CuentaBancariaDto(Guid Id, string Alias, string Iban, strin
 
     public VersionSepa VersionSepa { get; init; } = VersionSepa.V2009;
 
+    public FormatoConfirming FormatoConfirming { get; init; } = FormatoConfirming.Aef;
+
+    public string? ContratoConfirming { get; init; }
+
     public Guid? AcreedorId { get; init; }
 
     /// <summary>El nombre del banco como acreedor. Solo en la ficha.</summary>
@@ -71,7 +75,7 @@ public sealed record CuentaBancariaDto(Guid Id, string Alias, string Iban, strin
         ArgumentNullException.ThrowIfNull(c);
         return new(c.Id, c.Alias, c.Iban, c.Bic, c.Banco, c.Predeterminada, c.Activa, c.SaldoActual, c.SaldoActualizadoEn)
         {
-            Codigo = c.Codigo, Tipo = c.Tipo.ToString(), Subcuenta = c.Subcuenta, IdentificadorAcreedor = c.IdentificadorAcreedor, SufijoOrdenante = c.SufijoOrdenante, VersionSepa = c.VersionSepa,
+            Codigo = c.Codigo, Tipo = c.Tipo.ToString(), Subcuenta = c.Subcuenta, IdentificadorAcreedor = c.IdentificadorAcreedor, SufijoOrdenante = c.SufijoOrdenante, VersionSepa = c.VersionSepa, FormatoConfirming = c.FormatoConfirming, ContratoConfirming = c.ContratoConfirming,
             AcreedorId = c.AcreedorId, Oficina = c.Oficina, Gestor = c.Gestor, Telefono = c.Telefono, Email = c.Email, Observaciones = c.Observaciones,
             Condiciones = c.Condiciones, SaldoInicial = c.SaldoInicial, FechaSaldoInicial = c.FechaSaldoInicial, SaldoCalculado = c.SaldoInicial,
         };
@@ -109,6 +113,10 @@ public sealed record DatosCuentaBancaria(string? Alias, string? Iban, string? Bi
 
     public VersionSepa? VersionSepa { get; init; }
 
+    public FormatoConfirming? FormatoConfirming { get; init; }
+
+    public string? ContratoConfirming { get; init; }
+
     public Guid? AcreedorId { get; init; }
 
     public string? Oficina { get; init; }
@@ -129,7 +137,7 @@ public sealed record DatosCuentaBancaria(string? Alias, string? Iban, string? Bi
 
     internal DatosFichaCuenta Ficha(TipoCuentaBancaria tipo) => new(Alias, Iban, Bic, Banco)
     {
-        Codigo = Codigo, Tipo = tipo, Subcuenta = Subcuenta, IdentificadorAcreedor = IdentificadorAcreedor, SufijoOrdenante = SufijoOrdenante, VersionSepa = VersionSepa, AcreedorId = AcreedorId,
+        Codigo = Codigo, Tipo = tipo, Subcuenta = Subcuenta, IdentificadorAcreedor = IdentificadorAcreedor, SufijoOrdenante = SufijoOrdenante, VersionSepa = VersionSepa, FormatoConfirming = FormatoConfirming, ContratoConfirming = ContratoConfirming, AcreedorId = AcreedorId,
         Oficina = Oficina, Gestor = Gestor, Telefono = Telefono, Email = Email, Observaciones = Observaciones, Condiciones = Condiciones,
     };
 }

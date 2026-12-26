@@ -5,7 +5,7 @@ using Xunit;
 
 namespace AlxorCore.IntegrationTests;
 
-/// <summary>Pruebas de los ficheros bancarios de ancho fijo: Cuaderno 19 clásico y Confirming (C68).</summary>
+/// <summary>Pruebas de los ficheros bancarios de ancho fijo: Cuaderno 19 clásico y confirming.</summary>
 public sealed class FicherosCsbEndpointsTests : IClassFixture<FabricaApiPruebas>
 {
     private readonly FabricaApiPruebas _fabrica;
@@ -53,8 +53,7 @@ public sealed class FicherosCsbEndpointsTests : IClassFixture<FabricaApiPruebas>
         fichero!.NumeroRegistros.Should().Be(1);
         fichero.Total.Should().Be(121m);
         var lineas = fichero.Fichero.Split("\r\n", System.StringSplitOptions.RemoveEmptyEntries);
-        lineas.Should().OnlyContain(l => l.Length == 100);
-        lineas[0].Should().StartWith("01");   // cabecera
-        lineas[^1].Should().StartWith("09");   // totales
+        lineas.Should().OnlyContain(l => l.Length == 250, "sin decir otra cosa, el estándar de la AEF");
+        string.Concat(lineas.Select(l => l[0])).Should().Be("1234567", "cabecera, proveedor, pago y totales");
     }
 }

@@ -16,14 +16,15 @@ public sealed class GestionRemesasPago
     private readonly IConsultaEmpresas _empresas;
     private readonly AprobacionDeRemesas _aprobacion;
     private readonly DeshacerRemesas _deshacer;
+    private readonly FicherosDePago _ficheros;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IReloj _reloj;
 
     public GestionRemesasPago(IRepositorioRemesasPago remesas, IRepositorioCuentasBancarias cuentas, IRepositorioOperaciones operaciones, IConsultaEmpresas empresas, AprobacionDeRemesas aprobacion,
-        DeshacerRemesas deshacer, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
+        DeshacerRemesas deshacer, FicherosDePago ficheros, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
     {
         (_remesas, _cuentas, _operaciones, _empresas) = (remesas, cuentas, operaciones, empresas);
-        (_aprobacion, _deshacer, _unidad, _reloj) = (aprobacion, deshacer, unidad, reloj);
+        (_aprobacion, _deshacer, _ficheros, _unidad, _reloj) = (aprobacion, deshacer, ficheros, unidad, reloj);
     }
 
     public async Task<IReadOnlyList<RemesaDePagoDto>> ListarAsync(Guid empresaId, FiltroRemesas filtro, CancellationToken ct = default)
@@ -143,15 +144,8 @@ public sealed class GestionRemesasPago
         return Task.FromResult<Error?>(null);
     }, ct);
 
-    private async Task<Error?> RehacerAsync(RemesaPago remesa, CancellationToken ct)
-    {
-        if (await _empresas.ObtenerAsync(remesa.EmpresaId, ct).ConfigureAwait(false) is { } empresa)
-        {
-            FicherosDePago.Generar(remesa, empresa, await FicherosDePago.CuentaAsync(remesa, _cuentas, ct).ConfigureAwait(false), _reloj.Ahora);
-        }
-
-        return null;
-    }
+    private async Task<Error?> RehacerAsync(RemesaPago remesa, CancellationToken ct) =>
+        await _empresas.ObtenerAsync(remesa.EmpresaId, ct).ConfigureAwait(false) is { } empresa ? await _ficheros.RehacerAsync(remesa, empresa, ct).ConfigureAwait(false) : null;
 
     private async Task<Resultado<RemesaDePagoDto>> CambiarAsync(Guid empresaId, Guid id, Func<RemesaPago, Task<Error?>> cambio, CancellationToken ct)
     {
@@ -191,13 +185,13 @@ public sealed class GestionRemesasPago
 public sealed class AplicadorResolucionRemesasPago : IAplicadorResolucionAprobacion
 {
     private readonly IRepositorioRemesasPago _remesas;
-    private readonly IRepositorioCuentasBancarias _cuentas;
+    private readonly FicherosDePago _ficheros;
     private readonly IConsultaEmpresas _empresas;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IReloj _reloj;
 
-    public AplicadorResolucionRemesasPago(IRepositorioRemesasPago remesas, IRepositorioCuentasBancarias cuentas, IConsultaEmpresas empresas, IUnidadDeTrabajoTesoreria unidad, IReloj reloj) =>
-        (_remesas, _cuentas, _empresas, _unidad, _reloj) = (remesas, cuentas, empresas, unidad, reloj);
+    public AplicadorResolucionRemesasPago(IRepositorioRemesasPago remesas, FicherosDePago ficheros, IConsultaEmpresas empresas, IUnidadDeTrabajoTesoreria unidad, IReloj reloj) =>
+        (_remesas, _ficheros, _empresas, _unidad, _reloj) = (remesas, ficheros, empresas, unidad, reloj);
 
     public async Task<Resultado> AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
     {
@@ -223,7 +217,7 @@ public sealed class AplicadorResolucionRemesasPago : IAplicadorResolucionAprobac
             && remesa.CambiarEjecucion(FicherosDePago.SiguienteLaborable(_reloj.Hoy), remesa.CargoUnico, remesa.Inmediata) is { EsCorrecto: true, Valor: true })
         {
             // Mientras se aprobaba ha pasado el día en que se iba a pagar: el banco no admitiría el fichero.
-            FicherosDePago.Generar(remesa, empresa, await FicherosDePago.CuentaAsync(remesa, _cuentas, ct).ConfigureAwait(false), _reloj.Ahora);
+            await _ficheros.RehacerAsync(remesa, empresa, ct).ConfigureAwait(false);
         }
 
         remesa.Aprobar();

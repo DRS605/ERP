@@ -25,6 +25,18 @@ public sealed record CuentaCargoPago(Guid? Id, string Iban, string? BicCuenta = 
 
     public VersionSepa Version { get; init; } = VersionSepa.V2009;
 
+    /// <summary>El formato en el que la entidad admite el confirming.</summary>
+    public FormatoConfirming Confirming { get; init; } = FormatoConfirming.Aef;
+
+    public string? ContratoConfirming { get; init; }
+
+    /// <summary>La de un banco propio. Con <paramref name="cuenta"/> null, el IBAN de los datos de cobro de la empresa.</summary>
+    internal static CuentaCargoPago De(CuentaBancaria? cuenta, string iban) => new(cuenta?.Id, iban, cuenta?.Bic)
+    {
+        Sufijo = cuenta?.SufijoOrdenante, Version = cuenta?.VersionSepa ?? VersionSepa.V2009,
+        Confirming = cuenta?.FormatoConfirming ?? FormatoConfirming.Aef, ContratoConfirming = cuenta?.ContratoConfirming,
+    };
+
     /// <summary>Con lo que la entidad reconoce al ordenante: su NIF y el sufijo.</summary>
     public string NifSufijo(string nif) => nif + (Sufijo ?? "000");
 }
@@ -87,7 +99,7 @@ internal static class Pagos
         {
             var cuenta = bancos is null ? null : await bancos.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
             return cuenta is { Activa: true }
-                ? Resultado.Ok(new CuentaCargoPago(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic) { Sufijo = cuenta.SufijoOrdenante, Version = cuenta.VersionSepa })
+                ? Resultado.Ok(CuentaCargoPago.De(cuenta, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban))
                 : Resultado.Fallo<CuentaCargoPago>(Error.Validacion("pagos.cuenta_cargo_no_valida", "La cuenta de cargo seleccionada no es una cuenta bancaria activa de la empresa."));
         }
 
@@ -101,7 +113,7 @@ internal static class Pagos
     private static async Task<CuentaCargoPago> DeLaEmpresaAsync(Guid empresaId, string iban, IRepositorioCuentasBancarias? bancos, CancellationToken ct)
     {
         var cuenta = bancos is null ? null : (await bancos.ListarAsync(empresaId, ct).ConfigureAwait(false)).FirstOrDefault(c => c.Activa && (CuentaIban.Normalizar(c.Iban) ?? c.Iban) == iban);
-        return new CuentaCargoPago(cuenta?.Id, iban, cuenta?.Bic) { Sufijo = cuenta?.SufijoOrdenante, Version = cuenta?.VersionSepa ?? VersionSepa.V2009 };
+        return CuentaCargoPago.De(cuenta, iban);
     }
 
     /// <summary>

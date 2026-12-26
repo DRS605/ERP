@@ -89,24 +89,29 @@ remesa; domicilia en la cuenta predeterminada para cobros del cliente. El **NIF 
 presentador y del ordenante sale del identificador de acreedor (`ES97000B12345678` → `B12345678000`).
 `POST /tesoreria/cuaderno19` con el mismo cuerpo (sin esquema).
 
-## Pagos — Confirming (Cuaderno 68, texto de 100 posiciones)
+## Pagos — Confirming
 
-`GenerarConfirming` produce el fichero de confirming (cabecera 01, detalle 02 por proveedor/factura,
-totales 09) para que el banco gestione el pago a proveedores. `POST /tesoreria/confirming` con
-`{ gastoIds, fechaPago?, cuentaBancariaId? }`. La cuenta del ordenante en la cabecera es la del banco de
-cargo elegido (o el IBAN de los datos de cobro), como en las transferencias, y deja fuera lo mismo salvo
-la falta de cuenta: no exige IBAN del proveedor (el banco gestiona la adhesión), pero incluye la cuenta
-a la que se le paga (la de sus condiciones o su predeterminada) si la tiene, con el titular de la
-cuenta como beneficiario.
+Cada cuenta bancaria indica el formato que admite su entidad (`formatoConfirming`) y el número de contrato (`contratoConfirming`). Deja fuera lo mismo que las transferencias salvo la falta de cuenta: el banco puede
+pagar por cheque a un proveedor sin IBAN. Los datos obligatorios que falten en la ficha del proveedor (NIF, domicilio, código postal, población y correo) se avisan al generar la remesa.
 
-> **Aviso**: el Cuaderno 19 clásico y el Confirming (C68) son formatos heredados de ancho fijo cuyos
-> offsets pueden variar por entidad. Están implementados como **mejor esfuerzo** con la estructura
-> estándar AEB y **deben validarse contra el servicio de pruebas del banco** antes de producción
-> (mismo criterio que los ficheros oficiales AEAT). Para la mayoría de bancos el formato vigente es el
-> **SEPA XML** (pain.008 / pain.001), que sí se genera con precisión.
+**Estándar de la Asociación Española de Factoring** (`Aef`, el que se propone; versión de febrero de 2017). Texto ASCII con registros de 250 posiciones:
+
+| Registro | Contenido |
+|---|---|
+| 1 | Ordenante: razón social, NIF, fecha de la remesa, contrato (sin él, el sufijo), IBAN de cargo, divisa EUR, confirming estándar, referencia y tipo «FU» |
+| 2 | Domicilio del ordenante |
+| 3, 4 y 5 | Un bloque por proveedor y cuenta: identificación y domicilio; correo de pagos; transferencia o cheque, IBAN, BIC y país de la cuenta si es de fuera |
+| 6 | Uno por vencimiento: número de factura (con `/n` si tiene varios vencimientos), signo, importe, emisión, vencimiento y la referencia de la transferencia, que vuelve en el extracto |
+| 7 | Proveedores e importe total |
+
+**Cuaderno 68** (`Cuaderno68`). Las órdenes de pago a proveedores basadas en él que admite, entre otros, el Grupo Cajamar (marzo de 2016). Registros de 100 posiciones: 03 (ordenante), 06 (por pago: 010 a 013 beneficiario, 014 cabecera
+del pago, 015 a 043 facturas, 044 cuenta de abono y 045 correo) y 08 (totales). El **número de pago** tiene siete cifras (cuatro del número de la remesa y tres del orden del pago) y una de control: el resto de dividir entre 7 el código
+de identificación (9000 si el beneficiario es residente y 9100 si no) seguido del número. Caben 29 facturas por pago, lo que pasa de ahí va en otro, y 999 pagos por remesa.
+
+> El Cuaderno 19 clásico es un formato heredado cuyas posiciones pueden variar por entidad. Conviene validar cualquiera de estos ficheros en el servicio de pruebas del banco antes de usarlo.
 
 El helper `RegistroCsb` construye registros de ancho fijo (alfa a la izquierda, numérico a la
-derecha; importes en céntimos; mayúsculas sin acentos conservando la Ñ).
+derecha; importes en céntimos; mayúsculas sin acentos y solo ASCII, con la Ñ como N, para que cada letra ocupe una posición).
 
 ## Tests
 
@@ -127,7 +132,8 @@ derecha; importes en céntimos; mayúsculas sin acentos conservando la Ñ).
 - **Unitarios**: `RemesaPagoTests` — agrupación, abonos, cargo único, cambios antes de presentarla, pago por días, rechazos y sus vueltas atrás.
 - **Integración**: `RemesasDePagoEndpointsTests` — ciclo completo con sus asientos, aprobación, abonos, rechazos registrados y leídos del
   fichero, avisos por correo, permisos y lo que no se puede pagar aparte.
+- **Unitarios**: `FicheroConfirmingTests` — los dos formatos, posición a posición, y el dígito de control del ejemplo de la norma.
 - **Unitarios**: `CuentaCargoPagoTests` (3) — BIC escrito, deducido del IBAN o desconocido.
 - **Integración**: la remesa de transferencias genera un `pain.001` con los proveedores con cuenta
   (con su BIC y el titular como beneficiario) y omite los que no la tienen; el Cuaderno 19 clásico produce registros de 162 posiciones (5180…5980);
-  el Confirming produce cabecera 01 + detalle + totales 09 de 100 posiciones.
+  el confirming, los siete registros de 250 del estándar.

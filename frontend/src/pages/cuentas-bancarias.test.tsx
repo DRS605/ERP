@@ -88,7 +88,10 @@ describe("Cuentas bancarias de la empresa", () => {
     expect(await screen.findByText("Indica el alias y el IBAN.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/^Alias/), { target: { value: "Nóminas" } });
     fireEvent.change(screen.getByLabelText(/^IBAN/), { target: { value: "es20 0081 0200 2800 0123 4567" } });
+    expect(screen.getByLabelText("Formato del fichero")).toHaveValue("Aef");
+    fireEvent.change(screen.getByLabelText("Formato del fichero"), { target: { value: "Cuaderno68" } });
+    fireEvent.change(screen.getByLabelText("Número de contrato"), { target: { value: "CF-77" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/cuentas-bancarias", expect.objectContaining({ codigo: null, alias: "Nóminas", iban: "ES2000810200280001234567", tipo: "Corriente", saldoInicial: 0 })));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/cuentas-bancarias", expect.objectContaining({ codigo: null, alias: "Nóminas", iban: "ES2000810200280001234567", tipo: "Corriente", saldoInicial: 0, formatoConfirming: "Cuaderno68", contratoConfirming: "CF-77" })));
   });
 });

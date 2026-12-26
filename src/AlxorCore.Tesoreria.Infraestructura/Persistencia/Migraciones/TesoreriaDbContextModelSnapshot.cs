@@ -152,6 +152,11 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("condiciones")
                         .HasDefaultValueSql("'{}'::jsonb");
 
+                    b.Property<string>("ContratoConfirming")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("contrato_confirming");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -168,6 +173,12 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                     b.Property<DateOnly?>("FechaSaldoInicial")
                         .HasColumnType("date")
                         .HasColumnName("fecha_saldo_inicial");
+
+                    b.Property<string>("FormatoConfirming")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("formato_confirming");
 
                     b.Property<string>("Gestor")
                         .HasMaxLength(200)

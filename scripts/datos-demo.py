@@ -135,7 +135,7 @@ def main():
                             "descuentoDiasMinimos": 15, "descuentoPorcentaje": 0.3, "descuentoMinimo": 3, "devolucionPorcentaje": 3, "devolucionMinimo": 6,
                             "transferencia": 0.45, "ivaComisiones": 21}})
         llamar("POST", "/tesoreria/cuentas-bancarias", {
-            "alias": "CaixaBank pagos", "iban": "ES91 2100 0418 4502 0005 1332", "saldoInicial": 15000, "fechaSaldoInicial": principio, "sufijoOrdenante": "001",
+            "alias": "CaixaBank pagos", "iban": "ES91 2100 0418 4502 0005 1332", "saldoInicial": 15000, "fechaSaldoInicial": principio, "sufijoOrdenante": "001", "contratoConfirming": "CF-2026-0417",
             "condiciones": {"transferencia": 0.3}})
         llamar("POST", "/tesoreria/cuentas-bancarias", {
             "alias": "Póliza Ibercaja", "iban": "ES17 2085 2066 6234 5678 9011", "tipo": "Credito", "fechaSaldoInicial": principio,

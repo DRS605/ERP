@@ -21,9 +21,13 @@ internal sealed class RegistroCsb
 {
     private readonly StringBuilder _sb = new();
 
-    public RegistroCsb Alfa(string? valor, int longitud)
+    public RegistroCsb Alfa(string? valor, int longitud) => Tal(TextoAeat.Mayusculas(valor ?? string.Empty), longitud);
+
+    /// <summary>Un texto que conserva sus minúsculas, como un correo electrónico.</summary>
+    public RegistroCsb Tal(string? valor, int longitud)
     {
-        var limpio = TextoAeat.Mayusculas(valor ?? string.Empty);
+        // Solo ASCII: una letra que ocupara dos bytes descolocaría el resto del registro.
+        var limpio = new string((valor ?? string.Empty).Select(c => c switch { 'Ñ' => 'N', 'ñ' => 'n', 'ª' => 'A', 'º' => 'O', < ' ' or > '~' => ' ', _ => c }).ToArray());
         limpio = limpio.Length > longitud ? limpio[..longitud] : limpio.PadRight(longitud);
         _sb.Append(limpio);
         return this;

@@ -91,6 +91,16 @@ public sealed record CondicionesBancarias
     }
 }
 
+/// <summary>El formato en el que admite la entidad las órdenes de confirming.</summary>
+public enum FormatoConfirming
+{
+    /// <summary>El estándar de la Asociación Española de Factoring.</summary>
+    Aef = 1,
+
+    /// <summary>El basado en el Cuaderno 68.</summary>
+    Cuaderno68 = 2,
+}
+
 /// <summary>La versión de los ficheros SEPA que admite la entidad.</summary>
 public enum VersionSepa
 {
@@ -121,6 +131,11 @@ public sealed record DatosFichaCuenta(string? Alias, string? Iban, string? Bic =
     /// <summary>Null = la que tenía o, si es nueva, la de 2009.</summary>
     public VersionSepa? VersionSepa { get; init; }
 
+    /// <summary>Null = el que tuviera.</summary>
+    public FormatoConfirming? FormatoConfirming { get; init; }
+
+    public string? ContratoConfirming { get; init; }
+
     /// <summary>La ficha del banco como acreedor, con la que se registran las facturas de sus comisiones.</summary>
     public Guid? AcreedorId { get; init; }
 
@@ -150,6 +165,7 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
     public const int LongitudMaximaSubcuenta = 12;
     public const int LongitudMaximaIdentificador = 35;
     public const int LongitudSufijo = 3;
+    public const int LongitudMaximaContrato = 20;
     public const int LongitudMaximaTexto = 200;
     public const int LongitudMaximaTelefono = 30;
     public const int LongitudMaximaObservaciones = 1000;
@@ -207,6 +223,11 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
     public string? SufijoOrdenante { get; private set; }
 
     public VersionSepa VersionSepa { get; private set; } = VersionSepa.V2009;
+
+    public FormatoConfirming FormatoConfirming { get; private set; } = FormatoConfirming.Aef;
+
+    /// <summary>El número del contrato de confirming con la entidad.</summary>
+    public string? ContratoConfirming { get; private set; }
 
     public Guid? AcreedorId { get; private set; }
 
@@ -326,6 +347,12 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
             return Fallo("cuenta.sufijo_no_valido", $"El sufijo del ordenante tiene {LongitudSufijo} posiciones, como 000 o 001.");
         }
 
+        var contrato = Limpio(datos.ContratoConfirming)?.ToUpperInvariant();
+        if (contrato?.Length > LongitudMaximaContrato)
+        {
+            return Fallo("cuenta.contrato_largo", $"El contrato de confirming no puede superar {LongitudMaximaContrato} caracteres.");
+        }
+
         var (oficina, gestor, telefono, observaciones) = (Limpio(datos.Oficina), Limpio(datos.Gestor), Limpio(datos.Telefono), Limpio(datos.Observaciones));
         if (oficina?.Length > LongitudMaximaTexto || gestor?.Length > LongitudMaximaTexto || telefono?.Length > LongitudMaximaTelefono || observaciones?.Length > LongitudMaximaObservaciones)
         {
@@ -352,6 +379,8 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
         Subcuenta = subcuenta ?? (cambiaDeTipo ? null : Subcuenta);
         (IdentificadorAcreedor, SufijoOrdenante) = (identificador, sufijo);
         VersionSepa = datos.VersionSepa is { } version && Enum.IsDefined(version) ? version : VersionSepa;
+        FormatoConfirming = datos.FormatoConfirming is { } formato && Enum.IsDefined(formato) ? formato : FormatoConfirming;
+        ContratoConfirming = contrato;
         AcreedorId = datos.AcreedorId == Guid.Empty ? null : datos.AcreedorId;
         (Oficina, Gestor, Telefono, Email, Observaciones) = (oficina, gestor, telefono, email.Valor, observaciones);
         Condiciones = condiciones;

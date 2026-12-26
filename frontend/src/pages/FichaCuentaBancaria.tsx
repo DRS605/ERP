@@ -7,7 +7,7 @@ import { ExtractoDeCuenta } from "../components/ExtractoDeCuenta";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { Modal } from "../components/Modal";
 import { api } from "../lib/cliente";
-import { CONDICIONES, cuerpoCuenta, formularioCuenta, nombreTipoCuenta, pestanaDelError, RUTA_CUENTAS, TIPOS_CUENTA, type CampoCondicion, type CuentaBancaria, type VersionSepa } from "../lib/cuentasBancarias";
+import { CONDICIONES, cuerpoCuenta, formularioCuenta, nombreTipoCuenta, pestanaDelError, RUTA_CUENTAS, TIPOS_CUENTA, type CampoCondicion, type CuentaBancaria, type FormatoConfirming, type VersionSepa } from "../lib/cuentasBancarias";
 import { eur, fechaHora } from "../lib/format";
 import { formatearIban } from "../lib/iban";
 import { ApiError } from "../lib/api";
@@ -34,7 +34,7 @@ export function FichaCuentaBancaria({ cuenta, siguienteCodigo, pestana, onCerrar
   const [uso, setUso] = useState("");
   const [saldo, setSaldo] = useState("");
   const poner = <K extends keyof typeof form>(campo: K, valor: (typeof form)[K]) => setForm((f) => ({ ...f, [campo]: valor }));
-  const escribir = (campo: "codigo" | "alias" | "iban" | "bic" | "banco" | "subcuenta" | "identificadorAcreedor" | "sufijoOrdenante" | "oficina" | "gestor" | "telefono" | "email" | "observaciones" | "saldoInicial" | "fechaSaldoInicial") =>
+  const escribir = (campo: "codigo" | "alias" | "iban" | "bic" | "banco" | "subcuenta" | "identificadorAcreedor" | "sufijoOrdenante" | "contratoConfirming" | "oficina" | "gestor" | "telefono" | "email" | "observaciones" | "saldoInicial" | "fechaSaldoInicial") =>
     (e: { target: { value: string } }) => poner(campo, e.target.value);
   const condicion = (campo: CampoCondicion, valor: string) => setForm((f) => ({ ...f, condiciones: { ...f.condiciones, [campo]: valor } }));
 
@@ -102,6 +102,13 @@ export function FichaCuentaBancaria({ cuenta, siguienteCodigo, pestana, onCerrar
             <Campo etiqueta="Formato de las transferencias" id="cb_version" ancho={3}>
               <select id="cb_version" value={form.versionSepa} onChange={(e) => poner("versionSepa", e.target.value as VersionSepa)}><option value="V2009">SEPA 2009 (pain.001.001.03)</option><option value="V2019">SEPA 2019 (pain.001.001.09)</option></select>
             </Campo>
+          </div>
+          <h3 className="seccion-ficha">Confirming</h3>
+          <div className="rejilla">
+            <Campo etiqueta="Formato del fichero" id="cb_confirming" ancho={3}>
+              <select id="cb_confirming" value={form.formatoConfirming} onChange={(e) => poner("formatoConfirming", e.target.value as FormatoConfirming)}><option value="Aef">Estándar de la Asociación Española de Factoring</option><option value="Cuaderno68">Cuaderno 68</option></select>
+            </Campo>
+            <Campo etiqueta="Número de contrato" id="cb_contrato"><input id="cb_contrato" className="mono" maxLength={20} value={form.contratoConfirming} onChange={escribir("contratoConfirming")} /></Campo>
             <Campo etiqueta="Observaciones" id="cb_obs" ancho={6}><textarea id="cb_obs" rows={3} maxLength={1000} value={form.observaciones} onChange={escribir("observaciones")} /></Campo>
           </div>
         </>

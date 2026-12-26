@@ -97,6 +97,7 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioRemesasPago, RepositorioRemesasPago>();
         servicios.AddScoped<CarteraDePagos>();
         servicios.AddScoped<AprobacionDeRemesas>();
+        servicios.AddScoped<FicherosDePago>();
         servicios.AddScoped<GestionRemesasPago>();
         servicios.AddScoped<GenerarRemesaPago>();
         servicios.AddScoped<LiquidacionRemesasPago>();

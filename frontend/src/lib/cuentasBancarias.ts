@@ -13,6 +13,9 @@ export const nombreTipoCuenta = (tipo: TipoCuenta) => TIPOS_CUENTA.find((t) => t
 /** La versión del fichero de transferencias que admite el banco. */
 export type VersionSepa = "V2009" | "V2019";
 
+/** El formato en el que admite el banco las órdenes de confirming. */
+export type FormatoConfirming = "Aef" | "Cuaderno68";
+
 /** Condiciones pactadas con la entidad. Null = no pactada. */
 export interface CondicionesBancarias {
   gastoRemesa: number | null; gestionPorcentaje: number | null; gestionMinimo: number | null;
@@ -23,7 +26,7 @@ export interface CondicionesBancarias {
 
 export interface CuentaBancaria {
   id: string; codigo: string; alias: string; tipo: TipoCuenta; iban: string; bic: string | null; banco: string | null; predeterminada: boolean; activa: boolean;
-  subcuenta: string | null; identificadorAcreedor: string | null; sufijoOrdenante: string | null; versionSepa?: VersionSepa; acreedorId: string | null; acreedor: string | null;
+  subcuenta: string | null; identificadorAcreedor: string | null; sufijoOrdenante: string | null; versionSepa?: VersionSepa; formatoConfirming?: FormatoConfirming; contratoConfirming?: string | null; acreedorId: string | null; acreedor: string | null;
   oficina: string | null; gestor: string | null; telefono: string | null; email: string | null; observaciones: string | null;
   condiciones: CondicionesBancarias; saldoInicial: number; fechaSaldoInicial: string | null;
   /** El inicial más lo registrado desde entonces. */
@@ -72,14 +75,14 @@ export const CONDICIONES: { titulo: string; solo?: TipoCuenta; campos: Condicion
 const CAMPOS = CONDICIONES.flatMap((g) => g.campos);
 
 export interface FormularioCuenta {
-  codigo: string; alias: string; tipo: TipoCuenta; iban: string; bic: string; banco: string; subcuenta: string; identificadorAcreedor: string; sufijoOrdenante: string; versionSepa: VersionSepa;
+  codigo: string; alias: string; tipo: TipoCuenta; iban: string; bic: string; banco: string; subcuenta: string; identificadorAcreedor: string; sufijoOrdenante: string; versionSepa: VersionSepa; formatoConfirming: FormatoConfirming; contratoConfirming: string;
   acreedorId: string; acreedor: string; oficina: string; gestor: string; telefono: string; email: string; observaciones: string;
   saldoInicial: string; fechaSaldoInicial: string; condiciones: Record<CampoCondicion, string>;
 }
 
 export const formularioCuenta = (c: CuentaBancaria | null): FormularioCuenta => ({
   codigo: c?.codigo ?? "", alias: c?.alias ?? "", tipo: c?.tipo ?? "Corriente", iban: c?.iban ?? "", bic: c?.bic ?? "", banco: c?.banco ?? "", subcuenta: c?.subcuenta ?? "",
-  identificadorAcreedor: c?.identificadorAcreedor ?? "", sufijoOrdenante: c?.sufijoOrdenante ?? "", versionSepa: c?.versionSepa ?? "V2009", acreedorId: c?.acreedorId ?? "", acreedor: c?.acreedor ?? "",
+  identificadorAcreedor: c?.identificadorAcreedor ?? "", sufijoOrdenante: c?.sufijoOrdenante ?? "", versionSepa: c?.versionSepa ?? "V2009", formatoConfirming: c?.formatoConfirming ?? "Aef", contratoConfirming: c?.contratoConfirming ?? "", acreedorId: c?.acreedorId ?? "", acreedor: c?.acreedor ?? "",
   oficina: c?.oficina ?? "", gestor: c?.gestor ?? "", telefono: c?.telefono ?? "", email: c?.email ?? "", observaciones: c?.observaciones ?? "",
   saldoInicial: c?.saldoInicial ? String(c.saldoInicial) : "", fechaSaldoInicial: c?.fechaSaldoInicial ?? "",
   condiciones: Object.fromEntries(CAMPOS.map(({ campo }) => [campo, String(c?.condiciones?.[campo] ?? "")])) as Record<CampoCondicion, string>,
@@ -88,7 +91,7 @@ export const formularioCuenta = (c: CuentaBancaria | null): FormularioCuenta => 
 const texto = (v: string) => v.trim() || null;
 export const cuerpoCuenta = (f: FormularioCuenta) => ({
   codigo: texto(f.codigo), alias: f.alias.trim(), tipo: f.tipo, iban: normalizarIban(f.iban), bic: texto(f.bic), banco: texto(f.banco), subcuenta: texto(f.subcuenta),
-  identificadorAcreedor: texto(f.identificadorAcreedor), sufijoOrdenante: texto(f.sufijoOrdenante), versionSepa: f.versionSepa, acreedorId: f.acreedorId || null,
+  identificadorAcreedor: texto(f.identificadorAcreedor), sufijoOrdenante: texto(f.sufijoOrdenante), versionSepa: f.versionSepa, formatoConfirming: f.formatoConfirming, contratoConfirming: texto(f.contratoConfirming), acreedorId: f.acreedorId || null,
   oficina: texto(f.oficina), gestor: texto(f.gestor), telefono: texto(f.telefono), email: texto(f.email), observaciones: texto(f.observaciones),
   saldoInicial: Number(f.saldoInicial) || 0, fechaSaldoInicial: f.fechaSaldoInicial || null,
   condiciones: Object.fromEntries(CAMPOS.map(({ campo, tipo }) => {
