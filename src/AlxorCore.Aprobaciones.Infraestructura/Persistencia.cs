@@ -1,8 +1,10 @@
 using AlxorCore.Aprobaciones.Aplicacion;
 using AlxorCore.Aprobaciones.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Multiempresa;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -24,6 +26,8 @@ public sealed class AprobacionesDbContext : DbContextEmpresaBase, IUnidadDeTraba
 
     public DbSet<SolicitudAprobacion> Solicitudes => Set<SolicitudAprobacion>();
 
+    public DbSet<SustitucionAprobador> Sustituciones => Set<SustitucionAprobador>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -41,12 +45,15 @@ internal sealed class ConfiguracionRegla : IEntityTypeConfiguration<ReglaAprobac
         b.Property(r => r.Id).HasColumnName("id").ValueGeneratedNever();
         b.Property(r => r.EmpresaId).HasColumnName("empresa_id").IsRequired();
         b.Property(r => r.TipoDocumento).HasColumnName("tipo_documento").HasMaxLength(ReglaAprobacion.LongitudMaximaTipo).IsRequired();
+        b.Property(r => r.CentroCosteId).HasColumnName("centro_coste_id");
+        b.Property(r => r.Niveles).HasColumnName("niveles").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(ConversionJson.Lista<NivelAprobacion>(), ConversionJson.ComparadorLista<NivelAprobacion>());
         b.Property(r => r.UmbralImporte).HasColumnName("umbral_importe").HasColumnType("numeric(14,2)").IsRequired();
         b.Property(r => r.Activa).HasColumnName("activa").IsRequired();
         b.Property(r => r.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.Property(r => r.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
-        b.HasIndex(r => new { r.EmpresaId, r.TipoDocumento }).IsUnique().HasDatabaseName("ux_regla_aprobacion_empresa_tipo");
+        b.HasIndex(r => new { r.EmpresaId, r.TipoDocumento, r.CentroCosteId }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_regla_aprobacion_empresa_tipo_centro");
         b.Ignore(r => r.EventosDominio);
     }
 }
@@ -63,6 +70,11 @@ internal sealed class ConfiguracionSolicitud : IEntityTypeConfiguration<Solicitu
         b.Property(s => s.DocumentoId).HasColumnName("documento_id").IsRequired();
         b.Property(s => s.Referencia).HasColumnName("referencia").HasMaxLength(SolicitudAprobacion.LongitudMaximaReferencia).IsRequired();
         b.Property(s => s.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+        b.Property(s => s.CentroCosteId).HasColumnName("centro_coste_id");
+        b.Property(s => s.Pasos).HasColumnName("pasos").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(ConversionJson.Lista<PasoAprobacion>(), ConversionJson.ComparadorLista<PasoAprobacion>());
+        b.Property(s => s.SolicitanteNombre).HasColumnName("solicitante_nombre").HasMaxLength(Autor.LongitudMaximaNombre);
+        b.Property(s => s.Incidencia).HasColumnName("incidencia").HasMaxLength(SolicitudAprobacion.LongitudMaximaIncidencia);
         b.Property(s => s.SolicitanteUsuarioId).HasColumnName("solicitante_usuario_id").IsRequired();
         b.Property(s => s.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         b.Property(s => s.AprobadorUsuarioId).HasColumnName("aprobador_usuario_id");
@@ -71,6 +83,26 @@ internal sealed class ConfiguracionSolicitud : IEntityTypeConfiguration<Solicitu
         b.Property(s => s.ResueltaEn).HasColumnName("resuelta_en");
 
         b.HasIndex(s => new { s.EmpresaId, s.Estado, s.CreadoEn }).HasDatabaseName("ix_solicitud_aprobacion_empresa_estado");
+        b.HasIndex(s => new { s.EmpresaId, s.DocumentoId }).HasDatabaseName("ix_solicitud_aprobacion_documento");
+        b.Ignore(s => s.PasoActual);
+        b.Ignore(s => s.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionSustitucion : IEntityTypeConfiguration<SustitucionAprobador>
+{
+    public void Configure(EntityTypeBuilder<SustitucionAprobador> b)
+    {
+        b.ToTable("sustitucion_aprobador");
+        b.HasKey(s => s.Id);
+        b.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(s => s.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(s => s.UsuarioId).HasColumnName("usuario_id").IsRequired();
+        b.Property(s => s.SustitutoId).HasColumnName("sustituto_id").IsRequired();
+        b.Property(s => s.Desde).HasColumnName("desde").IsRequired();
+        b.Property(s => s.Hasta).HasColumnName("hasta").IsRequired();
+        b.Property(s => s.CreadoEn).HasColumnName("creado_en").IsRequired();
+        b.HasIndex(s => new { s.EmpresaId, s.Hasta }).HasDatabaseName("ix_sustitucion_aprobador_empresa_hasta");
         b.Ignore(s => s.EventosDominio);
     }
 }
@@ -81,10 +113,15 @@ internal sealed class RepositorioReglas : IRepositorioReglas
 
     public RepositorioReglas(AprobacionesDbContext ctx) => _ctx = ctx;
 
-    public Task<ReglaAprobacion?> ObtenerPorTipoAsync(Guid empresaId, string tipoDocumento, CancellationToken ct = default) =>
-        _ctx.Reglas.SingleOrDefaultAsync(r => r.EmpresaId == empresaId && r.TipoDocumento == tipoDocumento, ct);
+    public Task<ReglaAprobacion?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.Reglas.SingleOrDefaultAsync(r => r.EmpresaId == empresaId && r.Id == id, ct);
+
+    public async Task<IReadOnlyList<ReglaAprobacion>> DeTipoAsync(Guid empresaId, string tipoDocumento, CancellationToken ct = default) =>
+        await _ctx.Reglas.Where(r => r.EmpresaId == empresaId && r.TipoDocumento == tipoDocumento).ToListAsync(ct).ConfigureAwait(false);
 
     public void Agregar(ReglaAprobacion regla) => _ctx.Reglas.Add(regla);
+
+    public void Eliminar(ReglaAprobacion regla) => _ctx.Reglas.Remove(regla);
 
     public async Task<IReadOnlyList<ReglaAprobacion>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
         await _ctx.Reglas.Where(r => r.EmpresaId == empresaId).OrderBy(r => r.TipoDocumento).ToListAsync(ct).ConfigureAwait(false);
@@ -93,28 +130,81 @@ internal sealed class RepositorioReglas : IRepositorioReglas
 internal sealed class RepositorioSolicitudes : IRepositorioSolicitudes
 {
     private readonly AprobacionesDbContext _ctx;
+    private readonly IReloj _reloj;
 
-    public RepositorioSolicitudes(AprobacionesDbContext ctx) => _ctx = ctx;
+    public RepositorioSolicitudes(AprobacionesDbContext ctx, IReloj reloj)
+    {
+        _ctx = ctx;
+        _reloj = reloj;
+    }
 
-    public Task<SolicitudAprobacion?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
-        _ctx.Solicitudes.SingleOrDefaultAsync(s => s.Id == id, ct);
+    public Task<SolicitudAprobacion?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.Solicitudes.SingleOrDefaultAsync(s => s.EmpresaId == empresaId && s.Id == id, ct);
 
     public void Agregar(SolicitudAprobacion solicitud) => _ctx.Solicitudes.Add(solicitud);
 
-    public async Task<IReadOnlyList<SolicitudAprobacion>> ListarAsync(Guid empresaId, EstadoAprobacion? estado, CancellationToken ct = default)
+    public async Task<IReadOnlyList<SolicitudAprobacion>> ListarAsync(Guid empresaId, FiltroSolicitudes filtro, Guid? solicitante, int maximo, CancellationToken ct = default)
     {
         var consulta = _ctx.Solicitudes.Where(s => s.EmpresaId == empresaId);
-        if (estado is EstadoAprobacion e)
+        if (Enum.TryParse<EstadoAprobacion>(filtro.Estado, ignoreCase: true, out var estado))
         {
-            consulta = consulta.Where(s => s.Estado == e);
+            consulta = consulta.Where(s => s.Estado == estado);
         }
 
-        return await consulta.OrderByDescending(s => s.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+        if (TiposAprobacion.Normalizar(filtro.Tipo) is { } tipo)
+        {
+            consulta = consulta.Where(s => s.TipoDocumento == tipo);
+        }
+
+        if (solicitante is { } quien)
+        {
+            consulta = consulta.Where(s => s.SolicitanteUsuarioId == quien);
+        }
+
+        if (filtro.Desde is { } desde)
+        {
+            var inicio = _reloj.Zona.Inicio(desde).ToUniversalTime();
+            consulta = consulta.Where(s => s.CreadoEn >= inicio);
+        }
+
+        if (filtro.Hasta is { } hasta)
+        {
+            var fin = _reloj.Zona.Fin(hasta).ToUniversalTime();
+            consulta = consulta.Where(s => s.CreadoEn < fin);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var patron = $"%{filtro.Texto.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal)}%";
+            consulta = consulta.Where(s => EF.Functions.ILike(s.Referencia, patron, "\\") || (s.SolicitanteNombre != null && EF.Functions.ILike(s.SolicitanteNombre, patron, "\\")));
+        }
+
+        return await consulta.OrderByDescending(s => s.CreadoEn).Take(maximo).ToListAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<SolicitudAprobacion>> PendientesDeAsync(Guid empresaId, string tipoDocumento, Guid documentoId, CancellationToken ct = default) =>
         await _ctx.Solicitudes.Where(s => s.EmpresaId == empresaId && s.TipoDocumento == tipoDocumento && s.DocumentoId == documentoId && s.Estado == EstadoAprobacion.Pendiente)
             .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<SolicitudAprobacion>> DeDocumentoAsync(Guid empresaId, string tipoDocumento, Guid documentoId, CancellationToken ct = default) =>
+        await _ctx.Solicitudes.Where(s => s.EmpresaId == empresaId && s.TipoDocumento == tipoDocumento && s.DocumentoId == documentoId).OrderBy(s => s.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+}
+
+internal sealed class RepositorioSustituciones : IRepositorioSustituciones
+{
+    private readonly AprobacionesDbContext _ctx;
+
+    public RepositorioSustituciones(AprobacionesDbContext ctx) => _ctx = ctx;
+
+    public Task<SustitucionAprobador?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.Sustituciones.SingleOrDefaultAsync(s => s.EmpresaId == empresaId && s.Id == id, ct);
+
+    public async Task<IReadOnlyList<SustitucionAprobador>> DesdeAsync(Guid empresaId, DateOnly dia, CancellationToken ct = default) =>
+        await _ctx.Sustituciones.Where(s => s.EmpresaId == empresaId && s.Hasta >= dia).OrderBy(s => s.Desde).ToListAsync(ct).ConfigureAwait(false);
+
+    public void Agregar(SustitucionAprobador sustitucion) => _ctx.Sustituciones.Add(sustitucion);
+
+    public void Eliminar(SustitucionAprobador sustitucion) => _ctx.Sustituciones.Remove(sustitucion);
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>

@@ -22,6 +22,12 @@ $script:token = $null
 $Email = "demo@coreevolution.es"
 $Nombre = "Dueno Demo"
 $Pass = "Demo1234!"
+# El resto del equipo: quien compra y quien aprueba lo que compra.
+$Equipo = @(
+    @{ Correo = "compras@coreevolution.es"; Nombre = "Marta Ruiz"; Rol = "Compras"; Permisos = @("compra.gestionar", "gasto.gestionar", "producto.leer", "inventario.gestionar", "contabilidad.leer") },
+    @{ Correo = "administracion@coreevolution.es"; Nombre = "Luis Prieto"; Rol = "Administracion"; Permisos = @("aprobacion.aprobar", "compra.leer", "gasto.gestionar", "factura.leer", "cliente.leer", "producto.leer",
+        "contabilidad.gestionar", "cobro.registrar", "pago.registrar", "informe.leer") }
+)
 
 function Call {
     param([string]$Method, [string]$Path, $Body = $null, [bool]$Auth = $true)
@@ -43,6 +49,7 @@ function Credenciales {
     Write-Host "  Entra en:   $BaseUrl"
     Write-Host "  Usuario:    $Email"
     Write-Host "  Contrasena: $Pass"
+    foreach ($m in $Equipo) { Write-Host "  $($m.Nombre) ($($m.Rol)): $($m.Correo), con la misma contrasena" }
     Write-Host ("-" * 48)
 }
 
@@ -1417,6 +1424,38 @@ $null = Call POST "/tickets/aparcados" @{ nombre = "La del carrito azul"; total 
 Paso "2 cajas: la de la tienda, con un cierre al que le faltan 2 EUR y abierta otra vez, y la de la feria, que se cierra a ciegas"
 Paso "5 ventas de mostrador: en efectivo, con tarjeta y efectivo, el $($fiado.numeroCompleto) que el bar deja a deber y la factura $($enFactura.numeroCompleto); y un ticket a medias"
 Paso "El ticket $($compra.numeroCompleto) se cambia por la factura $($aNombre.numeroCompleto) y se devuelve una botella: $($vuelta.abonos[0].numero) y $($vuelta.facturas[0].numero)"
+
+# Aprobaciones: al final, para que las reglas no detengan lo anterior. La compradora hace los documentos, el responsable de
+# administracion da la primera firma y la de gerencia queda esperando a la cuenta de la demo.
+Write-Host "Aprobaciones"
+$miembros = @{}
+foreach ($m in $Equipo) {
+    $codigo = (Call POST "/roles" @{ nombre = $m.Rol; permisos = $m.Permisos }).codigo
+    $invitado = Call POST "/usuarios/invitar" @{ email = $m.Correo; nombre = $m.Nombre; rol = $codigo }
+    $null = Call POST "/auth/restablecer" @{ token = $invitado.enlaceContrasena; nuevaContrasena = $Pass } -Auth $false
+    $miembros[$m.Rol] = $invitado.usuarioId
+}
+$null = Call PUT "/aprobaciones/reglas" @{ tipoDocumento = "Pedido"; activa = $true; niveles = @(
+    @{ desde = 2500; nombre = "Administracion"; aprobadores = @($miembros["Administracion"]) }, @{ desde = 10000; nombre = "Gerencia"; aprobadores = @($login.usuario.id) }) }
+$null = Call PUT "/aprobaciones/reglas" @{ tipoDocumento = "Gasto"; activa = $true; niveles = @(@{ desde = 3000; nombre = "Gerencia"; aprobadores = @($login.usuario.id) }) }
+$null = Call PUT "/aprobaciones/reglas" @{ tipoDocumento = "Factura"; activa = $true; niveles = @(@{ desde = 25000 }) }
+$dueno = $script:token
+function Entrar([string]$rol) {
+    $correo = ($Equipo | Where-Object { $_.Rol -eq $rol }).Correo
+    $script:token = (Call POST "/auth/login" @{ email = $correo; contrasena = $Pass } -Auth $false).token
+    $script:token = (Call POST "/empresas/$($emp.id)/seleccionar").token
+}
+Entrar "Compras"
+$campana = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorId = $proveedores.distribuidora; referencia = "Campana escolar"; lineas = @(@{ productoId = $productos["LIBRO"]; descripcion = "Libro tecnico"; cantidad = 800; precioUnitario = 14 }) }
+$null = Call POST "/compras/pedidos" @{ confirmar = $true; proveedorId = $proveedores.papeleria; lineas = @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 900; precioUnitario = 3.4 }) }
+$null = Call POST "/compras/facturas" @{ proveedorTexto = "Talleres Huerta Sur SL"; proveedorNif = "B46204178"; numeroFacturaProveedor = "T-0402"; concepto = "Reparacion de la camara frigorifica"
+    lineas = @(@{ descripcion = "Sustitucion del compresor"; cantidad = 1; precioUnitario = 3150; codigoIva = "IVA21" }) }
+Entrar "Administracion"
+$pendiente = @(Call GET "/aprobaciones/solicitudes?porFirmar=true") | ForEach-Object { $_ } | Where-Object { $_.documentoId -eq $campana.id }
+$null = Call POST "/aprobaciones/solicitudes/$($pendiente.id)/aprobar" @{ comentario = "Dentro del presupuesto de la campana." }
+$script:token = $dueno
+Paso "3 reglas: pedidos de compra desde 2.500 EUR (dos firmas desde 10.000 EUR), facturas de compra desde 3.000 EUR y facturas de venta desde 25.000 EUR"
+Paso "3 documentos por aprobar; el $($campana.numeroCompleto), ya con la firma de administracion"
 
 Write-Host "`nListo! Datos de demo cargados."
 Credenciales

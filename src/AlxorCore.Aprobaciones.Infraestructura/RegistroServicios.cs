@@ -29,13 +29,13 @@ public static class RegistroServicios
         servicios.AddScoped<IUnidadDeTrabajoAprobaciones>(sp => sp.GetRequiredService<AprobacionesDbContext>());
         servicios.AddScoped<IRepositorioReglas, RepositorioReglas>();
         servicios.AddScoped<IRepositorioSolicitudes, RepositorioSolicitudes>();
+        servicios.AddScoped<IRepositorioSustituciones, RepositorioSustituciones>();
 
-        servicios.AddScoped<ConfigurarRegla>();
-        servicios.AddScoped<ListarReglas>();
-        servicios.AddScoped<CrearSolicitud>();
+        servicios.AddScoped<ReglasDeDocumento>();
+        servicios.AddScoped<GestionReglas>();
+        servicios.AddScoped<GestionSustituciones>();
+        servicios.AddScoped<ConsultaSolicitudes>();
         servicios.AddScoped<ResolverSolicitud>();
-        servicios.AddScoped<ListarSolicitudes>();
-        servicios.AddScoped<ConsultarRequiere>();
         servicios.AddScoped<IFlujoAprobaciones, FlujoAprobaciones>();
 
         return servicios;

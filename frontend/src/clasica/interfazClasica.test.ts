@@ -137,12 +137,11 @@ describe("Interfaz clásica: cada botón llama a su función", () => {
     expect(ui.doc.getElementById("sol_prov")).not.toBeNull();
   });
 
-  it("Aprobaciones · «+ Solicitud» y «+ Regla» abren los de aprobación", async () => {
+  it("Aprobaciones · «+ Regla» y «Editar» abren la regla, y no hay solicitudes manuales", async () => {
     ui.responder("/aprobaciones/reglas", { cuerpo: [{ tipoDocumento: "Gasto", umbralImporte: 500, activa: true }] });
     ui.responder("/aprobaciones/solicitudes", { cuerpo: [] });
     await ui.win.vAprobaciones();
-    ui.boton("+ Solicitud").click();
-    expect(ui.tituloModal()).toBe("Nueva solicitud de aprobación");
+    expect(ui.doc.getElementById("view")!.textContent).not.toContain("+ Solicitud");
     ui.boton("+ Regla").click();
     expect(ui.tituloModal()).toBe("Nueva regla");
     ui.boton("Editar", ui.doc.getElementById("view")!).click();

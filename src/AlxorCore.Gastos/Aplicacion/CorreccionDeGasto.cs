@@ -248,7 +248,7 @@ public sealed class CorregirGasto
     {
         var estabaPendiente = gasto.Estado == EstadoGasto.PendienteAprobacion;
         var requiere = (estabaPendiente || (solicitante != Guid.Empty && gasto.Total > antes.Total))
-            && await _aprobaciones.RequiereAprobacionAsync(empresaId, RegistrarGasto.TipoDocumentoAprobacion, gasto.Total, ct).ConfigureAwait(false);
+            && await _aprobaciones.RequiereAprobacionAsync(empresaId, RegistrarGasto.PorAprobar(gasto), ct).ConfigureAwait(false);
         Guid? anterior = null;
         if (estabaPendiente && !requiere)
         {
@@ -277,6 +277,12 @@ public sealed class CorregirGasto
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _contabilidad.DespacharAsync(empresaId, anterior, ct).ConfigureAwait(false);
+        if (estabaPendiente && requiere && antes == ahora)
+        {
+            // Solo se han tocado sus notas: las firmas que lleve siguen valiendo.
+            return Resultado.Ok(GastoDto.Desde(gasto));
+        }
+
         if (estabaPendiente)
         {
             await _aprobaciones.AnularSolicitudAsync(empresaId, RegistrarGasto.TipoDocumentoAprobacion, gasto.Id, ct).ConfigureAwait(false);
@@ -284,7 +290,7 @@ public sealed class CorregirGasto
 
         if (requiere)
         {
-            await _aprobaciones.AbrirSolicitudAsync(empresaId, RegistrarGasto.TipoDocumentoAprobacion, gasto.Id, gasto.Concepto, gasto.Total, solicitante, ct).ConfigureAwait(false);
+            await _aprobaciones.AbrirSolicitudAsync(empresaId, RegistrarGasto.PorAprobar(gasto), gasto.Id, RegistrarGasto.ReferenciaDe(gasto), solicitante, ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(GastoDto.Desde(gasto) with { AvisoRiesgo = requiere ? "Factura pendiente de aprobación: supera el umbral configurado." : null });

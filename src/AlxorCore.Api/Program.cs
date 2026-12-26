@@ -72,6 +72,7 @@ builder.Services.AgregarModuloInformes(builder.Configuration);
 builder.Services.AgregarModuloAuditoria(builder.Configuration);
 builder.Services.AgregarModuloDivisas(builder.Configuration);
 builder.Services.AgregarModuloAprobaciones(builder.Configuration);
+builder.Services.AddScoped<AlxorCore.Aprobaciones.Aplicacion.IAvisosDeAprobacion, AlxorCore.Api.Comun.AvisosDeAprobacion>();
 builder.Services.AgregarModuloIntegraciones(builder.Configuration);
 builder.Services.AgregarModuloPersonalizacion(builder.Configuration);
 builder.Services.AgregarModuloAnalitica(builder.Configuration);

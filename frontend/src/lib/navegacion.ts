@@ -179,7 +179,7 @@ export const AREAS: Area[] = [
     etiqueta: "Ajustes",
     alPie: true,
     grupos: [
-      { titulo: "Empresa", entradas: [e("/empresa", "Datos de la empresa"), e("/parametros", "Parámetros"), e("/modulos", "Módulos"), e("/series", "Series y numeración"), e("/disenos-impresos", "Diseño de impresos"), e("/cierre-periodos", "Cierre de periodos")] },
+      { titulo: "Empresa", entradas: [e("/empresa", "Datos de la empresa"), e("/parametros", "Parámetros"), e("/modulos", "Módulos"), e("/series", "Series y numeración"), e("/disenos-impresos", "Diseño de impresos"), e("/cierre-periodos", "Cierre de periodos"), e("/reglas-aprobacion", "Reglas de aprobación")] },
       { titulo: "Personas", entradas: [e("/usuarios", "Usuarios"), e("/roles", "Roles"), e("/actividades", "Actividades")] },
       {
         titulo: "Sistema",

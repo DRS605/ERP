@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { fechaHora } from "../lib/format";
 import { useToast } from "../lib/toast";
+import { Enlace } from "../components/Enlace";
 import { Modal } from "../components/Modal";
 
 interface Aviso {
@@ -93,7 +94,7 @@ export function Avisos() {
               </div>
               <div className="muted" style={{ fontSize: 13, margin: "4px 0" }}>{buzon === "recibidos" ? `De ${a.deNombre}` : `Para ${a.destinoEtiqueta || a.paraNombre}`}</div>
               <div style={{ fontSize: 14, whiteSpace: "pre-wrap", overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{a.mensaje}</div>
-              {a.refTexto && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>↪ {a.refTexto}</div>}
+              {a.refTexto && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{a.refTexto}</div>}
             </button>
           ))}
         </div>
@@ -133,6 +134,7 @@ export function Avisos() {
               </div>
             ))}
           </div>
+          {hilo[0]?.refRuta && <p style={{ margin: "0 0 12px" }}><Enlace a={hilo[0].refRuta}>{hilo[0].refTexto || "Abrir documento"}</Enlace></p>}
           <label htmlFor="av_resp">Responder</label>
           <textarea id="av_resp" rows={3} value={respuesta} onChange={(e) => setRespuesta(e.target.value)} style={{ width: "100%", resize: "vertical" }} />
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>

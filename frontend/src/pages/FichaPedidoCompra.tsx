@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
 import { AlbaranesDePedido } from "../components/AlbaranesDePedido";
+import { AvisoAprobacion, pestanaAprobacion } from "../components/Aprobacion";
 import { Confirmacion } from "../components/BajaTercero";
 import { CamposEntregaCompra, CamposPedidoCompra, ProveedorDocumento, useDivisaDeCompra, useMaestrosCompra } from "../components/CabeceraCompra";
 import { CamposNotas, nombreIncoterm } from "../components/CabeceraVenta";
@@ -17,6 +18,7 @@ import { PedidoCompraEnviado } from "../components/PedidoCompraEnviado";
 import { RecibirPedidoCompra } from "../components/RecibirPedidoCompra";
 import type { CargoEscrito } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
+import { useAprobaciones } from "../lib/aprobaciones";
 import { api } from "../lib/cliente";
 import { PORTES_COMPRA } from "../lib/comercioExterior";
 import { useConceptosCompra } from "../lib/conceptosCompra";
@@ -134,6 +136,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
     await descargarListado(`/compras/pedidos/${p.id}/pdf${consulta}`, `Pedido-${p.numeroCompleto.replace(/\//g, "-")}.pdf`);
   };
 
+  const aprobaciones = useAprobaciones("Pedido", p.id, p);
   const enCurso = !["Borrador", "PendienteAprobacion", "Cancelado"].includes(p.estado);
   const falta = porRecibir(p);
   const recibido = conRecepciones(p);
@@ -183,7 +186,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
               <>
                 {p.estado === "Cancelado" && <p className="aviso error" role="note">Este pedido está cancelado.</p>}
                 {p.estado === "PendienteAprobacion" && (
-                  <p className="aviso" role="note"><span>Por su importe requiere aprobación antes de enviarlo.{sesion.tienePermiso("aprobacion.aprobar") && <> <Enlace a="/aprobaciones">Ver aprobaciones</Enlace></>}</span></p>
+                  <AvisoAprobacion solicitudes={aprobaciones} onResuelta={() => onCambio()}>Por su importe requiere aprobación antes de enviarlo.</AvisoAprobacion>
                 )}
                 {edita && <ProveedorDocumento proveedor={{ id: p.proveedorId, nombre, codigo: proveedor?.codigo }} />}
                 <DatosDocumento datos={datos} />
@@ -212,6 +215,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
               </>
             ) : <p className="vacio-ficha">Sin recepciones ni facturas.</p>,
           },
+          ...pestanaAprobacion(aprobaciones),
           {
             id: "notas", titulo: "Notas",
             contenido: edita ? <CamposNotas form={form} poner={poner} salen="en el pedido" /> : p.observaciones || p.notasInternas ? (

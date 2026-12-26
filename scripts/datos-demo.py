@@ -26,6 +26,12 @@ BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3400").rstrip("/
 EMAIL = "demo@coreevolution.es"
 NOMBRE = "Dueño Demo"
 PASS = "Demo1234!"
+# El resto del equipo: quien compra y quien aprueba lo que compra.
+EQUIPO = {
+    "compras": ("compras@coreevolution.es", "Marta Ruiz", "Compras", ["compra.gestionar", "gasto.gestionar", "producto.leer", "inventario.gestionar", "contabilidad.leer"]),
+    "administracion": ("administracion@coreevolution.es", "Luis Prieto", "Administración", ["aprobacion.aprobar", "compra.leer", "gasto.gestionar", "factura.leer", "cliente.leer", "producto.leer",
+                       "contabilidad.gestionar", "cobro.registrar", "pago.registrar", "informe.leer"]),
+}
 
 # El día es el de España, como en el servidor: pasada la medianoche no es el mismo que el de una máquina en UTC.
 try:
@@ -1469,6 +1475,40 @@ def main():
     paso(f"El ticket {compra['numeroCompleto']} se cambia por la factura {a_nombre['numeroCompleto']} y se devuelve una botella: {vuelta['abonos'][0]['numero']} y {vuelta['facturas'][0]['numero']}")
     paso("2 cajas: la de la tienda, con un cierre al que le faltan 2 € y abierta otra vez, y la de la feria, que se cierra a ciegas")
 
+    # Aprobaciones: al final, para que las reglas no detengan lo anterior. La compradora hace los documentos, el responsable de
+    # administración da la primera firma y la de gerencia queda esperando a la cuenta de la demo.
+    print("Aprobaciones")
+    miembros = {}
+    for clave, (correo, nombre, rol, permisos) in EQUIPO.items():
+        codigo = llamar("POST", "/roles", {"nombre": rol, "permisos": permisos})["codigo"]
+        invitado = llamar("POST", "/usuarios/invitar", {"email": correo, "nombre": nombre, "rol": codigo})
+        llamar("POST", "/auth/restablecer", {"token": invitado["enlaceContrasena"], "nuevaContrasena": PASS}, auth=False)
+        miembros[clave] = invitado["usuarioId"]
+    gerencia = {"nombre": "Gerencia", "aprobadores": [login["usuario"]["id"]]}
+    llamar("PUT", "/aprobaciones/reglas", {"tipoDocumento": "Pedido", "activa": True, "niveles": [
+        {"desde": 2500, "nombre": "Administración", "aprobadores": [miembros["administracion"]]}, {"desde": 10000, **gerencia}]})
+    llamar("PUT", "/aprobaciones/reglas", {"tipoDocumento": "Gasto", "activa": True, "niveles": [{"desde": 3000, **gerencia}]})
+    llamar("PUT", "/aprobaciones/reglas", {"tipoDocumento": "Factura", "activa": True, "niveles": [{"desde": 25000}]})
+    dueno = _token
+
+    def entrar(clave):
+        global _token
+        _token = llamar("POST", "/auth/login", {"email": EQUIPO[clave][0], "contrasena": PASS}, auth=False)["token"]
+        _token = llamar("POST", f"/empresas/{emp['id']}/seleccionar")["token"]
+    entrar("compras")
+    campana = llamar("POST", "/compras/pedidos", {"confirmar": True, "proveedorId": proveedores["distribuidora"], "referencia": "Campaña escolar", "lineas": [
+        {"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 800, "precioUnitario": 14}]})
+    llamar("POST", "/compras/pedidos", {"confirmar": True, "proveedorId": proveedores["papeleria"], "lineas": [
+        {"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 900, "precioUnitario": 3.4}]})
+    llamar("POST", "/compras/facturas", {"proveedorTexto": "Talleres Huerta Sur SL", "proveedorNif": "B46204178", "numeroFacturaProveedor": "T-0402", "concepto": "Reparación de la cámara frigorífica",
+        "lineas": [{"descripcion": "Sustitución del compresor", "cantidad": 1, "precioUnitario": 3150, "codigoIva": "IVA21"}]})
+    entrar("administracion")
+    pendiente = next(s for s in llamar("GET", "/aprobaciones/solicitudes?porFirmar=true") if s["documentoId"] == campana["id"])
+    llamar("POST", f"/aprobaciones/solicitudes/{pendiente['id']}/aprobar", {"comentario": "Dentro del presupuesto de la campaña."})
+    _token = dueno
+    paso("3 reglas: pedidos de compra desde 2.500 € (dos firmas desde 10.000 €), facturas de compra desde 3.000 € y facturas de venta desde 25.000 €")
+    paso(f"3 documentos por aprobar; el {campana['numeroCompleto']}, ya con la firma de administración")
+
     print("\n¡Listo! Datos de demo cargados.")
     credenciales()
 
@@ -1478,6 +1518,8 @@ def credenciales():
     print(f"  Entra en:   {BASE}")
     print(f"  Usuario:    {EMAIL}")
     print(f"  Contraseña: {PASS}")
+    for correo, nombre, rol, _ in EQUIPO.values():
+        print(f"  {nombre} ({rol}): {correo}, con la misma contraseña")
     print("─" * 48)
 
 

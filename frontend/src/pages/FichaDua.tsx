@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Adjuntos } from "../components/Adjuntos";
+import { AvisoAprobacion, pestanaAprobacion } from "../components/Aprobacion";
 import { useMaestrosCompra } from "../components/CabeceraCompra";
 import { CamposDua, FacturasImportadas, ImportesDuaLeidos, SituacionDeDua, useFacturasDeDua } from "../components/DatosDua";
 import { DialogoMotivo } from "../components/DialogoMotivo";
@@ -8,6 +9,7 @@ import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { useCuentasDeCompra } from "../components/LineasFacturaCompra";
 import { AsientoDeFactura, PagoFacturaCompra, usePagosDeFactura } from "../components/PagoFacturaCompra";
+import { useAprobaciones } from "../lib/aprobaciones";
 import { api } from "../lib/cliente";
 import { textoCentro } from "../lib/centrosCoste";
 import { cuerpoAdjuntoFactura, TIPOS_ADJUNTO_FACTURA, type AdjuntoFactura, type FacturaCompraAbierta, type FacturaCompraPrevista } from "../lib/facturasCompra";
@@ -59,6 +61,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
   const maestros = useMaestrosCompra(true);
   const { impuestos, general } = useImpuestos(true);
   const plan = useCuentasDeCompra(true);
+  const aprobaciones = useAprobaciones("Gasto", f.id, a);
   const [form, setForm] = useState<FormularioDua>(() => formularioDeDua(f));
   const [anulando, setAnulando] = useState(false);
   const { inicio, empezar, cambiar } = useFacturasDeDua(setForm, general);
@@ -115,7 +118,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
             contenido: (
               <>
                 {f.estado === "Anulado" && <p className="aviso error" role="note"><span>Anulada{f.anuladoEn && ` el ${fechaHora(f.anuladoEn)}`}{f.anuladoPor && ` por ${f.anuladoPor}`}{f.motivoAnulacion && `: ${f.motivoAnulacion}`}.</span></p>}
-                {f.estado === "PendienteAprobacion" && <p className="aviso" role="note"><span>Pendiente de aprobación: no se paga ni se contabiliza hasta que se aprueba. <Enlace a="/aprobaciones">Aprobaciones</Enlace></span></p>}
+                {f.estado === "PendienteAprobacion" && <AvisoAprobacion solicitudes={aprobaciones} onResuelta={() => void onCambio()}>Pendiente de aprobación: no se paga ni se contabiliza hasta que se aprueba.</AvisoAprobacion>}
                 {edita && !fijo ? (
                   <>
                     <DatosDocumento datos={relacionados} />
@@ -143,6 +146,7 @@ function Abierta({ abierta: a, onCerrar, onCambio, onAdjuntos }: { abierta: Fact
                 subir={async (x) => onAdjuntos(await api.post<AdjuntoFactura[]>(`/compras/facturas/${f.id}/adjuntos`, await cuerpoAdjuntoFactura(x)))} quitar={async (x) => onAdjuntos(await api.del<AdjuntoFactura[]>(`/compras/facturas/${f.id}/adjuntos/${x}`))} />
             ),
           },
+          ...pestanaAprobacion(aprobaciones),
           {
             id: "notas", titulo: "Notas",
             contenido: (

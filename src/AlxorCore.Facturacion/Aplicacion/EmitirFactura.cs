@@ -279,6 +279,8 @@ public sealed class EmitirFactura
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de facturas de venta.</summary>
     public const string TipoDocumentoAprobacion = "Factura";
 
+    private static DocumentoPorAprobar PorAprobar(decimal total, Guid? centroCosteId) => new(TipoDocumentoAprobacion, total, centroCosteId is { } c && c != Guid.Empty ? c : null);
+
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
     private readonly TraduccionDocumentos? _traduccion;
 
@@ -493,7 +495,7 @@ public sealed class EmitirFactura
                 DeSuDocumento = p.DeDocumentos.Contains(l.Id),
             }).ToList(), cobro.FormaPagoNombre,
             vista.Vencimientos ?? [], CuentaCobroDto.De(await CuentaCobroAsync(empresaId, p, cobro, ct).ConfigureAwait(false)), p.MencionFiscal, riesgo.EsFallo ? riesgo.Error.Mensaje : null,
-            solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, f.Total, ct).ConfigureAwait(false), avisos)
+            solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, PorAprobar(f.Total, f.CentroCosteId), ct).ConfigureAwait(false), avisos)
         {
             Divisa = f.Divisa,
             Cambio = f.Moneda.PorEuro,
@@ -867,7 +869,7 @@ public sealed class EmitirFactura
                 $"El importe ha cambiado desde la preparación: de {p.Moneda.Formatear(previsto)} a {p.Moneda.Formatear(aPagar)}. Vuelve a prepararla."));
         }
 
-        if (solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, total, ct).ConfigureAwait(false))
+        if (solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, PorAprobar(total, comando.CentroCosteId), ct).ConfigureAwait(false))
         {
             if (origen?.Mostrador is not null)
             {
@@ -892,7 +894,7 @@ public sealed class EmitirFactura
             var solicitud = Dominio.SolicitudFacturaPendiente.Crear(empresaId, comandoJson, cliente.Nombre, total, solicitanteUsuarioId, _reloj.AhoraUtc);
             _solicitudesFactura.Agregar(solicitud);
             await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-            await _aprobaciones.AbrirSolicitudAsync(empresaId, TipoDocumentoAprobacion, solicitud.Id, $"Factura a {cliente.Nombre}", total, solicitanteUsuarioId, ct).ConfigureAwait(false);
+            await _aprobaciones.AbrirSolicitudAsync(empresaId, PorAprobar(total, comando.CentroCosteId), solicitud.Id, cliente.Nombre, solicitanteUsuarioId, ct).ConfigureAwait(false);
             return Resultado.Ok(FacturaDto.Pendiente(solicitud.Id, cliente.Nombre, total, fechaEmision));
         }
 
@@ -1220,52 +1222,50 @@ public sealed class AplicadorResolucionFacturas : AlxorCore.Nucleo.Aplicacion.IA
     private readonly IRepositorioSolicitudFactura _solicitudes;
     private readonly NuevaFactura _emitir;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
-    private readonly IAvisosPeticion _avisos;
 
-    public AplicadorResolucionFacturas(IRepositorioSolicitudFactura solicitudes, NuevaFactura emitir, IUnidadDeTrabajoFacturacion unidad, IAvisosPeticion avisos)
+    public AplicadorResolucionFacturas(IRepositorioSolicitudFactura solicitudes, NuevaFactura emitir, IUnidadDeTrabajoFacturacion unidad)
     {
         _solicitudes = solicitudes;
         _emitir = emitir;
         _unidad = unidad;
-        _avisos = avisos;
     }
 
-    public async Task AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
+    public async Task<Resultado> AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
     {
         if (!string.Equals(tipoDocumento, EmitirFactura.TipoDocumentoAprobacion, StringComparison.OrdinalIgnoreCase) || documentoId == Guid.Empty)
         {
-            return;
+            return Resultado.Ok();
         }
 
         var solicitud = await _solicitudes.ObtenerAsync(documentoId, ct).ConfigureAwait(false);
         if (solicitud is null || solicitud.Estado != Dominio.EstadoSolicitudFactura.Pendiente)
         {
-            return;
+            return Resultado.Ok();
         }
 
         if (!aprobada)
         {
             solicitud.Descartar();
             await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-            return;
+            return Resultado.Ok();
         }
 
         var comando = System.Text.Json.JsonSerializer.Deserialize<EmitirFacturaComando>(solicitud.ComandoJson);
         if (comando is null)
         {
-            return;
+            return Resultado.Ok();
         }
 
         // Emisión real (sin control de aprobación: solicitante vacío).
         var resultado = await _emitir.EmitirAsync(empresaId, comando, Guid.Empty, ct).ConfigureAwait(false);
         if (resultado.EsFallo)
         {
-            // Se deja pendiente; no se pierde la petición. Quien la aprueba ha de saber que no ha salido.
-            _avisos.Avisar($"La factura de {solicitud.ClienteNombre} está aprobada pero no se ha podido emitir: {resultado.Error.Mensaje}");
-            return;
+            // Se deja pendiente: no se pierde la petición, y se puede volver a intentar.
+            return Resultado.Fallo(resultado.Error);
         }
 
         solicitud.MarcarEmitida(resultado.Valor.Id);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
     }
 }

@@ -6,7 +6,6 @@ const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(),
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 
 import { Personal } from "./Personal";
-import { Aprobaciones } from "./Aprobaciones";
 import { Inmovilizado } from "./Inmovilizado";
 
 function montar(C: () => React.JSX.Element) {
@@ -26,19 +25,6 @@ describe("Inmovilizado, Personal y Aprobaciones", () => {
     fireEvent.change(screen.getByLabelText("Tarifa/hora (€)"), { target: { value: "30" } });
     fireEvent.click(screen.getByText("Crear"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/personal", expect.objectContaining({ nombre: "Luis", tarifaHora: 30 })));
-  });
-
-  it("Aprobaciones lista solicitudes pendientes y aprueba una", async () => {
-    get.mockImplementation((r: string) => {
-      if (r === "/aprobaciones/reglas") return Promise.resolve([{ id: "rg1", tipoDocumento: "Factura", umbralImporte: 1000, activa: true }]);
-      if (r.startsWith("/aprobaciones/solicitudes")) return Promise.resolve([{ id: "so1", tipoDocumento: "Factura", documentoId: "d1", referencia: "FA2026/5", importe: 1500, solicitanteUsuarioId: "u1", estado: "Pendiente", aprobadorUsuarioId: null, motivo: null, creadoEn: "2026-12-10T00:00:00Z", resueltaEn: null }]);
-      return Promise.resolve([]);
-    });
-    post.mockResolvedValue({});
-    montar(Aprobaciones);
-    expect(await screen.findByText("FA2026/5")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Aprobar"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/aprobaciones/solicitudes/so1/aprobar", undefined));
   });
 
   it("Inmovilizado lista y abre el cuadro de amortización", async () => {

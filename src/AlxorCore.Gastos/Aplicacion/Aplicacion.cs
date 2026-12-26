@@ -413,6 +413,12 @@ public sealed class RegistrarGasto
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de gastos.</summary>
     public const string TipoDocumentoAprobacion = "Gasto";
 
+    /// <summary>Lo que miran las reglas de aprobación.</summary>
+    internal static DocumentoPorAprobar PorAprobar(Gasto gasto) => new(TipoDocumentoAprobacion, gasto.Total, gasto.CentroCosteId);
+
+    /// <summary>Cómo reconoce la factura quien la ha de aprobar.</summary>
+    internal static string ReferenciaDe(Gasto gasto) => $"{gasto.NumeroCompleto} · {gasto.ProveedorTexto ?? gasto.Concepto}";
+
     public RegistrarGasto(
         PreparacionFacturaCompra preparacion,
         IRepositorioGastos gastos,
@@ -568,12 +574,12 @@ public sealed class RegistrarGasto
         // supera el umbral configurado, el gasto queda PENDIENTE: no se contabiliza ni se paga hasta
         // que un aprobador lo valide, y se abre una solicitud de aprobación.
         if (solicitanteUsuarioId != Guid.Empty
-            && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, g.Total, ct).ConfigureAwait(false))
+            && await _aprobaciones.RequiereAprobacionAsync(empresaId, PorAprobar(g), ct).ConfigureAwait(false))
         {
             g.MarcarPendienteAprobacion(_reloj);
             _gastos.Agregar(g);
             await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-            await _aprobaciones.AbrirSolicitudAsync(empresaId, TipoDocumentoAprobacion, g.Id, g.Concepto, g.Total, solicitanteUsuarioId, ct).ConfigureAwait(false);
+            await _aprobaciones.AbrirSolicitudAsync(empresaId, PorAprobar(g), g.Id, ReferenciaDe(g), solicitanteUsuarioId, ct).ConfigureAwait(false);
             return Resultado.Ok(GastoDto.Desde(g) with { AvisoRiesgo = "Gasto pendiente de aprobación: supera el umbral configurado." });
         }
 
@@ -820,17 +826,17 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
         _condiciones = condiciones;
     }
 
-    public async Task AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
+    public async Task<Resultado> AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
     {
         if (!string.Equals(tipoDocumento, RegistrarGasto.TipoDocumentoAprobacion, StringComparison.OrdinalIgnoreCase) || documentoId == Guid.Empty)
         {
-            return;
+            return Resultado.Ok();
         }
 
         var gasto = await _gastos.ObtenerPorIdAsync(documentoId, ct).ConfigureAwait(false);
         if (gasto is null || gasto.Estado != EstadoGasto.PendienteAprobacion)
         {
-            return;
+            return Resultado.Ok();
         }
 
         if (!aprobada)
@@ -838,13 +844,13 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
             gasto.RechazarAprobacion(_reloj);
             await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
             await AnularGasto.LiberarAsync(_origenes, empresaId, gasto.Id, ct).ConfigureAwait(false);
-            return;
+            return Resultado.Ok();
         }
 
         var r = gasto.Aprobar(_reloj);
         if (r.EsFallo)
         {
-            return;
+            return r;
         }
 
         // Ahora sí es efectivo: se contabiliza (en la misma transacción que el cambio de estado), con el reparto por
@@ -863,6 +869,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
         await AnularGasto.ConfirmarAsync(_origenes, empresaId, gasto.Id, ct).ConfigureAwait(false);
+        return Resultado.Ok();
     }
 }
 

@@ -1,147 +1,163 @@
-import { useCallback, useEffect, useState } from "react";
-import { api } from "../lib/cliente";
-import { useToast } from "../lib/toast";
-import { eur, fecha } from "../lib/format";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { EstadoSolicitud } from "../components/Aprobacion";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { Enlace } from "../components/Enlace";
-import { Modal } from "../components/Modal";
+import { FichaEnPagina } from "../components/Ficha";
+import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
+import { Sustituciones } from "../components/Sustituciones";
+import {
+  ESTADOS_APROBACION, nombreDePaso, pasoPendiente, quienesFirman, rutaDelDocumento, TIPOS_APROBACION, useResolucion,
+  type FiltrosAprobaciones, type SolicitudAprobacion, type VistaAprobaciones,
+} from "../lib/aprobaciones";
+import { api } from "../lib/cliente";
+import { consultaDe } from "../lib/documentosAlmacen";
+import { eur, fecha } from "../lib/format";
+import { redondear } from "../lib/redondeo";
+import { RutaFicha, useConsulta, useFichaDeLista, useIr } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
+import { useToast } from "../lib/toast";
+import { FichaSolicitudAprobacion } from "./FichaSolicitudAprobacion";
 
-interface Regla { id: string; tipoDocumento: string; umbralImporte: number; activa: boolean; }
-interface Solicitud {
-  id: string; tipoDocumento: string; documentoId: string; referencia: string; importe: number;
-  solicitanteUsuarioId: string; estado: string; aprobadorUsuarioId: string | null; motivo: string | null;
-  creadoEn: string; resueltaEn: string | null;
-}
-/** Los documentos cuya emisión se puede sujetar a aprobación, como los llama el servidor. */
-const TIPOS = [{ valor: "Factura", nombre: "Factura de venta" }, { valor: "Gasto", nombre: "Gasto" }, { valor: "Pedido", nombre: "Pedido de compra" }];
-const OTROS_NOMBRES: Record<string, string> = { PedidoCompra: "Pedido de compra", PedidoVenta: "Pedido de venta", Presupuesto: "Presupuesto" };
-const nombreTipo = (tipo: string) => TIPOS.find((t) => t.valor === tipo)?.nombre ?? OTROS_NOMBRES[tipo] ?? tipo;
+const VISTAS: { valor: VistaAprobaciones; nombre: string }[] = [{ valor: "firmar", nombre: "Pendientes de mi firma" }, { valor: "todas", nombre: "Todas" }, { valor: "mias", nombre: "Solicitadas por mí" }];
+const VACIOS: Record<VistaAprobaciones, string> = { firmar: "Sin documentos pendientes de tu firma.", todas: "Sin solicitudes de aprobación.", mias: "Sin solicitudes de aprobación." };
 
-function estadoPill(e: string) {
-  const map: Record<string, string> = { Pendiente: "warn", Aprobada: "ok", Rechazada: "err" };
-  return <span className={`pill ${map[e] ?? ""}`}>{e}</span>;
-}
-
+/** Las solicitudes de aprobación: las que esperan la firma de quien entra, las demás y las suyas. Cada una se abre a página completa (/aprobaciones/{id}). */
 export function Aprobaciones() {
   const toast = useToast();
-  const [reglas, setReglas] = useState<Regla[]>([]);
-  const [solicitudes, setSolicitudes] = useState<Solicitud[] | null>(null);
-  const [filtro, setFiltro] = useState("Pendiente");
+  const ir = useIr();
+  const inicial = useConsulta();
+  const [aprueba, configura] = [sesion.tienePermiso("aprobacion.aprobar"), sesion.tienePermiso("aprobacion.configurar")];
+  const vistas = VISTAS.filter((v) => v.valor === "mias" || (v.valor === "firmar" ? aprueba : aprueba || configura));
+  const [filtros, setFiltros] = useState<FiltrosAprobaciones>(() => ({
+    vista: vistas.find((v) => v.valor === inicial.get("vista"))?.valor ?? vistas[0].valor, estado: inicial.get("estado") ?? "", tipo: inicial.get("tipo") ?? "", texto: inicial.get("texto") ?? "",
+    desde: inicial.get("desde") ?? "", hasta: inicial.get("hasta") ?? "",
+  }));
+  const [lista, setLista] = useState<SolicitudAprobacion[] | null>(null);
   const [error, setError] = useState("");
-  const [config, setConfig] = useState(false);
-  const [reglaForm, setReglaForm] = useState({ tipoDocumento: "Factura", umbralImporte: "", activa: true });
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set());
+  const [aprobando, setAprobando] = useState(false);
+  const [sustituciones, setSustituciones] = useState(false);
+  const { aprobar } = useResolucion();
+  const firmar = filtros.vista === "firmar";
 
-  const cargarReglas = useCallback(() => {
-    api.get<Regla[]>("/aprobaciones/reglas").then(setReglas).catch(() => setReglas([]));
-  }, []);
-  const cargarSolicitudes = useCallback(() => {
-    const q = filtro ? `?estado=${filtro}` : "";
-    api.get<Solicitud[]>(`/aprobaciones/solicitudes${q}`).then(setSolicitudes).catch((e: Error) => setError(e.message));
-  }, [filtro]);
-  useEffect(() => { cargarReglas(); }, [cargarReglas]);
-  useEffect(() => { cargarSolicitudes(); }, [cargarSolicitudes]);
+  const consulta = consultaDe({
+    porFirmar: firmar ? "true" : "", mias: filtros.vista === "mias" ? "true" : "", estado: firmar ? "" : filtros.estado, tipo: filtros.tipo, texto: filtros.texto, desde: filtros.desde, hasta: filtros.hasta,
+  });
+  const cargar = useCallback(() => {
+    let vigente = true;
+    api.get<SolicitudAprobacion[]>(`/aprobaciones/solicitudes${consulta}`).then((l) => { if (vigente) { setLista(Array.isArray(l) ? l : []); setError(""); } }).catch((e: Error) => { if (vigente) setError(e.message); });
+    return () => { vigente = false; };
+  }, [consulta]);
+  // Al escribir se busca cuando se para, no en cada letra.
+  useEffect(() => {
+    let parar: (() => void) | undefined;
+    const espera = setTimeout(() => { parar = cargar(); }, filtros.texto ? 250 : 0);
+    return () => { clearTimeout(espera); parar?.(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cargar]);
 
-  async function guardarRegla() {
-    const r = await api.put<Regla>("/aprobaciones/reglas", { tipoDocumento: reglaForm.tipoDocumento, umbralImporte: Number(reglaForm.umbralImporte) || 0, activa: reglaForm.activa })
-      .catch((e: Error) => { toast(e.message, "err"); return null; });
-    if (!r) return;
-    setConfig(false); setReglaForm({ tipoDocumento: "Factura", umbralImporte: "", activa: true });
-    toast("Regla guardada.", "ok"); cargarReglas();
-  }
-  async function resolver(s: Solicitud, verbo: "aprobar" | "rechazar") {
-    const body = verbo === "rechazar" ? { motivo: null } : undefined;
-    const hecha = await api.post(`/aprobaciones/solicitudes/${s.id}/${verbo}`, body).then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
-    if (hecha) toast(verbo === "aprobar" ? "Solicitud aprobada." : "Solicitud rechazada.", "ok");
-    cargarSolicitudes();
+  const solicitudes = useMemo(() => lista ?? [], [lista]);
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista<{ id: string }>(lista && solicitudes, { cargar: (id) => Promise.resolve({ id }), alFallar: (m) => toast(m, "err") });
+  const poner = (cambio: Partial<FiltrosAprobaciones>) => { setFiltros((f) => ({ ...f, ...cambio })); setElegidas(new Set()); };
+
+  const columnas = useMemo<Columna<SolicitudAprobacion>[]>(() => {
+    const marcar = (claves: string[], marcado: boolean) => setElegidas((antes) => marcarFilas(antes, claves, marcado));
+    return [
+      ...(firmar ? [{
+        clave: "marca", titulo: "", cabecera: (visibles) => <MarcaFilas claves={visibles.map((s) => s.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Seleccionar todas" />,
+        render: (s) => <MarcaFilas claves={[s.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Seleccionar ${s.referencia}`} />,
+      } satisfies Columna<SolicitudAprobacion>] : []),
+      { clave: "fecha", titulo: "Fecha", valor: (s) => s.creadoEn, render: (s) => fecha(s.creadoEn) },
+      { clave: "documento", titulo: "Documento", filtro: "opciones", valor: (s) => s.tipoNombre, render: (s) => s.tipoNombre },
+      {
+        clave: "referencia", titulo: "Referencia", minimo: 220, valor: (s) => s.referencia,
+        render: (s) => { const suya = rutaDelDocumento(s); return suya ? <span onClick={(e) => e.stopPropagation()}><Enlace a={suya}>{s.referencia}</Enlace></span> : <strong>{s.referencia}</strong>; },
+      },
+      { clave: "solicitante", titulo: "Solicitada por", filtro: "opciones", valor: (s) => s.solicitanteNombre ?? "", render: (s) => s.solicitanteNombre },
+      { clave: "centro", titulo: "Centro de coste", soloExportar: true, valor: (s) => s.centroCoste ?? "", render: () => null },
+      {
+        clave: "firma", titulo: "Firma pendiente", minimo: 170, valor: (s) => { const p = pasoPendiente(s); return p ? `${nombreDePaso(p)}: ${quienesFirman(p)}` : ""; },
+        render: (s) => { const p = pasoPendiente(s); return p && <>{nombreDePaso(p)}{s.pasos.length > 1 && ` (${p.nivel} de ${s.pasos.length})`}<span className="dato-menor dos-lineas">{quienesFirman(p)}</span></>; },
+      },
+      { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (s) => (s.incidencia && s.estado === "Aprobada" ? "Con incidencia" : ESTADOS_APROBACION[s.estado]?.nombre ?? s.estado), render: (s) => <EstadoSolicitud solicitud={s} /> },
+      { clave: "importe", titulo: "Importe", numerica: true, valor: (s) => s.importe, suma: (t) => eur(t), render: (s) => <strong>{eur(s.importe)}</strong> },
+    ];
+  }, [firmar, elegidas]);
+  const tabla = useTabla(columnas, solicitudes);
+  const marcadas = solicitudes.filter((s) => elegidas.has(s.id));
+
+  /** De una en una: la que no se puede no impide las demás. */
+  async function aprobarMarcadas() {
+    setAprobando(true);
+    let hechas = 0;
+    for (const s of marcadas) {
+      try {
+        await aprobar(s.id);
+        hechas++;
+      } catch (e) {
+        toast(`${s.referencia}: ${e instanceof Error ? e.message : "no se ha podido aprobar."}`, "err");
+      }
+    }
+    setAprobando(false);
+    if (hechas > 0) toast(hechas === 1 ? "Firma registrada." : `${hechas} firmas registradas.`, "ok");
+    setElegidas(new Set());
+    cargar();
   }
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Aprobaciones</h1>
-        <button className="btn secondary" onClick={() => setConfig(true)}>Configurar regla</button>
-      </div>
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-
-      <h2 style={{ fontSize: 16, margin: "0 0 10px" }}>Reglas por umbral</h2>
-      {reglas.length === 0 ? (
-        <p className="muted">Sin reglas: no se exige aprobación por importe.</p>
+    <>
+      <RutaFicha base="/aprobaciones" {...ruta} />
+      {ficha?.registro ? (
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
+          <FichaSolicitudAprobacion key={ficha.apertura} id={ficha.registro.id} onCerrar={cerrar} onCambio={cargar} />
+        </FichaEnPagina>
       ) : (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden", marginBottom: 24 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead><tr style={{ color: "var(--muted)", textAlign: "left" }}><th style={{ padding: "8px 12px" }}>Tipo de documento</th><th style={{ padding: "8px 12px", textAlign: "right" }}>Umbral</th><th style={{ padding: "8px 12px" }}>Estado</th></tr></thead>
-            <tbody>
-              {reglas.map((r) => (
-                <tr key={r.id} style={{ borderTop: "1px solid var(--line)", cursor: "pointer" }} onClick={() => { setReglaForm({ tipoDocumento: r.tipoDocumento, umbralImporte: String(r.umbralImporte), activa: r.activa }); setConfig(true); }}>
-                  <td style={{ padding: "8px 12px" }}><strong>{nombreTipo(r.tipoDocumento)}</strong></td>
-                  <td style={{ padding: "8px 12px", textAlign: "right" }}>{eur(r.umbralImporte)}</td>
-                  <td style={{ padding: "8px 12px" }}>{r.activa ? <span className="pill ok">Activa</span> : <span className="pill">Inactiva</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 10, gap: 12, flexWrap: "wrap" }}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Solicitudes</h2>
         <div>
-          <label htmlFor="ap_filtro">Estado</label>
-          <select id="ap_filtro" value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-            <option value="Pendiente">Pendientes</option>
-            <option value="Aprobada">Aprobadas</option>
-            <option value="Rechazada">Rechazadas</option>
-            <option value="Anulada">Anuladas</option>
-            <option value="">Todas</option>
-          </select>
-        </div>
-      </div>
-      {solicitudes === null && !error && <p className="muted">Cargando…</p>}
-      {solicitudes && solicitudes.length === 0 && <p className="muted">No hay solicitudes {filtro ? `en estado ${filtro.toLowerCase()}` : ""}.</p>}
-      {solicitudes && solicitudes.length > 0 && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead>
-              <tr style={{ color: "var(--muted)", textAlign: "left" }}>
-                <th style={{ padding: "10px 12px" }}>Documento</th><th style={{ padding: "10px 12px" }}>Referencia</th>
-                <th style={{ padding: "10px 12px", textAlign: "right" }}>Importe</th><th style={{ padding: "10px 12px" }}>Fecha</th>
-                <th style={{ padding: "10px 12px" }}>Estado</th><th style={{ padding: "10px 12px" }} />
-              </tr>
-            </thead>
-            <tbody>
-              {solicitudes.map((s) => (
-                <tr key={s.id} style={{ borderTop: "1px solid var(--line)" }}>
-                  <td style={{ padding: "8px 12px" }}>{nombreTipo(s.tipoDocumento)}</td>
-                  <td style={{ padding: "8px 12px" }}><strong>{s.tipoDocumento === "Pedido" ? <Enlace a={`/pedidos-compra/${s.documentoId}`}>{s.referencia}</Enlace> : s.referencia}</strong></td>
-                  <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>{eur(s.importe)}</td>
-                  <td style={{ padding: "8px 12px" }}>{fecha(s.creadoEn)}</td>
-                  <td style={{ padding: "8px 12px" }}>{estadoPill(s.estado)}</td>
-                  <td style={{ padding: "8px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
-                    {s.estado === "Pendiente" && <>
-                      <button className="btn small" onClick={() => resolver(s, "aprobar")}>Aprobar</button>{" "}
-                      <button className="btn small ghost" onClick={() => resolver(s, "rechazar")}>Rechazar</button>
-                    </>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="cabecera-lista">
+            <h1>Aprobaciones</h1>
+            <div className="acciones-lista">
+              {(aprueba || configura) && <button type="button" className="btn small secondary" onClick={() => setSustituciones(true)}>Sustituciones</button>}
+              {configura && ir && <button type="button" className="btn small secondary" onClick={() => ir("/reglas-aprobacion")}>Reglas de aprobación</button>}
+            </div>
+          </div>
+          <div className="acciones-lista filtros-lista">
+            {vistas.length > 1 && (
+              <div className="segmentado" role="group" aria-label="Solicitudes">
+                {vistas.map((v) => <button key={v.valor} type="button" className={filtros.vista === v.valor ? "activo" : ""} aria-pressed={filtros.vista === v.valor} onClick={() => poner({ vista: v.valor })}>{v.nombre}</button>)}
+              </div>
+            )}
+            <input className="buscador" type="search" aria-label="Buscar solicitudes" placeholder="Buscar" value={filtros.texto} onChange={(e) => poner({ texto: e.target.value })} />
+            <select aria-label="Documento" value={filtros.tipo} onChange={(e) => poner({ tipo: e.target.value })}>
+              <option value="">Todos los documentos</option>
+              {TIPOS_APROBACION.map((t) => <option key={t.valor} value={t.valor}>{t.nombre}</option>)}
+            </select>
+            {!firmar && (
+              <select aria-label="Estado" value={filtros.estado} onChange={(e) => poner({ estado: e.target.value })}>
+                <option value="">Todos los estados</option>
+                {Object.entries(ESTADOS_APROBACION).map(([valor, e]) => <option key={valor} value={valor}>{e.nombre}</option>)}
+              </select>
+            )}
+            <label className="entre-fechas">Desde <input type="date" value={filtros.desde} onChange={(e) => poner({ desde: e.target.value })} /></label>
+            <label className="entre-fechas">Hasta <input type="date" value={filtros.hasta} onChange={(e) => poner({ hasta: e.target.value })} /></label>
+          </div>
+          {marcadas.length > 0 && (
+            <div className="barra-elegidos" role="toolbar" aria-label="Con las solicitudes seleccionadas">
+              <strong>{marcadas.length} {marcadas.length === 1 ? "seleccionada" : "seleccionadas"} · {eur(redondear(marcadas.reduce((t, s) => t + s.importe, 0)))}</strong>
+              <button type="button" className="btn small" disabled={aprobando} onClick={() => void aprobarMarcadas()}>{aprobando ? "Aprobando…" : "Aprobar"}</button>
+              <button type="button" className="btn small ghost" onClick={() => setElegidas(new Set())}>Quitar la selección</button>
+            </div>
+          )}
+          {error && <p className="aviso error" role="alert">{error}</p>}
+          {lista === null && !error && <p className="muted">Cargando…</p>}
+          {lista && (
+            <div className="tarjeta-lista">
+              <DataTable tabla={tabla} nombres={["solicitud", "solicitudes"]} exportarComo="aprobaciones" claveFila={(s) => s.id} onFila={(s) => abrir(s)}
+                vacio={filtros.texto || filtros.tipo || filtros.desde || filtros.hasta || (!firmar && filtros.estado) ? "Sin resultados." : VACIOS[filtros.vista]} />
+            </div>
+          )}
+          {sustituciones && <Sustituciones configura={configura} onCerrar={() => { setSustituciones(false); cargar(); }} />}
         </div>
       )}
-
-      {config && (
-        <Modal titulo="Configurar regla de aprobación" onGuardar={guardarRegla} onCerrar={() => setConfig(false)} textoGuardar="Guardar">
-          <label htmlFor="rg_tipo">Tipo de documento</label>
-          <select id="rg_tipo" value={reglaForm.tipoDocumento} onChange={(e) => setReglaForm({ ...reglaForm, tipoDocumento: e.target.value })}>
-            {TIPOS.map((t) => (<option key={t.valor} value={t.valor}>{t.nombre}</option>))}
-            {!TIPOS.some((t) => t.valor === reglaForm.tipoDocumento) && <option value={reglaForm.tipoDocumento}>{nombreTipo(reglaForm.tipoDocumento)}</option>}
-          </select>
-          <label htmlFor="rg_umbral">Umbral de importe (€)</label>
-          <input id="rg_umbral" type="number" step="0.01" value={reglaForm.umbralImporte} onChange={(e) => setReglaForm({ ...reglaForm, umbralImporte: e.target.value })} />
-          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-            <input type="checkbox" checked={reglaForm.activa} onChange={(e) => setReglaForm({ ...reglaForm, activa: e.target.checked })} /> Regla activa
-          </label>
-        </Modal>
-      )}
-    </div>
+    </>
   );
 }

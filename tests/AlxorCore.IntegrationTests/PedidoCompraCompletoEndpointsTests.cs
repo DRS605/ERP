@@ -368,7 +368,7 @@ public sealed class PedidoCompraCompletoEndpointsTests : IClassFixture<FabricaAp
 
         // Sube por encima del umbral: vuelve a aprobación y no se recibe.
         var subido = await Precio(1500m);
-        Avisos(subido).Should().ContainSingle().Which.Should().Contain("pendiente de aprobación");
+        Avisos(subido).Should().Contain(a => a.Contains("pendiente de aprobación")).And.Contain(a => a.StartsWith("Ningún otro usuario"));
         (await LeerAsync<PedidoDto>(subido)).Estado.Should().Be("PendienteAprobacion");
         await ProblemaAsync(await RecibirAsync(c, pedido, (0, 1m)), HttpStatusCode.Conflict, "pedido.no_confirmado");
 

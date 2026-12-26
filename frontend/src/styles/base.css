@@ -7197,3 +7197,49 @@ button.imagen-galeria:focus-visible {
 .cabecera-asiento {
   margin: 0 0 10px;
 }
+/* Aprobaciones: las firmas del documento y los aprobadores de cada nivel. */
+.aviso.con-acciones {
+  flex-wrap: wrap;
+}
+.acciones-aviso {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.solicitud-aprobacion + .solicitud-aprobacion {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.tabla-niveles th:nth-child(1),
+.tabla-niveles td:nth-child(1) {
+  width: 60px;
+}
+.tabla-niveles th:nth-child(2) {
+  width: 160px;
+}
+.tabla-niveles th:nth-child(3) {
+  width: 220px;
+}
+.aprobadores-nivel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.aprobadores-nivel .pill {
+  margin-left: 0;
+}
+.tabla-ficha td .aprobadores-nivel select {
+  width: auto;
+  max-width: 100%;
+}
+.quitar-pill {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

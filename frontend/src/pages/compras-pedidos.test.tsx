@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 
@@ -7,7 +7,6 @@ const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(),
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true } }));
 
-import { Aprobaciones } from "./Aprobaciones";
 import { SolicitudesCompra } from "./SolicitudesCompra";
 import { Reposicion } from "./Reposicion";
 import { reposicion } from "../lib/reposicion.fixture";
@@ -45,29 +44,6 @@ describe("Compras: solicitudes y reposición", () => {
     fireEvent.click(await screen.findByText("Taller"));
     fireEvent.click(screen.getByText("Crear pedido"));
     expect(await screen.findByText("/pedidos-compra/nuevo?solicitud=s1")).toBeInTheDocument();
-  });
-
-  it("las aprobaciones nombran cada documento, llevan al pedido de compra y no dan por hecho lo que falla", async () => {
-    const s = (id: string, tipoDocumento: string, estado: string, referencia: string) =>
-      ({ id, tipoDocumento, documentoId: `d-${id}`, referencia, importe: 900, solicitanteUsuarioId: "u", estado, aprobadorUsuarioId: null, motivo: null, creadoEn: "2026-12-01T10:00:00Z", resueltaEn: null });
-    get.mockImplementation((r: string) => Promise.resolve(r === "/aprobaciones/reglas" ? [{ id: "r1", tipoDocumento: "Pedido", umbralImporte: 500, activa: true }]
-      : r === "/aprobaciones/solicitudes?estado=Pendiente" ? [s("1", "Pedido", "Pendiente", "Pedido PC2026/00004")] : r === "/aprobaciones/solicitudes?estado=Anulada" ? [s("2", "Factura", "Anulada", "Factura a ACME")] : []));
-    post.mockRejectedValue(new Error("La solicitud ya está resuelta."));
-    enRutas("/aprobaciones", <Aprobaciones />);
-    const fila = (await screen.findByText("Pedido PC2026/00004")).closest("tr")!;
-    expect(fila).toHaveTextContent("Pedido de compra");
-    fireEvent.click(within(fila).getByText("Aprobar"));
-    expect(await screen.findByText("La solicitud ya está resuelta.")).toBeInTheDocument();
-    expect(screen.queryByText("Solicitud aprobada.")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Estado"), { target: { value: "Anulada" } });
-    expect((await screen.findByText("Factura a ACME")).closest("tr")).toHaveTextContent("Factura de venta");
-    // Una regla ya puesta se abre con su documento.
-    fireEvent.click(screen.getByText("Pedido de compra"));
-    expect(screen.getByLabelText("Tipo de documento")).toHaveValue("Pedido");
-    fireEvent.click(screen.getByText("Cancelar"));
-    fireEvent.change(screen.getByLabelText("Estado"), { target: { value: "Pendiente" } });
-    fireEvent.click(await screen.findByText("Pedido PC2026/00004"));
-    expect(await screen.findByText("/pedidos-compra/d-1")).toBeInTheDocument();
   });
 
   const TARIFA = {

@@ -147,10 +147,12 @@ public sealed class DecidirPedido
     // Lo que hace el programa por su cuenta no lo aprueba nadie.
     private async Task<bool> RequiereAsync(PedidoCompra pedido, CancellationToken ct) =>
         (await _usuarios.ActualAsync(ct).ConfigureAwait(false)).Id is not null
-        && await _aprobaciones.RequiereAprobacionAsync(pedido.EmpresaId, TipoDocumentoAprobacion, pedido.TotalEnEuros, ct).ConfigureAwait(false);
+        && await _aprobaciones.RequiereAprobacionAsync(pedido.EmpresaId, PorAprobar(pedido), ct).ConfigureAwait(false);
+
+    private static DocumentoPorAprobar PorAprobar(PedidoCompra pedido) => new(TipoDocumentoAprobacion, pedido.TotalEnEuros, pedido.CentroCosteId);
 
     internal async Task AbrirSolicitudAsync(PedidoCompra pedido, CancellationToken ct) =>
-        await _aprobaciones.AbrirSolicitudAsync(pedido.EmpresaId, TipoDocumentoAprobacion, pedido.Id, $"Pedido {pedido.NumeroCompleto} · {pedido.ProveedorTexto}", pedido.TotalEnEuros,
+        await _aprobaciones.AbrirSolicitudAsync(pedido.EmpresaId, PorAprobar(pedido), pedido.Id, $"{pedido.NumeroCompleto} · {pedido.ProveedorTexto}",
             (await _usuarios.ActualAsync(ct).ConfigureAwait(false)).Id ?? Guid.Empty, ct).ConfigureAwait(false);
 
     public async Task<Resultado<PedidoDto>> CancelarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
@@ -279,25 +281,26 @@ public sealed class AplicadorResolucionPedidos : IAplicadorResolucionAprobacion
         _unidad = unidad;
     }
 
-    public async Task AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
+    public async Task<Resultado> AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
     {
         if (!string.Equals(tipoDocumento, DecidirPedido.TipoDocumentoAprobacion, StringComparison.OrdinalIgnoreCase) || documentoId == Guid.Empty)
         {
-            return;
+            return Resultado.Ok();
         }
 
         await _unidad.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
         var pedido = await _repo.ObtenerPorIdAsync(documentoId, ct).ConfigureAwait(false);
         if (pedido is null || pedido.Estado != EstadoPedido.PendienteAprobacion)
         {
-            return;
+            return Resultado.Ok();
         }
 
-        if ((aprobada ? pedido.Aprobar() : pedido.RechazarAprobacion()).EsFallo)
+        var resultado = aprobada ? pedido.Aprobar() : pedido.RechazarAprobacion();
+        if (resultado.EsCorrecto)
         {
-            return;
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         }
 
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return resultado;
     }
 }

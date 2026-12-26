@@ -473,6 +473,6 @@ public sealed class NuevaFacturaEndpointsTests : IClassFixture<FabricaApiPruebas
         var otro = await AlbaranAsync(c, cliente, [new { ProductoId = naranja, Cantidad = 1000m }]);
         var segunda = await LeerAsync<FacturaDto>(await EmitirAsync(c, cliente, [DeAlbaran(otro, 0, 1000m)]));
         await LeerAsync<object>(await c.PostAsJsonAsync("/albaranes-venta/facturar", new { AlbaranIds = new[] { otro.Id } }));
-        Avisos(await AprobarAsync(jefe, segunda.Id)).Should().ContainSingle().Which.Should().Contain("no se ha podido emitir").And.Contain(otro.NumeroCompleto);
+        Avisos(await AprobarAsync(jefe, segunda.Id)).Should().ContainSingle().Which.Should().Contain("no ha podido seguir adelante").And.Contain(otro.NumeroCompleto);
     }
 }

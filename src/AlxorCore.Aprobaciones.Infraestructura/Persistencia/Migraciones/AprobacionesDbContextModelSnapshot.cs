@@ -37,6 +37,10 @@ namespace AlxorCore.Aprobaciones.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<Guid?>("CentroCosteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("centro_coste_id");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -44,6 +48,13 @@ namespace AlxorCore.Aprobaciones.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
+
+                    b.Property<string>("Niveles")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("niveles")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<string>("TipoDocumento")
                         .IsRequired()
@@ -57,9 +68,11 @@ namespace AlxorCore.Aprobaciones.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "TipoDocumento")
+                    b.HasIndex("EmpresaId", "TipoDocumento", "CentroCosteId")
                         .IsUnique()
-                        .HasDatabaseName("ux_regla_aprobacion_empresa_tipo");
+                        .HasDatabaseName("ux_regla_aprobacion_empresa_tipo_centro");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("EmpresaId", "TipoDocumento", "CentroCosteId"), false);
 
                     b.ToTable("regla_aprobacion", "aprobaciones");
                 });
@@ -73,6 +86,10 @@ namespace AlxorCore.Aprobaciones.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("AprobadorUsuarioId")
                         .HasColumnType("uuid")
                         .HasColumnName("aprobador_usuario_id");
+
+                    b.Property<Guid?>("CentroCosteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("centro_coste_id");
 
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
@@ -96,10 +113,22 @@ namespace AlxorCore.Aprobaciones.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("importe");
 
+                    b.Property<string>("Incidencia")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("incidencia");
+
                     b.Property<string>("Motivo")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("motivo");
+
+                    b.Property<string>("Pasos")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("pasos")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<string>("Referencia")
                         .IsRequired()
@@ -110,6 +139,11 @@ namespace AlxorCore.Aprobaciones.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset?>("ResueltaEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("resuelta_en");
+
+                    b.Property<string>("SolicitanteNombre")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("solicitante_nombre");
 
                     b.Property<Guid>("SolicitanteUsuarioId")
                         .HasColumnType("uuid")
@@ -123,10 +157,51 @@ namespace AlxorCore.Aprobaciones.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EmpresaId", "DocumentoId")
+                        .HasDatabaseName("ix_solicitud_aprobacion_documento");
+
                     b.HasIndex("EmpresaId", "Estado", "CreadoEn")
                         .HasDatabaseName("ix_solicitud_aprobacion_empresa_estado");
 
                     b.ToTable("solicitud_aprobacion", "aprobaciones");
+                });
+
+            modelBuilder.Entity("AlxorCore.Aprobaciones.Dominio.SustitucionAprobador", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<DateOnly>("Desde")
+                        .HasColumnType("date")
+                        .HasColumnName("desde");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly>("Hasta")
+                        .HasColumnType("date")
+                        .HasColumnName("hasta");
+
+                    b.Property<Guid>("SustitutoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sustituto_id");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Hasta")
+                        .HasDatabaseName("ix_sustitucion_aprobador_empresa_hasta");
+
+                    b.ToTable("sustitucion_aprobador", "aprobaciones");
                 });
 #pragma warning restore 612, 618
         }

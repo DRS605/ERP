@@ -72,6 +72,7 @@ public static class RegistroServicios
         servicios.AddScoped<CalculoPendienteFacturar>();
         servicios.AddScoped<ControlRiesgoVenta>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion, AplicadorResolucionFacturas>();
+        servicios.AddScoped<ConsultaFacturaPorAprobar>();
         servicios.AddScoped<NuevaFactura>();
         servicios.AddScoped<EmitirTicket>();
         servicios.AddScoped<IRepositorioTicketsAparcados, RepositorioTicketsAparcados>();

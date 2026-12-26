@@ -4627,7 +4627,7 @@
     }
 
     /* ---------- Aprobaciones y segregación de funciones (SoD) ---------- */
-    const TIPOS_APROB=["Factura","Gasto","Pago","Pedido","Presupuesto"];
+    const TIPOS_APROB=["Factura","Gasto","Pedido"];
     const _estAprob={Pendiente:"warn",Aprobada:"ok",Rechazada:"err"};
     async function vAprobaciones(){
       view('<div class="muted">Cargando…</div>');
@@ -4652,8 +4652,7 @@
       }).join("")
         :`<tr><td colspan="5" class="muted">Sin solicitudes de aprobación.</td></tr>`;
       const panelS=panel(`Solicitudes${pend.length?` · ${pend.length} pendiente(s)`:''}`,
-        `<table><thead><tr><th>Referencia</th><th class="num">Importe</th><th>Estado</th><th>Creada</th><th></th></tr></thead><tbody>${filasS}</tbody></table>`,
-        `<button class="btn small secondary" onclick="modalSolicitudAprobacion()">+ Solicitud</button>`);
+        `<table><thead><tr><th>Referencia</th><th class="num">Importe</th><th>Estado</th><th>Creada</th><th></th></tr></thead><tbody>${filasS}</tbody></table>`);
       view(panelR+panelS);
     }
     function modalReglaAprobacion(r){
@@ -4663,14 +4662,6 @@
          <label style="margin-top:10px">Umbral de importe (€)</label><input id="rg_umbral" type="number" step="0.01" value="${r?r.umbralImporte:1000}"/>
          <label class="chk" style="margin-top:12px;display:flex;gap:8px;align-items:center"><input id="rg_activa" type="checkbox" ${!r||r.activa?"checked":""}/> Regla activa</label>`,
         async()=>{ await api("/aprobaciones/reglas",{method:"PUT",body:JSON.stringify({tipoDocumento:val("rg_tipo"),umbralImporte:Number(val("rg_umbral")||0),activa:document.getElementById("rg_activa").checked})}); toast("Regla guardada.","ok"); vAprobaciones(); });
-    }
-    function modalSolicitudAprobacion(){
-      const opc=TIPOS_APROB.map(t=>`<option value="${t}">${t}</option>`).join("");
-      abrir("Nueva solicitud de aprobación",
-        `<label>Tipo de documento</label><select id="so_tipo">${opc}</select>
-         <label style="margin-top:10px">Referencia</label><input id="so_ref"/>
-         <label style="margin-top:10px">Importe (€)</label><input id="so_imp" type="number" step="0.01"/>`,
-        async()=>{ await api("/aprobaciones/solicitudes",{method:"POST",body:JSON.stringify({tipoDocumento:val("so_tipo"),documentoId:crypto.randomUUID(),referencia:val("so_ref"),importe:Number(val("so_imp")||0)})}); toast("Solicitud abierta.","ok"); vAprobaciones(); });
     }
     async function aprobarSolicitud(id){
       try{ await api(`/aprobaciones/solicitudes/${id}/aprobar`,{method:"POST"}); toast("Solicitud aprobada.","ok"); vAprobaciones(); }

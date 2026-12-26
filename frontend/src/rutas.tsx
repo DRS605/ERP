@@ -69,6 +69,7 @@ import { Proyectos } from "./pages/Proyectos";
 import { Produccion } from "./pages/Produccion";
 import { Personal } from "./pages/Personal";
 import { Aprobaciones } from "./pages/Aprobaciones";
+import { ReglasAprobacion } from "./pages/ReglasAprobacion";
 import { Inmovilizado } from "./pages/Inmovilizado";
 import { Analisis } from "./pages/Analisis";
 import { AnalisisVentas } from "./pages/AnalisisVentas";
@@ -200,7 +201,8 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/proyectos", element: <Proyectos /> },
   { path: "/produccion", element: <Produccion /> },
   { path: "/personal", element: <Personal /> },
-  { path: "/aprobaciones", element: <Aprobaciones /> },
+  { path: "/aprobaciones/:id?", element: <Aprobaciones /> },
+  { path: "/reglas-aprobacion/:id?", element: <ReglasAprobacion /> },
   { path: "/inmovilizado", element: <Inmovilizado /> },
   { path: "/analisis", element: <Analisis /> },
   { path: "/objetivos-venta", element: <ObjetivosVenta /> },
