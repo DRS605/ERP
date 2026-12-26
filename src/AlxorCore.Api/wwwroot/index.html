@@ -4200,7 +4200,9 @@
     async function abrirDocRecibida(id){ try{
         const r=await fetch(`/recepcion/facturas/${id}/documento`,{headers:{Authorization:"Bearer "+token}});
         if(!r.ok) throw new Error("No se pudo abrir el documento");
-        const u=URL.createObjectURL(await r.blob()); window.open(u,"_blank");
+        // Viene de fuera: un XML se abre como texto, para que no pueda ejecutar nada.
+        const b=await r.blob(); const tipo=b.type==="application/pdf"||/^image\/(png|jpeg|webp)$/.test(b.type)?b.type:"text/plain;charset=utf-8";
+        const u=URL.createObjectURL(new Blob([b],{type:tipo})); window.open(u,"_blank");
         setTimeout(()=>URL.revokeObjectURL(u),60000);
       }catch(e){ toast(e.message,"err"); } }
     async function modalValidarRecibida(id){

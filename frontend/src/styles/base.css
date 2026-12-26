@@ -366,6 +366,7 @@ textarea {
   flex: 1;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
 .pestana-trabajo {
@@ -825,6 +826,7 @@ html.embebida body {
   padding: 0 24px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .pestana {
   appearance: none;
@@ -2558,6 +2560,7 @@ button.enlace {
   .pestanas.pestanas-columna {
     flex-direction: row;
     overflow-x: auto;
+    overflow-y: hidden;
     padding: 0 8px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
@@ -3933,6 +3936,7 @@ td .contacto-lote {
   margin-bottom: 16px;
   max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .anadir-lineas {
   margin-bottom: 14px;
@@ -5014,6 +5018,7 @@ input.mostrador-buscar {
   display: flex;
   gap: 6px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
   flex: none;
   padding-bottom: 2px;
@@ -7342,5 +7347,125 @@ button.imagen-galeria:focus-visible {
   }
   .email-proveedor {
     width: 100%;
+  }
+}
+
+/* Ficha con un documento al lado (una factura recibida mientras se registra): las pestañas arriba y el documento siempre a la vista. */
+.ficha-pagina-cuerpo.con-lateral {
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 44%);
+}
+.ficha-pagina-cuerpo.con-lateral > div {
+  min-width: 0;
+}
+.ficha-pagina-lateral {
+  position: sticky;
+  top: 52px;
+  align-self: start;
+  height: calc(100dvh - 147px);
+  padding: 12px;
+  background: var(--band);
+  border-left: 1px solid var(--line);
+}
+.proveedor-sin-ficha {
+  margin-top: 14px;
+}
+.documento-recibido {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+}
+.documento-recibido-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.documento-recibido-cabecera .una-linea {
+  max-width: none;
+}
+.documento-recibido-cabecera .segmentado {
+  min-width: 0;
+}
+.documento-recibido-cabecera .segmentado button {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.documento-recibido iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 60dvh;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.documento-recibido img {
+  max-width: 100%;
+}
+.documento-recibido > a {
+  overflow: auto;
+}
+.factura-electronica {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+/* Con el documento al lado, cada línea en dos filas: el artículo a todo lo ancho y debajo sus importes. */
+@media (min-width: 1101px) {
+  .con-lateral .tabla-lineas thead {
+    display: none;
+  }
+  .con-lateral .tabla-lineas,
+  .con-lateral .tabla-lineas > tbody {
+    display: block;
+  }
+  .con-lateral .tabla-lineas > tbody {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .con-lateral .tabla-lineas > tbody > tr:not(.notas-linea) {
+    display: grid;
+    grid-template-columns: minmax(166px, 1.6fr) minmax(84px, 1fr) minmax(56px, 0.6fr) minmax(88px, 0.9fr) minmax(76px, 0.9fr) auto;
+    gap: 6px 8px;
+    align-items: end;
+  }
+  .con-lateral .tabla-lineas > tbody > tr > td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .con-lateral .tabla-lineas > tbody > tr > td:not(:first-child) > input,
+  .con-lateral .tabla-lineas > tbody > tr > td:not(:first-child) > select {
+    width: 100%;
+    min-width: 0;
+  }
+  .con-lateral .tabla-lineas .cantidad-unidad {
+    display: flex;
+    justify-content: flex-start;
+  }
+  .con-lateral .tabla-lineas .cantidad-unidad select {
+    flex: 1;
+    max-width: none;
+  }
+  .con-lateral .tabla-lineas > tbody > tr > td[data-titulo="Base"] {
+    padding-bottom: 6px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .con-lateral .tabla-lineas > tbody > tr:not(.notas-linea) > td:first-child {
+    grid-column: 1 / -1;
+  }
+  .con-lateral .tabla-lineas > tbody > tr > td[data-titulo]:not(:first-child)::before {
+    content: attr(data-titulo);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11.5px;
+    color: var(--muted);
   }
 }

@@ -28,7 +28,7 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
 
     private static async Task<PendienteResp> RecibirYValidarCompraAsync(HttpClient cliente)
     {
-        var pdf = Convert.ToBase64String(new byte[] { 0x25, 0x50, 0x44, 0x46 });
+        var pdf = Convert.ToBase64String(new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34 });
         var recibida = (await (await cliente.PostAsJsonAsync("/recepcion/facturas", new { NombreArchivo = "f.pdf", ContenidoBase64 = pdf, TipoContenido = "application/pdf" })).Content.ReadFromJsonAsync<FacturaRecibidaResp>())!;
         await cliente.PostAsJsonAsync($"/recepcion/facturas/{recibida.Id}/validar", new { BaseImponible = 300m, FechaFactura = "2026-08-01", ProveedorTexto = "Suministros Ebro SL", NumeroFactura = "P-1", CodigoIva = "IVA21", PorcentajeIrpf = 0m });
         var contab = await cliente.PostAsync($"/recepcion/facturas/{recibida.Id}/contabilizar", null);
@@ -158,7 +158,7 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
         var config = await (await cliente.PutAsJsonAsync("/contabilidad/contabilizacion-automatica", new { Automatica = true })).Content.ReadFromJsonAsync<ConfigResp>();
         config!.ContabilizacionAutomatica.Should().BeTrue();
 
-        var pdf = Convert.ToBase64String(new byte[] { 0x25, 0x50, 0x44, 0x46 });
+        var pdf = Convert.ToBase64String(new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34 });
         var recibida = (await (await cliente.PostAsJsonAsync("/recepcion/facturas", new { NombreArchivo = "f.pdf", ContenidoBase64 = pdf, TipoContenido = "application/pdf" })).Content.ReadFromJsonAsync<FacturaRecibidaResp>())!;
         await cliente.PostAsJsonAsync($"/recepcion/facturas/{recibida.Id}/validar", new { BaseImponible = 300m, FechaFactura = "2026-08-01", ProveedorTexto = "Suministros Ebro SL", NumeroFactura = "P-1", CodigoIva = "IVA21", PorcentajeIrpf = 0m });
         await cliente.PostAsync($"/recepcion/facturas/{recibida.Id}/contabilizar", null);
@@ -249,7 +249,7 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         // Modo por defecto = Simple; recibir + validar + contabilizar una compra.
-        var pdf = Convert.ToBase64String(new byte[] { 0x25, 0x50, 0x44, 0x46 });
+        var pdf = Convert.ToBase64String(new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34 });
         var recibida = (await (await cliente.PostAsJsonAsync("/recepcion/facturas", new { NombreArchivo = "f.pdf", ContenidoBase64 = pdf, TipoContenido = "application/pdf" })).Content.ReadFromJsonAsync<FacturaRecibidaResp>())!;
         await cliente.PostAsJsonAsync($"/recepcion/facturas/{recibida.Id}/validar", new { BaseImponible = 100m, FechaFactura = "2026-08-01", ProveedorTexto = "Prov", NumeroFactura = "P-9", CodigoIva = "IVA21", PorcentajeIrpf = 0m });
         await cliente.PostAsync($"/recepcion/facturas/{recibida.Id}/contabilizar", null);

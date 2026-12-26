@@ -27,7 +27,7 @@ $Equipo = @(
     @{ Correo = "almacen@coreevolution.es"; Nombre = "Laura Gil"; Rol = "Almacen"; Permisos = @("compra.solicitar", "producto.leer", "inventario.gestionar") },
     @{ Correo = "compras@coreevolution.es"; Nombre = "Marta Ruiz"; Rol = "Compras"; Permisos = @("compra.gestionar", "gasto.gestionar", "producto.leer", "inventario.gestionar", "contabilidad.leer") },
     @{ Correo = "administracion@coreevolution.es"; Nombre = "Luis Prieto"; Rol = "Administracion"; Permisos = @("aprobacion.aprobar", "compra.leer", "gasto.gestionar", "factura.leer", "cliente.leer", "producto.leer",
-        "contabilidad.gestionar", "cobro.registrar", "pago.registrar", "informe.leer") }
+        "contabilidad.gestionar", "cobro.registrar", "pago.registrar", "informe.leer", "recepcion.leer", "recepcion.gestionar", "recepcion.contabilizar") }
 )
 
 function Call {
@@ -1425,6 +1425,56 @@ $null = Call POST "/tickets/aparcados" @{ nombre = "La del carrito azul"; total 
 Paso "2 cajas: la de la tienda, con un cierre al que le faltan 2 EUR y abierta otra vez, y la de la feria, que se cierra a ciegas"
 Paso "5 ventas de mostrador: en efectivo, con tarjeta y efectivo, el $($fiado.numeroCompleto) que el bar deja a deber y la factura $($enFactura.numeroCompleto); y un ticket a medias"
 Paso "El ticket $($compra.numeroCompleto) se cambia por la factura $($aNombre.numeroCompleto) y se devuelve una botella: $($vuelta.abonos[0].numero) y $($vuelta.facturas[0].numero)"
+
+# Buzon de facturas: una electronica de la distribuidora, que cita su albaran y no descuenta lo devuelto ni respeta el precio de los libros; la de la luz, en PDF; la de un proveedor
+# que todavia no tiene ficha; y una que no era para la empresa, rechazada.
+Write-Host "Buzon de facturas"
+function Recibir([string]$nombreArchivo, [byte[]]$contenido) { Call POST "/recepcion/facturas" @{ nombreArchivo = $nombreArchivo; contenidoBase64 = [Convert]::ToBase64String($contenido) } }
+# Un PDF de una pagina con textos sueltos: x, y (desde arriba), cuerpo y texto.
+function Pdf-De($textos) {
+    $pintura = (@($textos | ForEach-Object { "BT /F1 $($_[2]) Tf $($_[0]) $(842 - $_[1]) Td ($($_[3].Replace('(', '\(').Replace(')', '\)'))) Tj ET" }) -join "`n")
+    $objetos = @("<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+        "<</Length $($pintura.Length)>>stream`n$pintura`nendstream", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>")
+    $pdf = "%PDF-1.4`n"; $tabla = ""; $n = 0
+    foreach ($objeto in $objetos) { $n++; $tabla += "{0:D10} 00000 n `n" -f $pdf.Length; $pdf += "$n 0 obj`n$objeto`nendobj`n" }
+    $pdf += "xref`n0 6`n0000000000 65535 f `n${tabla}trailer`n<</Size 6/Root 1 0 R>>`nstartxref`n$($pdf.Length)`n%%EOF`n"
+    , [Text.Encoding]::ASCII.GetBytes($pdf)
+}
+function En-Factura([int]$dias) { (Get-Date).AddDays($dias).ToString("dd/MM/yyyy", [Globalization.CultureInfo]::InvariantCulture) }
+$lineasUbl = foreach ($l in @(@("Zumo de naranja 1 l", "", "60", "1.35", "81.00", "10"), @("Libro tecnico", "<StandardItemIdentification><ID>9788412345674</ID></StandardItemIdentification>", "9", "24.80", "223.20", "4"), @("Portes", "", "1", "12.50", "12.50", "21"))) {
+    "<InvoiceLine><InvoicedQuantity>$($l[2])</InvoicedQuantity><LineExtensionAmount>$($l[4])</LineExtensionAmount><Item><Name>$($l[0])</Name>$($l[1])<ClassifiedTaxCategory><Percent>$($l[5])</Percent></ClassifiedTaxCategory></Item><Price><PriceAmount>$($l[3])</PriceAmount></Price></InvoiceLine>"
+}
+$impuestosUbl = foreach ($t in @(@("81.00", "8.10", "10"), @("223.20", "8.93", "4"), @("12.50", "2.63", "21"))) {
+    "<TaxSubtotal><TaxableAmount>$($t[0])</TaxableAmount><TaxAmount>$($t[1])</TaxAmount><TaxCategory><Percent>$($t[2])</Percent></TaxCategory></TaxSubtotal>"
+}
+$ubl = "<Invoice><ID>FA-26/3311</ID><IssueDate>$(Hace 0)</IssueDate><DueDate>$(Hace -30)</DueDate><DocumentCurrencyCode>EUR</DocumentCurrencyCode><DespatchDocumentReference><ID>ALB-21644</ID></DespatchDocumentReference>" +
+    "<AccountingSupplierParty><Party><PostalAddress><StreetName>Cami de l'Alter 8</StreetName><CityName>Catarroja</CityName><PostalZone>46470</PostalZone><CountrySubentity>Valencia</CountrySubentity>" +
+    "<Country><IdentificationCode>ES</IdentificationCode></Country></PostalAddress><PartyTaxScheme><CompanyID>ESB46444444</CompanyID></PartyTaxScheme>" +
+    "<PartyLegalEntity><RegistrationName>Distribuciones Graficas Albufera SL</RegistrationName></PartyLegalEntity></Party></AccountingSupplierParty>" +
+    "<AccountingCustomerParty><Party><PartyTaxScheme><CompanyID>ESB44531218</CompanyID></PartyTaxScheme></Party></AccountingCustomerParty><TaxTotal>$(-join $impuestosUbl)</TaxTotal>" +
+    "<LegalMonetaryTotal><TaxExclusiveAmount>316.70</TaxExclusiveAmount><TaxInclusiveAmount>336.36</TaxInclusiveAmount><PayableAmount>336.36</PayableAmount></LegalMonetaryTotal>$(-join $lineasUbl)</Invoice>"
+$null = Recibir "FA-26-3311.xml" ([Text.Encoding]::ASCII.GetBytes($ubl))
+$null = Recibir "Factura luz 0911827.pdf" (Pdf-De @(
+    @(50, 60, 16, "Electrica del Turia SA"), @(50, 78, 9, "Avenida de Aragon 30, 46021 Valencia"), @(50, 90, 9, "NIF A46111118"),
+    @(340, 60, 11, "FACTURA DE ELECTRICIDAD"), @(340, 78, 9, "Factura numero: 26-0911827"), @(340, 90, 9, "Fecha de factura: $(En-Factura -3)"), @(340, 102, 9, "Fecha de vencimiento: $(En-Factura 12)"),
+    @(340, 134, 9, "Estudio Demo Core Evolution SL"), @(340, 146, 9, "NIF B44531218"), @(50, 200, 9, "Concepto"), @(480, 200, 9, "Importe"),
+    @(50, 218, 9, "Potencia contratada, 30 dias"), @(480, 218, 9, "48,60 EUR"), @(50, 232, 9, "Energia consumida, 1.214 kWh"), @(480, 232, 9, "182,10 EUR"), @(50, 246, 9, "Alquiler del contador"), @(480, 246, 9, "1,30 EUR"),
+    @(320, 290, 9, "Base imponible"), @(480, 290, 9, "232,00 EUR"), @(320, 304, 9, "IVA 21 %"), @(480, 304, 9, "48,72 EUR"), @(320, 322, 11, "Total factura"), @(480, 322, 11, "280,72 EUR"),
+    @(50, 380, 9, "Forma de pago: domiciliacion bancaria")))
+$null = Recibir "Factura 418 carretillas.pdf" (Pdf-De @(
+    @(50, 60, 16, "Carretillas y Elevadores Levante SL"), @(50, 78, 9, "Poligono Fuente del Jarro, calle 7, nave 12"), @(50, 90, 9, "46988 Paterna (Valencia)"), @(50, 102, 9, "CIF: B46551040"),
+    @(50, 114, 9, "Tel. 961 340 228 - taller@elevadoreslevante.example"), @(380, 60, 14, "FACTURA"), @(380, 80, 9, "Numero: 2026/418"), @(380, 92, 9, "Fecha: $(En-Factura -1)"),
+    @(50, 160, 9, "Cliente: Estudio Demo Core Evolution SL"), @(50, 172, 9, "CIF: B44531218"), @(50, 215, 9, "Descripcion"), @(330, 215, 9, "Cantidad"), @(400, 215, 9, "Precio"), @(480, 215, 9, "Importe"),
+    @(50, 232, 9, "Revision anual de la carretilla elevadora"), @(340, 232, 9, "1"), @(400, 232, 9, "145,00"), @(480, 232, 9, "145,00"),
+    @(50, 246, 9, "Bateria de traccion 24 V"), @(340, 246, 9, "2"), @(400, 246, 9, "310,50"), @(480, 246, 9, "621,00"),
+    @(50, 300, 9, "Base imponible"), @(180, 300, 9, "766,00"), @(50, 314, 9, "IVA 21 %"), @(180, 314, 9, "160,86"), @(50, 332, 11, "TOTAL"), @(180, 332, 11, "926,86 EUR"),
+    @(50, 380, 9, "Transferencia a la cuenta ES91 2100 0418 4502 0005 1332")))
+$ajena = Recibir "Factura 9120.pdf" (Pdf-De @(
+    @(50, 60, 16, "Papeleria Turia SL"), @(50, 78, 9, "NIF A11111119"), @(380, 60, 14, "FACTURA"), @(380, 80, 9, "Numero: 9120-26"), @(380, 92, 9, "Fecha: $(En-Factura -5)"),
+    @(50, 140, 9, "Cliente: Hotel Mirador del Cabo SA"), @(50, 152, 9, "NIF A28123453"), @(50, 200, 9, "Rollos de papel termico"), @(480, 200, 9, "36,00"),
+    @(50, 250, 9, "Base imponible"), @(180, 250, 9, "36,00"), @(50, 264, 9, "IVA 21 %"), @(180, 264, 9, "7,56"), @(50, 282, 11, "TOTAL"), @(180, 282, 11, "43,56 EUR")))
+$null = Call POST "/recepcion/facturas/$($ajena.id)/rechazar" @{ motivo = "Factura de otro cliente" }
+Paso "3 facturas por registrar (una electronica con su albaran, una en PDF y la de un proveedor sin ficha) y una rechazada"
 
 # Aprobaciones: al final, para que las reglas no detengan lo anterior. La compradora hace los documentos, el responsable de
 # administracion da la primera firma y la de gerencia queda esperando a la cuenta de la demo.

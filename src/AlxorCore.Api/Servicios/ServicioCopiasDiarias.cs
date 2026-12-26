@@ -12,16 +12,14 @@ namespace AlxorCore.Api.Servicios;
 public sealed class ServicioCopiasDiarias : BackgroundService
 {
     private readonly ServicioCopias _copias;
-    private readonly ILogger<ServicioCopiasDiarias> _log;
     private readonly OpcionesCopias _opciones;
     private readonly CerrojoTareas _cerrojo;
     private readonly IReloj _reloj;
 
-    public ServicioCopiasDiarias(ServicioCopias copias, ILogger<ServicioCopiasDiarias> log, IOptions<OpcionesCopias> opciones, CerrojoTareas cerrojo, RelojSistema reloj)
+    public ServicioCopiasDiarias(ServicioCopias copias, IOptions<OpcionesCopias> opciones, CerrojoTareas cerrojo, RelojSistema reloj)
     {
         _reloj = reloj;
         _copias = copias;
-        _log = log;
         _opciones = opciones.Value;
         _cerrojo = cerrojo;
     }
@@ -39,15 +37,8 @@ public sealed class ServicioCopiasDiarias : BackgroundService
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(EsperaHasta(hora, _reloj), stoppingToken).ConfigureAwait(false);
-                try
-                {
-                    // Un solo ejecutor entre instancias (escalado horizontal): una única copia diaria.
-                    await _cerrojo.EjecutarSiLiderAsync(ClavesCerrojo.CopiasDiarias, _copias.CrearAsync, stoppingToken).ConfigureAwait(false);
-                }
-                catch (InvalidOperationException ex)
-                {
-                    _log.LogWarning(ex, "No se pudo hacer la copia de seguridad automática.");
-                }
+                // Un solo ejecutor entre instancias (escalado horizontal): una única copia diaria.
+                await _cerrojo.IntentarAsync(ClavesCerrojo.CopiasDiarias, "Copia de seguridad", _copias.CrearAsync, stoppingToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

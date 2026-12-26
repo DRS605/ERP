@@ -1,5 +1,7 @@
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Persistencia;
 using AlxorCore.Recepcion.Aplicacion;
+using AlxorCore.Recepcion.Aplicacion.Lectura;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,19 +36,16 @@ public static class RegistroServicios
         // Puerto de contabilización: hoy, modo "un libro" (crea un gasto con IVA soportado).
         servicios.AddScoped<IContabilizador, ContabilizadorGastos>();
 
-        // Almacén de secretos + buzón de correo (adaptador real si está configurado; si no, inactivo).
+        servicios.AddScoped<IRepositorioBuzones, RepositorioBuzones>();
+        servicios.AddScoped<ILectorCorreo, LectorCorreoImap>();
+        servicios.AddScoped<IAvisosDelBuzon, AvisosDelBuzon>();
+        servicios.AddSingleton<ILectorPdf, LectorPdf>();
+        servicios.AddScoped<IOrigenGasto, OrigenGastoRecepcion>();
+        servicios.AddScoped<IPendientesDePeriodo, PendientesDeRecepcion>();
+
+        // El buzón que se configuraba en el servidor se pasa a su empresa al arrancar.
         servicios.AddSingleton<IAlmacenSecretos, AlmacenSecretosConfiguracion>();
         servicios.AddOptions<OpcionesBuzon>().Bind(configuracion.GetSection(OpcionesBuzon.Seccion));
-        var opcionesBuzon = new OpcionesBuzon();
-        configuracion.GetSection(OpcionesBuzon.Seccion).Bind(opcionesBuzon);
-        if (opcionesBuzon.Configurado)
-        {
-            servicios.AddScoped<IBuzonFacturas, BuzonImapMailKit>();
-        }
-        else
-        {
-            servicios.AddScoped<IBuzonFacturas, BuzonInactivo>();
-        }
 
         // Casos de uso.
         servicios.AddScoped<RecibirFactura>();
@@ -55,7 +54,9 @@ public static class RegistroServicios
         servicios.AddScoped<RechazarFactura>();
         servicios.AddScoped<ListarFacturasRecibidas>();
         servicios.AddScoped<ObtenerFacturaRecibida>();
-        servicios.AddScoped<ProcesarBuzon>();
+        servicios.AddScoped<EntradaDeFacturas>();
+        servicios.AddScoped<RevisarBuzon>();
+        servicios.AddScoped<ConfiguracionBuzon>();
 
         return servicios;
     }

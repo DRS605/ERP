@@ -62,4 +62,26 @@ public sealed class CerrojoTareasTests : IClassFixture<FabricaApiPruebas>
         // La acción solo se ejecutó una vez (la del líder); la de la instancia bloqueada no corrió.
         vecesEjecutada.Should().Be(1);
     }
+
+    [Fact]
+    public async Task Un_fallo_no_detiene_la_tarea_ni_el_programa()
+    {
+        var cerrojo = _fabrica.Services.GetRequiredService<CerrojoTareas>();
+        using var parar = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var veces = 0;
+
+        await cerrojo.RepetirAsync(ClavePrueba, "Prueba", TimeSpan.Zero, TimeSpan.FromMilliseconds(20), async _ =>
+        {
+            veces++;
+            await Task.Yield();
+            switch (veces)
+            {
+                case 1: throw new InvalidOperationException("La base de datos no responde.");
+                case 2: throw new TaskCanceledException("Sin respuesta del servidor.");
+                default: await parar.CancelAsync(); break;
+            }
+        }, parar.Token);
+
+        veces.Should().Be(3, "tras cada fallo se vuelve a intentar, y al parar el programa termina sin excepción");
+    }
 }

@@ -13,6 +13,7 @@ Uso:
 Solo usa la biblioteca estándar (urllib): no requiere instalar nada.
 Pensado para una base de datos de desarrollo/demo, no para producción.
 """
+import base64
 import json
 import sys
 import urllib.request
@@ -31,7 +32,7 @@ EQUIPO = {
     "almacen": ("almacen@coreevolution.es", "Laura Gil", "Almacén", ["compra.solicitar", "producto.leer", "inventario.gestionar"]),
     "compras": ("compras@coreevolution.es", "Marta Ruiz", "Compras", ["compra.gestionar", "gasto.gestionar", "producto.leer", "inventario.gestionar", "contabilidad.leer"]),
     "administracion": ("administracion@coreevolution.es", "Luis Prieto", "Administración", ["aprobacion.aprobar", "compra.leer", "gasto.gestionar", "factura.leer", "cliente.leer", "producto.leer",
-                       "contabilidad.gestionar", "cobro.registrar", "pago.registrar", "informe.leer"]),
+                       "contabilidad.gestionar", "cobro.registrar", "pago.registrar", "informe.leer", "recepcion.leer", "recepcion.gestionar", "recepcion.contabilizar"]),
 }
 
 # El día es el de España, como en el servidor: pasada la medianoche no es el mismo que el de una máquina en UTC.
@@ -60,6 +61,26 @@ def llamar(metodo, ruta, cuerpo=None, auth=True):
 
 def paso(msg):
     print("  " + msg)
+
+
+def en_base64(contenido):
+    return base64.b64encode(contenido).decode()
+
+
+def pdf_de(textos):
+    """Un PDF de una página con textos sueltos: (x, y, cuerpo, texto), con la y desde arriba."""
+    escapar = lambda t: t.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    pintura = "\n".join(f"BT /F1 {cuerpo} Tf {x} {842 - y} Td ({escapar(texto)}) Tj ET" for x, y, cuerpo, texto in textos).encode("cp1252")
+    objetos = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+               b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+               b"<</Length " + str(len(pintura)).encode() + b">>stream\n" + pintura + b"\nendstream",
+               b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>"]
+    pdf, donde = b"%PDF-1.4\n", []
+    for n, objeto in enumerate(objetos, 1):
+        donde.append(len(pdf))
+        pdf += str(n).encode() + b" 0 obj\n" + objeto + b"\nendobj\n"
+    tabla = b"".join(b"%010d 00000 n \n" % d for d in donde)
+    return pdf + b"xref\n0 6\n0000000000 65535 f \n" + tabla + b"trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n" + str(len(pdf)).encode() + b"\n%%EOF\n"
 
 
 def main():
@@ -1475,6 +1496,52 @@ def main():
     paso(f"5 ventas de mostrador: en efectivo, con tarjeta y efectivo, el {fiado['numeroCompleto']} que el bar deja a deber y la factura {en_factura['numeroCompleto']}; y un ticket a medias")
     paso(f"El ticket {compra['numeroCompleto']} se cambia por la factura {a_nombre['numeroCompleto']} y se devuelve una botella: {vuelta['abonos'][0]['numero']} y {vuelta['facturas'][0]['numero']}")
     paso("2 cajas: la de la tienda, con un cierre al que le faltan 2 € y abierta otra vez, y la de la feria, que se cierra a ciegas")
+
+    # Buzón de facturas: una electrónica de la distribuidora, que cita su albarán y no descuenta lo devuelto ni respeta el precio de los libros; la de la luz, en PDF; la de un proveedor
+    # que todavía no tiene ficha; y una que no era para la empresa, rechazada.
+    def recibir(nombre, contenido):
+        return llamar("POST", "/recepcion/facturas", {"nombreArchivo": nombre, "contenidoBase64": en_base64(contenido)})
+    del_albaran = [("Zumo de naranja 1 l", None, 60, 1.35, 10), ("Libro técnico", "9788412345674", 9, 24.8, 4), ("Portes", None, 1, 12.5, 21)]
+    impuestos = [(tipo, base, round(base * tipo / 100 + 1e-9, 2)) for _, _, n, precio, tipo in del_albaran for base in [round(n * precio, 2)]]
+    base, cuota = round(sum(b for _, b, _ in impuestos), 2), round(sum(c for _, _, c in impuestos), 2)
+    recibir("FA-26-3311.xml", (
+        f"<Invoice><ID>FA-26/3311</ID><IssueDate>{HOY.isoformat()}</IssueDate><DueDate>{(HOY + timedelta(days=30)).isoformat()}</DueDate><DocumentCurrencyCode>EUR</DocumentCurrencyCode>"
+        "<DespatchDocumentReference><ID>ALB-21644</ID></DespatchDocumentReference>"
+        "<AccountingSupplierParty><Party><PostalAddress><StreetName>Camí de l'Alter 8</StreetName><CityName>Catarroja</CityName><PostalZone>46470</PostalZone><CountrySubentity>Valencia</CountrySubentity>"
+        "<Country><IdentificationCode>ES</IdentificationCode></Country></PostalAddress><PartyTaxScheme><CompanyID>ESB46444444</CompanyID></PartyTaxScheme>"
+        "<PartyLegalEntity><RegistrationName>Distribuciones Gráficas Albufera SL</RegistrationName></PartyLegalEntity></Party></AccountingSupplierParty>"
+        "<AccountingCustomerParty><Party><PartyTaxScheme><CompanyID>ESB44531218</CompanyID></PartyTaxScheme></Party></AccountingCustomerParty><TaxTotal>"
+        + "".join(f"<TaxSubtotal><TaxableAmount>{b}</TaxableAmount><TaxAmount>{c}</TaxAmount><TaxCategory><Percent>{t}</Percent></TaxCategory></TaxSubtotal>" for t, b, c in impuestos)
+        + f"</TaxTotal><LegalMonetaryTotal><TaxExclusiveAmount>{base}</TaxExclusiveAmount><TaxInclusiveAmount>{round(base + cuota, 2)}</TaxInclusiveAmount><PayableAmount>{round(base + cuota, 2)}</PayableAmount></LegalMonetaryTotal>"
+        + "".join(
+            f"<InvoiceLine><InvoicedQuantity>{n}</InvoicedQuantity><LineExtensionAmount>{round(n * precio, 2)}</LineExtensionAmount><Item><Name>{nombre}</Name>"
+            + (f"<StandardItemIdentification><ID>{ean}</ID></StandardItemIdentification>" if ean else "")
+            + f"<ClassifiedTaxCategory><Percent>{tipo}</Percent></ClassifiedTaxCategory></Item><Price><PriceAmount>{precio}</PriceAmount></Price></InvoiceLine>" for nombre, ean, n, precio, tipo in del_albaran)
+        + "</Invoice>").encode())
+    dia = lambda d: d.strftime("%d/%m/%Y")
+    recibir("Factura luz 0911827.pdf", pdf_de([
+        (50, 60, 16, "Eléctrica del Turia SA"), (50, 78, 9, "Avenida de Aragón 30, 46021 Valencia"), (50, 90, 9, "NIF A46111118"),
+        (340, 60, 11, "FACTURA DE ELECTRICIDAD"), (340, 78, 9, "Factura nº: 26-0911827"), (340, 90, 9, f"Fecha de factura: {dia(HOY - timedelta(days=3))}"), (340, 102, 9, f"Fecha de vencimiento: {dia(HOY + timedelta(days=12))}"),
+        (340, 134, 9, "Estudio Demo Core Evolution SL"), (340, 146, 9, "NIF B44531218"),
+        (50, 200, 9, "Concepto"), (480, 200, 9, "Importe"),
+        (50, 218, 9, "Potencia contratada, 30 días"), (480, 218, 9, "48,60 €"), (50, 232, 9, "Energía consumida, 1.214 kWh"), (480, 232, 9, "182,10 €"), (50, 246, 9, "Alquiler del contador"), (480, 246, 9, "1,30 €"),
+        (320, 290, 9, "Base imponible"), (480, 290, 9, "232,00 €"), (320, 304, 9, "IVA 21 %"), (480, 304, 9, "48,72 €"), (320, 322, 11, "Total factura"), (480, 322, 11, "280,72 €"),
+        (50, 380, 9, "Forma de pago: domiciliación bancaria")]))
+    recibir("Factura 418 carretillas.pdf", pdf_de([
+        (50, 60, 16, "Carretillas y Elevadores Levante SL"), (50, 78, 9, "Polígono Fuente del Jarro, calle 7, nave 12"), (50, 90, 9, "46988 Paterna (Valencia)"), (50, 102, 9, "CIF: B46551040"), (50, 114, 9, "Tel. 961 340 228 · taller@elevadoreslevante.example"),
+        (380, 60, 14, "FACTURA"), (380, 80, 9, "Número: 2026/418"), (380, 92, 9, f"Fecha: {dia(HOY - timedelta(days=1))}"),
+        (50, 160, 9, "Cliente: Estudio Demo Core Evolution SL"), (50, 172, 9, "CIF: B44531218"),
+        (50, 215, 9, "Descripción"), (330, 215, 9, "Cantidad"), (400, 215, 9, "Precio"), (480, 215, 9, "Importe"),
+        (50, 232, 9, "Revisión anual de la carretilla elevadora"), (340, 232, 9, "1"), (400, 232, 9, "145,00"), (480, 232, 9, "145,00"),
+        (50, 246, 9, "Batería de tracción 24 V"), (340, 246, 9, "2"), (400, 246, 9, "310,50"), (480, 246, 9, "621,00"),
+        (50, 300, 9, "Base imponible"), (180, 300, 9, "766,00"), (50, 314, 9, "IVA 21 %"), (180, 314, 9, "160,86"), (50, 332, 11, "TOTAL"), (180, 332, 11, "926,86 €"),
+        (50, 380, 9, "Transferencia a la cuenta ES91 2100 0418 4502 0005 1332")]))
+    ajena = recibir("Factura 9120.pdf", pdf_de([
+        (50, 60, 16, "Papelería Turia SL"), (50, 78, 9, "NIF A11111119"), (380, 60, 14, "FACTURA"), (380, 80, 9, "Número: 9120-26"), (380, 92, 9, f"Fecha: {dia(HOY - timedelta(days=5))}"),
+        (50, 140, 9, "Cliente: Hotel Mirador del Cabo SA"), (50, 152, 9, "NIF A28123453"), (50, 200, 9, "Rollos de papel térmico"), (480, 200, 9, "36,00"),
+        (50, 250, 9, "Base imponible"), (180, 250, 9, "36,00"), (50, 264, 9, "IVA 21 %"), (180, 264, 9, "7,56"), (50, 282, 11, "TOTAL"), (180, 282, 11, "43,56 €")]))
+    llamar("POST", f"/recepcion/facturas/{ajena['id']}/rechazar", {"motivo": "Factura de otro cliente"})
+    paso("buzón de facturas: 3 por registrar (una electrónica con su albarán, una en PDF y la de un proveedor sin ficha) y una rechazada")
 
     # Aprobaciones: al final, para que las reglas no detengan lo anterior. La compradora hace los documentos, el responsable de
     # administración da la primera firma y la de gerencia queda esperando a la cuenta de la demo.

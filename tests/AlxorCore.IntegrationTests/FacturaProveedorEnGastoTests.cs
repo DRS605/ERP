@@ -166,7 +166,7 @@ public sealed class FacturaProveedorEnGastoTests : IClassFixture<FabricaApiPrueb
     public async Task La_recepcion_de_facturas_lleva_el_numero_al_gasto()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var pdf = Convert.ToBase64String(new byte[] { 0x25, 0x50, 0x44, 0x46 });
+        var pdf = Convert.ToBase64String("%PDF-1.4\n%%EOF"u8);
         var recibida = (await (await c.PostAsJsonAsync("/recepcion/facturas", new { NombreArchivo = "f.pdf", ContenidoBase64 = pdf, TipoContenido = "application/pdf" })).Content.ReadFromJsonAsync<IdResp>())!;
         (await c.PostAsJsonAsync($"/recepcion/facturas/{recibida.Id}/validar", new { BaseImponible = 300m, FechaFactura = "2026-03-01", ProveedorTexto = "Suministros Ebro SL", NumeroFactura = "P-2026-88", CodigoIva = "IVA21", PorcentajeIrpf = 0m }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
@@ -226,6 +226,11 @@ public sealed class FacturaProveedorEnGastoTests : IClassFixture<FabricaApiPrueb
         otraVez.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await otraVez.Content.ReadFromJsonAsync<ProblemaResp>())!.Codigo.Should().Be("gasto.factura_duplicada");
         (await c.GetFromJsonAsync<System.Text.Json.JsonElement>("/inventario/movimientos")).GetRawText().Split("\"cantidad\":10").Length.Should().Be(3, "solo las dos entradas de la primera vez");
+
+        // Con el NIF de un proveedor dado de alta, la factura es suya.
+        var proveedor = await ProveedorAsync(c, "Distribuidora del Sur SL", "B12345674", 0m, null);
+        (await c.PostAsJsonAsync("/importar/factura-proveedor", new { ContenidoBase64 = csv, Previsualizar = false, Fecha = "2026-03-15", NumeroFactura = "D-901", ProveedorNif = "ES-B12345674", PreciosConIva = false })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await c.GetFromJsonAsync<System.Text.Json.JsonElement>("/gastos")).EnumerateArray().Single(g => g.GetProperty("numeroFacturaProveedor").GetString() == "D-901").GetProperty("proveedorId").GetGuid().Should().Be(proveedor);
     }
 
     [Fact]

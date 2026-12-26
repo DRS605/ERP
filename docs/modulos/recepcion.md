@@ -1,84 +1,125 @@
-# Módulo Recepción de facturas de proveedor
+# Módulo Recepción: buzón de facturas
 
-Automatiza la **entrada de facturas de proveedor** y su **contabilización**. Las facturas llegan a
-una **bandeja de entrada** (por correo o subidas a mano); una persona las **valida** y, con un clic,
-se **contabilizan**. Multiempresa (todo lleva `empresa_id`, con filtro global y RLS).
+Las facturas de los proveedores llegan por **correo** o se **suben**, el programa las **lee**, propone la
+**factura de compra** casada con sus albaranes y pedidos, y quien tiene permiso la revisa con el documento
+a la vista y la **registra**. Multiempresa: todo lleva `empresa_id`, con filtro global y RLS.
 
-> Principio del pliego: **nunca se contabiliza algo que no se ha podido validar por completo**. El
-> paso a *Contabilizada* exige pasar antes por *Validada* (invariante del dominio).
+## Situaciones (`FacturaRecibida`)
 
-## Ciclo de vida (`FacturaRecibida`)
+| En pantalla | Estado | Qué significa |
+|---|---|---|
+| **Pendiente** | `Recibida`, `Validada` | Espera a registrarse. `Validada` solo se usa en la interfaz clásica. |
+| **Registrada** | `Contabilizada` | Tiene su factura de compra (`gasto_id`), que lleva el documento adjunto. |
+| **Rechazada** | `Rechazada` | No se registra: consta el motivo, quién y cuándo. |
 
-```
-Recibida → Validada → Contabilizada
-   └──────────────→ Rechazada
-```
+- Una rechazada **vuelve a pendiente** con «Volver a pendiente».
+- Si la factura de compra se **anula**, su documento vuelve a pendiente (`OrigenGastoRecepcion`).
+- El **mismo documento no entra dos veces** (huella SHA-256 del fichero): por correo se omite; al subirlo,
+  409 `recepcion.repetida`.
 
-- **Recibida**: está en la bandeja, pendiente de revisión. Guarda el adjunto (PDF) y, si vino por
-  correo, el remitente y el asunto.
-- **Validada**: una persona confirmó/corrigió proveedor, fecha, base imponible, IVA e IRPF. Se puede
-  re-validar (editar) mientras no esté contabilizada.
-- **Contabilizada**: generó un **gasto** (con IVA soportado). Queda enlazada por `gasto_id`. Ya no se
-  edita ni se rechaza. El gasto lleva el **nº de la factura** validado en su campo
-  `NumeroFacturaProveedor` (y el NIF de la ficha del proveedor); su concepto es «Factura de
-  {proveedor}».
-- **Rechazada**: descartada (duplicada, ilegible, no es una factura…).
+## Lectura del documento
 
-## Contabilización: el puerto `IContabilizador` (preparado para partida doble)
+| Formato | Qué se lee |
+|---|---|
+| Facturae 3.x (firmada o no) | Todo: emisor, destinatario, líneas, impuestos, retención, vencimientos, referencias a pedidos y albaranes. Un lote da una factura recibida por cada una. |
+| UBL 2.1 (factura y abono) y CII | Lo mismo. |
+| PDF Factur-X / ZUGFeRD | La factura electrónica que lleva dentro. |
+| PDF con texto | NIF, nombre y domicilio del emisor (si es una sociedad), número, fechas, bases, cuotas, retención, total, cuenta y vencimientos. Los importes solo se proponen si **cuadran** entre sí. |
+| PDF escaneado, imagen | Nada: se registra a la vista del documento. |
 
-"Contabilizar" delega en el puerto de aplicación **`IContabilizador`**. Hoy el único adaptador,
-`ContabilizadorGastos`, trabaja en modo **"un libro"**: crea un `Gasto` con IVA soportado + retención,
-que ya alimenta el **Libro de IVA** y los modelos **303/130**. El resto del módulo no conoce los
-detalles contables.
+Un XML y su PDF son **un solo documento** con dos archivos. No hay reconocimiento óptico (OCR) ni se
+descifran los códigos QR de las imágenes.
 
-Cuando se añada la **contabilidad de partida doble** (libro diario/mayor, plan PGC), bastará un
-segundo adaptador del mismo puerto que, además del gasto, genere el **asiento** (cuentas 6xx/472/400/
-4751). Está pensado como un **ajuste por empresa** ("Modo de contabilidad": *Simple* / *Completo*)
-que elige qué `IContabilizador` corre, sin tocar la recepción.
+El **proveedor** se reconoce por su NIF y, si el documento no lo dice, por el correo que la envía (si es de
+un solo proveedor o si todo lo que ha enviado se ha registrado al mismo).
 
-## Captura por buzón de correo
+## Propuesta y registro
 
-El puerto **`IBuzonFacturas`** abstrae el buzón; el adaptador real es **`BuzonImapMailKit`** (IMAP con
-MailKit): lee los correos no leídos, extrae los adjuntos **PDF** y los da de alta en la bandeja
-(estado *Recibida*). El servicio en segundo plano **`ServicioBuzonProveedores`** lo sondea cada
-`IntervaloSegundos`. Está **apagado** salvo que el buzón esté configurado.
+`GET /recepcion/facturas/{id}/propuesta` (`PropuestaDeRecibida`, en Compras) devuelve la factura de compra
+como quedaría:
 
-- **Credenciales fuera de la base de datos**: la configuración (`BuzonProveedores`) guarda host,
-  puerto, usuario y una **referencia** al secreto (`SecretoRef`), nunca la contraseña. Esta se
-  resuelve por el puerto **`IAlmacenSecretos`** (adaptador que lee de la sección `Secretos` de la
-  configuración o de una variable de entorno).
-- Configuración de un único buzón por despliegue (se asigna a `EmpresaId`). El multi-buzón por
-  empresa es una mejora futura.
+- **Casación** (`CasacionDeRecibida`): los albaranes y pedidos que el documento cita (por el número del
+  proveedor o el propio) y, si no cita ninguno, los que suman su importe. Si hay **varias** combinaciones
+  que lo suman, no se elige y se avisa.
+- **Líneas**: el documento manda en cantidades y precios; sus líneas se enlazan con las recibidas por artículo
+  (código, código de barras, referencia del proveedor) o por descripción. Una línea puede reunir varias del
+  albarán; lo facturado de más va en una línea sin albarán. Lo que no coincide se muestra en «Diferencias
+  con los albaranes y pedidos».
+- **Impuestos**: las cuotas del documento, si difieren de las calculadas en menos de 1 €.
+- **Rectificativas**: propone la factura que corrige.
+- **Avisos**: factura ya registrada, destinatario con otro NIF o sin NIF, cuenta de pago que no consta en
+  la ficha del proveedor, varios albaranes posibles.
+- **Proveedor sin ficha**: propone sus datos para darlo de alta sin salir de la pantalla.
+
+`POST /recepcion/facturas/{id}/registrar` lleva el mismo cuerpo que `POST /compras/facturas` y pasa por sus
+mismas reglas (duplicados, periodos cerrados, aprobaciones por niveles). El documento queda adjunto a la
+factura. Una factura que ya estaba registrada se **vincula** con «Vincular a factura».
+
+## Buzón de correo
+
+Cada empresa configura el suyo en **Buzón de facturas › Buzón de correo** (permiso `empresa.ajustes`):
+servidor IMAP, seguridad (SSL/TLS o STARTTLS), usuario, contraseña, carpeta, carpeta a la que mover los
+procesados, intervalo (1 a 1.440 minutos) y **responsable**.
+
+- La contraseña se guarda **cifrada** y no se devuelve nunca. Al cambiar de servidor hay que indicarla de
+  nuevo. Gmail exige una **contraseña de aplicación**; Microsoft 365 solo admite OAuth, que no está
+  soportado (reenvía a un buzón con contraseña).
+- El certificado del servidor debe ser válido, de su nombre y de una autoridad reconocida. Si no se puede
+  consultar si está revocado, se admite.
+- `ServicioBuzonProveedores` revisa cada buzón a su intervalo; «Revisar buzón» lo hace en el momento. Hasta
+  200 correos por revisión; el resto, en la siguiente. Un correo se marca como leído y se mueve **después**
+  de guardar sus documentos.
+- Se recogen los PDF, XML y XSIG adjuntos o dentro del cuerpo, los de los correos reenviados como adjunto,
+  los de un **ZIP** (hasta 100 documentos y 50 MB descomprimido) y los de un `winmail.dat` de Outlook. Las
+  imágenes, si son adjuntas y pasan de 60 KB. Lo que puede ser una factura y no se puede leer (ZIP con
+  contraseña, Word, Excel…) consta como no recogido.
+- El responsable recibe un **aviso interno** de las facturas recibidas, de lo no recogido y, tras tres
+  revisiones fallidas seguidas, de que no hay conexión.
+
+La sección `BuzonProveedores` de `appsettings.json` es la configuración **anterior**, de un único buzón por
+servidor. Si está activa, al arrancar se pasa una sola vez a la empresa que indica; después solo cuenta la
+de la aplicación.
 
 ## API
 
-| Método | Ruta | Auth | Descripción |
+| Método | Ruta | Permiso | Descripción |
 |---|---|---|---|
-| `GET` | `/recepcion/facturas?estado=` | permiso `recepcion.leer` | Lista la bandeja (opcional por estado). |
-| `GET` | `/recepcion/facturas/{id}` | permiso `recepcion.leer` | Obtiene una factura recibida. |
-| `GET` | `/recepcion/facturas/{id}/documento` | permiso `recepcion.leer` | Descarga el PDF adjunto. |
-| `POST` | `/recepcion/facturas` | permiso `recepcion.gestionar` | Alta manual subiendo el PDF (base64). **201** |
-| `POST` | `/recepcion/facturas/{id}/validar` | permiso `recepcion.gestionar` | Valida/corrige los datos. |
-| `POST` | `/recepcion/facturas/{id}/contabilizar` | permiso `recepcion.contabilizar` | Contabiliza (genera el gasto). |
-| `POST` | `/recepcion/facturas/{id}/rechazar` | permiso `recepcion.gestionar` | Descarta la factura. |
-| `POST` | `/recepcion/buzon/procesar` | permiso `recepcion.gestionar` | Revisa el buzón y da de alta las nuevas. |
+| `GET` | `/recepcion/facturas?estado=` | `recepcion.leer` | Lista sin paginar (interfaz clásica). |
+| `GET` | `/recepcion/facturas/lista?situacion=&proveedorId=&desde=&hasta=&texto=` | `recepcion.leer` | Lista con filtros (hasta 500) y número de pendientes. |
+| `GET` | `/recepcion/facturas/{id}` | `recepcion.leer` | El documento, con lo leído y sus archivos. |
+| `GET` | `/recepcion/facturas/{id}/documento`, `/archivos/{archivoId}` | `recepcion.leer` | Descarga. |
+| `POST` | `/recepcion/facturas` | `recepcion.gestionar` | Subida: `{nombreArchivo, contenidoBase64}`. **201** |
+| `GET` | `/recepcion/facturas/{id}/propuesta?proveedorId=` | `recepcion.contabilizar` | La factura de compra propuesta. |
+| `POST` | `/recepcion/facturas/{id}/registrar` | `recepcion.contabilizar` y `gasto.gestionar` | Registra la factura de compra. **201** |
+| `POST` | `/recepcion/facturas/{id}/vincular` | `recepcion.contabilizar` | `{gastoId}`: la une a una factura ya registrada. |
+| `POST` | `/recepcion/facturas/{id}/rechazar` | `recepcion.gestionar` | `{motivo}`. |
+| `POST` | `/recepcion/facturas/{id}/recuperar` | `recepcion.gestionar` | Una rechazada vuelve a pendiente. |
+| `POST` | `/recepcion/facturas/{id}/validar`, `/contabilizar` | `recepcion.gestionar`, `recepcion.contabilizar` | Los dos pasos de la interfaz clásica. |
+| `GET` | `/recepcion/buzon` | `recepcion.leer` | La configuración, sin la contraseña. |
+| `PUT`, `DELETE` | `/recepcion/buzon` | `empresa.ajustes` | Configura o elimina el buzón. |
+| `POST` | `/recepcion/buzon/probar` | `empresa.ajustes` | Prueba la conexión: correos en la carpeta. |
+| `GET` | `/recepcion/buzon/responsables` | `empresa.ajustes` | Quién puede ser responsable. |
+| `POST` | `/recepcion/buzon/procesar` | `recepcion.gestionar` | Revisa el buzón ahora. |
 
-## Composición
-
-- Contabiliza a través de **Gastos** (`RegistrarGasto`), que a su vez resuelve el proveedor en
-  **Terceros** (`IConsultaProveedores`) y calcula el IVA soportado.
-- Al validar con `ProveedorId`, se copia el nombre del proveedor en `ProveedorTexto`.
+Lo que se descarga para verlo se abre como PDF, imagen o **texto plano**: un XML de un proveedor no se
+abre nunca como página.
 
 ## Persistencia
 
-- Esquema **`recepcion`**, tabla `factura_recibida` (RLS por empresa). El adjunto se guarda en
-  `contenido` (`bytea`). Índice `(empresa_id, estado)`.
-- Migración: `MigracionInicialRecepcion` (incluye la activación de RLS).
+Esquema `recepcion` (RLS por empresa):
 
-## Tests
+- `factura_recibida`: el documento (`contenido`), su huella y su orden, lo leído (`leida`, `jsonb`), los
+  datos del registro o del rechazo.
+- `archivo_recibido`: los demás archivos del mismo documento.
+- `buzon_correo`: uno por empresa. Se lee de todas las empresas solo para saber qué buzones tocan.
 
-- **Unitarios**: ciclo de vida de `FacturaRecibida` (recibir, no contabilizar sin validar, validar,
-  contabilizar, rechazar) y el pipeline `ProcesarBuzon` (un alta por cada PDF, ignora otros adjuntos).
-- **Integración**: flujo completo **recibir → validar → contabilizar** y comprobación de que genera un
-  gasto que cuadra (300 + 21 % = 363); validación incompleta → 400; contabilizar sin validar → 409;
-  rechazo; descarga del PDF.
+Migración `BuzonDeFacturas`.
+
+## Pruebas
+
+- **Unitarias** (`Recepcion.Tests`, `Compras.Tests`): lectores de cada formato, agrupación de archivos,
+  reconocimiento del proveedor, ciclo de vida, revisión del buzón y casación.
+- **Integración**: `BuzonFacturasEndpointsTests` (de la subida al asiento, con albaranes, diferencias,
+  abonos, proveedor nuevo y separación por empresa), `AdjuntosDeCorreoTests`, `CertificadoBuzonTests`,
+  `RecepcionEndpointsTests` (interfaz clásica).
+- **React**: `recepcion.test.tsx`.

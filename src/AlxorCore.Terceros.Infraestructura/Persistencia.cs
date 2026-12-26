@@ -379,6 +379,18 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
     async Task<IReadOnlyDictionary<Guid, string>> IConsultaProveedores.NombresAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => ids.Count == 0 ? new Dictionary<Guid, string>()
         : await _contexto.Proveedores.Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.Nombre }).ToDictionaryAsync(p => p.Id, p => p.Nombre, ct).ConfigureAwait(false);
 
+    async Task<IReadOnlyList<ProveedorIdentificado>> IConsultaProveedores.IdentificarAsync(IReadOnlyCollection<string> nifs, string? correo, CancellationToken ct)
+    {
+        // Un NIF español puede estar escrito con el «ES» delante, en el documento o en la ficha.
+        var buscados = nifs.SelectMany(n => n.Length == 9 ? new[] { n, $"ES{n}" } : n.Length == 11 && n.StartsWith("ES", StringComparison.Ordinal) ? [n, n[2..]] : [n]).Distinct(StringComparer.Ordinal).ToList();
+        var direccion = CorreoElectronico.EsValido(correo) ? CorreoElectronico.Normalizar(correo)!.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("%", @"\%", StringComparison.Ordinal).Replace("_", @"\_", StringComparison.Ordinal) : null;
+        var suyos = await _contexto.Proveedores.AsNoTracking()
+            .Where(p => (p.NifFiscal != null && buscados.Contains(p.NifFiscal)) || (p.NifIva != null && buscados.Contains(p.NifIva))
+                || (direccion != null && _contexto.EmailsSujeto.Any(e => e.SujetoId == p.SujetoId && EF.Functions.ILike(e.Email, direccion, @"\"))))
+            .Select(p => new { p.Id, p.Nombre, p.NifFiscal, p.NifIva, p.Activo }).ToListAsync(ct).ConfigureAwait(false);
+        return suyos.ConvertAll(p => new ProveedorIdentificado(p.Id, p.Nombre, p.NifFiscal is { } f && buscados.Contains(f) ? f : p.NifIva is { } i && buscados.Contains(i) ? i : null, p.NifFiscal is not null || p.NifIva is not null, p.Activo));
+    }
+
     public Task<Proveedor?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Proveedores.SingleOrDefaultAsync(p => p.Id == id, ct);
 

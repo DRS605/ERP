@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import { AdjuntosPorSubir } from "../components/Adjuntos";
 import { BuscadorProveedor } from "../components/BuscadorProveedor";
 import { ProveedorDocumento, useDivisaDeCompra, useMaestrosCompra } from "../components/CabeceraCompra";
 import { CamposFacturaCompra } from "../components/DatosFacturaCompra";
 import { CamposRectificacion } from "../components/DatosRectificacion";
+import { DiferenciasRecibida, ProveedorSinFicha } from "../components/DatosRecibida";
+import { DocumentoRecibido } from "../components/DocumentoRecibido";
 import { EnCurso } from "../components/DocumentoLeido";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { ImpuestosFacturaCompra } from "../components/ImpuestosFacturaCompra";
@@ -20,6 +22,7 @@ import {
   conLasDeDocumentos, cuantoPendiente, cuerpoAdjuntoFactura, cuerpoFacturaCompra, facturaCompraVacia, facturaPorCalcular, faltaEnFactura, lineaDeFactura, queSuma, sinUsar, TIPOS_ADJUNTO_FACTURA, type FacturaCompra, type FacturaCompraAbierta,
   type FacturaCompraPrevista, type FormularioFacturaCompra, type LineaFacturaForm, type LineasParaFactura, type ParaFacturaCompra,
 } from "../lib/facturasCompra";
+import { facturaPropuesta, type PropuestaRecibida, type Recibida } from "../lib/facturasRecibidas";
 import { eur } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { ContextoMoneda, useDinero, useMonedaDeVenta, useMonedaPropuesta } from "../lib/moneda";
@@ -34,6 +37,8 @@ import { useToast } from "../lib/toast";
 interface Props {
   /** Con qué se abre: ?proveedor=, ?albaranes= y ?pedidos= con uno o varios documentos separados por comas, ?conceptos= con los que se han seleccionado de un acreedor, ?rectifica= con la factura que corrige o ?devoluciones= con las del proveedor que abona. */
   consulta: URLSearchParams;
+  /** El documento del buzón que se registra: la factura se propone con lo que se ha leído de él y se rellena con él a la vista. */
+  recibida?: { documento: Recibida; acciones: (propuesta: PropuestaRecibida | null, proveedorId: string) => ReactNode };
   onHecho: (factura: FacturaCompra) => void;
   onCerrar: () => void;
 }
@@ -42,18 +47,20 @@ const lista = (consulta: URLSearchParams, clave: string) => (consulta.get(clave)
 
 /** Vacía las cuotas ajustadas cuando cambia lo que suman las líneas: ya no son las suyas. */
 export function useCuotasDeLineas(form: FormularioFacturaCompra, poner: (cambio: Partial<FormularioFacturaCompra>) => void) {
+  const { cuotas } = form;
   const suman = queSuma(form.lineas);
-  const antes = useRef(suman);
+  const antes = useRef({ suman, cuotas });
   useEffect(() => {
-    if (antes.current === suman) return;
-    antes.current = suman;
-    if (Object.keys(form.cuotas).length > 0) poner({ cuotas: {} });
+    const previo = antes.current;
+    antes.current = { suman, cuotas };
+    // Las que llegan a la vez que las líneas (de un documento recibido) sí son las suyas.
+    if (previo.suman !== suman && previo.cuotas === cuotas && Object.keys(cuotas).length > 0) poner({ cuotas: {} });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suman]);
+  }, [suman, cuotas]);
 }
 
 /** Una factura de compra nueva: con el proveedor llega lo que tiene por facturar en sus albaranes y pedidos, y se añaden otros artículos o conceptos. */
-export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
+export function NuevaFacturaCompra({ consulta, recibida, onHecho, onCerrar }: Props) {
   const toast = useToast();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   /** Quien vende sin tener ficha: solo su nombre. */
@@ -75,6 +82,8 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
   const [irpf, setIrpf] = useState<number | null>(null);
   const [rectificando, setRectificando] = useState(false);
   const { rectifica } = form;
+  /** Lo que se propone para el documento recibido. */
+  const [propuesta, setPropuesta] = useState<PropuestaRecibida | null>(null);
 
   const deCambio = form.fechaOperacion || form.fechaFactura;
   const moneda = useMonedaDeVenta(form, deCambio);
@@ -84,7 +93,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
   const articuloDe = useArticulosDeLineas(form.lineas);
   const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos: SIN_CONCEPTOS, poner, moneda, fecha: deCambio });
   const conDocumentos = form.lineas.some((l) => l.origen || l.devolucion) || !!rectifica?.facturas.some((f) => f.facturaId);
-  useMonedaPropuesta(conDocumentos && suMoneda ? { ...suMoneda, obligada: true } : para && { divisa: para.divisa, cambio: "", obligada: false }, { form, poner, cambiarDivisa });
+  useMonedaPropuesta((conDocumentos || propuesta) && suMoneda ? { ...suMoneda, obligada: true } : para && { divisa: para.divisa, cambio: "", obligada: false }, { form, poner, cambiarDivisa });
   useCuotasDeLineas(form, poner);
 
   const documento = documentoPara(proveedor, form.fecha);
@@ -131,8 +140,28 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
     setSinFicha(nombre);
     setLineas((antes) => (antes.length > 0 ? antes : [lineaDeFactura()]));
   }
+  /** Lo que se lee del documento del buzón y lo que factura del proveedor. Con otro proveedor, sus albaranes son otros. */
+  async function proponer(proveedorId?: string) {
+    setError("");
+    try {
+      const p = await api.get<PropuestaRecibida>(`/recepcion/facturas/${recibida!.documento.id}/propuesta${proveedorId ? `?proveedorId=${proveedorId}` : ""}`);
+      const [suya, suyo] = p.proveedorId ? await Promise.all([api.get<Proveedor>(`/proveedores/${p.proveedorId}`), api.get<ParaFacturaCompra>(`/compras/facturas/nueva?proveedorId=${p.proveedorId}`)]) : [null, null];
+      const facturas = await Promise.all((p.rectificacion?.facturas ?? []).flatMap((f) => (f.id ? [api.get<FacturaCompraAbierta>(`/compras/facturas/${f.id}`).then((x) => x.factura)] : [])));
+      setProveedor(suya);
+      setSinFicha(null);
+      setPara(suyo);
+      setSuMoneda({ divisa: p.divisa, cambio: p.lineas.cambio === null ? "" : String(p.lineas.cambio) });
+      setIrpf(p.porcentajeIrpf ?? facturas[0]?.porcentajeIrpf ?? null);
+      setForm((f) => ({ ...facturaPropuesta(p, suyo, facturas), notasInternas: f.notasInternas }));
+      setPropuesta(p);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se ha podido leer el documento.");
+    }
+  }
+  const elegirProveedor = (p: Proveedor) => void (recibida ? proponer(p.id) : empezar(p));
   useEffect(() => {
     async function abrir() {
+      if (recibida) return proponer();
       const corrige = consulta.get("rectifica");
       if (corrige) {
         const { factura } = await api.get<FacturaCompraAbierta>(`/compras/facturas/${corrige}`);
@@ -170,6 +199,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
   }, []);
   /** Lo que salía de sus documentos se quita; lo demás se queda, con los precios del otro. */
   function otroProveedor() {
+    setPropuesta((p) => p && { ...p, avisos: [], diferencias: [] });
     setProveedor(null);
     setSinFicha(null);
     setPara(null);
@@ -182,7 +212,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
     if (!proveedor && !sinFicha?.trim()) throw new ErrorFicha("Selecciona el proveedor.", "factura");
     const falta = faltaEnFactura(form.lineas, rectifica);
     if (falta) throw new ErrorFicha(falta, "factura");
-    const factura = await api.post<FacturaCompra>("/compras/facturas", { ...cuerpoFacturaCompra(form), ...suDocumento, ...deQuien, serie: numeracion.serie });
+    const factura = await api.post<FacturaCompra>(recibida ? `/recepcion/facturas/${recibida.documento.id}/registrar` : "/compras/facturas", { ...cuerpoFacturaCompra(form), ...suDocumento, ...deQuien, serie: numeracion.serie });
     // La factura ya está registrada: si un documento no se puede subir, se añade después desde su ficha.
     for (const f of ficheros) {
       await cuerpoAdjuntoFactura(f).then((cuerpo) => api.post(`/compras/facturas/${factura.id}/adjuntos`, cuerpo)).catch((e: Error) => toast(`${f.name}: ${e.message}`, "err"));
@@ -193,7 +223,8 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
   const conceptos = rectifica || form.lineas.some((l) => l.liquida) ? [] : para?.conceptos ?? [];
   return (
     <ContextoMoneda.Provider value={moneda}>
-      <Ficha titulo={rectifica ? "Nueva factura rectificativa de compra" : "Nueva factura de compra"} sigueAbierta textoGuardar="Registrar factura" onCerrar={onCerrar} onGuardar={guardar} subtitulo={(proveedor || sinFicha) && <span>{proveedor?.nombre ?? sinFicha}</span>}
+      <Ficha titulo={recibida ? ["Factura recibida", recibida.documento.numeroFactura].filter(Boolean).join(" ") : rectifica ? "Nueva factura rectificativa de compra" : "Nueva factura de compra"} sigueAbierta textoGuardar="Registrar factura" onCerrar={onCerrar} onGuardar={guardar} acciones={recibida?.acciones(propuesta, proveedor?.id ?? "")}
+        lateral={recibida && { titulo: "Documento recibido", contenido: <DocumentoRecibido recibida={propuesta?.recibida ?? recibida.documento} /> }} subtitulo={(proveedor || sinFicha) && <span>{proveedor?.nombre ?? sinFicha}</span>}
         pestanas={[
           {
             id: "factura", titulo: "Factura",
@@ -205,13 +236,15 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
                     <Campo etiqueta="Nombre del proveedor" id="fcp_provtxt" ancho={4}><input id="fcp_provtxt" maxLength={200} autoFocus value={sinFicha} onChange={(e) => setSinFicha(e.target.value)} /></Campo>
                     <div className="campo ancho-2 casilla-campo"><button type="button" className="btn small ghost" onClick={otroProveedor}>Buscar proveedor</button></div>
                   </div>
-                ) : (
+                ) : recibida && !propuesta ? !error && <p className="muted">Cargando…</p> : (
                   <div className="rejilla">
-                    <Campo etiqueta="Proveedor o acreedor" id="fcp_prov" ancho={4}><BuscadorProveedor id="fcp_prov" autoFocus onElegir={(p) => void empezar(p)} /></Campo>
-                    <div className="campo ancho-2 casilla-campo"><button type="button" className="btn small ghost" onClick={() => sinFichaDe("")}>Proveedor sin ficha</button></div>
+                    <Campo etiqueta="Proveedor o acreedor" id="fcp_prov" ancho={4}><BuscadorProveedor id="fcp_prov" autoFocus onElegir={elegirProveedor} /></Campo>
+                    <div className="campo ancho-2 casilla-campo"><button type="button" className="btn small ghost" onClick={() => sinFichaDe(propuesta?.proveedor?.nombre ?? "")}>Proveedor sin ficha</button></div>
+                    {propuesta?.proveedor && <ProveedorSinFicha leido={propuesta.proveedor} onAlta={(id) => proponer(id)} />}
                   </div>
                 )}
                 {para?.aviso && <p className="aviso error" role="alert">{para.aviso}</p>}
+                {propuesta?.avisos.map((a) => <p key={a} className="aviso" role="note"><span>{a}</span></p>)}
                 {elegido && (
                   <>
                     {!conDocumentos && !rectifica && para && (
@@ -232,6 +265,7 @@ export function NuevaFacturaCompra({ consulta, onHecho, onCerrar }: Props) {
                     <LineasFacturaCompra lineas={form.lineas} onCambio={setLineas} articuloDe={articuloDe} proveedorId={proveedor?.id ?? ""} fecha={form.fechaFactura} iva={{ proveedor, tipos, impuestos }} centros={maestros.centros} plan={plan}
                       prevista={previsto.alDia ? prevista : null} resta={enNegativo(rectifica)} textoRecuperar={rectifica ? "Líneas de la factura rectificada" : undefined}
                       onRecuperar={rectifica ? (rectifica.facturas.some((f) => f.facturaId) ? () => setRectificando(true) : undefined) : cuantoPendiente(para) > 0 ? () => setRecuperando(true) : undefined} />
+                    {propuesta && propuesta.diferencias.length > 0 && <DiferenciasRecibida diferencias={propuesta.diferencias} />}
                     <h3 className="seccion-ficha">Impuestos y retención</h3>
                     <ImpuestosFacturaCompra form={form} poner={poner} prevista={prevista} alDia={previsto.alDia} impuestos={impuestos} porcentajeProveedor={rectifica && irpf !== null ? irpf : para?.porcentajeIrpf} />
                     {previsto.error && <p className="aviso error" role="alert">{previsto.error}</p>}

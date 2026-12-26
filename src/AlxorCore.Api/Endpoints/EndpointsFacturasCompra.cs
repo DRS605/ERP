@@ -98,7 +98,7 @@ public static class EndpointsFacturasCompra
         CancellationToken ct) =>
         await ConAccesoAsync(comando, contexto, usuario, visibilidad, async (empresaId, solicitante) => (await caso.EjecutarAsync(empresaId, id, comando, solicitante, ct).ConfigureAwait(false)).AOk(), ct).ConfigureAwait(false);
 
-    private static async Task<IResult> ConAccesoAsync(RegistrarGastoComando comando, IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, Func<Guid, Guid, Task<IResult>> hacer,
+    internal static async Task<IResult> ConAccesoAsync(RegistrarGastoComando comando, IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, Func<Guid, Guid, Task<IResult>> hacer,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(comando);

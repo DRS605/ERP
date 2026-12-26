@@ -72,7 +72,7 @@ public sealed class FacturaRecibidaTests
         factura.EventosDominio.Should().Contain(e => e is FacturaRecibidaContabilizada);
 
         // Una vez contabilizada no se puede rechazar ni re-validar.
-        factura.Rechazar("ya no").EsFallo.Should().BeTrue();
+        factura.Rechazar("ya no", "Ana", Reloj.AhoraUtc).EsFallo.Should().BeTrue();
         factura.Validar(null, "Otro", "X", new DateOnly(2026, 8, 2), 50m, "IVA21", 0m).EsFallo.Should().BeTrue();
     }
 
@@ -80,8 +80,35 @@ public sealed class FacturaRecibidaTests
     public void Rechazar_marca_rechazada()
     {
         var factura = Recibida();
-        factura.Rechazar("Duplicada").EsCorrecto.Should().BeTrue();
+        factura.Rechazar("Duplicada", "Ana", Reloj.AhoraUtc).EsCorrecto.Should().BeTrue();
         factura.Estado.Should().Be(EstadoRecepcion.Rechazada);
-        factura.MotivoRechazo.Should().Be("Duplicada");
+        (factura.MotivoRechazo, factura.ResueltaPor, factura.ResueltaEn).Should().Be(("Duplicada", "Ana", Reloj.AhoraUtc));
+
+        factura.Recuperar().EsCorrecto.Should().BeTrue();
+        (factura.Estado, factura.MotivoRechazo, factura.ResueltaPor).Should().Be((EstadoRecepcion.Recibida, null, null));
+    }
+
+    [Fact]
+    public void Rechazar_exige_el_motivo() => Recibida().Rechazar("  ", "Ana", Reloj.AhoraUtc).EsFallo.Should().BeTrue();
+
+    [Fact]
+    public void Registrar_guarda_los_datos_de_su_factura_de_compra_y_liberarla_la_devuelve_a_pendiente()
+    {
+        var factura = Recibida();
+        var (gasto, proveedor) = (Guid.NewGuid(), Guid.NewGuid());
+        factura.Registrar(new RegistroDeRecibida(gasto, "FC2026/00007", proveedor, "Papelería SL", "F-9", new DateOnly(2026, 8, 1), 100m, 121m, "EUR", null), "Ana", Reloj.AhoraUtc);
+        (factura.Estado, factura.GastoId, factura.NumeroRegistro, factura.Total, factura.ResueltaPor).Should().Be((EstadoRecepcion.Contabilizada, gasto, "FC2026/00007", 121m, "Ana"));
+        factura.NoPendiente()!.Mensaje.Should().Contain("FC2026/00007");
+
+        factura.Liberar();
+        (factura.Pendiente, factura.GastoId, factura.NumeroRegistro).Should().Be((true, null, null));
+        factura.ProveedorId.Should().Be(proveedor, "de quién es no cambia porque se anule su registro");
+    }
+
+    [Fact]
+    public void La_huella_reconoce_el_mismo_contenido_y_distingue_las_facturas_de_un_mismo_fichero()
+    {
+        ArchivoRecibido.HuellaDe(Pdf).Should().Be(ArchivoRecibido.HuellaDe([.. Pdf])).And.HaveLength(64);
+        ArchivoRecibido.HuellaDe(Pdf, 1).Should().NotBe(ArchivoRecibido.HuellaDe(Pdf));
     }
 }

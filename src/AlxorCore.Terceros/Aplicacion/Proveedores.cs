@@ -80,7 +80,15 @@ public interface IConsultaProveedores
 
     /// <summary>Búsqueda paginada y filtrada de proveedores (el filtrado ocurre en la base de datos).</summary>
     Task<PaginaResultado<ProveedorDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default);
+
+    /// <summary>Los que tienen alguno de esos NIF o ese correo electrónico, para saber de quién es un documento.</summary>
+    /// <param name="nifs">NIF o NIF-IVA, sin espacios ni guiones.</param>
+    Task<IReadOnlyList<ProveedorIdentificado>> IdentificarAsync(IReadOnlyCollection<string> nifs, string? correo, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ProveedorIdentificado>>([]);
 }
+
+/// <param name="Nif">El que coincide. Null = solo coincide el correo.</param>
+/// <param name="ConNif">Tiene NIF en su ficha.</param>
+public sealed record ProveedorIdentificado(Guid Id, string Nombre, string? Nif, bool ConNif, bool Activo);
 
 /// <summary>Datos de un proveedor para crear o actualizar.</summary>
 public sealed record DatosProveedor(

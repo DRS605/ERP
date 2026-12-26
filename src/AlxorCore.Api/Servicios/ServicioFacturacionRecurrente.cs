@@ -46,30 +46,9 @@ public sealed class ServicioFacturacionRecurrente : BackgroundService
         _cerrojo = cerrojo;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!_opciones.Activo)
-        {
-            return;
-        }
-
-        try
-        {
-            await Task.Delay(_opciones.RetardoInicial, stoppingToken).ConfigureAwait(false);
-            using var temporizador = new PeriodicTimer(_opciones.Intervalo);
-            do
-            {
-                // Un solo ejecutor entre instancias (escalado horizontal): solo la que obtiene el
-                // cerrojo emite; las demás saltan esta pasada y así no se duplican facturas.
-                await _cerrojo.EjecutarSiLiderAsync(ClavesCerrojo.FacturacionRecurrente, ProcesarTodasLasEmpresasAsync, stoppingToken).ConfigureAwait(false);
-            }
-            while (await temporizador.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
-        }
-        catch (OperationCanceledException)
-        {
-            // Apagado normal.
-        }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => _opciones.Activo
+        ? _cerrojo.RepetirAsync(ClavesCerrojo.FacturacionRecurrente, "Facturas periódicas", _opciones.RetardoInicial, _opciones.Intervalo, ProcesarTodasLasEmpresasAsync, stoppingToken)
+        : Task.CompletedTask;
 
     private async Task ProcesarTodasLasEmpresasAsync(CancellationToken ct)
     {

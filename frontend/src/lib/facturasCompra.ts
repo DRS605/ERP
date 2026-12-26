@@ -191,12 +191,12 @@ export const lineaDeFactura = (articulo?: ProductoCompra): LineaFacturaForm => (
 
 const sinRedondeo = (importe: number, l: Pick<LineaEscrita, "cantidad" | "precioUnitario" | "descuento">) => (redondear(importe) === importeEscrito(l) ? null : importe);
 
-/** Lo de un albarán o un pedido, con lo que se acordó en él: su precio ya está en la moneda de la factura. */
+/** Lo de un albarán o un pedido, con lo que se acordó en él, o lo que trae una factura recibida: su precio ya está en la moneda de la factura. */
 export function lineaPorFacturar(l: LineaParaFactura, ruta?: string): LineaFacturaForm {
   const escrita = {
     ...lineaDeFactura(), productoId: l.productoId ?? "", descripcion: l.descripcion, referencia: txt(l.referenciaProveedor), cantidad: String(l.cantidad), unidad: txt(l.unidad), precioUnitario: l.sinPrecio ? "" : precioTexto(l.precioUnitario),
     descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva ?? "", cuenta: txt(l.cuenta), suplido: !!l.suplido, aMano: { precio: true, unidad: true, referencia: true }, enSuMoneda: true,
-    ...(l.liquida?.length ? { liquida: l.liquida } : { origen: { lineaAlbaranId: l.lineaAlbaranId, lineaPedidoId: l.lineaPedidoId, conceptoId: l.conceptoId, documento: l.documento, ruta } }),
+    ...(l.liquida?.length ? { liquida: l.liquida } : l.documento ? { origen: { lineaAlbaranId: l.lineaAlbaranId, lineaPedidoId: l.lineaPedidoId, conceptoId: l.conceptoId, documento: l.documento, ruta } } : {}),
   };
   return { ...escrita, importe: sinRedondeo(l.importe, escrita) };
 }

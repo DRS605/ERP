@@ -23,6 +23,96 @@ namespace AlxorCore.Recepcion.Infraestructura.Persistencia.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlxorCore.Recepcion.Dominio.BuzonCorreo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<string>("Carpeta")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("carpeta");
+
+                    b.Property<string>("CarpetaProcesados")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("carpeta_procesados");
+
+                    b.Property<byte[]>("ClaveCifrada")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("clave_cifrada");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<int>("FallosSeguidos")
+                        .HasColumnType("integer")
+                        .HasColumnName("fallos_seguidos");
+
+                    b.Property<int>("IntervaloMinutos")
+                        .HasColumnType("integer")
+                        .HasColumnName("intervalo_minutos");
+
+                    b.Property<int>("Puerto")
+                        .HasColumnType("integer")
+                        .HasColumnName("puerto");
+
+                    b.Property<Guid?>("ResponsableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsable_id");
+
+                    b.Property<DateTimeOffset?>("RevisadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revisado_en");
+
+                    b.Property<string>("Seguridad")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("seguridad");
+
+                    b.Property<string>("Servidor")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("servidor");
+
+                    b.Property<long?>("UltimoCorreo")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ultimo_correo");
+
+                    b.Property<string>("UltimoError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("ultimo_error");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("usuario");
+
+                    b.Property<long?>("Validez")
+                        .HasColumnType("bigint")
+                        .HasColumnName("validez");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_buzon_correo_empresa");
+
+                    b.ToTable("buzon_correo", "recepcion");
+                });
+
             modelBuilder.Entity("AlxorCore.Recepcion.Dominio.FacturaRecibida", b =>
                 {
                     b.Property<Guid>("Id")
@@ -48,6 +138,11 @@ namespace AlxorCore.Recepcion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("bytea")
                         .HasColumnName("contenido");
 
+                    b.Property<string>("Divisa")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("divisa");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
@@ -66,9 +161,24 @@ namespace AlxorCore.Recepcion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("fecha_recepcion");
 
+                    b.Property<string>("Formato")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("formato");
+
                     b.Property<Guid?>("GastoId")
                         .HasColumnType("uuid")
                         .HasColumnName("gasto_id");
+
+                    b.Property<string>("Huella")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("huella");
+
+                    b.Property<string>("Leida")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("leida");
 
                     b.Property<string>("MotivoRechazo")
                         .HasMaxLength(500)
@@ -85,6 +195,11 @@ namespace AlxorCore.Recepcion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("numero_factura");
+
+                    b.Property<string>("NumeroRegistro")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("numero_registro");
 
                     b.Property<string>("Origen")
                         .IsRequired()
@@ -105,10 +220,32 @@ namespace AlxorCore.Recepcion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("proveedor_texto");
 
+                    b.Property<string>("RecibidaPor")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("recibida_por");
+
                     b.Property<string>("RemitenteCorreo")
                         .HasMaxLength(320)
                         .HasColumnType("character varying(320)")
                         .HasColumnName("remitente_correo");
+
+                    b.Property<DateTimeOffset?>("ResueltaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resuelta_en");
+
+                    b.Property<string>("ResueltaPor")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("resuelta_por");
+
+                    b.Property<int>("Tamano")
+                        .HasColumnType("integer")
+                        .HasColumnName("tamano");
+
+                    b.Property<string>("Texto")
+                        .HasColumnType("text")
+                        .HasColumnName("texto");
 
                     b.Property<string>("TipoContenido")
                         .IsRequired()
@@ -116,12 +253,67 @@ namespace AlxorCore.Recepcion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("tipo_contenido");
 
+                    b.Property<decimal?>("Total")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("total");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("GastoId")
+                        .HasDatabaseName("ix_factura_recibida_gasto");
 
                     b.HasIndex("EmpresaId", "Estado")
                         .HasDatabaseName("ix_factura_recibida_empresa_estado");
 
+                    b.HasIndex("EmpresaId", "Huella")
+                        .HasDatabaseName("ix_factura_recibida_huella");
+
                     b.ToTable("factura_recibida", "recepcion");
+                });
+
+            modelBuilder.Entity("AlxorCore.Recepcion.Dominio.FacturaRecibida", b =>
+                {
+                    b.OwnsMany("AlxorCore.Recepcion.Dominio.ArchivoRecibido", "Archivos", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<byte[]>("Contenido")
+                                .IsRequired()
+                                .HasColumnType("bytea")
+                                .HasColumnName("contenido");
+
+                            b1.Property<string>("Nombre")
+                                .IsRequired()
+                                .HasMaxLength(260)
+                                .HasColumnType("character varying(260)")
+                                .HasColumnName("nombre");
+
+                            b1.Property<int>("Tamano")
+                                .HasColumnType("integer")
+                                .HasColumnName("tamano");
+
+                            b1.Property<string>("Tipo")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("tipo");
+
+                            b1.Property<Guid>("factura_recibida_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("factura_recibida_id");
+
+                            b1.ToTable("archivo_recibido", "recepcion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("factura_recibida_id");
+                        });
+
+                    b.Navigation("Archivos");
                 });
 #pragma warning restore 612, 618
         }

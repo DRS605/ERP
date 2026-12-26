@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEstrecha } from "../lib/pantalla";
 import type { Opcion } from "../lib/tipos";
 import { usePestanaVisible, useTituloPestana } from "./PestanasTrabajo";
 
@@ -37,6 +38,8 @@ interface Props {
   principal?: { texto: string; onHacer: () => Promise<void> | void };
   /** El registro ya no se puede modificar (p. ej. un documento anulado): sin «Guardar», solo «Cerrar». */
   soloLectura?: boolean;
+  /** Lo que se tiene a la vista mientras se rellena (p. ej. el documento que se registra): al lado de las pestañas o, si no cabe, en una más. */
+  lateral?: { titulo: string; contenido: ReactNode };
   /** Se guarda sin cerrarla, porque se sigue trabajando en ella (p. ej. contar un almacén). */
   sigueAbierta?: boolean;
 }
@@ -90,8 +93,11 @@ export function FichaEnPagina({ children, ...navegacion }: FichaComoPagina & { c
  * izquierda y el bloque elegido a la derecha. Abierta desde la clásica es un diálogo ancho de altura fija con el
  * pie de botones. Si al guardar falla, muestra el motivo y salta a la pestaña del campo.
  */
-export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones, principal, soloLectura, sigueAbierta }: Props) {
+export function Ficha({ titulo, subtitulo, pestanas: suyas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones, principal, soloLectura, lateral, sigueAbierta }: Props) {
   const pagina = useContext(ContextoPagina);
+  const estrecha = useEstrecha(1100);
+  const alLado = !!lateral && !!pagina && !estrecha;
+  const pestanas = lateral && !alLado ? [...suyas, { id: "lateral", ...lateral }] : suyas;
   // La pestaña pedida (de un enlace, ?pestana=…) solo si existe en esta ficha.
   const [activa, setActiva] = useState(() => (inicial && pestanas.some((p) => p.id === inicial) ? inicial : (pestanas[0]?.id ?? "")));
   const [guardando, setGuardando] = useState<"guardar" | "principal" | false>(false);
@@ -133,9 +139,10 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
   }
   guardarRef.current = () => void guardar();
 
+  const enColumna = !!pagina && !alLado;
   function moverCon(e: KeyboardEvent<HTMLDivElement>) {
-    const atras = pagina ? "ArrowUp" : "ArrowLeft";
-    const adelante = pagina ? "ArrowDown" : "ArrowRight";
+    const atras = enColumna ? "ArrowUp" : "ArrowLeft";
+    const adelante = enColumna ? "ArrowDown" : "ArrowRight";
     if (e.key !== atras && e.key !== adelante) return;
     e.preventDefault();
     const i = pestanas.findIndex((p) => p.id === activa);
@@ -159,10 +166,10 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
 
   const lista = (
     <div
-      className={pagina ? "pestanas pestanas-columna" : "pestanas"}
+      className={enColumna ? "pestanas pestanas-columna" : "pestanas"}
       role="tablist"
       aria-label={`Secciones de ${titulo}`}
-      aria-orientation={pagina ? "vertical" : "horizontal"}
+      aria-orientation={enColumna ? "vertical" : "horizontal"}
       onKeyDown={moverCon}
     >
       {pestanas.map((p) => (
@@ -228,10 +235,20 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
           </div>
         </header>
         {error && <p className="ficha-pagina-error" role="alert">{error}</p>}
-        <div className="ficha-pagina-cuerpo">
-          {lista}
-          {panel}
-        </div>
+        {alLado ? (
+          <div className="ficha-pagina-cuerpo con-lateral">
+            <div>
+              {lista}
+              {panel}
+            </div>
+            <aside className="ficha-pagina-lateral" aria-label={lateral.titulo}>{lateral.contenido}</aside>
+          </div>
+        ) : (
+          <div className="ficha-pagina-cuerpo">
+            {lista}
+            {panel}
+          </div>
+        )}
       </section>
     );
   }

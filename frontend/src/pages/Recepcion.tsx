@@ -1,209 +1,173 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { BuzonCorreo } from "../components/BuzonCorreo";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
+import { FichaEnPagina } from "../components/Ficha";
 import { api } from "../lib/cliente";
+import { consultaDe } from "../lib/documentosAlmacen";
+import { cuerpoAdjuntoFactura, TIPOS_ADJUNTO_FACTURA } from "../lib/facturasCompra";
+import {
+  estaPendiente, filtrosDeRecibidas, NOMBRES_FORMATO, resultadoRevision, situacionDeRecibida, SITUACIONES_RECIBIDA, type Buzon, type FiltrosRecibidas, type ListaRecibidas, type Recibida, type RevisionBuzon,
+} from "../lib/facturasRecibidas";
+import { fecha, fechaHora } from "../lib/format";
+import { dineroEn, esEuro } from "../lib/moneda";
+import { RutaFicha, useConsulta, useFichaDeLista } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
-import { descargarListado } from "../lib/listadoTerceros";
-import { eur, fecha } from "../lib/format";
-import { DataTable, type Columna } from "../components/DataTable";
-import { Modal } from "../components/Modal";
-import { SelectorIva } from "../components/SelectorIva";
-import { impuestosDeCompra, useImpuestos } from "../lib/impuestos";
+import { FichaRecibida } from "./FichaRecibida";
 
-interface Recibida {
-  id: string;
-  origen: string;
-  fechaRecepcion: string;
-  remitenteCorreo: string | null;
-  asuntoCorreo: string | null;
-  nombreArchivo: string;
-  tamanoBytes: number;
-  estado: string;
-  proveedorId: string | null;
-  proveedorTexto: string | null;
-  numeroFactura: string | null;
-  fechaFactura: string | null;
-  baseImponible: number | null;
-  codigoIva: string | null;
-  porcentajeIrpf: number | null;
-  gastoId: string | null;
-  motivoRechazo: string | null;
-}
-interface Proveedor { id: string; nombre: string; }
-
-function estadoPill(e: string) {
-  const t = e === "Contabilizada" || e === "Validada" ? "ok" : e === "Rechazada" ? "err" : "warn";
-  return <span className={`pill ${t}`}>{e}</span>;
-}
-
-interface Revision {
-  proveedorId: string;
-  proveedorTexto: string;
-  numeroFactura: string;
-  fechaFactura: string;
-  baseImponible: string;
-  codigoIva: string;
-  porcentajeIrpf: string;
-}
-
+/** El buzón de facturas: lo que envían los proveedores, por correo o subido, hasta que se registra o se rechaza. Cada documento se abre a página completa (/recepcion/{id}). */
 export function Recepcion() {
   const toast = useToast();
-  const [lista, setLista] = useState<Recibida[] | null>(null);
-  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
-  const { impuestos, general } = useImpuestos();
-  const deCompra = useMemo(() => impuestosDeCompra(impuestos), [impuestos]);
+  const inicial = useConsulta();
+  const [lista, setLista] = useState<ListaRecibidas | null>(null);
   const [error, setError] = useState("");
-  const [sel, setSel] = useState<Recibida | null>(null);
-  const [rev, setRev] = useState<Revision | null>(null);
+  const [filtros, setFiltros] = useState<FiltrosRecibidas>(() => filtrosDeRecibidas(inicial));
+  const [buzon, setBuzon] = useState<Buzon | null | undefined>(undefined);
+  const [configurando, setConfigurando] = useState(false);
+  const [ocupado, setOcupado] = useState("");
+  const [fallos, setFallos] = useState<string[]>([]);
+  const entrada = useRef<HTMLInputElement>(null);
+  const puede = sesion.tienePermiso("recepcion.gestionar");
+  const configura = sesion.tienePermiso("empresa.ajustes");
 
+  const consulta = consultaDe({ ...filtros });
   const cargar = useCallback(() => {
-    api.get<Recibida[]>("/recepcion/facturas").then(setLista).catch((e: Error) => setError(e.message));
-  }, []);
-  useEffect(cargar, [cargar]);
+    let vigente = true;
+    api.get<ListaRecibidas>(`/recepcion/facturas/lista${consulta}`)
+      .then((l) => { if (vigente) { setLista({ facturas: l?.facturas ?? [], hayMas: !!l?.hayMas, pendientes: l?.pendientes ?? 0 }); setError(""); } })
+      .catch((e: Error) => vigente && setError(e.message));
+    return () => { vigente = false; };
+  }, [consulta]);
+  // Al escribir se busca cuando se para, no en cada letra.
   useEffect(() => {
-    api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
-  }, []);
+    let parar: (() => void) | undefined;
+    const espera = setTimeout(() => { parar = cargar(); }, filtros.texto ? 250 : 0);
+    return () => { clearTimeout(espera); parar?.(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cargar]);
+  useEffect(() => { api.get<{ buzon: Buzon | null }>("/recepcion/buzon").then((r) => setBuzon(r?.buzon ?? null)).catch(() => setBuzon(undefined)); }, []);
 
-  function abrir(r: Recibida) {
-    setRev({
-      proveedorId: r.proveedorId ?? "",
-      proveedorTexto: r.proveedorTexto ?? "",
-      numeroFactura: r.numeroFactura ?? "",
-      fechaFactura: r.fechaFactura ?? "",
-      baseImponible: r.baseImponible != null ? String(r.baseImponible) : "",
-      codigoIva: r.codigoIva ?? general,
-      porcentajeIrpf: r.porcentajeIrpf != null ? String(r.porcentajeIrpf) : "0",
-    });
-    setSel(r);
-  }
-  async function validar() {
-    if (!sel || !rev) return;
-    try {
-      await api.post(`/recepcion/facturas/${sel.id}/validar`, {
-        baseImponible: Number(rev.baseImponible) || 0,
-        fechaFactura: rev.fechaFactura || null,
-        proveedorId: rev.proveedorId || null,
-        proveedorTexto: rev.proveedorId ? null : rev.proveedorTexto.trim() || null,
-        numeroFactura: rev.numeroFactura.trim() || null,
-        codigoIva: rev.codigoIva,
-        porcentajeIrpf: Number(rev.porcentajeIrpf) || 0,
-      });
-      setSel(null);
-      toast("Factura validada.", "ok");
+  const facturas = useMemo(() => lista?.facturas ?? [], [lista]);
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista<{ id: string }>(lista && facturas, {
+    // La ficha lee el documento entero, esté o no en la lista.
+    cargar: (id) => Promise.resolve({ id }),
+    alFallar: (m) => toast(m, "err"),
+  });
+  const poner = (cambio: Partial<FiltrosRecibidas>) => setFiltros((f) => ({ ...f, ...cambio }));
+
+  const columnas = useMemo<Columna<Recibida>[]>(() => [
+    { clave: "recepcion", titulo: "Recepción", valor: (r) => r.fechaRecepcion, render: (r) => fechaHora(r.fechaRecepcion) },
+    { clave: "proveedor", titulo: "Proveedor", minimo: 160, valor: (r) => r.proveedorTexto ?? "", render: (r) => <>{r.proveedorTexto}{r.proveedorTexto && !r.proveedorId && estaPendiente(r) && <span className="dato-menor">Sin ficha</span>}</> },
+    { clave: "factura", titulo: "Nº de factura", valor: (r) => r.numeroFactura ?? "", render: (r) => r.numeroFactura && <span className="mono entero">{r.numeroFactura}</span> },
+    { clave: "fecha", titulo: "Fecha", valor: (r) => r.fechaFactura ?? "", render: (r) => r.fechaFactura && fecha(r.fechaFactura) },
+    { clave: "documento", titulo: "Documento", minimo: 170, valor: (r) => r.nombreArchivo, render: (r) => <><span className="una-linea" title={r.nombreArchivo}>{r.nombreArchivo}</span><span className="dato-menor">{r.formato ? NOMBRES_FORMATO[r.formato] : ""}</span></> },
+    { clave: "origen", titulo: "Origen", minimo: 150, filtro: "opciones", valor: (r) => (r.origen === "Correo" ? "Correo electrónico" : "Subida"),
+      render: (r) => (r.origen === "Correo" ? <><span className="una-linea" title={r.remitenteCorreo ?? undefined}>{r.remitenteCorreo ?? "Correo electrónico"}</span>{r.asuntoCorreo && <span className="dato-menor una-linea" title={r.asuntoCorreo}>{r.asuntoCorreo}</span>}</> : <>Subida{r.recibidaPor && <span className="dato-menor">{r.recibidaPor}</span>}</>) },
+    { clave: "situacion", titulo: "Situación", filtro: "opciones", valor: (r) => situacionDeRecibida(r).nombre, render: (r) => { const s = situacionDeRecibida(r); return <span className={`pill ${s.clase}`}>{s.nombre}</span>; } },
+    ...(facturas.some((r) => r.numeroRegistro) ? [{ clave: "registro", titulo: "Registro", valor: (r) => r.numeroRegistro ?? "", render: (r) => r.numeroRegistro && <span className="mono entero">{r.numeroRegistro}</span> } satisfies Columna<Recibida>] : []),
+    { clave: "divisa", titulo: "Divisa", soloExportar: true, valor: (r) => r.divisa ?? "", render: () => null },
+    { clave: "base", titulo: "Base", numerica: true, soloExportar: true, valor: (r) => r.baseImponible ?? "", render: () => null },
+    { clave: "total", titulo: "Total", numerica: true, valor: (r) => r.total ?? "", suma: facturas.every((r) => esEuro(r.divisa)) ? (t) => dineroEn(null).dinero(t) : undefined, render: (r) => r.total !== null && dineroEn(r.divisa).dinero(r.total) },
+  ], [facturas]);
+  const tabla = useTabla(columnas, facturas);
+
+  async function subir(ficheros: File[]) {
+    if (ficheros.length === 0 || ocupado) return;
+    const mal: string[] = [];
+    let altas = 0;
+    for (const [i, f] of ficheros.entries()) {
+      setOcupado(ficheros.length === 1 ? "Subiendo…" : `Subiendo ${i + 1} de ${ficheros.length}…`);
+      try {
+        const { nombre, contenido } = await cuerpoAdjuntoFactura(f);
+        await api.post("/recepcion/facturas", { nombreArchivo: nombre, contenidoBase64: contenido });
+        altas++;
+      } catch (e) {
+        mal.push(`${f.name}: ${e instanceof Error ? e.message : "no se ha podido subir."}`);
+      }
+    }
+    setOcupado("");
+    setFallos(mal);
+    if (entrada.current) entrada.current.value = "";
+    if (altas > 0) {
+      toast(altas === 1 ? "Documento subido." : `${altas} documentos subidos.`, "ok");
       cargar();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo validar.", "err");
     }
   }
-  async function contabilizar() {
-    if (!sel) return;
+  async function revisar() {
+    setOcupado("Revisando el buzón…");
     try {
-      await api.post(`/recepcion/facturas/${sel.id}/contabilizar`, {});
-      setSel(null);
-      toast("Factura contabilizada como gasto.", "ok");
+      const r = await api.post<RevisionBuzon>("/recepcion/buzon/procesar", {});
+      toast(resultadoRevision(r), "ok");
+      setFallos(r.noAdmitidos);
       cargar();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo contabilizar.", "err");
+      setFallos([e instanceof Error ? e.message : "No se ha podido revisar el buzón."]);
     }
+    setOcupado("");
   }
-  async function rechazar() {
-    if (!sel) return;
-    const motivo = window.prompt("Motivo del rechazo:") ?? undefined;
-    try {
-      await api.post(`/recepcion/facturas/${sel.id}/rechazar`, { motivo: motivo || null });
-      setSel(null);
-      toast("Factura rechazada.", "ok");
-      cargar();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo rechazar.", "err");
-    }
+  /** Al terminar con un documento se pasa al siguiente que espera. */
+  function hecho(id: string) {
+    const filas = tabla.visibles;
+    const donde = filas.findIndex((r) => r.id === id);
+    const siguiente = [...filas.slice(donde + 1), ...filas.slice(0, Math.max(donde, 0))].find((r) => r.id !== id && estaPendiente(r));
+    cargar();
+    if (siguiente) abrir({ id: siguiente.id });
+    else cerrar();
   }
 
-  const columnas: Columna<Recibida>[] = [
-    { clave: "fecha", titulo: "Recibida", render: (r) => fecha(r.fechaRecepcion.slice(0, 10)) },
-    { clave: "archivo", titulo: "Documento", render: (r) => (<span><strong>{r.nombreArchivo}</strong>{r.asuntoCorreo && <div className="muted" style={{ fontSize: 12 }}>{r.asuntoCorreo}</div>}</span>) },
-    { clave: "prov", titulo: "Proveedor", render: (r) => r.proveedorTexto ?? <span className="muted">Pendiente de revisar</span> },
-    { clave: "num", titulo: "Nº factura", render: (r) => r.numeroFactura ?? <span className="muted">—</span> },
-    { clave: "base", titulo: "Base", suma: (t) => eur(t), numerica: true, render: (r) => (r.baseImponible != null ? eur(r.baseImponible) : <span className="muted">—</span>) },
-    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => estadoPill(r.estado) },
-  ];
-
-  const yaCerrada = sel && (sel.estado === "Contabilizada" || sel.estado === "Rechazada");
-
+  const conFiltros = !!filtros.texto || !!filtros.desde || !!filtros.hasta || !!filtros.proveedorId;
+  const deUnProveedor = filtros.proveedorId && facturas[0]?.proveedorTexto;
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Buzón de facturas</h1>
-      </div>
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {lista === null && !error && <p className="muted">Cargando…</p>}
-      {lista && (
-        <div className="tarjeta-lista">
-          <DataTable nombres={["documento", "documentos"]} exportarComo="facturas-recibidas" columnas={columnas} filas={lista} claveFila={(r) => r.id} onFila={abrir} vacio="Buzón vacío. Las facturas de proveedor llegan por correo o por carga manual." />
-        </div>
-      )}
-
-      {sel && rev && (
-        <Modal titulo={sel.nombreArchivo} onCerrar={() => setSel(null)}>
-          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
-            <div className="muted" style={{ fontSize: 12.5 }}>{sel.origen}{sel.remitenteCorreo ? ` · ${sel.remitenteCorreo}` : ""}</div>
-            <div>{estadoPill(sel.estado)}</div>
-          </div>
-          <button type="button" className="btn small ghost" onClick={() => descargarListado(`/recepcion/facturas/${sel.id}/documento`, sel.nombreArchivo).catch((e: Error) => toast(e.message, "err"))}>Ver documento</button>
-
-          {!yaCerrada && (
-            <>
-              <label htmlFor="r_prov">Proveedor</label>
-              <select id="r_prov" value={rev.proveedorId} onChange={(e) => setRev({ ...rev, proveedorId: e.target.value })}>
-                <option value="">Otro, sin ficha</option>
-                {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
-              </select>
-              {!rev.proveedorId && (
+    <>
+      <RutaFicha base="/recepcion" {...ruta} />
+      {ficha?.registro ? (
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
+          <FichaRecibida key={ficha.apertura} id={ficha.registro.id} onCerrar={cerrar} onCambio={cargar} onHecho={hecho} />
+        </FichaEnPagina>
+      ) : (
+        <div onDragOver={puede ? (e: DragEvent) => e.preventDefault() : undefined} onDrop={puede ? (e: DragEvent) => { e.preventDefault(); void subir([...e.dataTransfer.files]); } : undefined}>
+          <div className="cabecera-lista">
+            <h1>Buzón de facturas</h1>
+            <div className="acciones-lista">
+              {configura && buzon !== undefined && <button type="button" className="btn small ghost" onClick={() => setConfigurando(true)}>{buzon ? "Buzón de correo" : "Configurar buzón de correo"}</button>}
+              {puede && buzon && <button type="button" className="btn small secondary" disabled={!!ocupado} onClick={() => void revisar()}>Revisar buzón</button>}
+              {puede && (
                 <>
-                  <label htmlFor="r_provtxt">Nombre del proveedor</label>
-                  <input id="r_provtxt" value={rev.proveedorTexto} onChange={(e) => setRev({ ...rev, proveedorTexto: e.target.value })} />
+                  <input ref={entrada} type="file" multiple accept={TIPOS_ADJUNTO_FACTURA} hidden aria-label="Seleccionar facturas" onChange={(e) => void subir([...(e.target.files ?? [])])} />
+                  <button type="button" className="btn small" disabled={!!ocupado} onClick={() => entrada.current?.click()}>{ocupado || "Subir facturas"}</button>
                 </>
               )}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                <div>
-                  <label htmlFor="r_num">Nº factura</label>
-                  <input id="r_num" value={rev.numeroFactura} onChange={(e) => setRev({ ...rev, numeroFactura: e.target.value })} />
-                </div>
-                <div>
-                  <label htmlFor="r_fecha">Fecha factura</label>
-                  <input id="r_fecha" type="date" value={rev.fechaFactura} onChange={(e) => setRev({ ...rev, fechaFactura: e.target.value })} />
-                </div>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
-                <div>
-                  <label htmlFor="r_base">Base (€)</label>
-                  <input id="r_base" type="number" step="0.01" value={rev.baseImponible} onChange={(e) => setRev({ ...rev, baseImponible: e.target.value })} />
-                </div>
-                <div>
-                  <label htmlFor="r_iva">IVA</label>
-                  <SelectorIva corto id="r_iva" valor={rev.codigoIva} opciones={deCompra} onCambio={(codigoIva) => setRev({ ...rev, codigoIva })} />
-                </div>
-                <div>
-                  <label htmlFor="r_irpf">IRPF (%)</label>
-                  <input id="r_irpf" type="number" value={rev.porcentajeIrpf} onChange={(e) => setRev({ ...rev, porcentajeIrpf: e.target.value })} />
-                </div>
-              </div>
-            </>
-          )}
-          {sel.estado === "Rechazada" && sel.motivoRechazo && (
-            <p className="muted" style={{ marginTop: 12 }}>Motivo del rechazo: {sel.motivoRechazo}</p>
-          )}
-
-          {!yaCerrada && (
-            <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end", flexWrap: "wrap" }}>
-              <button className="btn small secondary" onClick={rechazar} style={{ color: "var(--neg)" }}>Rechazar</button>
-              {sel.estado === "Validada" ? (
-                <button className="btn small" onClick={contabilizar}>Contabilizar como gasto</button>
-              ) : (
-                <button className="btn small" onClick={validar}>Validar</button>
-              )}
+            </div>
+          </div>
+          <div className="acciones-lista filtros-lista">
+            <input className="buscador" type="search" aria-label="Buscar documentos" placeholder="Buscar" value={filtros.texto} onChange={(e) => poner({ texto: e.target.value })} />
+            <select aria-label="Situación" value={filtros.situacion} onChange={(e) => poner({ situacion: e.target.value })}>
+              <option value="">Todas las situaciones</option>
+              {SITUACIONES_RECIBIDA.map((s) => <option key={s.valor} value={s.valor}>{s.nombre}{s.valor === "Pendiente" && lista ? ` (${lista.pendientes})` : ""}</option>)}
+            </select>
+            <label className="entre-fechas">Desde <input type="date" value={filtros.desde} onChange={(e) => poner({ desde: e.target.value })} /></label>
+            <label className="entre-fechas">Hasta <input type="date" value={filtros.hasta} onChange={(e) => poner({ hasta: e.target.value })} /></label>
+            {filtros.proveedorId && <button type="button" className="btn small ghost" onClick={() => poner({ proveedorId: "" })}>{deUnProveedor || "Proveedor"} ✕</button>}
+          </div>
+          {buzon?.ultimoError && <p className="aviso error" role="alert"><span>Buzón de correo: {buzon.ultimoError}</span></p>}
+          {fallos.length > 0 && (
+            <div className="aviso error" role="alert">
+              <span>{fallos.map((f) => <span key={f} className="dato-menor">{f}</span>)}</span>
+              <button type="button" className="btn small ghost" onClick={() => setFallos([])}>Cerrar aviso</button>
             </div>
           )}
-        </Modal>
+          {error && <p className="aviso error" role="alert">{error}</p>}
+          {lista === null && !error && <p className="muted">Cargando…</p>}
+          {lista?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
+          {lista && (
+            <div className="tarjeta-lista">
+              <DataTable tabla={tabla} nombres={["documento", "documentos"]} exportarComo="buzon-de-facturas" claveFila={(r) => r.id} onFila={(r) => abrir(r)}
+                vacio={conFiltros ? "Sin resultados." : filtros.situacion === "Pendiente" ? "Sin documentos pendientes." : "Sin documentos."} />
+            </div>
+          )}
+        </div>
       )}
-    </div>
+      {configurando && <BuzonCorreo buzon={buzon ?? null} onCerrar={() => setConfigurando(false)} onGuardado={(b) => { setBuzon(b); setConfigurando(false); }} />}
+    </>
   );
 }

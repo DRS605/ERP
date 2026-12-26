@@ -73,6 +73,8 @@ export function Adjuntos({ adjuntos, puede, tipos, textoAnadir, nombre, vacio, r
   );
 }
 
+/** Con qué tipo se abre en el navegador un fichero de un tercero. Un XML, como texto: como página podría ejecutar lo que llevara dentro. */
+export const tipoParaAbrir = (tipo: string) => (tipo === "application/pdf" || /^image\/(png|jpeg|webp)$/.test(tipo) ? tipo : "text/plain;charset=utf-8");
 const siglas = (a: FicheroAdjunto) => (a.tipo === "application/pdf" ? "PDF" : a.tipo.startsWith("image/") ? "" : "XML");
 
 function Adjunto({ adjunto: a, ruta, onQuitar }: { adjunto: FicheroAdjunto; ruta: string; onQuitar?: () => void }) {
@@ -83,8 +85,7 @@ function Adjunto({ adjunto: a, ruta, onQuitar }: { adjunto: FicheroAdjunto; ruta
     let vigente = true;
     api.archivo(ruta).then((b) => {
       if (!vigente) return;
-      // El navegador lo abre como lo que dice el servidor que es, que lo mira por dentro.
-      creada = URL.createObjectURL(new Blob([b], { type: a.tipo }));
+      creada = URL.createObjectURL(new Blob([b], { type: tipoParaAbrir(a.tipo) }));
       setUrl(creada);
     }).catch(() => vigente && setFalla(true));
     return () => { vigente = false; if (creada) URL.revokeObjectURL(creada); };

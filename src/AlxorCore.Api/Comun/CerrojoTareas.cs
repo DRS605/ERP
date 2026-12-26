@@ -31,6 +31,45 @@ public sealed class CerrojoTareas
     }
 
     /// <summary>
+    /// Repite <paramref name="accion"/> cada <paramref name="intervalo"/>, en una sola instancia, hasta que se para el programa. Si una vez falla (la base de
+    /// datos no responde, por ejemplo) se anota y se vuelve a intentar en la siguiente: una excepción sin recoger en un proceso en segundo plano pararía el
+    /// programa entero.
+    /// </summary>
+    /// <param name="tarea">Cómo se llama en el registro.</param>
+    public async Task RepetirAsync(long clave, string tarea, TimeSpan retardo, TimeSpan intervalo, Func<CancellationToken, Task> accion, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(retardo, ct).ConfigureAwait(false);
+            using var temporizador = new PeriodicTimer(intervalo);
+            do
+            {
+                await IntentarAsync(clave, tarea, accion, ct).ConfigureAwait(false);
+            }
+            while (await temporizador.WaitForNextTickAsync(ct).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Apagado normal.
+        }
+    }
+
+    /// <summary>La ejecuta una vez, si le toca a esta instancia. Un fallo se anota y no sale de aquí.</summary>
+    public async Task IntentarAsync(long clave, string tarea, Func<CancellationToken, Task> accion, CancellationToken ct)
+    {
+        try
+        {
+            await EjecutarSiLiderAsync(clave, accion, ct).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Sea lo que sea lo que ha fallado, el programa sigue.
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            _log.LogError(ex, "Fallo en el proceso automático «{Tarea}». Se vuelve a intentar en la siguiente ejecución.", tarea);
+        }
+    }
+
+    /// <summary>
     /// Ejecuta <paramref name="accion"/> solo si se obtiene el cerrojo <paramref name="clave"/>. Devuelve
     /// true si se ejecutó (esta instancia era la «líder» en este ciclo) o false si otra lo tenía.
     /// </summary>

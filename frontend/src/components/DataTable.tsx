@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   comparar,
   csvDe,
@@ -13,6 +13,7 @@ import {
   type TipoFiltro,
   type Valor,
 } from "../lib/tabla";
+import { useEstrecha } from "../lib/pantalla";
 
 export interface Columna<T> {
   clave: string;
@@ -202,19 +203,6 @@ interface Comunes<T> {
 type Props<T> = Comunes<T> &
   ({ tabla: EstadoTabla<T>; columnas?: undefined; filas?: undefined } | { tabla?: undefined; columnas: Columna<T>[]; filas: T[] });
 
-/** ¿Es la pantalla demasiado estrecha para la tabla y el panel de vista rápida a la vez? */
-function useEstrecha() {
-  const consulta = () => (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 860px)") : null);
-  const [estrecha, setEstrecha] = useState(() => consulta()?.matches ?? false);
-  useEffect(() => {
-    const mq = consulta();
-    if (!mq) return;
-    const cambio = () => setEstrecha(mq.matches);
-    mq.addEventListener?.("change", cambio);
-    return () => mq.removeEventListener?.("change", cambio);
-  }, []);
-  return estrecha;
-}
 
 /**
  * Tabla de las listas: orden al pulsar la cabecera, fila de filtros por columna, recuento, totales de lo
@@ -222,7 +210,7 @@ function useEstrecha() {
  */
 export function DataTable<T>(props: Props<T>) {
   const { claveFila, vacio = "Sin datos.", onFila, nombres = ["registro", "registros"], sinHerramientas, etiquetaFila } = props;
-  const estrecha = useEstrecha();
+  const estrecha = useEstrecha(860);
   const vistaRapida = estrecha && onFila ? undefined : props.vistaRapida;
   const propia = useTabla(props.tabla ? NADA : props.columnas, props.tabla ? NADA : props.filas);
   const t = props.tabla ?? propia;

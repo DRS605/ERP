@@ -7,6 +7,7 @@ using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -49,7 +50,7 @@ public static class EndpointsImportacionCompras
 
     private static async Task<IResult> FacturaProveedorAsync(
         ImportarFacturaPeticion peticion, IContextoEmpresa contexto, IConsultaProductos productos,
-        CrearProducto crear, ActualizarProducto actualizar, RegistrarMovimientoStock stock, RegistrarGasto gasto, ICatalogoIvaEmpresa catalogoIva, CancellationToken ct)
+        CrearProducto crear, ActualizarProducto actualizar, RegistrarMovimientoStock stock, RegistrarGasto gasto, ICatalogoIvaEmpresa catalogoIva, IConsultaProveedores proveedores, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(peticion);
         if (contexto.EmpresaId is null || contexto.GrupoId is null)
@@ -216,8 +217,9 @@ public static class EndpointsImportacionCompras
         if (facturadas.Count > 0)
         {
             // La factura se registra antes que las entradas: si se rechaza (repetida, periodo cerrado…), el almacén queda como estaba.
+            var suyos = Nif.Compactar(peticion.ProveedorNif) is { Length: > 0 } nif ? await proveedores.IdentificarAsync([nif], null, ct).ConfigureAwait(false) : [];
             var registrada = await gasto.EjecutarAsync(empresaId, new RegistrarGastoComando(
-                Concepto: concepto, BaseImponible: 0m, ProveedorTexto: peticion.ProveedorTexto, Fecha: fecha, NumeroFacturaProveedor: peticion.NumeroFactura, ProveedorNif: peticion.ProveedorNif)
+                Concepto: concepto, BaseImponible: 0m, ProveedorId: suyos.Count(p => p.Activo) == 1 ? suyos.First(p => p.Activo).Id : null, ProveedorTexto: peticion.ProveedorTexto, Fecha: fecha, NumeroFacturaProveedor: peticion.NumeroFactura, ProveedorNif: peticion.ProveedorNif)
             {
                 Lineas = facturadas.ConvertAll(l => new LineaFacturaCompraComando(l.Descripcion, Math.Round(l.Cantidad * l.Factor, 3, MidpointRounding.AwayFromZero), Redondeo.PrecioLinea(l.Coste / l.Factor), l.CodigoIva)
                 {

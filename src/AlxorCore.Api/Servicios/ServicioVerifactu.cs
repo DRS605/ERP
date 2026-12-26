@@ -28,28 +28,9 @@ public sealed class ServicioVerifactu : BackgroundService
         (_ambitos, _reloj, _log, _opciones, _cerrojo) = (ambitos, reloj, log, opciones, cerrojo);
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!_opciones.Activo)
-        {
-            return;
-        }
-
-        try
-        {
-            await Task.Delay(_opciones.RetardoInicial, stoppingToken).ConfigureAwait(false);
-            using var temporizador = new PeriodicTimer(_opciones.Intervalo);
-            do
-            {
-                await _cerrojo.EjecutarSiLiderAsync(ClavesCerrojo.Verifactu, PasadaAsync, stoppingToken).ConfigureAwait(false);
-            }
-            while (await temporizador.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
-        }
-        catch (OperationCanceledException)
-        {
-            // Apagado normal.
-        }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => _opciones.Activo
+        ? _cerrojo.RepetirAsync(ClavesCerrojo.Verifactu, "Envío a VERI*FACTU", _opciones.RetardoInicial, _opciones.Intervalo, PasadaAsync, stoppingToken)
+        : Task.CompletedTask;
 
     private async Task PasadaAsync(CancellationToken ct)
     {

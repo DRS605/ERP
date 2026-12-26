@@ -2,19 +2,17 @@
   <PropertyGroup>
     <RootNamespace>AlxorCore.Recepcion.Infraestructura</RootNamespace>
     <AssemblyName>AlxorCore.Recepcion.Infraestructura</AssemblyName>
-    <!--
-      NU1902/NU1903: MailKit (cliente IMAP para el buzón de facturas) arrastra un aviso de
-      seguridad moderado en todas las versiones disponibles offline. La conexión es de SALIDA
-      a un buzón propio y de confianza (no expone superficie de ataque entrante), así que se
-      suprime el aviso SOLO en este proyecto de infraestructura, no en toda la solución.
-    -->
-    <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlxorCore.IntegrationTests" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\AlxorCore.Nucleo\AlxorCore.Nucleo.csproj" />
     <ProjectReference Include="..\AlxorCore.Persistencia\AlxorCore.Persistencia.csproj" />
     <ProjectReference Include="..\AlxorCore.Recepcion\AlxorCore.Recepcion.csproj" />
     <ProjectReference Include="..\AlxorCore.Gastos\AlxorCore.Gastos.csproj" />
+    <ProjectReference Include="..\AlxorCore.Organizacion\AlxorCore.Organizacion.csproj" />
     <ProjectReference Include="..\AlxorCore.Terceros\AlxorCore.Terceros.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -27,6 +25,8 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.2" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
-    <PackageReference Include="MailKit" Version="4.13.0" />
+    <PackageReference Include="MailKit" Version="4.18.2" />
+    <!-- Lee el texto de las facturas que llegan en PDF (licencia Apache 2.0). -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
 </Project>

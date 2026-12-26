@@ -184,6 +184,14 @@ la lista entera de antes.
   «Cancelar pedido» se ofrece mientras no haya llegado ni se haya facturado nada; después, «Cerrar pendiente».
 - Desde **Aprobaciones** se abre el pedido de la solicitud, y desde **Solicitudes de compra**, el pedido de una aprobada.
 
+## Facturas del buzón (C7d)
+
+Las facturas que llegan por correo o se suben (ver [recepcion.md](recepcion.md)) se convierten aquí en facturas de compra:
+
+- `CasacionDeRecibida` busca los albaranes y pedidos que facturan: los que citan y, si no, los que suman su importe (±0,05 €). Con varias combinaciones posibles no se elige ninguna.
+- `PropuestaDeRecibida` arma la factura: líneas enlazadas con lo recibido, diferencias de cantidad y precio, cuotas, vencimientos, factura rectificada y avisos.
+- `RegistrarRecibida` la registra con las mismas reglas que una factura escrita a mano, le adjunta sus archivos y deja el documento registrado; o la vincula a una que ya lo estaba.
+
 ## Conceptos adicionales del pedido (C2)
 
 Portes, envases, seguro, aranceles, descuento de campaña… de **todo el pedido** o de **una línea**, con el mismo motor que en ventas

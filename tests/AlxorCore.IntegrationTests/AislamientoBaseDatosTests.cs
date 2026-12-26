@@ -22,7 +22,7 @@ public sealed class AislamientoBaseDatosTests : IClassFixture<FabricaApiPruebas>
     private static readonly HashSet<string> ConLecturaGlobal =
     [
         "organizacion.empresa", "integraciones.clave_api", "integraciones.entrega_webhook", "facturacion.factura_recurrente",
-        "facturacion.registro_facturacion", "facturacion.configuracion_verifactu",
+        "facturacion.registro_facturacion", "facturacion.configuracion_verifactu", "recepcion.buzon_correo",
     ];
 
     // No son de ninguna empresa: usuarios, grupos y el registro de instalaciones de la plataforma.

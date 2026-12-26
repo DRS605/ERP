@@ -65,6 +65,9 @@ solo la instancia que obtiene el cerrojo hace el trabajo; las demás lo saltan. 
 worker aparte. En instancia única (desarrollo) el cerrojo siempre se obtiene y el comportamiento no
 cambia.
 
+Si una ejecución falla (la base de datos no responde, por ejemplo), se anota en el registro y se repite en la
+siguiente (`CerrojoTareas.RepetirAsync`): un corte breve no detiene el proceso ni el programa.
+
 ## 5. Estado fuera del proceso
 
 - **Ficheros** (PDF, logos, adjuntos) y **copias**: almacenamiento de objetos (S3/Blob/GCS), no disco local.

@@ -15,10 +15,54 @@ public sealed record FacturaRecibidaDto(
 {
     public static FacturaRecibidaDto Desde(FacturaRecibida f) => new(
         f.Id, f.Origen.ToString(), f.FechaRecepcion, f.RemitenteCorreo, f.AsuntoCorreo,
-        f.NombreArchivo, f.TipoContenido, f.Contenido.LongLength, f.Estado.ToString(),
+        f.NombreArchivo, f.TipoContenido, f.Tamano, f.Estado.ToString(),
         f.ProveedorId, f.ProveedorTexto, f.NumeroFactura, f.FechaFactura,
-        f.BaseImponible, f.CodigoIva, f.PorcentajeIrpf, f.GastoId, f.MotivoRechazo);
+        f.BaseImponible, f.CodigoIva, f.PorcentajeIrpf, f.GastoId, f.MotivoRechazo)
+    {
+        Total = f.Total, Divisa = f.Divisa, Formato = f.Formato, NumeroRegistro = f.NumeroRegistro, RecibidaPor = f.RecibidaPor, ResueltaPor = f.ResueltaPor, ResueltaEn = f.ResueltaEn,
+        Leida = f.Leida, Archivos = f.Archivos.Select(a => new ArchivoRecibidoDto(a.Id, a.Nombre, a.Tipo, a.Tamano)).ToList(),
+    };
+
+    /// <summary>El de la factura, en su moneda.</summary>
+    public decimal? Total { get; init; }
+
+    public string? Divisa { get; init; }
+
+    /// <summary>Cómo se han leído sus datos. Null = no se ha intentado todavía.</summary>
+    public FormatoFactura? Formato { get; init; }
+
+    /// <summary>El de su factura de compra.</summary>
+    public string? NumeroRegistro { get; init; }
+
+    public string? RecibidaPor { get; init; }
+
+    public string? ResueltaPor { get; init; }
+
+    public DateTimeOffset? ResueltaEn { get; init; }
+
+    /// <summary>Lo leído del documento. Solo al abrirla.</summary>
+    public FacturaLeida? Leida { get; init; }
+
+    /// <summary>Los demás ficheros de la misma factura.</summary>
+    public IReadOnlyList<ArchivoRecibidoDto> Archivos { get; init; } = [];
 }
+
+public sealed record ArchivoRecibidoDto(Guid Id, string Nombre, string Tipo, long Tamano);
+
+public enum SituacionRecibida
+{
+    Pendiente = 1,
+    Registrada = 2,
+    Rechazada = 3,
+}
+
+/// <param name="Desde">La fecha de recepción.</param>
+/// <param name="Texto">En el proveedor, el número, el remitente, el asunto, el nombre del fichero y el texto del documento.</param>
+public sealed record FiltroRecibidas(SituacionRecibida? Situacion = null, Guid? ProveedorId = null, DateOnly? Desde = null, DateOnly? Hasta = null, string? Texto = null);
+
+/// <param name="HayMas">Hay más de las que se devuelven.</param>
+/// <param name="Pendientes">Las que esperan en la empresa, con independencia del filtro.</param>
+public sealed record ListaRecibidas(IReadOnlyList<FacturaRecibidaDto> Facturas, bool HayMas, int Pendientes);
 
 /// <summary>Contenido descargable de un adjunto.</summary>
 public sealed record ContenidoAdjunto(string NombreArchivo, string TipoContenido, byte[] Contenido);
@@ -27,6 +71,15 @@ public sealed record ContenidoAdjunto(string NombreArchivo, string TipoContenido
 public interface IRepositorioFacturasRecibidas
 {
     Task<FacturaRecibida?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Las que se registraron en esa factura de compra.</summary>
+    Task<IReadOnlyList<FacturaRecibida>> DeGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default);
+
+    /// <summary>La recibida que tiene alguna de esas huellas, si la hay.</summary>
+    Task<FacturaRecibidaDto?> ConHuellaAsync(Guid empresaId, IReadOnlyCollection<string> huellas, CancellationToken ct = default);
+
+    /// <summary>El proveedor de las facturas ya registradas que envió ese remitente, si siempre es el mismo.</summary>
+    Task<Guid?> ProveedorDeRemitenteAsync(Guid empresaId, string remitente, CancellationToken ct = default);
 
     void Agregar(FacturaRecibida factura);
 }
@@ -38,7 +91,11 @@ public interface IConsultaFacturasRecibidas
 
     Task<IReadOnlyList<FacturaRecibidaDto>> ListarAsync(Guid empresaId, string? estado = null, CancellationToken ct = default);
 
-    Task<ContenidoAdjunto?> ObtenerContenidoAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Las últimas que cumplen el filtro, sin su contenido.</summary>
+    Task<ListaRecibidas> BuscarAsync(Guid empresaId, FiltroRecibidas filtro, int limite, CancellationToken ct = default);
+
+    /// <param name="archivoId">Null = el documento principal.</param>
+    Task<ContenidoAdjunto?> ObtenerContenidoAsync(Guid id, Guid? archivoId = null, CancellationToken ct = default);
 }
 
 /// <summary>Unidad de trabajo del módulo Recepción.</summary>
@@ -82,32 +139,6 @@ public interface IContabilizador
 }
 
 // --------------------------------------------------------------------------------------------
-//  Captura por buzón de correo (puerto + secreto). El adaptador IMAP vive en Infraestructura.
-// --------------------------------------------------------------------------------------------
-
-/// <summary>Un adjunto de un correo entrante.</summary>
-public sealed record AdjuntoCorreo(string Nombre, string TipoContenido, byte[] Contenido);
-
-/// <summary>Un correo entrante con sus adjuntos.</summary>
-public sealed record CorreoEntrante(string Remitente, string Asunto, DateTimeOffset Fecha, IReadOnlyList<AdjuntoCorreo> Adjuntos);
-
-/// <summary>Buzón del que se leen las facturas que llegan por correo.</summary>
-public interface IBuzonFacturas
-{
-    /// <summary>Indica si hay un buzón configurado y operativo.</summary>
-    bool Configurado { get; }
-
-    /// <summary>Lee los correos nuevos (no procesados) del buzón.</summary>
-    Task<IReadOnlyList<CorreoEntrante>> LeerNuevosAsync(CancellationToken ct = default);
-}
-
-/// <summary>Almacén de secretos: las credenciales NUNCA se guardan en la base de datos.</summary>
-public interface IAlmacenSecretos
-{
-    string? Obtener(string referencia);
-}
-
-// --------------------------------------------------------------------------------------------
 //  Comandos
 // --------------------------------------------------------------------------------------------
 
@@ -128,23 +159,23 @@ public sealed record RechazarFacturaComando(string? Motivo = null);
 //  Casos de uso
 // --------------------------------------------------------------------------------------------
 
-/// <summary>Da de alta manualmente una factura en la bandeja de entrada.</summary>
+/// <summary>Da entrada a una factura que sube un usuario.</summary>
 public sealed class RecibirFactura
 {
-    private readonly IRepositorioFacturasRecibidas _facturas;
+    private readonly EntradaDeFacturas _entrada;
     private readonly IUnidadDeTrabajoRecepcion _unidad;
-    private readonly IReloj _reloj;
+    private readonly IUsuariosDeEmpresa _usuarios;
 
-    public RecibirFactura(IRepositorioFacturasRecibidas facturas, IUnidadDeTrabajoRecepcion unidad, IReloj reloj)
-    {
-        _facturas = facturas;
-        _unidad = unidad;
-        _reloj = reloj;
-    }
+    public RecibirFactura(EntradaDeFacturas entrada, IUnidadDeTrabajoRecepcion unidad, IUsuariosDeEmpresa usuarios) => (_entrada, _unidad, _usuarios) = (entrada, unidad, usuarios);
 
     public async Task<Resultado<FacturaRecibidaDto>> EjecutarAsync(Guid empresaId, RecibirFacturaComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+        if (string.IsNullOrWhiteSpace(comando.NombreArchivo))
+        {
+            return Fallo(Error.Validacion("recepcion.archivo_vacio", "El documento debe tener un nombre de archivo."));
+        }
+
         byte[] contenido;
         try
         {
@@ -152,20 +183,28 @@ public sealed class RecibirFactura
         }
         catch (FormatException)
         {
-            return Resultado.Fallo<FacturaRecibidaDto>(Error.Validacion("recepcion.base64_invalido", "El contenido del archivo no es un base64 válido."));
+            return Fallo(Error.Validacion("recepcion.base64_invalido", "El contenido del archivo no es un base64 válido."));
         }
 
-        var creada = FacturaRecibida.Recibir(empresaId, OrigenRecepcion.Manual, comando.RemitenteCorreo,
-            comando.AsuntoCorreo, comando.NombreArchivo, comando.TipoContenido, contenido, _reloj);
-        if (creada.EsFallo)
+        var quien = (await _usuarios.ActualAsync(ct).ConfigureAwait(false)).Nombre;
+        var entrada = await _entrada.RecibirAsync(empresaId, new Remesa(OrigenRecepcion.Manual, comando.RemitenteCorreo, comando.AsuntoCorreo, quien, [new FicheroEntrante(comando.NombreArchivo.Trim(), contenido)]), ct).ConfigureAwait(false);
+        if (entrada.Nuevas.Count == 0)
         {
-            return Resultado.Fallo<FacturaRecibidaDto>(creada.Error);
+            return Fallo(entrada.Repetida is { } r ? Error.Conflicto("recepcion.repetida", $"El documento ya se recibió{EstadoDe(r)}.") : entrada.Motivo ?? Error.Validacion("recepcion.formato", EntradaDeFacturas.FormatosAdmitidos));
         }
 
-        _facturas.Agregar(creada.Valor);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(FacturaRecibidaDto.Desde(creada.Valor));
+        return Resultado.Ok(FacturaRecibidaDto.Desde(entrada.Nuevas[0]));
     }
+
+    private static string EstadoDe(FacturaRecibidaDto r) => r.Estado switch
+    {
+        nameof(EstadoRecepcion.Contabilizada) => r.NumeroRegistro is null ? " y está registrado" : $" y está registrado con el número {r.NumeroRegistro}",
+        nameof(EstadoRecepcion.Rechazada) => " y está rechazado",
+        _ => " y está pendiente de registrar",
+    };
+
+    private static Resultado<FacturaRecibidaDto> Fallo(Error error) => Resultado.Fallo<FacturaRecibidaDto>(error);
 }
 
 /// <summary>Valida (confirma o corrige) los datos de una factura recibida.</summary>
@@ -290,31 +329,37 @@ public sealed class ContabilizarFactura
     }
 }
 
-/// <summary>Rechaza (descarta) una factura recibida.</summary>
+/// <summary>Rechaza una factura recibida, o devuelve a pendiente la que se rechazó.</summary>
 public sealed class RechazarFactura
 {
     private readonly IRepositorioFacturasRecibidas _facturas;
     private readonly IUnidadDeTrabajoRecepcion _unidad;
+    private readonly IUsuariosDeEmpresa _usuarios;
+    private readonly IReloj _reloj;
 
-    public RechazarFactura(IRepositorioFacturasRecibidas facturas, IUnidadDeTrabajoRecepcion unidad)
-    {
-        _facturas = facturas;
-        _unidad = unidad;
-    }
+    public RechazarFactura(IRepositorioFacturasRecibidas facturas, IUnidadDeTrabajoRecepcion unidad, IUsuariosDeEmpresa usuarios, IReloj reloj) => (_facturas, _unidad, _usuarios, _reloj) = (facturas, unidad, usuarios, reloj);
 
     public async Task<Resultado<FacturaRecibidaDto>> EjecutarAsync(Guid empresaId, Guid id, RechazarFacturaComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        var factura = await _facturas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
-        if (factura is null)
+        var quien = (await _usuarios.ActualAsync(ct).ConfigureAwait(false)).Nombre;
+        return await CambiarAsync(empresaId, id, f => f.Rechazar(comando.Motivo, quien, _reloj.AhoraUtc), ct).ConfigureAwait(false);
+    }
+
+    public Task<Resultado<FacturaRecibidaDto>> RecuperarAsync(Guid empresaId, Guid id, CancellationToken ct = default) => CambiarAsync(empresaId, id, f => f.Recuperar(), ct);
+
+    private async Task<Resultado<FacturaRecibidaDto>> CambiarAsync(Guid empresaId, Guid id, Func<FacturaRecibida, Resultado> accion, CancellationToken ct)
+    {
+        await _unidad.BloquearAsync(Turnos.De("recibida", id), ct).ConfigureAwait(false);
+        if (await _facturas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } factura || factura.EmpresaId != empresaId)
         {
-            return Resultado.Fallo<FacturaRecibidaDto>(Error.NoEncontrado("recepcion.no_encontrada", "No se encontró la factura recibida."));
+            return Resultado.Fallo<FacturaRecibidaDto>(ObtenerFacturaRecibida.NoExiste());
         }
 
-        var rechazada = factura.Rechazar(comando.Motivo);
-        if (rechazada.EsFallo)
+        var hecho = accion(factura);
+        if (hecho.EsFallo)
         {
-            return Resultado.Fallo<FacturaRecibidaDto>(rechazada.Error);
+            return Resultado.Fallo<FacturaRecibidaDto>(hecho.Error);
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -340,76 +385,7 @@ public sealed class ObtenerFacturaRecibida
 
     public ObtenerFacturaRecibida(IConsultaFacturasRecibidas consulta) => _consulta = consulta;
 
+    public static Error NoExiste() => Error.NoEncontrado("recepcion.no_encontrada", "No se encontró la factura recibida.");
+
     public Task<FacturaRecibidaDto?> EjecutarAsync(Guid id, CancellationToken ct = default) => _consulta.ObtenerAsync(id, ct);
-}
-
-/// <summary>
-/// Procesa el buzón de correo de una empresa: lee los correos nuevos y da de alta en la bandeja
-/// una factura por cada adjunto PDF. No contabiliza nada (eso exige validación humana).
-/// </summary>
-public sealed class ProcesarBuzon
-{
-    private static readonly string[] ExtensionesFactura = { ".pdf" };
-    private readonly IBuzonFacturas _buzon;
-    private readonly IRepositorioFacturasRecibidas _facturas;
-    private readonly IUnidadDeTrabajoRecepcion _unidad;
-    private readonly IReloj _reloj;
-
-    public ProcesarBuzon(IBuzonFacturas buzon, IRepositorioFacturasRecibidas facturas, IUnidadDeTrabajoRecepcion unidad, IReloj reloj)
-    {
-        _buzon = buzon;
-        _facturas = facturas;
-        _unidad = unidad;
-        _reloj = reloj;
-    }
-
-    /// <summary>Devuelve cuántas facturas se dieron de alta.</summary>
-    public async Task<int> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
-    {
-        if (!_buzon.Configurado)
-        {
-            return 0;
-        }
-
-        var correos = await _buzon.LeerNuevosAsync(ct).ConfigureAwait(false);
-        var alta = 0;
-        foreach (var correo in correos)
-        {
-            foreach (var adjunto in correo.Adjuntos)
-            {
-                if (!EsFactura(adjunto.Nombre))
-                {
-                    continue;
-                }
-
-                var creada = FacturaRecibida.Recibir(empresaId, OrigenRecepcion.Correo, correo.Remitente,
-                    correo.Asunto, adjunto.Nombre, adjunto.TipoContenido, adjunto.Contenido, _reloj);
-                if (creada.EsCorrecto)
-                {
-                    _facturas.Agregar(creada.Valor);
-                    alta++;
-                }
-            }
-        }
-
-        if (alta > 0)
-        {
-            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        }
-
-        return alta;
-    }
-
-    private static bool EsFactura(string nombre)
-    {
-        foreach (var ext in ExtensionesFactura)
-        {
-            if (nombre.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }
