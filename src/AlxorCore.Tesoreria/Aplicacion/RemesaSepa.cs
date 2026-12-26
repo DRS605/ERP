@@ -66,40 +66,20 @@ public interface IRepositorioRemesas
 /// <summary>Un vencimiento con lo que queda por cobrar de él.</summary>
 public sealed record PendienteVencimiento(int Numero, DateOnly Fecha, decimal Importe, decimal Pendiente);
 
-/// <summary>
-/// Reparto de lo cobrado de un documento entre sus vencimientos. Lo cobrado con una remesa se imputa al
-/// vencimiento de su adeudo; el resto de cobros (los registrados a mano contra el documento) se reparten
-/// <b>FIFO</b>, cubriendo antes los vencimientos más antiguos.
-/// </summary>
+/// <summary>Reparto de lo cobrado de un documento entre sus vencimientos: lo que se cobró de uno concreto salda ese; el resto se reparte <b>FIFO</b>, cubriendo antes los más antiguos.</summary>
 public static class RepartoVencimientos
 {
     /// <summary>Lo mismo en la moneda de una factura que no va en euros, que no se puede remesar.</summary>
-    public static IReadOnlyList<PendienteVencimiento> EnDivisa(IReadOnlyList<VencimientoFacturaDto> vencimientos, decimal liquidado) =>
-        Calcular(vencimientos.Select(v => v with { Importe = v.ImporteDivisa ?? v.Importe }).ToList(), liquidado);
+    public static IReadOnlyList<PendienteVencimiento> EnDivisa(IReadOnlyList<VencimientoFacturaDto> vencimientos, decimal liquidado, IReadOnlyDictionary<int, decimal>? asignado = null) =>
+        Calcular(vencimientos.Select(v => v with { Importe = v.ImporteDivisa ?? v.Importe }).ToList(), liquidado, asignado);
 
-    public static IReadOnlyList<PendienteVencimiento> Calcular(
-        IReadOnlyList<VencimientoFacturaDto> vencimientos, decimal liquidado, IReadOnlyDictionary<int, decimal>? cobradoPorRemesa = null)
+    /// <param name="asignado">Lo que se cobró de cada vencimiento, dentro de lo <paramref name="liquidado"/>.</param>
+    public static IReadOnlyList<PendienteVencimiento> Calcular(IReadOnlyList<VencimientoFacturaDto> vencimientos, decimal liquidado, IReadOnlyDictionary<int, decimal>? asignado = null)
     {
         ArgumentNullException.ThrowIfNull(vencimientos);
-        cobradoPorRemesa ??= new Dictionary<int, decimal>();
-
-        var ordenados = vencimientos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero).ToList();
-        var pendientes = ordenados.ToDictionary(v => v.Numero, v => v.Importe < 0m ? v.Importe : Math.Max(0m, v.Importe - cobradoPorRemesa.GetValueOrDefault(v.Numero)));
-        var libre = liquidado - cobradoPorRemesa.Values.Sum();
-        foreach (var v in ordenados)
-        {
-            var aplicado = Math.Max(0m, Math.Min(libre, pendientes[v.Numero]));
-            pendientes[v.Numero] -= aplicado;
-            libre -= aplicado;
-        }
-
-        // Lo que se ha cobrado de más, o lo que falta por devolver de un abono: a favor del cliente, en negativo en el último.
-        if (libre != 0m && ordenados.Count > 0)
-        {
-            pendientes[ordenados[^1].Numero] -= libre;
-        }
-
-        return ordenados.Select(v => new PendienteVencimiento(v.Numero, v.Fecha, v.Importe, Redondeo.Dos(pendientes[v.Numero]))).ToList();
+        var importes = vencimientos.ToDictionary(v => v.Numero, v => v.Importe);
+        return RepartoPlazos.Pendiente(vencimientos.Select(v => new PlazoPendiente(v.Numero, v.Fecha, v.Importe)), liquidado, asignado)
+            .Select(p => new PendienteVencimiento(p.Numero, p.Fecha, importes[p.Numero], p.Importe)).ToList();
     }
 }
 
@@ -236,6 +216,7 @@ public sealed class CarteraRemesable
             }
 
             var liquidado = await _movimientos.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, facturaIds, ct).ConfigureAwait(false);
+            var asignado = await _movimientos.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Factura, facturaIds, ct).ConfigureAwait(false);
             var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, facturaIds, ct).ConfigureAwait(false);
             foreach (var id in facturaIds.Distinct())
             {
@@ -255,7 +236,7 @@ public sealed class CarteraRemesable
                 IReadOnlyList<VencimientoFacturaDto> plazos = vencimientos.TryGetValue(id, out var vs) && vs.Count > 0 ? vs : [new VencimientoFacturaDto(1, f.FechaVencimiento, f.Total)];
                 var cliente = await ClienteAsync(f.ClienteId.Value).ConfigureAwait(false);
                 resultado.Add(DocumentoRemesable.Crear(TipoDocumentoTesoreria.Factura, id, f.NumeroCompleto, f.ClienteId, cliente?.Nombre ?? f.ClienteNombre,
-                    cliente, formato, plazos, liquidado.GetValueOrDefault(id), vivas.GetValueOrDefault((TipoDocumentoTesoreria.Factura, id)) ?? [])
+                    cliente, formato, plazos, liquidado.GetValueOrDefault(id), vivas.GetValueOrDefault((TipoDocumentoTesoreria.Factura, id)) ?? [], asignado.GetValueOrDefault(id))
                     with { MotivoMedio = await MotivoMedioAsync(f).ConfigureAwait(false) });
             }
         }
@@ -380,11 +361,9 @@ internal sealed record DocumentoRemesable(
         new(tipo, id, referencia, null, string.Empty, null, motivo, FormatoRemesa.SepaXml, [], []);
 
     public static DocumentoRemesable Crear(TipoDocumentoTesoreria tipo, Guid id, string referencia, Guid? clienteId, string clienteNombre, ClienteDto? cliente,
-        FormatoRemesa formato, IReadOnlyList<VencimientoFacturaDto> plazos, decimal liquidado, IReadOnlyList<LineaRemesaViva> vivas)
+        FormatoRemesa formato, IReadOnlyList<VencimientoFacturaDto> plazos, decimal liquidado, IReadOnlyList<LineaRemesaViva> vivas, PagadoPorPlazo? asignado = null)
     {
-        var cobradoPorRemesa = vivas.Where(l => l.MovimientoId is not null)
-            .GroupBy(l => l.NumeroVencimiento).ToDictionary(g => g.Key, g => g.Sum(l => l.Importe));
-        var pendientes = RepartoVencimientos.Calcular(plazos, liquidado, cobradoPorRemesa);
+        var pendientes = RepartoVencimientos.Calcular(plazos, liquidado, asignado?.Euros);
         return new DocumentoRemesable(tipo, id, referencia, clienteId, clienteNombre, cliente, null, formato, pendientes, vivas);
     }
 

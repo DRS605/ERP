@@ -15,7 +15,8 @@ internal sealed record DocumentoEnDivisa(TipoDocumentoTesoreria Tipo, Guid Id, s
 /// <summary>El dinero que ha entrado o salido.</summary>
 /// <param name="Euros">Los del banco. Cero, con el importe en su moneda: los del cambio de ese día.</param>
 /// <param name="EnDivisa">Lo que se ha pagado en la moneda de la factura. Null: lo que salda son los euros, al cambio de la factura.</param>
-internal sealed record DineroEnDivisa(decimal Euros, decimal? EnDivisa, DateOnly? Fecha, string? Metodo, Guid? TurnoCajaId);
+/// <param name="CuentaBancariaId">Por qué cuenta propia pasa. Null = la que le corresponda al documento.</param>
+internal sealed record DineroEnDivisa(decimal Euros, decimal? EnDivisa, DateOnly? Fecha, string? Metodo, Guid? TurnoCajaId, Guid? CuentaBancariaId = null);
 
 /// <summary>Apunta el cobro o el pago de una factura que no va en euros: salda lo que se paga en su moneda, y aparte queda la diferencia de cambio.</summary>
 internal sealed class MovimientosEnDivisa(IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, IReloj reloj)
@@ -44,8 +45,9 @@ internal sealed class MovimientosEnDivisa(IRepositorioMovimientos movimientos, I
         await unidadDeTrabajo.BloquearAsync(Turnos.De("saldo", documento.Id), ct).ConfigureAwait(false);
         var liquidado = await movimientos.SumaAsync(documento.Tipo, documento.Id, ct).ConfigureAwait(false);
         var liquidadoDivisa = await movimientos.SumaDivisaAsync(documento.Tipo, documento.Id, ct).ConfigureAwait(false);
-        var deuda = new DeudaEnDivisa(documento.Divisa, RepartoVencimientos.EnDivisa(documento.Plazos, liquidadoDivisa)
-            .Zip(RepartoVencimientos.Calcular(documento.Plazos, liquidado), (suya, enEuros) => new PlazoEnDivisa(suya.Pendiente, enEuros.Pendiente)).ToList());
+        var asignado = (await movimientos.AsignadoPorVencimientoAsync(documento.Tipo, [documento.Id], ct).ConfigureAwait(false)).GetValueOrDefault(documento.Id);
+        var deuda = new DeudaEnDivisa(documento.Divisa, RepartoVencimientos.EnDivisa(documento.Plazos, liquidadoDivisa, asignado?.EnDivisa)
+            .Zip(RepartoVencimientos.Calcular(documento.Plazos, liquidado, asignado?.Euros), (suya, enEuros) => new PlazoEnDivisa(suya.Pendiente, enEuros.Pendiente)).ToList());
         var enDivisa = dinero.EnDivisa is { } suyo ? Redondeo.Dos(suyo) : deuda.EnSuMoneda(euros);
         var salda = dinero.EnDivisa is null ? euros : deuda.EurosQueSalda(enDivisa);
         if (enDivisa > deuda.Pendiente || salda > deuda.PendienteEuros)
@@ -61,7 +63,7 @@ internal sealed class MovimientosEnDivisa(IRepositorioMovimientos movimientos, I
             return Resultado.Fallo<SaldoDto>(movimiento.Error);
         }
 
-        movimientos.Agregar(movimiento.Valor.EnCaja(dinero.TurnoCajaId));
+        movimientos.Agregar(movimiento.Valor.EnCaja(dinero.TurnoCajaId).EnCuenta(dinero.CuentaBancariaId));
         await unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
         var saldado = Redondeo.Dos(liquidado + salda);

@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlxorCore.Facturacion.Infraestructura;
@@ -17,6 +18,8 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
     public ConsultaListaFacturas(FacturacionDbContext contexto, IConsultaVerifactu verifactu) => (_contexto, _verifactu) = (contexto, verifactu);
 
     private sealed record CobroApuntado(Guid FacturaId, decimal Importe, decimal? EnDivisa);
+
+    private sealed record CobroDePlazo(Guid FacturaId, int Vencimiento, decimal Importe);
 
     public async Task<ListaFacturasDto> ListarAsync(Guid empresaId, FiltroListaFacturas filtro, DateOnly hoy, CancellationToken ct = default)
     {
@@ -98,6 +101,12 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
             })
             .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
+        // Lo que se cobró de un plazo concreto, que lo salda a él y no al que vence antes.
+        var conPlazos = elegidas.Where(f => f.Vencimientos.Count > 1 && f.Cobrado != 0m).Select(f => f.Id).ToArray();
+        var asignado = (conPlazos.Length == 0 ? [] : await _contexto.Database.SqlQuery<CobroDePlazo>($"""
+            SELECT documento_id AS "FacturaId", numero_vencimiento AS "Vencimiento", sum(importe) AS "Importe" FROM tesoreria.movimiento
+            WHERE empresa_id = {empresaId} AND tipo_documento = 'Factura' AND numero_vencimiento IS NOT NULL AND documento_id = ANY({conPlazos}) GROUP BY documento_id, numero_vencimiento
+            """).ToListAsync(ct).ConfigureAwait(false)).ToLookup(c => c.FacturaId);
         var correcciones = await CorreccionesDe.IdsAsync(_contexto, empresaId, elegidas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
         var corrigen = correcciones.Count == 0 ? null
             : (await _contexto.Facturas.AsNoTracking().Where(f => correcciones.Contains(f.Id)).OrderBy(f => f.CreadoEn).Select(f => new { f.NumeroCompleto, f.Rectificadas, f.CausaRectificacion, f.VuelveARepercutirId }).ToListAsync(ct).ConfigureAwait(false))
@@ -109,7 +118,8 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
             var pendienteDivisa = f.TotalDivisa is not { } total ? (decimal?)null : vale ? total - f.CobradoDivisa : 0m;
             var pendiente = !vale || f.EsCanje || pendienteDivisa == 0m ? 0m : f.Total - f.Cobrado;
             var proximo = pendiente <= 0m ? null : CarteraMultiplazo
-                .PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, f.Cobrado, new Dictionary<Guid, IReadOnlyList<VencimientoFacturaDto>> { [f.Id] = f.Vencimientos })
+                .PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, f.Cobrado, new Dictionary<Guid, IReadOnlyList<VencimientoFacturaDto>> { [f.Id] = f.Vencimientos },
+                    asignado: PagadoPorPlazo.Nada with { Euros = asignado[f.Id].ToDictionary(a => a.Vencimiento, a => a.Importe) })
                 .Where(v => v.Pendiente > 0m).Select(v => (DateOnly?)v.Fecha).FirstOrDefault();
             return new FacturaEnLista(f.Id, f.NumeroCompleto, f.TipoFactura.ToString(), f.FechaEmision, f.FechaOperacion, f.ClienteId, f.ClienteNombre, f.ClienteNif,
                 f.EsCanje && vale ? SituacionFactura.EnTickets : CobroDeFactura.Situacion(f.Estado.ToString(), pendiente, proximo < hoy), f.BaseImponible, f.Total, f.Cobrado, pendiente, proximo, f.FormaPagoNombre, f.ComercialNombre,

@@ -1,7 +1,9 @@
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
@@ -57,11 +59,18 @@ public sealed class GestionRemesas
     private readonly IRepositorioCarteraInicial _cartera;
     private readonly IConsultaFacturas _facturas;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
+    private readonly IRepositorioOperaciones _operaciones;
+    private readonly OperacionesAutomaticas _automaticas;
+    private readonly LectorDocumentos _documentos;
+    private readonly IUsuariosDeEmpresa _usuarios;
+    private readonly IControlBloqueoDocumentos _periodos;
     private readonly IReloj _reloj;
 
     public GestionRemesas(IRepositorioRemesas remesas, IRepositorioMovimientos movimientos, IRepositorioCarteraInicial cartera,
-        IConsultaFacturas facturas, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
+        IConsultaFacturas facturas, IUnidadDeTrabajoTesoreria unidad, IRepositorioOperaciones operaciones, OperacionesAutomaticas automaticas, LectorDocumentos documentos, IUsuariosDeEmpresa usuarios,
+        IControlBloqueoDocumentos periodos, IReloj reloj)
     {
+        (_operaciones, _automaticas, _documentos, _usuarios, _periodos) = (operaciones, automaticas, documentos, usuarios, periodos);
         _remesas = remesas;
         _movimientos = movimientos;
         _cartera = cartera;
@@ -139,17 +148,45 @@ public sealed class GestionRemesas
 
         var metodo = $"Remesa nº {remesa.Numero}";
         var cobros = new Dictionary<Guid, Guid>();
-        foreach (var linea in remesa.LineasIncluidas)
+        var quien = await _usuarios.ActualAsync(ct).ConfigureAwait(false);
+        var lugar = await _automaticas.LugarAsync(empresaId, remesa.CuentaBancariaId, null, metodo, ct).ConfigureAwait(false);
+
+        // El banco abona de una vez los adeudos de cada día: es un solo cobro.
+        foreach (var dia in remesa.LineasIncluidas.GroupBy(l => comando.Fecha ?? l.FechaCargo).OrderBy(g => g.Key))
         {
-            var movimiento = Movimiento.Crear(empresaId, linea.TipoDocumento, linea.DocumentoId, SentidoMovimiento.Cobro, linea.Importe,
-                comando.Fecha ?? linea.FechaCargo, metodo, _reloj);
-            if (movimiento.EsFallo)
+            if (await _periodos.NoAdmiteMovimientoAsync(empresaId, SentidoMovimiento.Cobro, dia.Key, ct).ConfigureAwait(false) is { } cerrado)
             {
-                return Resultado.Fallo<RemesaDto>(movimiento.Error);
+                return Resultado.Fallo<RemesaDto>(cerrado);
             }
 
-            _movimientos.Agregar(movimiento.Valor);
-            cobros[linea.Id] = movimiento.Valor.Id;
+            foreach (var parte in dia.Chunk(OperacionTesoreria.PartidasMaximas))
+            {
+                var hechos = new List<Movimiento>();
+                var partidas = new List<PartidaOperacion>();
+                foreach (var linea in parte)
+                {
+                    var movimiento = Movimiento.Crear(empresaId, linea.TipoDocumento, linea.DocumentoId, SentidoMovimiento.Cobro, linea.Importe, dia.Key, metodo, _reloj);
+                    if (movimiento.EsFallo)
+                    {
+                        return Resultado.Fallo<RemesaDto>(movimiento.Error);
+                    }
+
+                    hechos.Add(movimiento.Valor.Del(linea.NumeroVencimiento));
+                    partidas.Add(await _documentos.LeerAsync(empresaId, linea.TipoDocumento, linea.DocumentoId, ct).ConfigureAwait(false) is { } documento ? documento.Partida(movimiento.Valor)
+                        : new PartidaOperacion(linea.TipoDocumento, linea.DocumentoId, linea.Referencia, linea.NumeroVencimiento, linea.Importe, null, null, 0m, linea.ClienteId, linea.ClienteNombre));
+                    cobros[linea.Id] = movimiento.Valor.Id;
+                }
+
+                var operacion = OperacionTesoreria.DeDocumentos(empresaId, TipoOperacion.Cobro, dia.Key, lugar, partidas, [], new DatosOperacion(metodo), OrigenOperacion.Remesa, remesa.Id, quien, _reloj.AhoraUtc);
+                if (operacion.EsFallo)
+                {
+                    return Resultado.Fallo<RemesaDto>(operacion.Error);
+                }
+
+                await _automaticas.NumerarAsync(operacion.Valor, null, ct).ConfigureAwait(false);
+                _operaciones.Agregar(operacion.Valor);
+                hechos.ForEach(m => _movimientos.Agregar(m.EnOperacion(operacion.Valor.Id)));
+            }
         }
 
         var marcar = remesa.MarcarCobrada(comando.Fecha ?? _reloj.Hoy, cobros);
@@ -180,6 +217,11 @@ public sealed class GestionRemesas
 
         if (devuelta.Valor is { } movimientoId && await _movimientos.ObtenerAsync(movimientoId, ct).ConfigureAwait(false) is { } cobro)
         {
+            if (await _periodos.NoDejaTocarMovimientoAsync(cobro, ct).ConfigureAwait(false) is { } cerrado)
+            {
+                return Resultado.Fallo<RemesaDto>(cerrado);
+            }
+
             _movimientos.Eliminar(cobro);
         }
 

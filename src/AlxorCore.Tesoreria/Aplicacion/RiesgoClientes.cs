@@ -201,7 +201,8 @@ public sealed class CalculoRiesgoClientes
         IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>> Vencimientos,
         IReadOnlyList<PartidaCarteraInicial> Partidas,
         IReadOnlyDictionary<Guid, decimal> CobradoPartidas,
-        IReadOnlyList<PendienteFacturarPedidoDto> Pedidos);
+        IReadOnlyList<PendienteFacturarPedidoDto> Pedidos,
+        IReadOnlyDictionary<Guid, PagadoPorPlazo> Asignado);
 
     private sealed record Desglose(
         decimal Vencido, decimal PorVencer, decimal Abonos, decimal Cartera, decimal Servido, decimal SinServir,
@@ -229,7 +230,8 @@ public sealed class CalculoRiesgoClientes
             : await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.CarteraInicial, partidas.Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
 
         var pedidos = await _pendiente.PedidosAsync(empresaId, clienteId, ct).ConfigureAwait(false);
-        return new Datos(facturas, cobrado, vencimientos, partidas, cobradoPartidas, pedidos);
+        var asignado = await _tesoreria.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
+        return new Datos(facturas, cobrado, vencimientos, partidas, cobradoPartidas, pedidos, asignado);
     }
 
     private static Desglose Desglosar(Guid clienteId, Datos datos, DateOnly hoy, Guid? excluirPedidoId)
@@ -253,7 +255,7 @@ public sealed class CalculoRiesgoClientes
                 continue;
             }
 
-            var plazos = CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, datos.Vencimientos)
+            var plazos = CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, datos.Vencimientos, asignado: datos.Asignado.GetValueOrDefault(f.Id))
                 .Where(p => p.Pendiente > 0m).ToList();
             var vencidoFactura = Redondeo.Dos(plazos.Where(p => p.Fecha < hoy).Sum(p => p.Pendiente));
             var masAntiguo = plazos.Count == 0 ? (DateOnly?)null : plazos.Min(p => p.Fecha);

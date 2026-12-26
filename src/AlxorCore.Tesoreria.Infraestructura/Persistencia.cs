@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace AlxorCore.Tesoreria.Infraestructura;
 
 /// <summary>Contexto de persistencia del módulo Tesorería.</summary>
-public sealed class TesoreriaDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTesoreria
+public sealed class TesoreriaDbContext : DbContextEmpresaBase
 {
     public TesoreriaDbContext(DbContextOptions<TesoreriaDbContext> opciones, IPublicadorEventos publicador, IContextoEmpresa contexto)
         : base(opciones, publicador, contexto)
@@ -36,6 +36,8 @@ public sealed class TesoreriaDbContext : DbContextEmpresaBase, IUnidadDeTrabajoT
     public DbSet<Caja> Cajas => Set<Caja>();
 
     public DbSet<TurnoCaja> TurnosCaja => Set<TurnoCaja>();
+
+    public DbSet<OperacionTesoreria> Operaciones => Set<OperacionTesoreria>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,6 +67,10 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         builder.Property(m => m.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(m => m.CompensacionId).HasColumnName("compensacion_id");
         builder.Property(m => m.TurnoCajaId).HasColumnName("turno_caja_id");
+        builder.Property(m => m.OperacionId).HasColumnName("operacion_id");
+        builder.Property(m => m.NumeroVencimiento).HasColumnName("numero_vencimiento");
+        builder.Ignore(m => m.CuentaPedida);
+        builder.HasIndex(m => m.OperacionId).HasDatabaseName("ix_movimiento_operacion").HasFilter("operacion_id IS NOT NULL");
 
         builder.HasIndex(m => new { m.EmpresaId, m.TipoDocumento, m.DocumentoId }).HasDatabaseName("ix_movimiento_documento");
         builder.HasIndex(m => m.CompensacionId).HasDatabaseName("ix_movimiento_compensacion").HasFilter("compensacion_id IS NOT NULL");
@@ -491,6 +497,21 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsult
             .GroupBy(m => m.DocumentoId)
             .Select(g => new { g.Key, Suma = g.Sum(m => m.ImporteDivisa!.Value) })
             .ToDictionaryAsync(f => f.Key, f => f.Suma, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, PagadoPorPlazo>> AsignadoPorVencimientoAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(documentoIds);
+        if (documentoIds.Count == 0)
+        {
+            return new Dictionary<Guid, PagadoPorPlazo>();
+        }
+
+        var filas = await _contexto.Movimientos.Where(m => m.TipoDocumento == tipo && m.NumeroVencimiento != null && documentoIds.Contains(m.DocumentoId))
+            .GroupBy(m => new { m.DocumentoId, Numero = m.NumeroVencimiento!.Value })
+            .Select(g => new { g.Key.DocumentoId, g.Key.Numero, Euros = g.Sum(m => m.Importe), EnDivisa = g.Sum(m => m.ImporteDivisa) ?? 0m })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return filas.GroupBy(f => f.DocumentoId).ToDictionary(g => g.Key, g => new PagadoPorPlazo(g.ToDictionary(f => f.Numero, f => f.Euros), g.ToDictionary(f => f.Numero, f => f.EnDivisa)));
     }
 
     private async Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, DateOnly? hasta, CancellationToken ct)

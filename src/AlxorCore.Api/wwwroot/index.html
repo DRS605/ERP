@@ -3348,7 +3348,9 @@
           <label title="Permite guardar asientos manuales con debe ≠ haber (p. ej. para ajustes o migraciones). Los asientos automáticos siempre cuadran." style="display:flex;align-items:center;gap:8px;width:auto;margin:0;font-weight:600;font-size:13px;white-space:nowrap">
           <input type="checkbox" style="width:auto;margin:0"${cfg.permitirAsientosDescuadrados?" checked":""} onchange="cambiarPermitirDescuadres(this.checked)"/> Permitir descuadres (manual)</label>
           <label title="Al emitir un albarán de venta se reconoce la venta por anticipado (4309, sin IVA); la factura la regulariza y añade el IVA. Para facturación en diferido." style="display:flex;align-items:center;gap:8px;width:auto;margin:0;font-weight:600;font-size:13px;white-space:nowrap">
-          <input type="checkbox" style="width:auto;margin:0"${cfg.contabilizarAlbaranes?" checked":""} onchange="cambiarContabilizarAlbaranes(this.checked)"/> Contabilizar albaranes</label>`:''}</div>`;
+          <input type="checkbox" style="width:auto;margin:0"${cfg.contabilizarAlbaranes?" checked":""} onchange="cambiarContabilizarAlbaranes(this.checked)"/> Contabilizar albaranes</label>
+          <label title="Cobros, pagos, traspasos y cierres de caja generan su asiento (572/570 contra clientes y proveedores)." style="display:flex;align-items:center;gap:8px;width:auto;margin:0;font-weight:600;font-size:13px;white-space:nowrap">
+          <input type="checkbox" style="width:auto;margin:0"${cfg.contabilizarTesoreria?" checked":""} onchange="cambiarContabilizarTesoreria(this.checked)"/> Contabilizar tesorería</label>`:''}</div>`;
       // Pendientes de contabilizar (solo modo Completo): el panel del contable.
       let panelPend="";
       if(modo==="Completo"){
@@ -3870,6 +3872,11 @@
     async function cambiarContabilizarAlbaranes(contabilizar){
       try{ await api("/contabilidad/contabilizar-albaranes",{method:"PUT",body:JSON.stringify({contabilizar})});
         toast(contabilizar?"Los albaranes de venta se contabilizan (devengo anticipado).":"Solo la factura contabiliza.","ok"); vContabilidad();
+      }catch(e){ toast(e.message,"err"); vContabilidad(); }
+    }
+    async function cambiarContabilizarTesoreria(contabilizar){
+      try{ await api("/contabilidad/contabilizar-tesoreria",{method:"PUT",body:JSON.stringify({contabilizar})});
+        toast(contabilizar?"Los cobros y los pagos generan su asiento.":"Los cobros y los pagos no generan asiento.","ok"); vContabilidad();
       }catch(e){ toast(e.message,"err"); vContabilidad(); }
     }
     async function guardarRaices(){

@@ -179,6 +179,7 @@ public sealed class GenerarAgingCartera
         var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
         var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, ids, ct).ConfigureAwait(false);
 
+        var asignado = await _tesoreria.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
         var acumulado = new Dictionary<string, TramoAgingDto>();
         var aFavor = 0m;
         foreach (var f in facturas)
@@ -186,7 +187,7 @@ public sealed class GenerarAgingCartera
             var cobrado = liquidado.TryGetValue(f.Id, out var l) ? l : 0m;
             // Cada vencimiento con su pendiente (el cobrado se reparte FIFO: cubre antes los más antiguos)
             // y se clasifica por SU fecha, no por una fecha única de la factura.
-            foreach (var p in CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, vencimientos))
+            foreach (var p in CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, vencimientos, asignado: asignado.GetValueOrDefault(f.Id)))
             {
                 if (p.Pendiente <= 0m)
                 {
@@ -269,6 +270,7 @@ public sealed class GenerarCarteraVencimientos
 
         var enDivisa = await _tesoreria.LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria.Factura, facturas.Where(f => f.TotalDivisa is not null).Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
 
+        var asignado = await _tesoreria.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
         var lineas = new List<LineaCarteraVencimientoDto>();
         var aFavor = new List<SaldoAFavorDto>();
         foreach (var f in facturas)
@@ -280,9 +282,9 @@ public sealed class GenerarCarteraVencimientos
                     f.TotalDivisa is { } suyo ? Redondeo.Dos(enDivisa.GetValueOrDefault(f.Id) - suyo) : null));
             }
 
-            var pendientes = CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, vencimientos);
+            var pendientes = CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, vencimientos, asignado: asignado.GetValueOrDefault(f.Id));
             var enSuMoneda = f.TotalDivisa is { } total
-                ? CarteraMultiplazo.PendientePorVencimiento(f.Id, total, f.FechaVencimiento, enDivisa.GetValueOrDefault(f.Id), vencimientos, enDivisa: true).ToDictionary(v => v.Numero, v => v.Pendiente)
+                ? CarteraMultiplazo.PendientePorVencimiento(f.Id, total, f.FechaVencimiento, enDivisa.GetValueOrDefault(f.Id), vencimientos, enDivisa: true, asignado.GetValueOrDefault(f.Id)).ToDictionary(v => v.Numero, v => v.Pendiente)
                 : null;
             var totalPlazos = pendientes.Count;
             foreach (var p in pendientes)
@@ -373,6 +375,7 @@ public sealed class GenerarCarteraPagos
         var pagado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
         var pagadoDivisa = await _tesoreria.LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Where(g => g.TotalEnOtraMoneda is not null).Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
 
+        var asignado = await _tesoreria.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
         var lineas = new List<LineaCarteraPagoDto>();
         var aFavor = new List<SaldoDeProveedorDto>();
         foreach (var g in gastos)
@@ -385,8 +388,8 @@ public sealed class GenerarCarteraPagos
                 });
             }
 
-            var pendientes = g.PendientePorVencimiento(pagado.TryGetValue(g.Id, out var l) ? l : 0m);
-            var enDivisa = g.TotalEnOtraMoneda is null ? null : g.PendientePorVencimiento(pagadoDivisa.GetValueOrDefault(g.Id), enDivisa: true).ToDictionary(p => p.Numero, p => p.Pendiente);
+            var pendientes = g.PendientePorVencimiento(pagado.TryGetValue(g.Id, out var l) ? l : 0m, asignado: asignado.GetValueOrDefault(g.Id));
+            var enDivisa = g.TotalEnOtraMoneda is null ? null : g.PendientePorVencimiento(pagadoDivisa.GetValueOrDefault(g.Id), enDivisa: true, asignado.GetValueOrDefault(g.Id)).ToDictionary(p => p.Numero, p => p.Pendiente);
             foreach (var p in pendientes.Where(p => p.Pendiente > 0m))
             {
                 var dias = hoy.DayNumber - p.Fecha.DayNumber;

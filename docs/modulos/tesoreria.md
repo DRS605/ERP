@@ -28,13 +28,45 @@ del **saldo** de cada documento.
   «Entidades bancarias» en `terceros.md`); una entidad de baja no se propone. La remesa y los pagos usan el BIC
   guardado en la cuenta; solo si no lo tiene lo buscan en la lista estándar.
 
+## Cobros y pagos (TS2)
+
+Cada vez que entra o sale dinero se registra una **operación** (`OperacionTesoreria`) con su número: un cobro (`CB2026/000001`), un pago (`PG2026/000001`), o un traspaso entre cuentas o un
+movimiento directo del banco (`MT2026/00001`, un mismo contador). Los `movimiento` siguen siendo lo que salda cada documento; la operación es el apunte del banco que los junta.
+
+- **Partidas.** Un cobro o un pago salda hasta 500 vencimientos, de uno o de varios terceros. Se dice de qué plazo es (`vencimiento`) o, sin decirlo, salda los que vencen antes. Los abonos se incluyen en
+  negativo y se descuentan en el mismo cobro. Con otra moneda, `importeDivisa` manda y los euros son los del banco.
+- **Conceptos.** Comisión, intereses, descuento por pronto pago, importe no recuperado, retención, impuestos… (`ConceptosDeOperacion`), cada uno con su cuenta del plan oficial, que se puede cambiar. A cargo de la
+  empresa bajan lo que entra en un cobro y suben lo que sale en un pago.
+- **Por dónde pasa el dinero.** La cuenta que se indica; si no, la caja abierta en efectivo, la cuenta del documento (la de cobro de la factura o la del proveedor en las condiciones de la empresa) o la
+  predeterminada. La tarjeta de una caja va a la cuenta predeterminada.
+- **Corregir** cambia la cuenta, el medio, la referencia o las notas, y rehace el asiento si cambia la cuenta. Lo que salda no se corrige: se **anula**, con su motivo, y se registra de nuevo. Una operación anulada
+  conserva su número y lo que saldaba. La de una remesa no se anula (`operacion.de_remesa`): se devuelve el adeudo, que sale de ella. La de una caja cerrada, tampoco (`movimiento.caja_cerrada`).
+- **Asiento** (con la contabilidad completa y «Contabilizar tesorería»): banco o caja contra el cliente o el proveedor, una línea por documento, más los conceptos y las diferencias de cambio (768/668). **Todo lo de
+  una caja va en un solo asiento, el de su cierre**: cobros, pagos, entradas y salidas, diferencias (659/759) y lo retirado. Al anular, se revierte en su fecha.
+- **Saldo de la cuenta bancaria**: su saldo inicial más las operaciones posteriores (`saldoCalculado`), y su extracto en `/tesoreria/cuentas-bancarias/{id}/movimientos`.
+- **Permisos.** `cobro.registrar` para los cobros; `pago.registrar` para los pagos, los traspasos y los movimientos directos (403 `tesoreria.sin_permiso`).
+- **Cierre de periodo**: los tres tipos (`Cobro`, `Pago`, `MovimientoTesoreria`) se pueden cerrar hasta un día.
+- **Lo anterior a la actualización** se numera por fecha con origen `Anterior`, sin cuenta y sin asiento. «Contabilizar tesorería» queda desactivado en las empresas que ya existían y activado en las nuevas.
+
+La **cartera** (`/tesoreria/cartera?sentido=Cobro|Pago`) da los vencimientos pendientes, uno por línea, y los saldos a favor en negativo, para seleccionarlos juntos.
+
+`UnidadDeTrabajoTesoreria` lo hace en un sitio: al guardar, da operación a los movimientos que no la tienen (`/cobros`, `/pagos`, el mostrador, las remesas), quita de la suya los que se borran y manda a
+Contabilidad lo que cambia. Los turnos se piden siempre en este orden: caja → documentos (por id) → serie.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
+| `GET` | `/tesoreria/cartera?sentido=&tercero=&hasta=&texto=` | según el sentido | Vencimientos pendientes y saldos a favor. |
+| `GET` · `POST` | `/tesoreria/operaciones` | según el tipo | Lista (tipo, fechas, cuenta, caja, tercero, texto, estado, origen) y registra un cobro, un pago, un traspaso o un movimiento directo. **201** |
+| `GET` | `/tesoreria/operaciones/conceptos` | cobros o pagos | Los conceptos con su cuenta contable. |
+| `GET` · `PUT` | `/tesoreria/operaciones/{id}` | según el tipo | La operación y su corrección. |
+| `POST` | `/tesoreria/operaciones/{id}/anular` | según el tipo | `{ motivo }`. |
+| `GET` | `/tesoreria/operaciones/{id}/asiento` | según el tipo | Su asiento o el del cierre de su caja. |
+| `GET` | `/tesoreria/cuentas-bancarias/{id}/movimientos?desde=&hasta=` | `empresa.ajustes` o `pago.registrar` | Extracto con el saldo después de cada movimiento. |
 | `POST` | `/cobros` | permiso `cobro.registrar` | Registra un cobro de una factura. Si va en otra moneda, `importeDivisa` es lo que ha pagado e `importe`, los euros que han entrado (0 = al cambio del día). |
 | `POST` | `/pagos` | permiso `pago.registrar` | Registra un pago de un gasto. |
-| `DELETE` | `/tesoreria/movimientos/{id}` | permiso `cobro.registrar` | Deshace un cobro o un pago. Si es un descuento entre facturas, en las dos. **204** |
+| `DELETE` | `/tesoreria/movimientos/{id}` | permiso `cobro.registrar` o `pago.registrar`, según lo que sea | Deshace un cobro o un pago. 409 `movimiento.de_operacion` si se registró junto con otros: se anula la operación entera. Si es un descuento entre facturas, en las dos. **204** |
 | `POST` | `/facturas/{id}/devolver` | permiso `cobro.registrar` | Apunta el dinero que se devuelve al cliente: `{ importe, fecha?, metodo?, importeDivisa? }`. 409 si es más de lo que tiene a favor o no tiene nada. **204** |
 | `GET` | `/facturas/{id}/compensables` | permiso `factura.leer` | De qué facturas del mismo cliente y moneda se puede descontar, y lo que hay en cada una. |
 | `POST` | `/facturas/{id}/compensar` | permiso `cobro.registrar` | Descuenta de unas facturas lo que hay a favor en otra: `{ facturas: [{ facturaId, importe }], fecha? }`. **204** |
@@ -305,6 +337,8 @@ Esquema **`tesoreria`**:
 - `movimiento` (RLS por empresa): un movimiento referencia el documento por tipo (Factura/Gasto) e id. La migración
   `CobrosEnDivisa` le añade `divisa`, `importe_divisa` y `diferencia_cambio`; lo que ya había queda en euros y sin diferencia.
   `CompensacionDeFacturas` le añade `compensacion_id`, el mismo en los dos movimientos de un descuento entre facturas.
+- `operacion` (RLS por empresa; único por `empresa_id, serie, ejercicio, numero` y contador): partidas y conceptos en `jsonb`. `movimiento` y `apunte_caja` la referencian con `operacion_id`, y `movimiento` guarda el
+  plazo que salda (`numero_vencimiento`). Migración `OperacionesDeTesoreria`, que también numera lo que ya había.
 - `remesa_adeudos` (RLS por empresa; único por `empresa_id, numero`) y su hija
   `linea_remesa_adeudos` (índice único parcial `ux_linea_remesa_vencimiento_vivo` sobre
   `tipo_documento, documento_id, numero_vencimiento` donde `estado = 'Incluida'`). Migración
@@ -314,6 +348,8 @@ Esquema **`tesoreria`**:
 
 ## Tests
 
+- **Operaciones** (`OperacionTesoreriaTests`, `RepartoPlazosTests` y `OperacionesTesoreriaEndpointsTests`): varios vencimientos con comisión, abonos y descuentos, corrección, anulación, traspasos, movimientos directos,
+  asientos, cierre de caja, remesas, permisos, periodos cerrados y varios a la vez.
 - **Unitarios**: validación de importe y derivación del estado de saldo; qué euros salda lo que se paga en otra moneda;
   devoluciones, descuentos entre facturas y lo que queda a favor en cada vencimiento.
 - **Integración**: cobro parcial → total (Parcial → Liquidado), rechazo de sobrepago (409),

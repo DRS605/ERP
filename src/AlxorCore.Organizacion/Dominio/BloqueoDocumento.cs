@@ -10,7 +10,7 @@ namespace AlxorCore.Organizacion.Dominio;
 /// </summary>
 public sealed class BloqueoDocumento : RaizAgregadoEmpresa<Guid>
 {
-    /// <summary>Los que se pueden cerrar: los que cuentan en un periodo, por el IVA o por el almacén.</summary>
+    /// <summary>Los que se pueden cerrar: los que cuentan en un periodo, por el IVA, por el almacén o por la tesorería.</summary>
     public static readonly IReadOnlyList<TipoDocumento> TiposBloqueables =
     [
         TipoDocumento.Factura,
@@ -21,6 +21,9 @@ public sealed class BloqueoDocumento : RaizAgregadoEmpresa<Guid>
         TipoDocumento.AlbaranCompra,
         TipoDocumento.DevolucionCompra,
         TipoDocumento.FacturaCompra,
+        TipoDocumento.Cobro,
+        TipoDocumento.Pago,
+        TipoDocumento.MovimientoTesoreria,
     ];
 
     private BloqueoDocumento(Guid id)

@@ -25,6 +25,11 @@ public sealed record PagoHechoDto(Guid Id, DateOnly Fecha, decimal Importe, stri
     /// <summary>El turno de la caja de la que salió. Null si no fue de una caja.</summary>
     public Guid? TurnoCajaId { get; init; }
 
+    /// <summary>El pago en el que se registró. Null en las compensaciones.</summary>
+    public Guid? OperacionId { get; init; }
+
+    public string? Operacion { get; init; }
+
     /// <summary>Lo que se pagó en la moneda de la factura. Null si es el euro.</summary>
     public decimal? ImporteDivisa { get; init; }
 
@@ -58,9 +63,11 @@ public sealed class PagosDeFacturaCompra
     private readonly IConsultaGastos _gastos;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IRepositorioRemesas _remesas;
+    private readonly IRepositorioOperaciones _operaciones;
     private readonly IReloj _reloj;
 
-    public PagosDeFacturaCompra(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IReloj reloj) => (_gastos, _movimientos, _remesas, _reloj) = (gastos, movimientos, remesas, reloj);
+    public PagosDeFacturaCompra(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IRepositorioOperaciones operaciones, IReloj reloj) =>
+        (_gastos, _movimientos, _remesas, _operaciones, _reloj) = (gastos, movimientos, remesas, operaciones, reloj);
 
     public async Task<Resultado<PagoFacturaCompraDto>> EjecutarAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default)
     {
@@ -76,8 +83,9 @@ public sealed class PagosDeFacturaCompra
         // Lo que no vale, o no se ha aprobado, no se espera pagar.
         var vale = factura.Estado == nameof(EstadoGasto.Registrado);
         var pagadoDivisa = Redondeo.Dos(pagos.Sum(m => m.ImporteDivisa ?? 0m));
-        var enDivisa = factura.TotalEnOtraMoneda is null ? null : factura.PendientePorVencimiento(pagadoDivisa, enDivisa: true).ToDictionary(p => p.Numero);
-        var vencimientos = factura.PendientePorVencimiento(pagado).Select(p =>
+        var asignado = ConsultarSaldo.Asignado(pagos);
+        var enDivisa = factura.TotalEnOtraMoneda is null ? null : factura.PendientePorVencimiento(pagadoDivisa, enDivisa: true, asignado).ToDictionary(p => p.Numero);
+        var vencimientos = factura.PendientePorVencimiento(pagado, asignado: asignado).Select(p =>
         {
             var remesa = remesados.Where(l => l.NumeroVencimiento == p.Numero).OrderByDescending(l => l.RemesaNumero).FirstOrDefault();
             var pendiente = vale ? p.Pendiente : 0m;
@@ -91,10 +99,13 @@ public sealed class PagosDeFacturaCompra
         var faltaDivisa = factura.TotalEnOtraMoneda is not { } deEsta ? (decimal?)null : anulada ? 0m : Redondeo.Dos(deEsta - pagadoDivisa);
         var falta = anulada || faltaDivisa == 0m ? 0m : Redondeo.Dos(factura.Total - pagado);
         var compensadas = await CompensadasAsync(facturaId, pagos, ct).ConfigureAwait(false);
+        var numeros = await _operaciones.NumerosAsync(pagos.Select(m => m.OperacionId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         return Resultado.Ok(new PagoFacturaCompraDto(factura.Total, pagado, falta, PagoDeFactura.Situacion(factura.Estado, falta, vencimientos.Exists(v => v.Vencido)), vencimientos,
             pagos.OrderBy(m => m.Fecha).Select(m => new PagoHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, remesados.Find(l => l.MovimientoId == m.Id)?.RemesaNumero) 
             {
                 TurnoCajaId = m.TurnoCajaId,
+                OperacionId = m.OperacionId,
+                Operacion = m.OperacionId is { } o ? numeros.GetValueOrDefault(o) : null,
                 ImporteDivisa = m.ImporteDivisa,
                 EnBanco = m.ImporteBanco,
                 DiferenciaCambio = m.ResultadoCambio,

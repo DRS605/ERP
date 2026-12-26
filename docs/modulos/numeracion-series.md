@@ -17,8 +17,10 @@ Cada documento que se numera lleva una **serie**. La serie dice qué va delante 
 | Pedido y albarán de compra | `PC`, `AC` | `PC2026/00012` | Sí: `12` |
 | Recibo de compensación (REAGP), autofactura y la rectificativa de los dos | `RC`, `AF`, `AFR` | `RC2026/000012` | No |
 | Registro de facturas de compra | `FC` | `FC2026/00012` | No |
+| Cobro y pago | `CB`, `PG` | `CB2026/000012` | No |
+| Traspaso y movimiento de tesorería | `MT` | `MT2026/00012` | No |
 
-- Una empresa nueva nace con las dieciocho. `SerieNumeracion.PorDefecto` las crea y `DocumentosDeSerie` es la única lista de qué se numera y cómo.
+- Una empresa nueva nace con las veintiuna. `SerieNumeracion.PorDefecto` las crea y `DocumentosDeSerie` es la única lista de qué se numera y cómo.
 - Un prefijo se puede repetir en documentos distintos (`RC` lo llevan las reclamaciones y los recibos), pero **no entre facturas, tickets y rectificativas**: se guardan juntos y la ley
   pide series separadas (RD 1619/2012, arts. 6.1.a y 7.1.a).
 

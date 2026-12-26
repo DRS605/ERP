@@ -30,6 +30,9 @@ public enum MotivoApunteCaja
     /// <summary>Un adelanto a alguien de la empresa.</summary>
     Anticipo = 5,
 
+    /// <summary>Pasa a otra caja, o viene de ella.</summary>
+    OtraCaja = 6,
+
     Otro = 9,
 }
 
@@ -58,6 +61,11 @@ public sealed class ApunteCaja : EntidadBase<Guid>
     public string Quien { get; private set; }
 
     public DateTimeOffset En { get; private set; }
+
+    /// <summary>El traspaso con el que ha entrado o salido, si viene del banco o de otra caja o va a ellos.</summary>
+    public Guid? OperacionId { get; private set; }
+
+    internal void DeTraspaso(Guid operacionId) => OperacionId = operacionId;
 
     /// <summary>Lo que cambia el dinero del cajón.</summary>
     public decimal ConSigno => Tipo == TipoApunteCaja.Entrada ? Importe : -Importe;
@@ -160,6 +168,9 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
 
     public string? Nota { get; private set; }
 
+    /// <summary>Con el que se contabiliza el cierre. Otro en cada cierre: al volver a abrirla, el asiento del anterior se anula.</summary>
+    public Guid? ContableId { get; private set; }
+
     public IReadOnlyList<AnotacionCaja> Anotaciones { get; private set; } = [];
 
     /// <summary>El efectivo que tendría que haber sin contar lo cobrado: el de abrirla y lo que se ha metido y sacado.</summary>
@@ -246,6 +257,23 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
         static Resultado<ApunteCaja> Fallo(string codigo, string mensaje) => Resultado.Fallo<ApunteCaja>(Error.Validacion(codigo, mensaje));
     }
 
+    /// <summary>Anota un traspaso con el banco o con otra caja.</summary>
+    /// <param name="hay">El efectivo que tendría que haber ahora.</param>
+    public Resultado<ApunteCaja> Traspasar(TipoApunteCaja tipo, decimal importe, bool conOtraCaja, string? concepto, Guid operacionId, decimal hay, bool sinDecirlo, Autor quien, DateTimeOffset ahora)
+    {
+        var hecho = Apuntar(tipo, conOtraCaja ? MotivoApunteCaja.OtraCaja : MotivoApunteCaja.Banco, importe, concepto, hay, sinDecirlo, quien, ahora);
+        if (hecho.EsCorrecto)
+        {
+            hecho.Valor.DeTraspaso(operacionId);
+        }
+
+        return hecho;
+    }
+
+    /// <summary>Quita los de un traspaso que se anula.</summary>
+    public Resultado QuitarTraspaso(Guid operacionId, Autor quien, DateTimeOffset ahora) =>
+        _apuntes.Find(a => a.OperacionId == operacionId) is { } suyo ? QuitarApunte(suyo.Id, quien, ahora) : Resultado.Ok();
+
     /// <summary>Quita un apunte que se puso por error.</summary>
     public Resultado QuitarApunte(Guid apunteId, Autor quien, DateTimeOffset ahora)
     {
@@ -325,7 +353,7 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
         (Recuento, Desglose) = (recuento, piezas);
         (Cobrado, Diferencia) = (cobrado.Values.Sum(), recuento.Sum(r => r.Diferencia));
         (FondoFinal, Retirado) = (queda, efectivo - queda);
-        (CerradoEn, CerradoPorId, CerradoPor) = (ahora, quien.Id, quien.Nombre);
+        (CerradoEn, CerradoPorId, CerradoPor, ContableId) = (ahora, quien.Id, quien.Nombre, Guid.NewGuid());
         return Resultado.Ok();
     }
 
@@ -355,7 +383,7 @@ public sealed class TurnoCaja : RaizAgregadoEmpresa<Guid>
         Recordar(quien, ahora, $"Se vuelve a abrir. La había cerrado {CerradoPor} con {Redondeo.Formatear(Diferencia)} € de diferencia. {motivo.Trim()}");
         (Recuento, Desglose) = ([], []);
         (Cobrado, Diferencia, FondoFinal, Retirado) = (0m, 0m, 0m, 0m);
-        (CerradoEn, CerradoPorId, CerradoPor) = (null, null, null);
+        (CerradoEn, CerradoPorId, CerradoPor, ContableId) = (null, null, null, null);
         return Resultado.Ok();
     }
 

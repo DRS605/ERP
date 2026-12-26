@@ -123,6 +123,36 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
+    /// <summary>El cobro o el pago del que forma parte. Null en las compensaciones, que no mueven dinero.</summary>
+    public Guid? OperacionId { get; private set; }
+
+    /// <summary>El vencimiento que salda. Null = los más antiguos del documento.</summary>
+    public int? NumeroVencimiento { get; private set; }
+
+    /// <summary>La cuenta por la que se ha dicho que pasa, para la operación que se registre con él.</summary>
+    public Guid? CuentaPedida { get; private set; }
+
+    public Movimiento EnCuenta(Guid? cuentaBancariaId)
+    {
+        CuentaPedida = cuentaBancariaId;
+        return this;
+    }
+
+    public Movimiento Del(int? numeroVencimiento)
+    {
+        NumeroVencimiento = numeroVencimiento;
+        return this;
+    }
+
+    public Movimiento EnOperacion(Guid operacionId)
+    {
+        OperacionId = operacionId;
+        return this;
+    }
+
+    /// <summary>Se corrige con qué se cobró o se pagó.</summary>
+    public void CambiarMetodo(string? metodo) => Metodo = metodo;
+
     /// <param name="importe">Lo que salda del documento, en euros.</param>
     /// <param name="enDivisa">Lo que se ha pagado en otra moneda y su diferencia de cambio.</param>
     public static Resultado<Movimiento> Crear(
@@ -212,7 +242,8 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
             throw new ArgumentException("El documento de destino es obligatorio.", nameof(documentoId));
         }
 
-        DocumentoId = documentoId;
+        // Los plazos de la otra factura son otros: salda los que vencen antes.
+        (DocumentoId, NumeroVencimiento) = (documentoId, null);
     }
 
     /// <summary>Deriva el estado de saldo de un documento a partir de su total y lo ya liquidado (P2). El de un abono, que está en negativo, igual.</summary>

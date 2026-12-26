@@ -46,10 +46,13 @@ public sealed class ConsultaPagosDocumento : IConsultaPagosDocumento
 public sealed class ReasignacionCobros : IReasignacionCobros
 {
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IRepositorioOperaciones _operaciones;
+    private readonly LectorDocumentos _documentos;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
 
-    public ReasignacionCobros(IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidad)
+    public ReasignacionCobros(IRepositorioMovimientos movimientos, IRepositorioOperaciones operaciones, LectorDocumentos documentos, IUnidadDeTrabajoTesoreria unidad)
     {
+        (_operaciones, _documentos) = (operaciones, documentos);
         _movimientos = movimientos;
         _unidad = unidad;
     }
@@ -66,6 +69,12 @@ public sealed class ReasignacionCobros : IReasignacionCobros
 
         if (traspasado != 0m)
         {
+            var numero = (await _documentos.LeerAsync(empresaId, TipoDocumentoTesoreria.Factura, facturaDestinoId, ct).ConfigureAwait(false))?.Numero;
+            foreach (var operacion in await _operaciones.PorIdAsync(cobros.Select(m => m.OperacionId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false))
+            {
+                operacion.Reasignar(facturaOrigenId, facturaDestinoId, numero);
+            }
+
             await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         }
 

@@ -54,6 +54,12 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     public bool ContabilizarAlbaranes { get; private set; }
 
     /// <summary>
+    /// Los cobros, los pagos, los traspasos y los cierres de caja generan su asiento (572/570 contra 430/400…). Activado en las empresas nuevas; en las que
+    /// ya existían, a elección suya: podían estar apuntándolos directamente en el diario. Solo aplica en modo Completo.
+    /// </summary>
+    public bool ContabilizarTesoreria { get; private set; } = true;
+
+    /// <summary>
     /// Longitud total (dígitos) de las subcuentas individuales de cliente/proveedor/trabajador. Con
     /// raíz 430 y longitud 8, un cliente sería 43000001. Solo aplica en modo Completo; en Simple los
     /// terceros comparten la cuenta raíz (430/400/465).
@@ -103,6 +109,8 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     public void CambiarContabilizacionAutomatica(bool automatica) => ContabilizacionAutomatica = automatica;
 
     public void CambiarContabilizarAlbaranes(bool contabilizar) => ContabilizarAlbaranes = contabilizar;
+
+    public void CambiarContabilizarTesoreria(bool contabilizar) => ContabilizarTesoreria = contabilizar;
 
     public void CambiarLongitudSubcuenta(int longitud)
     {

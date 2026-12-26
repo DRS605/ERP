@@ -126,6 +126,15 @@ public enum TipoDocumento
 
     /// <summary>La oferta que se pide a los proveedores antes de comprar.</summary>
     PeticionOferta = 18,
+
+    /// <summary>Lo que se cobra de los clientes.</summary>
+    Cobro = 19,
+
+    /// <summary>Lo que se paga a proveedores y acreedores.</summary>
+    Pago = 20,
+
+    /// <summary>Traspasos entre cuentas y movimientos directos de bancos y cajas.</summary>
+    MovimientoTesoreria = 21,
 }
 
 /// <summary>De quién es la serie: general de la empresa, o de los documentos de alguien. Gana la de quien está más cerca del documento: cliente o proveedor, centro y empresa.</summary>

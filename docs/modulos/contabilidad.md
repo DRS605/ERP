@@ -630,6 +630,12 @@ cerrado usa un `EXISTS` (`TieneCierreAsync`) en lugar de traer los asientos de c
 Modelo oficial de PyG y balance con todos los epígrafes normalizados del PGC (activo/pasivo/PN
 abreviado y normal).
 
+## Contabilización de tesorería (TS2)
+
+Con **«Contabilizar tesorería»** (`ConfiguracionContabilidad.ContabilizarTesoreria`; solo en modo Completo), los cobros, los pagos, los traspasos, los movimientos directos y los cierres de caja mandan su asiento hecho
+(`SentidoContable.Tesoreria`, con `Apuntes`): Contabilidad solo cambia la 430 o la 400 por la subcuenta del tercero, da de alta las que falten del plan oficial y junta las líneas iguales. Viene activado en las empresas
+nuevas y desactivado en las que ya existían. Qué lleva cada uno, en `tesoreria.md`.
+
 ## Contabilización de albaranes de venta (devengo anticipado · opcional)
 
 Por defecto solo la **factura** genera asiento (Debe 430 cliente / Haber 705 ingreso + 477 IVA). Para

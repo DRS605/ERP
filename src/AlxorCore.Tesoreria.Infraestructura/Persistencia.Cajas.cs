@@ -66,6 +66,7 @@ internal sealed class ConfiguracionTurnoCaja : IEntityTypeConfiguration<TurnoCaj
         builder.Property(t => t.FondoFinal).HasColumnName("fondo_final").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(t => t.Retirado).HasColumnName("retirado").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(t => t.Nota).HasColumnName("nota").HasMaxLength(TurnoCaja.LongitudMaximaNota);
+        builder.Property(t => t.ContableId).HasColumnName("contable_id");
         builder.Property(t => t.Anotaciones).HasColumnName("anotaciones").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(ConversionJson.Lista<AnotacionCaja>(), ConversionJson.ComparadorLista<AnotacionCaja>());
 
@@ -81,6 +82,7 @@ internal sealed class ConfiguracionTurnoCaja : IEntityTypeConfiguration<TurnoCaj
             a.Property(x => x.Concepto).HasColumnName("concepto").HasMaxLength(TurnoCaja.LongitudMaximaConcepto);
             a.Property(x => x.Quien).HasColumnName("quien").HasMaxLength(Autor.LongitudMaximaNombre).IsRequired();
             a.Property(x => x.En).HasColumnName("en").IsRequired();
+            a.Property(x => x.OperacionId).HasColumnName("operacion_id");
             a.Ignore(x => x.ConSigno);
         });
         builder.Navigation(t => t.Apuntes).UsePropertyAccessMode(PropertyAccessMode.Field);

@@ -28,7 +28,11 @@ public sealed record CajaDto(Guid Id, string Codigo, string Nombre, Guid? Almace
 }
 
 /// <summary>Un apunte del cajón que no es de una venta.</summary>
-public sealed record ApunteCajaDto(Guid Id, TipoApunteCaja Tipo, MotivoApunteCaja Motivo, decimal Importe, string? Concepto, string Quien, DateTimeOffset En);
+public sealed record ApunteCajaDto(Guid Id, TipoApunteCaja Tipo, MotivoApunteCaja Motivo, decimal Importe, string? Concepto, string Quien, DateTimeOffset En)
+{
+    /// <summary>El traspaso con el banco o con otra caja del que es.</summary>
+    public Guid? OperacionId { get; init; }
+}
 
 /// <summary>Cómo va una forma de pago en un turno. Los importes que no puede ver quien hace el arqueo a ciegas van en null.</summary>
 /// <param name="Cobrado">Lo cobrado con ella menos lo devuelto y lo pagado.</param>
@@ -75,7 +79,8 @@ public sealed record FiltroTurnosCaja(Guid? CajaId = null, DateOnly? Desde = nul
 
 public sealed record AbrirCajaComando(decimal Fondo, string? Nota = null);
 
-public sealed record ApuntarEnCajaComando(TipoApunteCaja Tipo, MotivoApunteCaja Motivo, decimal Importe, string? Concepto = null);
+/// <param name="CuentaBancariaId">Lo que va al banco o viene de él, de qué cuenta. Null = la predeterminada.</param>
+public sealed record ApuntarEnCajaComando(TipoApunteCaja Tipo, MotivoApunteCaja Motivo, decimal Importe, string? Concepto = null, Guid? CuentaBancariaId = null);
 
 public sealed record ContadoEnCaja(string Metodo, decimal Importe);
 
@@ -140,12 +145,16 @@ public sealed class GestionCajas : ICajasMostrador
     private readonly IUsuariosDeEmpresa _usuarios;
     private readonly IResolverSerie _series;
     private readonly IPlanCuentasTesoreria _plan;
+    private readonly IRepositorioOperaciones _operaciones;
+    private readonly OperacionesAutomaticas _automaticas;
+    private readonly IRepositorioCuentasBancarias _cuentas;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IReloj _reloj;
 
     public GestionCajas(IRepositorioCajas cajas, IConsultaAlmacenes almacenes, ImputacionCentros centros, IConsultaMostrador ventas, IConsultaGastos gastos, IUsuariosDeEmpresa usuarios, IResolverSerie series,
-        IPlanCuentasTesoreria plan, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
+        IPlanCuentasTesoreria plan, IRepositorioOperaciones operaciones, OperacionesAutomaticas automaticas, IRepositorioCuentasBancarias cuentas, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
     {
+        (_operaciones, _automaticas, _cuentas) = (operaciones, automaticas, cuentas);
         _cajas = cajas;
         _plan = plan;
         _almacenes = almacenes;
@@ -302,14 +311,83 @@ public sealed class GestionCajas : ICajasMostrador
         ArgumentNullException.ThrowIfNull(comando);
         return EnTurnoAbiertoAsync(empresaId, cajaId, veTodo, async (caja, turno, quien) =>
         {
-            var cobrado = (await _cajas.EfectivoCobradoAsync([turno.Id], ct).ConfigureAwait(false)).GetValueOrDefault(turno.Id);
-            var hecho = turno.Apuntar(comando.Tipo, comando.Motivo, comando.Importe, comando.Concepto, turno.EfectivoSinVentas + cobrado, caja.ArqueoCiego && !veTodo, quien, _reloj.AhoraUtc);
-            return hecho.EsFallo ? Resultado.Fallo(hecho.Error) : Resultado.Ok();
+            if (comando.Motivo == MotivoApunteCaja.OtraCaja)
+            {
+                return Resultado.Fallo(Error.Validacion("caja.traspaso", "El movimiento entre cajas se registra como traspaso, con la caja de destino."));
+            }
+
+            var hay = turno.EfectivoSinVentas + (await _cajas.EfectivoCobradoAsync([turno.Id], ct).ConfigureAwait(false)).GetValueOrDefault(turno.Id);
+            var banco = comando.Motivo == MotivoApunteCaja.Banco ? await BancoAsync(empresaId, comando.CuentaBancariaId, ct).ConfigureAwait(false) : Resultado.Ok<Guid?>(null);
+            if (banco.EsFallo)
+            {
+                return Resultado.Fallo(banco.Error);
+            }
+
+            if (banco.Valor is not { } cuenta)
+            {
+                var hecho = turno.Apuntar(comando.Tipo, comando.Motivo, comando.Importe, comando.Concepto, hay, caja.ArqueoCiego && !veTodo, quien, _reloj.AhoraUtc);
+                return hecho.EsFallo ? Resultado.Fallo(hecho.Error) : Resultado.Ok();
+            }
+
+            // Lo que sale de la caja entra en el banco, y al contrario: es un solo traspaso.
+            var (enCaja, enBanco) = (new LugarDelDinero(null, cajaId, turno.Id), new LugarDelDinero(cuenta));
+            var ingreso = comando.Tipo == TipoApunteCaja.Salida;
+            var traspaso = OperacionTesoreria.DeTraspaso(empresaId, _reloj.Hoy, ingreso ? enCaja : enBanco, ingreso ? enBanco : enCaja, comando.Importe, [], new DatosOperacion(TurnoCaja.Efectivo, null, comando.Concepto),
+                OrigenOperacion.Mostrador, null, quien, _reloj.AhoraUtc);
+            if (traspaso.EsFallo)
+            {
+                return Resultado.Fallo(traspaso.Error);
+            }
+
+            var apunte = turno.Traspasar(comando.Tipo, comando.Importe, conOtraCaja: false, comando.Concepto, traspaso.Valor.Id, hay, caja.ArqueoCiego && !veTodo, quien, _reloj.AhoraUtc);
+            if (apunte.EsFallo)
+            {
+                return Resultado.Fallo(apunte.Error);
+            }
+
+            await _automaticas.NumerarAsync(traspaso.Valor, null, ct).ConfigureAwait(false);
+            _operaciones.Agregar(traspaso.Valor);
+            return Resultado.Ok();
         }, ct);
     }
 
+    /// <summary>La cuenta con la que se hace un ingreso o una retirada de la caja. Null si la empresa no tiene ninguna.</summary>
+    private async Task<Resultado<Guid?>> BancoAsync(Guid empresaId, Guid? pedida, CancellationToken ct)
+    {
+        var activas = (await _cuentas.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(c => c.Activa).ToList();
+        return pedida is null || pedida == Guid.Empty ? Resultado.Ok((activas.Find(c => c.Predeterminada) ?? (activas.Count == 0 ? null : activas[0]))?.Id)
+            : activas.Exists(c => c.Id == pedida) ? Resultado.Ok(pedida)
+            : Resultado.Fallo<Guid?>(GestionCuentasBancarias.NoEncontrada);
+    }
+
     public Task<Resultado<TurnoCajaDto>> QuitarApunteAsync(Guid empresaId, Guid cajaId, Guid apunteId, bool veTodo, CancellationToken ct = default) =>
-        EnTurnoAbiertoAsync(empresaId, cajaId, veTodo, (_, turno, quien) => Task.FromResult(turno.QuitarApunte(apunteId, quien, _reloj.AhoraUtc)), ct);
+        EnTurnoAbiertoAsync(empresaId, cajaId, veTodo, async (_, turno, quien) =>
+        {
+            var suyo = turno.Apuntes.FirstOrDefault(a => a.Id == apunteId)?.OperacionId;
+            if (suyo is { } id && await _operaciones.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is { Viva: true } traspaso)
+            {
+                if (traspaso is { CajaId: not null, DestinoCajaId: not null })
+                {
+                    return Resultado.Fallo(Error.Conflicto("caja.traspaso", $"Es el traspaso {traspaso.NumeroCompleto} entre dos cajas: anúlalo entero."));
+                }
+
+                var anulado = traspaso.Anular("Eliminado en la caja", quien, _reloj.AhoraUtc);
+                if (anulado.EsFallo)
+                {
+                    return anulado;
+                }
+            }
+
+            return turno.QuitarApunte(apunteId, quien, _reloj.AhoraUtc);
+        }, ct);
+
+    /// <summary>El turno abierto de una caja que da o recibe un traspaso. La caja queda reservada hasta que se guarda.</summary>
+    internal async Task<Resultado<TurnoCaja>> TurnoParaTraspasoAsync(Guid empresaId, Guid cajaId, CancellationToken ct)
+    {
+        await TurnoDeAsync(cajaId, ct).ConfigureAwait(false);
+        return await _cajas.ObtenerAsync(empresaId, cajaId, ct).ConfigureAwait(false) is not { } caja ? Resultado.Fallo<TurnoCaja>(NoEncontrada)
+            : await _cajas.TurnoAbiertoAsync(empresaId, cajaId, ct).ConfigureAwait(false) is { } turno ? Resultado.Ok(turno) : Resultado.Fallo<TurnoCaja>(Cerrada(caja));
+    }
 
     /// <summary>La cierra con lo que se ha contado.</summary>
     public Task<Resultado<TurnoCajaDto>> CerrarAsync(Guid empresaId, Guid cajaId, CerrarCajaComando comando, bool veTodo, CancellationToken ct = default)
@@ -403,7 +481,7 @@ public sealed class GestionCajas : ICajasMostrador
         }).ToList();
         var ultimo = await _cajas.UltimoTurnoAsync(empresaId, t.CajaId, ct).ConfigureAwait(false);
         return Resultado.Ok(new TurnoCajaDto(t.Id, t.CajaId, t.CajaNombre, t.Numero, t.AbiertoEn, t.AbiertoPor, t.Fondo, t.FondoAnterior, t.DiferenciaAlAbrir, t.CerradoEn, t.CerradoPor,
-            t.Apuntes.OrderBy(a => a.En).Select(a => new ApunteCajaDto(a.Id, a.Tipo, a.Motivo, a.Importe, a.Concepto, a.Quien, a.En)).ToList(), formas, t.Desglose, aCiegas ? null : cobrado.Sum(c => c.Importe),
+            t.Apuntes.OrderBy(a => a.En).Select(a => new ApunteCajaDto(a.Id, a.Tipo, a.Motivo, a.Importe, a.Concepto, a.Quien, a.En) { OperacionId = a.OperacionId }).ToList(), formas, t.Desglose, aCiegas ? null : cobrado.Sum(c => c.Importe),
             t.Abierto ? null : t.Diferencia, t.FondoFinal, t.Retirado, t.Nota, t.Anotaciones, aCiegas, !t.Abierto && ultimo?.Id == t.Id,
             aCiegas ? null : await _ventas.DeTurnoAsync(empresaId, turnoId, ct).ConfigureAwait(false), aCiegas ? [] : await CobrosAsync(empresaId, movimientos, ct).ConfigureAwait(false))
         {
@@ -458,14 +536,22 @@ public sealed class GestionCajas : ICajasMostrador
     }
 
     /// <summary>Si no se puede deshacer un movimiento por ser de una caja que ya se ha cerrado, por qué. La caja queda esperando a que se guarde.</summary>
-    internal async Task<Error?> YaCerradoAsync(Guid empresaId, Movimiento movimiento, CancellationToken ct)
+    internal Task<Error?> YaCerradoAsync(Guid empresaId, Movimiento movimiento, CancellationToken ct) =>
+        movimiento.TurnoCajaId is { } id ? YaCerradoAsync(empresaId, id, reservar: true, ct) : Task.FromResult<Error?>(null);
+
+    /// <param name="reservar">Se va a deshacer ya. Si no, solo se mira.</param>
+    internal async Task<Error?> YaCerradoAsync(Guid empresaId, Guid id, bool reservar, CancellationToken ct)
     {
-        if (movimiento.TurnoCajaId is not { } id || await _cajas.CajaDelTurnoAsync(empresaId, id, ct).ConfigureAwait(false) is not { } cajaId)
+        if (await _cajas.CajaDelTurnoAsync(empresaId, id, ct).ConfigureAwait(false) is not { } cajaId)
         {
             return null;
         }
 
-        await TurnoDeAsync(cajaId, ct).ConfigureAwait(false);
+        if (reservar)
+        {
+            await TurnoDeAsync(cajaId, ct).ConfigureAwait(false);
+        }
+
         return await _cajas.TurnoAsync(empresaId, id, ct).ConfigureAwait(false) is { Abierto: false } t
             ? Error.Conflicto("movimiento.caja_cerrada", $"Incluido en el cierre {t.Numero} de la caja «{t.CajaNombre}», ya finalizado: emite un abono y devuelve el importe, o reabre el cierre con un usuario autorizado.")
             : null;

@@ -1,11 +1,12 @@
 namespace AlxorCore.Nucleo.Aplicacion;
 
-/// <summary>Sentido contable de un documento: venta (ingreso), compra (gasto) o interno (sin tercero: un consumo de almacén).</summary>
+/// <summary>Sentido contable de un documento: venta (ingreso), compra (gasto), interno (sin tercero: un consumo de almacén) o tesorería (cobros, pagos y movimientos de caja y banco).</summary>
 public enum SentidoContable
 {
     Venta = 1,
     Compra = 2,
     Interno = 3,
+    Tesoreria = 4,
 }
 
 /// <summary>Valores de <see cref="DocumentoContabilizable.OrigenTipo"/> que la contabilización reconoce explícitamente.</summary>
@@ -28,7 +29,25 @@ public static class OrigenesContabilizacion
     /// contabiliza si el artículo o sus familias tienen cuenta de consumo.
     /// </summary>
     public const string Consumo = "Consumo";
+
+    /// <summary>Cobro, pago, traspaso o movimiento directo de una cuenta bancaria o de una caja. Sus apuntes vienen hechos.</summary>
+    public const string Operacion = "Operacion";
+
+    /// <summary>La diferencia de cambio que deja una compensación entre facturas en otra moneda.</summary>
+    public const string Compensacion = "Compensacion";
+
+    /// <summary>Lo que entra y sale de una caja sin ser de un cobro ni de un pago, y su diferencia al cerrarla.</summary>
+    public const string CierreCaja = "CierreCaja";
+
+    /// <summary>Los de tesorería: solo se contabilizan si la empresa lo tiene activado.</summary>
+    public static bool EsDeTesoreria(string origenTipo) => origenTipo is Operacion or Compensacion or CierreCaja;
 }
+
+/// <summary>Un apunte ya decidido por el módulo que envía el documento. Con importes negativos pasa a la otra columna.</summary>
+/// <param name="Cuenta">La cuenta o, con <paramref name="TerceroId"/>, la raíz (430, 400…) que se usa si el tercero no tiene la suya.</param>
+/// <param name="TerceroId">El cliente o el proveedor cuya subcuenta se mueve. Null = va a <paramref name="Cuenta"/>.</param>
+/// <param name="Titular">El nombre con el que se da de alta la cuenta si falta en el plan.</param>
+public sealed record ApunteContabilizable(string Cuenta, decimal Debe, decimal Haber, string Concepto, Guid? TerceroId = null, string? Titular = null);
 
 /// <summary>
 /// Datos de un documento que debe contabilizarse (factura emitida, gasto, factura recibida, factura
@@ -73,6 +92,9 @@ public sealed record DocumentoContabilizable(
     /// <see cref="CuotaIva"/>, pero no en el total.
     /// </summary>
     public decimal CuotaAutoliquidada { get; init; }
+
+    /// <summary>Los apuntes del asiento, cuando el módulo de origen los da hechos (tesorería). Con ellos, lo demás solo informa.</summary>
+    public IReadOnlyList<ApunteContabilizable> Apuntes { get; init; } = [];
 }
 
 /// <summary>Un suplido de un documento de venta.</summary>

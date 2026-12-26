@@ -55,6 +55,9 @@ public sealed record CuentaBancariaDto(Guid Id, string Alias, string Iban, strin
 
     public DateOnly? FechaSaldoInicial { get; init; }
 
+    /// <summary>El saldo inicial con lo que se ha cobrado, pagado y traspasado por ella desde entonces.</summary>
+    public decimal SaldoCalculado { get; init; }
+
     /// <summary>El saldo de su subcuenta en la contabilidad. Null sin contabilidad completa o sin subcuenta. Solo en la ficha.</summary>
     public decimal? SaldoContable { get; init; }
 
@@ -65,7 +68,7 @@ public sealed record CuentaBancariaDto(Guid Id, string Alias, string Iban, strin
         {
             Codigo = c.Codigo, Tipo = c.Tipo.ToString(), Subcuenta = c.Subcuenta, IdentificadorAcreedor = c.IdentificadorAcreedor, SufijoOrdenante = c.SufijoOrdenante,
             AcreedorId = c.AcreedorId, Oficina = c.Oficina, Gestor = c.Gestor, Telefono = c.Telefono, Email = c.Email, Observaciones = c.Observaciones,
-            Condiciones = c.Condiciones, SaldoInicial = c.SaldoInicial, FechaSaldoInicial = c.FechaSaldoInicial,
+            Condiciones = c.Condiciones, SaldoInicial = c.SaldoInicial, FechaSaldoInicial = c.FechaSaldoInicial, SaldoCalculado = c.SaldoInicial,
         };
     }
 }
@@ -125,10 +128,17 @@ public sealed record DatosCuentaBancaria(string? Alias, string? Iban, string? Bi
 }
 
 /// <summary>Saldo consolidado por banco.</summary>
-public sealed record SaldoPorBancoDto(string Banco, decimal Saldo, int Cuentas);
+public sealed record SaldoPorBancoDto(string Banco, decimal Saldo, int Cuentas)
+{
+    public decimal Calculado { get; init; }
+}
 
 /// <summary>Posición de tesorería consolidada: saldo total, por banco y por cuenta.</summary>
-public sealed record PosicionTesoreriaDto(decimal Total, IReadOnlyList<SaldoPorBancoDto> PorBanco, IReadOnlyList<CuentaBancariaDto> Cuentas);
+public sealed record PosicionTesoreriaDto(decimal Total, IReadOnlyList<SaldoPorBancoDto> PorBanco, IReadOnlyList<CuentaBancariaDto> Cuentas)
+{
+    /// <summary>La suma de los saldos calculados.</summary>
+    public decimal Calculado { get; init; }
+}
 
 /// <summary>
 /// El maestro de cuentas bancarias de la empresa. El banco y el BIC que no se escriban salen del maestro de entidades bancarias del grupo, y la
@@ -136,7 +146,7 @@ public sealed record PosicionTesoreriaDto(decimal Total, IReadOnlyList<SaldoPorB
 /// </summary>
 public sealed class GestionCuentasBancarias
 {
-    private static readonly Error NoEncontrada = Error.NoEncontrado("cuenta.no_encontrada", "La cuenta bancaria no existe.");
+    internal static readonly Error NoEncontrada = Error.NoEncontrado("cuenta.no_encontrada", "La cuenta bancaria no existe.");
 
     private readonly IRepositorioCuentasBancarias _cuentas;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
@@ -144,11 +154,13 @@ public sealed class GestionCuentasBancarias
     private readonly IEntidadesBancarias _entidades;
     private readonly IPlanCuentasTesoreria _plan;
     private readonly IConsultaProveedores _proveedores;
+    private readonly IRepositorioOperaciones _operaciones;
     private readonly IComprobadorUso _usos;
 
     public GestionCuentasBancarias(IRepositorioCuentasBancarias cuentas, IUnidadDeTrabajoTesoreria unidad, IReloj reloj, IEntidadesBancarias entidades,
-        IPlanCuentasTesoreria plan, IConsultaProveedores proveedores, IComprobadorUso usos)
+        IPlanCuentasTesoreria plan, IConsultaProveedores proveedores, IRepositorioOperaciones operaciones, IComprobadorUso usos)
     {
+        _operaciones = operaciones;
         _cuentas = cuentas;
         _unidad = unidad;
         _reloj = reloj;
@@ -158,8 +170,11 @@ public sealed class GestionCuentasBancarias
         _usos = usos;
     }
 
-    public async Task<IReadOnlyList<CuentaBancariaDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
-        (await _cuentas.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(CuentaBancariaDto.Desde).ToList();
+    public async Task<IReadOnlyList<CuentaBancariaDto>> ListarAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var variacion = await _operaciones.VariacionPorCuentaAsync(empresaId, null, ct).ConfigureAwait(false);
+        return (await _cuentas.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(c => CuentaBancariaDto.Desde(c) with { SaldoCalculado = c.SaldoInicial + variacion.GetValueOrDefault(c.Id) }).ToList();
+    }
 
     public async Task<Resultado<CuentaBancariaDto>> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default)
     {
@@ -173,6 +188,7 @@ public sealed class GestionCuentasBancarias
         {
             Acreedor = cuenta.AcreedorId is { } a ? (await _proveedores.ObtenerAsync(a, ct).ConfigureAwait(false))?.Nombre : null,
             SaldoContable = saldos is null ? null : saldos[cuenta.Subcuenta!],
+            SaldoCalculado = cuenta.SaldoInicial + (await _operaciones.VariacionPorCuentaAsync(empresaId, null, ct).ConfigureAwait(false)).GetValueOrDefault(id),
         });
     }
 
@@ -323,9 +339,9 @@ public sealed class GestionCuentasBancarias
         var cuentas = (await ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(c => c.Activa).ToList();
         var porBanco = cuentas
             .GroupBy(c => string.IsNullOrWhiteSpace(c.Banco) ? "Sin banco" : c.Banco!, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new SaldoPorBancoDto(g.Key, Redondeo.Dos(g.Sum(c => c.SaldoActual)), g.Count()))
+            .Select(g => new SaldoPorBancoDto(g.Key, Redondeo.Dos(g.Sum(c => c.SaldoActual)), g.Count()) { Calculado = Redondeo.Dos(g.Sum(c => c.SaldoCalculado)) })
             .OrderByDescending(b => b.Saldo).ToList();
-        return new PosicionTesoreriaDto(Redondeo.Dos(cuentas.Sum(c => c.SaldoActual)), porBanco, cuentas);
+        return new PosicionTesoreriaDto(Redondeo.Dos(cuentas.Sum(c => c.SaldoActual)), porBanco, cuentas) { Calculado = Redondeo.Dos(cuentas.Sum(c => c.SaldoCalculado)) };
     }
 
     private static readonly Error TipoNoValido = Error.Validacion("cuenta.tipo_no_valido", "La cuenta es corriente o de crédito.");

@@ -90,6 +90,12 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasDefaultValue(false)
                         .HasColumnName("contabilizar_albaranes");
 
+                    b.Property<bool>("ContabilizarTesoreria")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("contabilizar_tesoreria");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
@@ -193,6 +199,13 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("Apuntes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("apuntes")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<Guid?>("AsientoId")
                         .HasColumnType("uuid")

@@ -1,6 +1,7 @@
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
@@ -117,7 +118,7 @@ public sealed class ListarCarteraInicial
 }
 
 /// <summary>Datos para registrar un cobro o pago contra una partida de cartera inicial.</summary>
-public sealed record MovimientoCarteraComando(decimal Importe, DateOnly? Fecha = null, string? Metodo = null);
+public sealed record MovimientoCarteraComando(decimal Importe, DateOnly? Fecha = null, string? Metodo = null, Guid? CuentaBancariaId = null);
 
 /// <summary>Caso de uso: registrar un cobro o pago contra una partida de cartera inicial (total o parcial, sin sobrepago).</summary>
 public sealed class RegistrarMovimientoCartera
@@ -125,10 +126,12 @@ public sealed class RegistrarMovimientoCartera
     private readonly IRepositorioCarteraInicial _repositorio;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
+    private readonly IControlBloqueoDocumentos _periodos;
     private readonly IReloj _reloj;
 
-    public RegistrarMovimientoCartera(IRepositorioCarteraInicial repositorio, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
+    public RegistrarMovimientoCartera(IRepositorioCarteraInicial repositorio, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidad, IControlBloqueoDocumentos periodos, IReloj reloj)
     {
+        _periodos = periodos;
         _repositorio = repositorio;
         _movimientos = movimientos;
         _unidad = unidad;
@@ -145,10 +148,15 @@ public sealed class RegistrarMovimientoCartera
             return Resultado.Fallo<SaldoDto>(Error.NoEncontrado("cartera.no_encontrada", "La partida de cartera no existe."));
         }
 
+        if (await _periodos.NoAdmiteMovimientoAsync(empresaId, partida.Sentido, comando.Fecha ?? _reloj.Hoy, ct).ConfigureAwait(false) is { } cerrado)
+        {
+            return Resultado.Fallo<SaldoDto>(cerrado);
+        }
+
         // Reutiliza el registro de movimientos (control de sobrepago incluido), con el sentido de la partida.
         return await RegistrarCobro.RegistrarAsync(
             empresaId, TipoDocumentoTesoreria.CarteraInicial, partida.Id, partida.Sentido,
-            comando.Importe, partida.Importe, comando.Fecha, comando.Metodo, null, _movimientos, _unidad, _reloj, ct).ConfigureAwait(false);
+            comando.Importe, partida.Importe, comando.Fecha, comando.Metodo, null, comando.CuentaBancariaId, _movimientos, _unidad, _reloj, ct).ConfigureAwait(false);
     }
 }
 

@@ -33,7 +33,7 @@ public static class EndpointsTesoreria
 
         rutas.MapDelete("/tesoreria/movimientos/{id:guid}", DeshacerMovimientoAsync)
             .WithTags("Tesorería").WithSummary("Deshace un cobro o un pago (el documento vuelve a quedar pendiente por ese importe).")
-            .RequierePermiso(Permisos.CobroRegistrar);
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.PagoRegistrar);
 
         rutas.MapGet("/cartera-inicial", ListarCarteraAsync)
             .WithTags("Tesorería").WithSummary("Cartera inicial: cobros/pagos pendientes cargados al implantar.")

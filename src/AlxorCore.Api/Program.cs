@@ -384,6 +384,7 @@ app.MapearProduccion();
 app.MapearPersonal();
 app.MapearProyectos();
 app.MapearTesoreria();
+app.MapearOperaciones();
 app.MapearDocumentos();
 app.MapearDisenosImpresos();
 app.MapearInformes();

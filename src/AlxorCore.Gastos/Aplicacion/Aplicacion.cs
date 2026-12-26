@@ -148,23 +148,16 @@ public sealed record GastoDto(
         Vencimientos is { Count: > 0 } vs ? vs : [new VencimientoGastoDto(1, FechaVencimiento ?? Fecha, Total) { ImporteDivisa = TotalDivisa }];
 
     /// <summary>
-    /// Plazos del gasto con lo que queda por pagar de cada uno: lo ya <paramref name="pagado"/> salda primero
-    /// los que vencen antes. Un gasto sin plazos guardados vence entero en su fecha de vencimiento (o en la del gasto).
+    /// Plazos del gasto con lo que queda por pagar de cada uno: lo ya <paramref name="pagado"/> salda el plazo al que se apuntó y, si no se apuntó a
+    /// ninguno, los que vencen antes. Un gasto sin plazos guardados vence entero en su fecha de vencimiento (o en la del gasto).
     /// </summary>
     /// <param name="enDivisa">Lo pagado y lo que queda van en la moneda de la factura.</param>
-    public IReadOnlyList<VencimientoGastoPendiente> PendientePorVencimiento(decimal pagado, bool enDivisa = false)
+    public IReadOnlyList<VencimientoGastoPendiente> PendientePorVencimiento(decimal pagado, bool enDivisa = false, PagadoPorPlazo? asignado = null)
     {
         var plazos = enDivisa ? Plazos.Select(v => v with { Importe = v.ImporteDivisa ?? v.Importe }).ToList() : Plazos;
-        var restante = pagado;
-        var resultado = new List<VencimientoGastoPendiente>(plazos.Count);
-        foreach (var v in plazos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero))
-        {
-            var aplicado = v.Importe < 0m ? Math.Min(0m, Math.Max(restante, v.Importe)) : Math.Max(0m, Math.Min(restante, v.Importe));
-            restante -= aplicado;
-            resultado.Add(new VencimientoGastoPendiente(v.Numero, v.Fecha, v.Importe, Redondeo.Dos(v.Importe - aplicado)));
-        }
-
-        return resultado;
+        var importes = plazos.ToDictionary(v => v.Numero, v => v.Importe);
+        return RepartoPlazos.Pendiente(plazos.Select(v => new PlazoPendiente(v.Numero, v.Fecha, v.Importe)), pagado, enDivisa ? asignado?.EnDivisa : asignado?.Euros)
+            .Select(p => new VencimientoGastoPendiente(p.Numero, p.Fecha, importes[p.Numero], importes[p.Numero] < 0m ? Math.Min(0m, p.Importe) : Math.Max(0m, p.Importe))).ToList();
     }
 
     /// <summary>

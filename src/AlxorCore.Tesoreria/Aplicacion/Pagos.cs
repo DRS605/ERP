@@ -336,10 +336,11 @@ public sealed class CarteraPagable
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList();
         var pagado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
 
+        var asignado = await _tesoreria.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
         var pendientes = new List<(GastoDto Gasto, int TotalPlazos, List<VencimientoGastoPendiente> Abiertos)>();
         foreach (var g in gastos)
         {
-            var plazos = g.PendientePorVencimiento(pagado.TryGetValue(g.Id, out var l) ? l : 0m);
+            var plazos = g.PendientePorVencimiento(pagado.TryGetValue(g.Id, out var l) ? l : 0m, asignado: asignado.GetValueOrDefault(g.Id));
             var abiertos = plazos.Where(p => p.Pendiente > 0m).ToList();
             if (abiertos.Count > 0 && (hasta is null || abiertos[0].Fecha <= hasta))
             {

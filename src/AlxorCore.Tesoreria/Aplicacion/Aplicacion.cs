@@ -3,9 +3,11 @@ using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Gastos.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Terceros.Dominio;
 using AlxorCore.Tesoreria.Dominio;
@@ -32,6 +34,11 @@ public sealed record MovimientoDto(Guid Id, string Sentido, decimal Importe, Dat
     /// <summary>El turno de la caja en la que se hizo.</summary>
     public Guid? TurnoCajaId { get; init; }
 
+    /// <summary>El cobro o el pago en el que se registró.</summary>
+    public Guid? OperacionId { get; init; }
+
+    public int? Vencimiento { get; init; }
+
     public static MovimientoDto Desde(Movimiento m)
     {
         ArgumentNullException.ThrowIfNull(m);
@@ -42,6 +49,8 @@ public sealed record MovimientoDto(Guid Id, string Sentido, decimal Importe, Dat
             DiferenciaCambio = m.DiferenciaCambio,
             EsCompensacion = m.CompensacionId is not null,
             TurnoCajaId = m.TurnoCajaId,
+            OperacionId = m.OperacionId,
+            Vencimiento = m.NumeroVencimiento,
         };
     }
 }
@@ -78,6 +87,10 @@ public interface IRepositorioMovimientos
     Task<IReadOnlyList<Movimiento>> DeCompensacionesAsync(IReadOnlyCollection<Guid> compensaciones, CancellationToken ct = default);
 
     void Eliminar(Movimiento movimiento);
+
+    /// <summary>De lo pagado de unos documentos, lo que se apuntó a un vencimiento concreto. Los que no tienen nada asignado no aparecen.</summary>
+    Task<IReadOnlyDictionary<Guid, PagadoPorPlazo>> AsignadoPorVencimientoAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, PagadoPorPlazo>>(new Dictionary<Guid, PagadoPorPlazo>());
 }
 
 /// <summary>Unidad de trabajo del módulo Tesorería.</summary>
@@ -110,6 +123,10 @@ public interface IConsultaTesoreria
 
     /// <summary>Lo pagado de cada documento en su moneda. Los que van en euros no aparecen.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default);
+
+    /// <summary>De lo pagado de unos documentos, lo que se apuntó a un vencimiento concreto. Los que no tienen nada asignado no aparecen.</summary>
+    Task<IReadOnlyDictionary<Guid, PagadoPorPlazo>> AsignadoPorVencimientoAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, PagadoPorPlazo>>(new Dictionary<Guid, PagadoPorPlazo>());
 }
 
 /// <summary>Datos para registrar un cobro contra una factura.</summary>
@@ -121,13 +138,15 @@ public interface IConsultaTesoreria
 /// de cambio. Null: lo que salda son los euros, al cambio de la factura.
 /// </param>
 /// <param name="CajaId">En qué caja se cobra, que tiene que estar abierta. Null = en ninguna.</param>
-public sealed record RegistrarCobroComando(Guid FacturaId, decimal Importe, DateOnly? Fecha = null, string? Metodo = null, decimal? ImporteDivisa = null, Guid? CajaId = null);
+/// <param name="CuentaBancariaId">En qué cuenta entra. Null = la de la factura o la predeterminada.</param>
+public sealed record RegistrarCobroComando(Guid FacturaId, decimal Importe, DateOnly? Fecha = null, string? Metodo = null, decimal? ImporteDivisa = null, Guid? CajaId = null, Guid? CuentaBancariaId = null);
 
 /// <summary>Datos para registrar un pago contra un gasto.</summary>
 /// <param name="Importe">Los euros que han salido del banco. Con <paramref name="ImporteDivisa"/> puede ir a cero: se toman al cambio del día del pago.</param>
 /// <param name="CajaId">De qué caja sale el dinero, que tiene que estar abierta. Null = de ninguna.</param>
 /// <param name="ImporteDivisa">Lo que se ha pagado en la moneda de la factura: es lo que la salda. Null: lo que salda son los euros, al cambio de la factura.</param>
-public sealed record RegistrarPagoComando(Guid GastoId, decimal Importe, DateOnly? Fecha = null, string? Metodo = null, Guid? CajaId = null, decimal? ImporteDivisa = null);
+/// <param name="CuentaBancariaId">De qué cuenta sale. Null = la del proveedor o la predeterminada.</param>
+public sealed record RegistrarPagoComando(Guid GastoId, decimal Importe, DateOnly? Fecha = null, string? Metodo = null, Guid? CajaId = null, decimal? ImporteDivisa = null, Guid? CuentaBancariaId = null);
 
 /// <summary>Caso de uso: registrar un cobro contra una factura (total o parcial, sin sobrepago).</summary>
 public sealed class RegistrarCobro
@@ -137,11 +156,14 @@ public sealed class RegistrarCobro
     private readonly IUnidadDeTrabajoTesoreria _unidadDeTrabajo;
     private readonly IConversorDivisa _cambios;
     private readonly GestionCajas _cajas;
+    private readonly IControlBloqueoDocumentos _periodos;
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
 
-    public RegistrarCobro(IConsultaFacturas facturas, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas, IAvisosPeticion avisos, IReloj reloj)
+    public RegistrarCobro(IConsultaFacturas facturas, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas, IControlBloqueoDocumentos periodos,
+        IAvisosPeticion avisos, IReloj reloj)
     {
+        _periodos = periodos;
         _cajas = cajas;
         _avisos = avisos;
         _facturas = facturas;
@@ -161,16 +183,9 @@ public sealed class RegistrarCobro
             return Resultado.Fallo<SaldoDto>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
         }
 
-        // Solo se cobra la factura vigente: la anulada no se debe y la rectificada se cobra en su rectificativa. La que se hizo a cambio de tickets, en ellos.
-        if (factura.EsCanje)
+        if ((LectorDocumentos.NoSeCobra(factura) ?? await _periodos.NoAdmiteMovimientoAsync(empresaId, SentidoMovimiento.Cobro, comando.Fecha ?? _reloj.Hoy, ct).ConfigureAwait(false)) is { } porQue)
         {
-            return Resultado.Fallo<SaldoDto>(ReglasCanje.SeCobraEnSusTickets(factura.NumeroCompleto));
-        }
-
-        if (!string.Equals(factura.Estado, "Emitida", StringComparison.OrdinalIgnoreCase))
-        {
-            return Resultado.Fallo<SaldoDto>(Error.Conflicto("factura.no_cobrable",
-                $"La factura {factura.NumeroCompleto} está {factura.Estado.ToLowerInvariant()}: no admite cobros."));
+            return Resultado.Fallo<SaldoDto>(porQue);
         }
 
         // La caja, antes que nada: mientras se apunta, nadie la cierra.
@@ -197,7 +212,7 @@ public sealed class RegistrarCobro
         }
 
         return await RegistrarAsync(empresaId, TipoDocumentoTesoreria.Factura, comando.FacturaId, SentidoMovimiento.Cobro,
-            comando.Importe, factura.Total, comando.Fecha, comando.Metodo, caja.Valor, _movimientos, _unidadDeTrabajo, _reloj, ct).ConfigureAwait(false);
+            comando.Importe, factura.Total, comando.Fecha, comando.Metodo, caja.Valor, comando.CuentaBancariaId, _movimientos, _unidadDeTrabajo, _reloj, ct).ConfigureAwait(false);
     }
 
     /// <summary>Apunta lo que se ha cobrado al vender en el mostrador, cada parte con lo que se ha pagado: todas o ninguna.</summary>
@@ -227,7 +242,7 @@ public sealed class RegistrarCobro
         IReadOnlyList<VencimientoFacturaDto> plazos = factura.Vencimientos is { Count: > 0 } suyos ? suyos : [new VencimientoFacturaDto(1, factura.FechaVencimiento, factura.Total, totalDivisa)];
         var documento = new DocumentoEnDivisa(TipoDocumentoTesoreria.Factura, factura.Id, factura.NumeroCompleto, factura.Divisa, factura.Total, plazos);
         return new MovimientosEnDivisa(_movimientos, _unidadDeTrabajo, _cambios, _reloj)
-            .RegistrarAsync(empresaId, documento, new DineroEnDivisa(comando.Importe, comando.ImporteDivisa, comando.Fecha, comando.Metodo, turnoCajaId), ct);
+            .RegistrarAsync(empresaId, documento, new DineroEnDivisa(comando.Importe, comando.ImporteDivisa, comando.Fecha, comando.Metodo, turnoCajaId, comando.CuentaBancariaId), ct);
     }
 
     /// <summary>Si lo que se apunta es dinero en efectivo: porque se dice, o porque entra en una caja sin decir con qué.</summary>
@@ -236,7 +251,7 @@ public sealed class RegistrarCobro
 
     internal static async Task<Resultado<SaldoDto>> RegistrarAsync(
         Guid empresaId, TipoDocumentoTesoreria tipo, Guid documentoId, SentidoMovimiento sentido, decimal importe, decimal totalDocumento,
-        DateOnly? fecha, string? metodo, Guid? turnoCajaId, IRepositorioMovimientos movimientos, IUnidadDeTrabajo unidadDeTrabajo, IReloj reloj, CancellationToken ct)
+        DateOnly? fecha, string? metodo, Guid? turnoCajaId, Guid? cuentaBancariaId, IRepositorioMovimientos movimientos, IUnidadDeTrabajo unidadDeTrabajo, IReloj reloj, CancellationToken ct)
     {
         var importeRedondeado = Redondeo.Dos(importe);
         if (importeRedondeado <= 0)
@@ -259,13 +274,13 @@ public sealed class RegistrarCobro
             return Resultado.Fallo<SaldoDto>(movimiento.Error);
         }
 
-        movimientos.Agregar(movimiento.Valor.EnCaja(turnoCajaId));
+        movimientos.Agregar(movimiento.Valor.EnCaja(turnoCajaId).EnCuenta(cuentaBancariaId));
         await unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
         var nuevoLiquidado = Redondeo.Dos(liquidado + importeRedondeado);
         var pendiente = Redondeo.Dos(totalDocumento - nuevoLiquidado);
         var estado = Movimiento.DerivarEstado(totalDocumento, nuevoLiquidado);
-        return Resultado.Ok(new SaldoDto(tipo.ToString(), documentoId, totalDocumento, nuevoLiquidado, pendiente, estado.ToString(), []));
+        return Resultado.Ok(new SaldoDto(tipo.ToString(), documentoId, totalDocumento, nuevoLiquidado, pendiente, estado.ToString(), [MovimientoDto.Desde(movimiento.Valor)]));
     }
 }
 
@@ -275,19 +290,20 @@ public sealed class RegistrarPago
     private readonly IConsultaGastos _gastos;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IUnidadDeTrabajoTesoreria _unidadDeTrabajo;
-    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IConversorDivisa _cambios;
     private readonly GestionCajas _cajas;
+    private readonly LectorDocumentos _documentos;
+    private readonly IControlBloqueoDocumentos _periodos;
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
 
-    public RegistrarPago(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo, ControlBloqueosTercero bloqueos, IConversorDivisa cambios, GestionCajas cajas,
-        IAvisosPeticion avisos, IReloj reloj)
+    public RegistrarPago(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo, LectorDocumentos documentos, IConversorDivisa cambios, GestionCajas cajas,
+        IControlBloqueoDocumentos periodos, IAvisosPeticion avisos, IReloj reloj)
     {
+        (_documentos, _periodos) = (documentos, periodos);
         _cambios = cambios;
         _cajas = cajas;
         _avisos = avisos;
-        _bloqueos = bloqueos;
         _gastos = gastos;
         _movimientos = movimientos;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -304,18 +320,10 @@ public sealed class RegistrarPago
             return Resultado.Fallo<SaldoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
         }
 
-        // Lo anulado no se debe, y lo que está sin aprobar aún no se ha aceptado.
-        if (!EstadosGasto.Computa(gasto.Estado))
+        if ((await _documentos.NoSePagaAsync(gasto, comando.Fecha, ct).ConfigureAwait(false)
+            ?? await _periodos.NoAdmiteMovimientoAsync(empresaId, SentidoMovimiento.Pago, comando.Fecha ?? _reloj.Hoy, ct).ConfigureAwait(false)) is { } porQue)
         {
-            return Resultado.Fallo<SaldoDto>(Error.Conflicto("gasto.no_pagable",
-                $"La factura de compra {Nombre(gasto)} está {(gasto.Estado == nameof(EstadoGasto.Anulado) ? "anulada" : "pendiente de aprobación")}: no admite pagos."));
-        }
-
-        // Pagos retenidos al proveedor (bloqueo de pagos o total): no se le paga hasta levantarlo.
-        if (gasto.ProveedorId is { } proveedorId
-            && await _bloqueos.ProveedorAsync(proveedorId, ProcesoBloqueado.Pagos, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
-        {
-            return Resultado.Fallo<SaldoDto>(bloqueo);
+            return Resultado.Fallo<SaldoDto>(porQue);
         }
 
         var caja = await _cajas.TurnoParaAsync(empresaId, comando.CajaId, comando.Metodo, ct).ConfigureAwait(false);
@@ -331,22 +339,20 @@ public sealed class RegistrarPago
 
         if (gasto.TotalEnOtraMoneda is { } totalDivisa)
         {
-            var documento = new DocumentoEnDivisa(TipoDocumentoTesoreria.Gasto, gasto.Id, Nombre(gasto), gasto.Divisa, gasto.Total,
+            var documento = new DocumentoEnDivisa(TipoDocumentoTesoreria.Gasto, gasto.Id, LectorDocumentos.Nombre(gasto), gasto.Divisa, gasto.Total,
                 gasto.Plazos.Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe, v.ImporteDivisa ?? totalDivisa)).ToList());
             return await new MovimientosEnDivisa(_movimientos, _unidadDeTrabajo, _cambios, _reloj)
-                .RegistrarAsync(empresaId, documento, new DineroEnDivisa(comando.Importe, comando.ImporteDivisa, comando.Fecha, comando.Metodo, caja.Valor), ct).ConfigureAwait(false);
+                .RegistrarAsync(empresaId, documento, new DineroEnDivisa(comando.Importe, comando.ImporteDivisa, comando.Fecha, comando.Metodo, caja.Valor, comando.CuentaBancariaId), ct).ConfigureAwait(false);
         }
 
         if (comando.ImporteDivisa is not null)
         {
-            return Resultado.Fallo<SaldoDto>(Error.Validacion("movimiento.no_divisa", $"La factura de compra {Nombre(gasto)} está en euros: se paga en euros."));
+            return Resultado.Fallo<SaldoDto>(Error.Validacion("movimiento.no_divisa", $"La factura de compra {LectorDocumentos.Nombre(gasto)} está en euros: se paga en euros."));
         }
 
         return await RegistrarCobro.RegistrarAsync(empresaId, TipoDocumentoTesoreria.Gasto, comando.GastoId, SentidoMovimiento.Pago,
-            comando.Importe, gasto.Total, comando.Fecha, comando.Metodo, caja.Valor, _movimientos, _unidadDeTrabajo, _reloj, ct).ConfigureAwait(false);
+            comando.Importe, gasto.Total, comando.Fecha, comando.Metodo, caja.Valor, comando.CuentaBancariaId, _movimientos, _unidadDeTrabajo, _reloj, ct).ConfigureAwait(false);
     }
-
-    private static string Nombre(GastoDto gasto) => gasto.NumeroCompleto ?? gasto.NumeroFacturaProveedor ?? gasto.Concepto;
 }
 
 /// <summary>Lo que falta por cobrar de un vencimiento.</summary>
@@ -377,6 +383,11 @@ public sealed record CobroHechoDto(Guid Id, DateOnly Fecha, decimal Importe, str
 
     /// <summary>El turno de la caja en la que se cobró. Null si no fue en una caja.</summary>
     public Guid? TurnoCajaId { get; init; }
+
+    /// <summary>El cobro en el que se registró. Null en las compensaciones.</summary>
+    public Guid? OperacionId { get; init; }
+
+    public string? Operacion { get; init; }
 }
 
 /// <summary>Cómo va el cobro de una factura, en euros.</summary>
@@ -406,10 +417,12 @@ public sealed class ConsultarSaldo
     private readonly IConsultaGastos _gastos;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IRepositorioRemesas _remesas;
+    private readonly IRepositorioOperaciones _operaciones;
     private readonly IReloj _reloj;
 
-    public ConsultarSaldo(IConsultaFacturas facturas, IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IReloj reloj)
+    public ConsultarSaldo(IConsultaFacturas facturas, IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IRepositorioOperaciones operaciones, IReloj reloj)
     {
+        _operaciones = operaciones;
         _facturas = facturas;
         _gastos = gastos;
         _movimientos = movimientos;
@@ -434,15 +447,15 @@ public sealed class ConsultarSaldo
             .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.EstadoRemesa != EstadoRemesa.Anulada).ToList();
         var cobrado = Redondeo.Dos(cobros.Sum(m => m.Importe));
         IReadOnlyList<VencimientoFacturaDto> plazos = factura.Vencimientos is { Count: > 0 } suyos ? suyos : [new VencimientoFacturaDto(1, factura.FechaVencimiento, factura.Total, factura.EnDivisa?.Total)];
-        var porRemesa = recibos.Where(l => l.MovimientoId is not null).GroupBy(l => l.NumeroVencimiento).ToDictionary(g => g.Key, g => g.Sum(l => l.Importe));
+        var asignado = Asignado(cobros);
 
         // En su moneda se reparte igual: lo pagado salda antes lo que vence antes.
         var cobradoDivisa = Redondeo.Dos(cobros.Sum(m => m.ImporteDivisa ?? 0m));
-        var enDivisa = factura.EnDivisa is null ? null : RepartoVencimientos.EnDivisa(plazos, cobradoDivisa).ToDictionary(p => p.Numero, p => p.Pendiente);
+        var enDivisa = factura.EnDivisa is null ? null : RepartoVencimientos.EnDivisa(plazos, cobradoDivisa, asignado.EnDivisa).ToDictionary(p => p.Numero, p => p.Pendiente);
 
         // De lo que ya no vale no se espera cobrar nada.
         var vale = EstadosVentaFactura.Cuenta(factura.Estado);
-        var vencimientos = RepartoVencimientos.Calcular(plazos, cobrado, porRemesa).Select(p =>
+        var vencimientos = RepartoVencimientos.Calcular(plazos, cobrado, asignado.Euros).Select(p =>
         {
             var recibo = recibos.Where(l => l.NumeroVencimiento == p.Numero).OrderByDescending(l => l.RemesaNumero).FirstOrDefault();
             var pendiente = vale ? p.Pendiente : 0m;
@@ -455,6 +468,7 @@ public sealed class ConsultarSaldo
         // En otra moneda está pagada cuando lo está en la suya, aunque en euros baile un céntimo.
         var falta = !vale || faltaDivisa == 0m ? 0m : Redondeo.Dos(factura.Total - cobrado);
         var compensadas = await CompensadasAsync(facturaId, cobros, ct).ConfigureAwait(false);
+        var numeros = await _operaciones.NumerosAsync(cobros.Select(m => m.OperacionId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         return Resultado.Ok(new CobroFacturaDto(factura.Total, cobrado, falta, CobroDeFactura.Situacion(factura.Estado, falta, vencimientos.Exists(v => v.Vencido)), vencimientos,
             cobros.OrderBy(m => m.Fecha).Select(m => new CobroHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, recibos.Find(l => l.MovimientoId == m.Id)?.RemesaNumero)
             {
@@ -462,12 +476,22 @@ public sealed class ConsultarSaldo
                 DiferenciaCambio = m.DiferenciaCambio,
                 CompensadaCon = m.CompensacionId is { } c ? compensadas.GetValueOrDefault(c) : null,
                 TurnoCajaId = m.TurnoCajaId,
+                OperacionId = m.OperacionId,
+                Operacion = m.OperacionId is { } o ? numeros.GetValueOrDefault(o) : null,
             }).ToList())
         {
             Divisa = factura.Divisa,
             PendienteDivisa = faltaDivisa,
             DiferenciaCambio = Redondeo.Dos(cobros.Sum(m => m.DiferenciaCambio)),
         });
+    }
+
+    /// <summary>De unos cobros o pagos de un documento, los que se apuntaron a un vencimiento.</summary>
+    internal static PagadoPorPlazo Asignado(IReadOnlyCollection<Movimiento> movimientos)
+    {
+        var suyos = movimientos.Where(m => m.NumeroVencimiento is not null).GroupBy(m => m.NumeroVencimiento!.Value).ToList();
+        return suyos.Count == 0 ? PagadoPorPlazo.Nada
+            : new PagadoPorPlazo(suyos.ToDictionary(g => g.Key, g => g.Sum(m => m.Importe)), suyos.ToDictionary(g => g.Key, g => g.Sum(m => m.ImporteDivisa ?? 0m)));
     }
 
     /// <summary>De la que se hizo a cambio de tickets, lo que se ha cobrado de ellos. Lo que se descontaron entre sí no es dinero.</summary>
@@ -483,9 +507,15 @@ public sealed class ConsultarSaldo
             cobros.AddRange(suyos.Where(m => m.CompensacionId is null));
         }
 
+        var numeros = await _operaciones.NumerosAsync(cobros.Select(m => m.OperacionId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         var vale = EstadosVentaFactura.Cuenta(factura.Estado);
         return new CobroFacturaDto(factura.Total, tickets.Sum(t => t.Cobrado), vale ? tickets.Sum(t => t.Pendiente) : 0m, vale ? SituacionFactura.EnTickets : CobroDeFactura.Situacion(factura.Estado, 0m, false), [],
-            cobros.OrderBy(m => m.Fecha).Select(m => new CobroHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, null) { TurnoCajaId = m.TurnoCajaId }).ToList())
+            cobros.OrderBy(m => m.Fecha).Select(m => new CobroHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, null)
+            {
+                TurnoCajaId = m.TurnoCajaId,
+                OperacionId = m.OperacionId,
+                Operacion = m.OperacionId is { } o ? numeros.GetValueOrDefault(o) : null,
+            }).ToList())
         {
             Tickets = tickets,
         };
@@ -554,11 +584,16 @@ public sealed class DeshacerMovimiento
 {
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IRepositorioRemesas _remesas;
+    private readonly IRepositorioOperaciones _operaciones;
+    private readonly IControlBloqueoDocumentos _periodos;
+    private readonly IPermisosUsuario _permisos;
     private readonly GestionCajas _cajas;
     private readonly IUnidadDeTrabajoTesoreria _unidadDeTrabajo;
 
-    public DeshacerMovimiento(IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, GestionCajas cajas, IUnidadDeTrabajoTesoreria unidadDeTrabajo)
+    public DeshacerMovimiento(IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IRepositorioOperaciones operaciones, IControlBloqueoDocumentos periodos, IPermisosUsuario permisos, GestionCajas cajas,
+        IUnidadDeTrabajoTesoreria unidadDeTrabajo)
     {
+        (_operaciones, _periodos, _permisos) = (operaciones, periodos, permisos);
         _cajas = cajas;
         _movimientos = movimientos;
         _remesas = remesas;
@@ -571,6 +606,12 @@ public sealed class DeshacerMovimiento
         if (movimiento is null || movimiento.EmpresaId != empresaId)
         {
             return Resultado.Fallo(Error.NoEncontrado("movimiento.no_encontrado", "El cobro o pago no existe."));
+        }
+
+        var pago = movimiento.Sentido == SentidoMovimiento.Pago;
+        if (!_permisos.Tiene(pago ? Permisos.PagoRegistrar : Permisos.CobroRegistrar))
+        {
+            return Resultado.Fallo(Error.Prohibido("tesoreria.sin_permiso", pago ? "No tienes permiso para gestionar pagos." : "No tienes permiso para gestionar cobros."));
         }
 
         // El cobro de un adeudo remesado se deshace devolviendo el adeudo, para que la remesa lo sepa.
@@ -586,7 +627,13 @@ public sealed class DeshacerMovimiento
                 "Registrado por la rectificativa que recuperó el IVA de un impago: si ya no procede, vuelve a repercutirlo desde «IVA de impagados»."));
         }
 
-        if (await _cajas.YaCerradoAsync(empresaId, movimiento, ct).ConfigureAwait(false) is { } contada)
+        // El que salda varios vencimientos o lleva gastos se anula entero.
+        if (movimiento.OperacionId is { } suya && await _operaciones.ObtenerAsync(empresaId, suya, ct).ConfigureAwait(false) is { Viva: true } operacion && operacion.Partidas.Count + operacion.Conceptos.Count > 1)
+        {
+            return Resultado.Fallo(Error.Conflicto("movimiento.de_operacion", $"Forma parte de {operacion.NumeroCompleto}, que salda varios vencimientos o incluye otros conceptos: anula la operación completa."));
+        }
+
+        if ((await _cajas.YaCerradoAsync(empresaId, movimiento, ct).ConfigureAwait(false) ?? await _periodos.NoDejaTocarMovimientoAsync(movimiento, ct).ConfigureAwait(false)) is { } contada)
         {
             return Resultado.Fallo(contada);
         }

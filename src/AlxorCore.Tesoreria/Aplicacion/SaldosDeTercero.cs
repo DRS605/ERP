@@ -3,6 +3,7 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
@@ -29,10 +30,13 @@ public abstract class SaldosDeTercero
     private readonly IUnidadDeTrabajoTesoreria _unidadDeTrabajo;
     private readonly IConversorDivisa _cambios;
     private readonly GestionCajas _cajas;
+    private readonly IControlBloqueoDocumentos _periodos;
     private readonly IReloj _reloj;
 
-    private protected SaldosDeTercero(IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas, IReloj reloj)
+    private protected SaldosDeTercero(IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas,
+        IControlBloqueoDocumentos periodos, IReloj reloj)
     {
+        _periodos = periodos;
         _cajas = cajas;
         _movimientos = movimientos;
         _remesas = remesas;
@@ -55,6 +59,11 @@ public abstract class SaldosDeTercero
     public async Task<Resultado> DevolverAsync(Guid empresaId, Guid facturaId, DevolverSaldoComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+        if (await _periodos.NoAdmiteMovimientoAsync(empresaId, DeCompra ? SentidoMovimiento.Pago : SentidoMovimiento.Cobro, comando.Fecha ?? _reloj.Hoy, ct).ConfigureAwait(false) is { } cerrado)
+        {
+            return Resultado.Fallo(cerrado);
+        }
+
         var caja = await _cajas.TurnoParaAsync(empresaId, comando.CajaId, comando.Metodo, ct).ConfigureAwait(false);
         if (caja.EsFallo)
         {
@@ -112,7 +121,7 @@ public abstract class SaldosDeTercero
             return Resultado.Fallo(movimiento.Error);
         }
 
-        _movimientos.Agregar(movimiento.Valor.EnCaja(caja.Valor));
+        _movimientos.Agregar(movimiento.Valor.EnCaja(caja.Valor).EnCuenta(comando.CuentaBancariaId));
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
@@ -264,8 +273,9 @@ public abstract class SaldosDeTercero
         {
             var cobradoDivisa = await _movimientos.SumaDivisaAsync(Tipo, facturaId, ct).ConfigureAwait(false);
             var faltaDivisa = Redondeo.Dos(totalDivisa - cobradoDivisa);
+            var asignado = (await _movimientos.AsignadoPorVencimientoAsync(Tipo, [facturaId], ct).ConfigureAwait(false)).GetValueOrDefault(facturaId);
             var deuda = faltaDivisa > 0m
-                ? RepartoVencimientos.EnDivisa(factura.Plazos, cobradoDivisa).Zip(RepartoVencimientos.Calcular(factura.Plazos, cobrado), (suya, euros) => new PlazoEnDivisa(suya.Pendiente, euros.Pendiente)).ToList()
+                ? RepartoVencimientos.EnDivisa(factura.Plazos, cobradoDivisa, asignado?.EnDivisa).Zip(RepartoVencimientos.Calcular(factura.Plazos, cobrado, asignado?.Euros), (suya, euros) => new PlazoEnDivisa(suya.Pendiente, euros.Pendiente)).ToList()
                 : [new PlazoEnDivisa(-faltaDivisa, Math.Max(0m, -falta))];
             // Solo se remesan euros.
             return Resultado.Ok(new CuentaDeFactura(factura, faltaDivisa < 0m, Math.Abs(faltaDivisa), 0m, new DeudaEnDivisa(factura.Divisa, deuda)));

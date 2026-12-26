@@ -52,6 +52,9 @@ public static class DocumentosDeSerie
         new(TipoDocumento.ReciboCompensacion, "RC", "Recibos de compensación", 6) { DeCompra = true },
         new(TipoDocumento.Autofactura, "AF", "Autofacturas", 6) { DeCompra = true },
         new(TipoDocumento.AutofacturaRectificativa, "AFR", "Autofacturas rectificativas", 6) { DeCompra = true },
+        new(TipoDocumento.Cobro, "CB", "Cobros", 6),
+        new(TipoDocumento.Pago, "PG", "Pagos", 6) { DeCompra = true },
+        new(TipoDocumento.MovimientoTesoreria, "MT", "Movimientos de tesorería", 5) { TieneTercero = false },
     ];
 
     public static DocumentoDeSerie De(TipoDocumento tipo) => Todos.Single(d => d.Tipo == tipo);

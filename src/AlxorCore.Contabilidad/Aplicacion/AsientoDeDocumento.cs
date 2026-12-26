@@ -10,7 +10,11 @@ public sealed record ApunteDeDocumentoDto(string Cuenta, string? Nombre, string?
 /// <param name="Motivo">Por qué no se ha podido contabilizar todavía.</param>
 /// <param name="AsientoId">Null = sin asiento.</param>
 /// <param name="Numero">El del asiento, en su ejercicio.</param>
-public sealed record AsientoDeDocumentoDto(string? Estado, string? Motivo, Guid? AsientoId, int? Numero, DateOnly? Fecha, string? Concepto, IReadOnlyList<ApunteDeDocumentoDto> Apuntes);
+public sealed record AsientoDeDocumentoDto(string? Estado, string? Motivo, Guid? AsientoId, int? Numero, DateOnly? Fecha, string? Concepto, IReadOnlyList<ApunteDeDocumentoDto> Apuntes)
+{
+    /// <summary>El de un documento que no ha llegado a la contabilidad.</summary>
+    public static readonly AsientoDeDocumentoDto Ninguno = new(null, null, null, null, null, null, []);
+}
 
 /// <summary>El asiento de un documento de otro módulo, para verlo desde su ficha.</summary>
 public sealed class ObtenerAsientoDeDocumento
@@ -27,7 +31,7 @@ public sealed class ObtenerAsientoDeDocumento
     {
         if (await _documentos.ObtenerPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false) is not { } documento)
         {
-            return new AsientoDeDocumentoDto(null, null, null, null, null, null, []);
+            return AsientoDeDocumentoDto.Ninguno;
         }
 
         var asiento = documento.AsientoId is { } id ? await _asientos.ObtenerAsync(id, ct).ConfigureAwait(false) : null;

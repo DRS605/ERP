@@ -116,6 +116,7 @@ public sealed class PosterDocumento
         {
             SentidoContable.Venta => "Venta",
             SentidoContable.Interno => "Consumo",
+            SentidoContable.Tesoreria => "Tesorería",
             _ => "Compra",
         };
         return Asiento.Crear(doc.EmpresaId, ejercicio, numero, doc.FechaRegistro, Concepto(doc), origen, borrador.Valor.Select(a => a.Linea).ToList(), _reloj);
@@ -172,6 +173,11 @@ public sealed class PosterDocumento
             return await ApuntesConsumoAsync(doc, ct).ConfigureAwait(false);
         }
 
+        if (doc.Apuntes.Count > 0)
+        {
+            return await ApuntesHechosAsync(doc, ct).ConfigureAwait(false);
+        }
+
         var reparto = await RepartirAsync(doc, ct).ConfigureAwait(false);
         var resultado = new List<Apunte>();
         foreach (var parte in reparto.Partes.Where(p => p.Importe != 0m))
@@ -225,6 +231,41 @@ public sealed class PosterDocumento
             .Select(a => a with { Linea = Normalizar(a.Linea) })
             .Where(a => a.Linea.Debe != 0m || a.Linea.Haber != 0m)
             .ToList());
+    }
+
+    /// <summary>Los que trae el documento: solo falta la subcuenta de cada tercero y dar de alta las cuentas nuevas. Los de la misma cuenta y concepto se suman.</summary>
+    private async Task<Resultado<List<Apunte>>> ApuntesHechosAsync(DocumentoPendiente doc, CancellationToken ct)
+    {
+        var apuntes = new List<Apunte>();
+        foreach (var a in doc.Apuntes)
+        {
+            var propia = a.TerceroId is { } tercero ? await _cuentas.ObtenerPorTerceroAsync(doc.EmpresaId, tercero, ct).ConfigureAwait(false) : null;
+            var cuenta = propia?.Codigo ?? a.Cuenta;
+            string? nueva = null;
+            if (propia is null)
+            {
+                var alta = await AltaCuentas.AsegurarAsync(_cuentas, doc.EmpresaId, cuenta, a.TerceroId is null ? a.Titular : null, $"de «{a.Concepto}»", ct).ConfigureAwait(false);
+                if (alta.EsFallo)
+                {
+                    return Resultado.Fallo<List<Apunte>>(alta.Error);
+                }
+
+                nueva = alta.Valor;
+            }
+
+            var linea = Normalizar(new LineaAsiento(cuenta, a.Debe, a.Haber, a.Concepto));
+            var igual = apuntes.FindIndex(o => o.Linea.CuentaCodigo == cuenta && o.Linea.Concepto == a.Concepto && o.Linea.Debe == 0m == (linea.Debe == 0m));
+            if (igual >= 0)
+            {
+                apuntes[igual] = apuntes[igual] with { Linea = apuntes[igual].Linea with { Debe = apuntes[igual].Linea.Debe + linea.Debe, Haber = apuntes[igual].Linea.Haber + linea.Haber } };
+            }
+            else if (linea.Debe != 0m || linea.Haber != 0m)
+            {
+                apuntes.Add(new Apunte(linea, null, nueva));
+            }
+        }
+
+        return Resultado.Ok(apuntes);
     }
 
     private static List<Apunte> ApuntesVenta(DocumentoPendiente d, List<Apunte> ingresos, decimal reconocida, string cuentaCliente)

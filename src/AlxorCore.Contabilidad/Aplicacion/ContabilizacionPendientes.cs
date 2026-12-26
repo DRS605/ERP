@@ -82,6 +82,11 @@ public sealed class EncolarDocumento : IColaContabilizacion
             return;
         }
 
+        if (OrigenesContabilizacion.EsDeTesoreria(documento.OrigenTipo) && config?.ContabilizarTesoreria != true)
+        {
+            return;
+        }
+
         // Un consumo interno solo tiene asiento si su artículo (o su familia) tiene cuenta de consumo: sin ella, su coste se
         // queda donde estaba, en la variación de existencias.
         if (documento.OrigenTipo == OrigenesContabilizacion.Consumo && !await _poster.TieneCuentaConsumoAsync(empresaId, documento, ct).ConfigureAwait(false))
@@ -133,7 +138,8 @@ public sealed record ConfigContabilidadDto(
     string RaizProveedores,
     string RaizAcreedores,
     string RaizTrabajadores,
-    bool ContabilizarAlbaranes = false);
+    bool ContabilizarAlbaranes = false,
+    bool ContabilizarTesoreria = true);
 
 /// <summary>Lee la configuración contable de la empresa (por defecto: Simple, sin automática).</summary>
 public sealed class ObtenerConfigContabilidad
@@ -153,7 +159,8 @@ public sealed class ObtenerConfigContabilidad
             SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Proveedor),
             SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Acreedor),
             SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Trabajador),
-            c?.ContabilizarAlbaranes ?? false);
+            c?.ContabilizarAlbaranes ?? false,
+            c?.ContabilizarTesoreria ?? true);
     }
 }
 
@@ -238,7 +245,8 @@ public sealed class CambiarRaicesTercero
             SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Proveedor),
             SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Acreedor),
             SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Trabajador),
-            config.ContabilizarAlbaranes));
+            config.ContabilizarAlbaranes,
+            config.ContabilizarTesoreria));
     }
 }
 
@@ -357,6 +365,31 @@ public sealed class CambiarContabilizarAlbaranes
             config.CambiarContabilizarAlbaranes(contabilizar);
         }
 
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Activa o desactiva los asientos de los cobros, los pagos, los traspasos y los cierres de caja.</summary>
+public sealed class CambiarContabilizarTesoreria
+{
+    private readonly IRepositorioConfigContabilidad _config;
+    private readonly IUnidadDeTrabajoContabilidad _unidad;
+
+    public CambiarContabilizarTesoreria(IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad)
+    {
+        _config = config; _unidad = unidad;
+    }
+
+    public async Task EjecutarAsync(Guid empresaId, bool contabilizar, CancellationToken ct = default)
+    {
+        var config = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (config is null)
+        {
+            config = new ConfiguracionContabilidad(empresaId, ModoContabilidad.Simple);
+            _config.Agregar(config);
+        }
+
+        config.CambiarContabilizarTesoreria(contabilizar);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
 }

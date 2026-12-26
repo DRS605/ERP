@@ -5,6 +5,7 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
@@ -23,8 +24,8 @@ public sealed class SaldosDeProveedor : SaldosDeTercero, IAbonosDeProveedor
     private readonly IReloj _reloj;
 
     public SaldosDeProveedor(IConsultaGastos gastos, IConsultaFacturasCompra facturas, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IConsultaTesoreria tesoreria,
-        IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas, IReloj reloj)
-        : base(movimientos, remesas, unidadDeTrabajo, cambios, cajas, reloj) =>
+        IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas, IControlBloqueoDocumentos periodos, IReloj reloj)
+        : base(movimientos, remesas, unidadDeTrabajo, cambios, cajas, periodos, reloj) =>
         (_gastos, _facturas, _movimientos, _tesoreria, _unidadDeTrabajo, _reloj) = (gastos, facturas, movimientos, tesoreria, unidadDeTrabajo, reloj);
 
     private protected override TipoDocumentoTesoreria Tipo => TipoDocumentoTesoreria.Gasto;

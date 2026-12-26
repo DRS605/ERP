@@ -4,6 +4,7 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
@@ -12,7 +13,7 @@ namespace AlxorCore.Tesoreria.Aplicacion;
 /// <param name="Importe">Los euros que salen del banco o de la caja, o entran si es del proveedor. Con <paramref name="ImporteDivisa"/> puede ir a cero: se toman al cambio de ese día.</param>
 /// <param name="ImporteDivisa">Lo que se devuelve en la moneda de la factura, si no es el euro.</param>
 /// <param name="CajaId">La caja del movimiento, que tiene que estar abierta. Null = de ninguna.</param>
-public sealed record DevolverSaldoComando(decimal Importe, DateOnly? Fecha = null, string? Metodo = null, decimal? ImporteDivisa = null, Guid? CajaId = null);
+public sealed record DevolverSaldoComando(decimal Importe, DateOnly? Fecha = null, string? Metodo = null, decimal? ImporteDivisa = null, Guid? CajaId = null, Guid? CuentaBancariaId = null);
 
 /// <summary>Con qué facturas se compensa una, y cuánto de cada una.</summary>
 public sealed record CompensarFacturaComando(IReadOnlyList<FacturaQueCompensa> Facturas, DateOnly? Fecha = null);
@@ -47,8 +48,8 @@ public sealed class SaldosAFavor : SaldosDeTercero, ICompensacionAbonos
     private readonly IReloj _reloj;
 
     public SaldosAFavor(IConsultaFacturas facturas, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IConsultaTesoreria tesoreria,
-        IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas, IReloj reloj)
-        : base(movimientos, remesas, unidadDeTrabajo, cambios, cajas, reloj)
+        IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas, IControlBloqueoDocumentos periodos, IReloj reloj)
+        : base(movimientos, remesas, unidadDeTrabajo, cambios, cajas, periodos, reloj)
     {
         _facturas = facturas;
         _movimientos = movimientos;
@@ -138,12 +139,13 @@ public sealed class SaldosAFavor : SaldosDeTercero, ICompensacionAbonos
         var enDivisa = await _tesoreria.LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
         var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, ids, ct).ConfigureAwait(false);
         var enRemesa = await EnRemesaAsync(empresaId, ids, ct).ConfigureAwait(false);
+        var asignado = await _tesoreria.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
 
         var filas = suyas.Select(f =>
             {
                 var falta = f.TotalDivisa is { } total ? total - enDivisa.GetValueOrDefault(f.Id) : f.Total - cobrado.GetValueOrDefault(f.Id);
                 var libre = falta > 0m ? Math.Max(0m, falta - enRemesa.GetValueOrDefault(f.Id)) : falta;
-                var vence = falta <= 0m ? null : CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado.GetValueOrDefault(f.Id), vencimientos)
+                var vence = falta <= 0m ? null : CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado.GetValueOrDefault(f.Id), vencimientos, asignado: asignado.GetValueOrDefault(f.Id))
                     .Where(v => v.Pendiente > 0m).Select(v => (DateOnly?)v.Fecha).FirstOrDefault();
                 return new FacturaCompensableDto(f.Id, f.NumeroCompleto, f.Tipo, f.FechaEmision, vence, f.TotalDivisa ?? f.Total, Redondeo.Dos(libre));
             })

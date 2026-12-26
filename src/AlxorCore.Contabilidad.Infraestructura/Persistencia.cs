@@ -116,6 +116,7 @@ internal sealed class ConfiguracionConfigContabilidad : IEntityTypeConfiguration
         builder.Property(c => c.Modo).HasColumnName("modo").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(c => c.ContabilizacionAutomatica).HasColumnName("contabilizacion_automatica").IsRequired();
         builder.Property(c => c.ContabilizarAlbaranes).HasColumnName("contabilizar_albaranes").IsRequired().HasDefaultValue(false);
+        builder.Property(c => c.ContabilizarTesoreria).HasColumnName("contabilizar_tesoreria").IsRequired().HasDefaultValue(false);
         builder.Property(c => c.LongitudSubcuenta).HasColumnName("longitud_subcuenta").IsRequired().HasDefaultValue(ConfiguracionContabilidad.LongitudSubcuentaDefecto);
         builder.Property(c => c.PermitirAsientosDescuadrados).HasColumnName("permitir_asientos_descuadrados").IsRequired().HasDefaultValue(false);
         builder.Property(c => c.RaizClientes).HasColumnName("raiz_clientes").HasMaxLength(ConfiguracionContabilidad.LongitudRaizMaxima);
@@ -160,6 +161,9 @@ internal sealed class ConfiguracionDocumentoPendiente : IEntityTypeConfiguration
         builder.Property(d => d.Suplidos).HasColumnName("suplidos").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.SuplidoContabilizable>(),
                 AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.SuplidoContabilizable>());
+        builder.Property(d => d.Apuntes).HasColumnName("apuntes").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.ApunteContabilizable>(),
+                AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.ApunteContabilizable>());
         builder.Property(d => d.CuentaManual).HasColumnName("cuenta_manual").IsRequired().HasDefaultValue(false);
         builder.Property(d => d.ProductoId).HasColumnName("producto_id");
         builder.Property(d => d.Familia).HasColumnName("familia").HasMaxLength(80);

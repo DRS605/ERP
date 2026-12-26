@@ -28,7 +28,15 @@ public static class RegistroServicios
                     npgsql.MigrationsHistoryTable("__historial_migraciones", TesoreriaDbContext.Esquema))
                 .AddInterceptors(sp.GetRequiredService<InterceptorEmpresa>()));
 
-        servicios.AddScoped<IUnidadDeTrabajoTesoreria>(sp => sp.GetRequiredService<TesoreriaDbContext>());
+        servicios.AddScoped<IUnidadDeTrabajoTesoreria, UnidadDeTrabajoTesoreria>();
+        servicios.AddScoped<IRepositorioOperaciones, RepositorioOperaciones>();
+        servicios.AddScoped<INumerosUsados, NumerosDeTesoreria>();
+        servicios.AddScoped<LectorDocumentos>();
+        servicios.AddScoped<OperacionesAutomaticas>();
+        servicios.AddScoped<AsientosDeTesoreria>();
+        servicios.AddScoped<GestionOperaciones>();
+        servicios.AddScoped<ILectorCartera, LectorCartera>();
+        servicios.AddScoped<ConsultarCartera>();
         servicios.AddScoped<RepositorioMovimientos>();
         servicios.AddScoped<IRepositorioMovimientos>(sp => sp.GetRequiredService<RepositorioMovimientos>());
         servicios.AddScoped<IConsultaTesoreria>(sp => sp.GetRequiredService<RepositorioMovimientos>());

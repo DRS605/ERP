@@ -165,6 +165,7 @@ public static class PlanGeneralContable
     /// </summary>
     public static IReadOnlyDictionary<string, string> CuentasDeTesoreria { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["118"] = "Aportaciones de socios o propietarios",
         ["401"] = "Proveedores, efectos comerciales a pagar",
         ["407"] = "Anticipos a proveedores",
         ["411"] = "Acreedores, efectos comerciales a pagar",
@@ -176,6 +177,9 @@ public static class PlanGeneralContable
         ["436"] = "Clientes de dudoso cobro",
         ["438"] = "Anticipos de clientes",
         ["460"] = "Anticipos de remuneraciones",
+        ["465"] = "Remuneraciones pendientes de pago",
+        ["473"] = "H.P. retenciones y pagos a cuenta",
+        ["476"] = "Organismos de la Seguridad Social, acreedores",
         ["490"] = "Deterioro de valor de créditos por operaciones comerciales",
         ["520"] = "Deudas a corto plazo con entidades de crédito",
         ["5201"] = "Deudas a corto plazo por crédito dispuesto",

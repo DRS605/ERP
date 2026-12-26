@@ -31,6 +31,11 @@ Una caja que se ha abierto alguna vez no se borra: se da de baja. Abierta, tampo
 
 Lo que **debería haber** de cada forma de pago es la suma de sus cobros, menos lo que se ha devuelto o pagado con ella. En efectivo se añade el fondo y lo que ha entrado, y se quita lo que ha salido.
 
+**Ingresar en el banco** desde una caja, o sacar cambio de él, es un traspaso: si se dice la cuenta bancaria, sale numerado (`MT`) y cuenta en el saldo de las dos. Entre dos cajas se registra como traspaso desde Tesorería.
+
+Con la contabilidad completa y «Contabilizar tesorería», **el cierre lleva un solo asiento** con todo lo del turno: cobros y pagos, entradas y salidas, lo que falta (659) o sobra (759) y lo que se retira. La caja queda con el fondo en su
+subcuenta de la 570.
+
 ## Cobros y pagos fuera del mostrador
 
 Al apuntar un cobro, una devolución o el pago de un gasto se puede decir en qué caja entra o de cuál sale, si hay alguna abierta. En efectivo se propone la de ese puesto, o la única que haya abierta. Así cuadra una factura que un cliente
@@ -40,7 +45,7 @@ Un cobro hecho en una caja que ya se ha cerrado no se deshace (`movimiento.caja_
 
 ## Volver a abrir un cierre
 
-Quien puede gestionar las cajas vuelve a abrir **el último** cierre de una, diciendo por qué. Se borra lo contado y hay que cerrarla otra vez. En **Cambios** queda quién lo hizo, cuándo y lo que había.
+Quien puede gestionar las cajas vuelve a abrir **el último** cierre de una, diciendo por qué. Se borra lo contado y hay que cerrarla otra vez. En **Cambios** queda quién lo hizo, cuándo y lo que había. Su asiento se revierte y sale otro al cerrarla de nuevo.
 
 ## El límite de los pagos en efectivo
 

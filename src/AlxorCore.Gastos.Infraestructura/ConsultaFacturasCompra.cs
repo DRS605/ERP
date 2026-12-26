@@ -17,6 +17,8 @@ internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
 
     private sealed record PagoApuntado(Guid GastoId, decimal Importe);
 
+    private sealed record PagoDePlazo(Guid GastoId, int Vencimiento, decimal Importe);
+
     private sealed record ConDua(Guid FacturaId);
 
     /// <summary>De unas facturas, las de importación que no están en ninguna declaración.</summary>
@@ -87,21 +89,26 @@ internal sealed class ConsultaFacturasCompra : IConsultaFacturasCompra
                 x.Factura.Id, x.Factura.Serie, x.Factura.Ejercicio, x.Factura.Numero, x.Factura.NumeroFacturaProveedor, x.Factura.Fecha, x.Factura.FechaFactura, x.Factura.FechaVencimiento, x.Factura.ProveedorId,
                 x.Factura.ProveedorTexto, x.Factura.ProveedorNif, x.Factura.Concepto, x.Factura.Estado, x.Factura.BaseImponible, x.Factura.Total, x.Factura.Divisa, x.Factura.TotalDivisa,
                 x.Factura.DocumentoExpedido, x.Factura.FirmadoEn, x.Pagado, Rectificativa = x.Factura.Rectificacion != null, Dua = x.Factura.Dua != null,
-                Plazos = x.Factura.Vencimientos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero).Select(v => new { v.Fecha, v.Importe }).ToList(),
+                Plazos = x.Factura.Vencimientos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero).Select(v => new { v.Numero, v.Fecha, v.Importe }).ToList(),
                 Documentos = x.Factura.Lineas.Where(l => l.OrigenDocumento != null).OrderBy(l => l.Orden).Select(l => l.OrigenDocumento!).ToList(),
                 Adjuntos = _contexto.Adjuntos.Count(a => a.GastoId == x.Factura.Id),
             })
             .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
+        // Lo que se pagó de un plazo concreto, que lo salda a él y no al que vence antes.
+        var conPlazos = elegidas.Where(g => g.Plazos.Count > 1 && g.Pagado != 0m).Select(g => g.Id).ToArray();
+        var asignado = (conPlazos.Length == 0 ? [] : await _contexto.Database.SqlQuery<PagoDePlazo>($"""
+            SELECT documento_id AS "GastoId", numero_vencimiento AS "Vencimiento", sum(importe) AS "Importe" FROM tesoreria.movimiento
+            WHERE empresa_id = {empresaId} AND tipo_documento = 'Gasto' AND numero_vencimiento IS NOT NULL AND documento_id = ANY({conPlazos}) GROUP BY documento_id, numero_vencimiento
+            """).ToListAsync(ct).ConfigureAwait(false)).ToLookup(p => p.GastoId);
         return new ListaFacturasCompraDto(elegidas.Take(FiltroFacturasCompra.Maximo).Select(g =>
         {
             var pendiente = g.Estado == EstadoGasto.Anulado ? 0m : g.Total - g.Pagado;
             DateOnly? proximo = null;
             if (pendiente > 0m)
             {
-                // Lo pagado salda antes lo que vence antes.
-                var (acumulado, plazos) = (0m, g.Plazos.Count > 0 ? g.Plazos.Select(p => (p.Fecha, p.Importe)) : [(g.FechaVencimiento, g.Total)]);
-                proximo = plazos.Where(p => (acumulado += p.Importe) > g.Pagado).Select(p => (DateOnly?)p.Fecha).FirstOrDefault();
+                var plazos = g.Plazos.Count > 0 ? g.Plazos.Select(p => new PlazoPendiente(p.Numero, p.Fecha, p.Importe)) : [new PlazoPendiente(1, g.FechaVencimiento, g.Total)];
+                proximo = RepartoPlazos.Pendiente(plazos, g.Pagado, asignado[g.Id].ToDictionary(a => a.Vencimiento, a => a.Importe)).Where(p => p.Importe > 0m).Select(p => (DateOnly?)p.Fecha).FirstOrDefault();
             }
 
             return new FacturaCompraEnLista(g.Id, Gasto.NumeroDe(g.Serie, g.Ejercicio, g.Numero), g.NumeroFacturaProveedor, g.Fecha, g.FechaFactura, g.ProveedorId, g.ProveedorTexto, g.ProveedorNif, g.Concepto,

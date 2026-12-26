@@ -28,6 +28,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     {
         Lineas = [];
         Suplidos = [];
+        Apuntes = [];
         OrigenTipo = null!;
         Referencia = null!;
         TerceroNombre = null!;
@@ -56,6 +57,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         CuotaAutoliquidada = d.CuotaAutoliquidada;
         Lineas = d.Lineas is { Count: > 0 } lineas ? lineas.ToList() : [];
         Suplidos = d.Suplidos is { Count: > 0 } suplidos ? suplidos.ToList() : [];
+        Apuntes = d.Apuntes is { Count: > 0 } apuntes ? apuntes.ToList() : [];
         BaseReconocidaPendiente = Lineas.Count > 0 ? Lineas.Sum(l => l.BaseReconocida) : d.BaseReconocidaPendiente;
         ProductoId = d.ProductoId;
         Familia = d.Familia is null ? null : Recortar(d.Familia, LongitudMaximaClasificacion);
@@ -119,6 +121,9 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Lo pagado por cuenta del cliente, que está en el <see cref="Total"/> y no en la base: salda la cuenta en la que se apuntó al pagarlo.</summary>
     public IReadOnlyList<SuplidoContabilizable> Suplidos { get; private set; }
+
+    /// <summary>Los apuntes que trae hechos (tesorería). Vacío en los documentos que reparte la contabilidad.</summary>
+    public IReadOnlyList<ApunteContabilizable> Apuntes { get; private set; }
 
     public Guid? ProductoId { get; private set; }
 

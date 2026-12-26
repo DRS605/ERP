@@ -133,10 +133,11 @@ public sealed class ProyectarTesoreria
         {
             var ids = facturas.Select(f => f.Id).ToList();
             var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
+            var asignado = await _tesoreria.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
             var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, ids, ct).ConfigureAwait(false);
             foreach (var f in facturas)
             {
-                foreach (var v in CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, liquidado.GetValueOrDefault(f.Id, 0m), vencimientos))
+                foreach (var v in CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, liquidado.GetValueOrDefault(f.Id, 0m), vencimientos, asignado: asignado.GetValueOrDefault(f.Id)))
                 {
                     // Lo que el cliente tiene a favor habrá que devolvérselo.
                     Añadir(v.Fecha, Math.Abs(v.Pendiente), esEntrada: v.Pendiente > 0m);
@@ -151,9 +152,10 @@ public sealed class ProyectarTesoreria
         if (gastos.Count > 0)
         {
             var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
+            var asignado = await _tesoreria.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
             foreach (var g in gastos)
             {
-                foreach (var v in g.PendientePorVencimiento(liquidado.GetValueOrDefault(g.Id, 0m)))
+                foreach (var v in g.PendientePorVencimiento(liquidado.GetValueOrDefault(g.Id, 0m), asignado: asignado.GetValueOrDefault(g.Id)))
                 {
                     // Lo que la empresa tiene a favor lo devolverá el proveedor, o se descontará de lo que se le debe.
                     Añadir(v.Fecha, Math.Abs(v.Pendiente), esEntrada: v.Pendiente < 0m);

@@ -43,6 +43,7 @@ public static class ReferenciasRegistros
                 ("inventario.reserva_stock.cliente_id", "reservas de existencias"),
                 ("tesoreria.linea_remesa_adeudos.cliente_id", "remesas de adeudos"),
                 ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
+                ("tesoreria.operacion.tercero_id", "cobros y pagos"),
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
                 ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
                 ("organizacion.asignacion_serie.tercero_id", "una serie de facturación asignada"),
@@ -83,6 +84,7 @@ public static class ReferenciasRegistros
                 ("inventario.almacen.proveedor_id", "un almacén de mercancía en depósito"),
                 ("inventario.documento_almacen.proveedor_id", "entradas de almacén"),
                 ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
+                ("tesoreria.operacion.tercero_id", "cobros y pagos"),
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
                 ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
                 ("organizacion.asignacion_serie.tercero_id", "una serie de facturación asignada"),
@@ -119,6 +121,7 @@ public static class ReferenciasRegistros
             [TiposRegistro.Agricultor] =
             [
                 ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
+                ("tesoreria.operacion.tercero_id", "cobros y pagos"),
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
                 ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
             ],
@@ -228,6 +231,8 @@ public static class ReferenciasRegistros
             ],
             [TiposRegistro.CuentaBancaria] =
             [
+                ("tesoreria.operacion.cuenta_bancaria_id", "cobros, pagos y movimientos"),
+                ("tesoreria.operacion.destino_cuenta_bancaria_id", "traspasos"),
                 ("tesoreria.remesa_adeudos.cuenta_bancaria_id", "remesas"),
                 ("facturacion.factura.cuenta_cobro_id", "facturas que se cobran en ella"),
                 ("terceros.condiciones_tercero_empresa.cuenta_bancaria_empresa_id", "clientes o proveedores que la tienen como banco propio"),

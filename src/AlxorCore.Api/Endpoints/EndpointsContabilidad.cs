@@ -213,6 +213,10 @@ public static class EndpointsContabilidad
             .WithSummary("Activa o desactiva la contabilización del albarán de venta (devengo anticipado vía 4309).")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
+        grupo.MapPut("/contabilizar-tesoreria", ContabilizarTesoreriaAsync)
+            .WithSummary("Activa o desactiva los asientos de cobros, pagos, traspasos y cierres de caja.")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
         grupo.MapPut("/permitir-descuadres", PermitirDescuadresAsync)
             .WithSummary("Permite o impide guardar asientos manuales descuadrados (por defecto: no).")
             .RequierePermiso(Permisos.ContabilidadGestionar);
@@ -615,6 +619,18 @@ public static class EndpointsContabilidad
 
         await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.Automatica, ct).ConfigureAwait(false);
         return Results.Ok(await config.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ContabilizarTesoreriaAsync(ContabilizarAlbaranesPeticion peticion, IContextoEmpresa contexto, CambiarContabilizarTesoreria caso, ObtenerConfigContabilidad config, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is not { } empresaId)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        await caso.EjecutarAsync(empresaId, peticion.Contabilizar, ct).ConfigureAwait(false);
+        return Results.Ok(await config.EjecutarAsync(empresaId, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ContabilizarAlbaranesAsync(ContabilizarAlbaranesPeticion peticion, IContextoEmpresa contexto, CambiarContabilizarAlbaranes caso, ObtenerConfigContabilidad config, CancellationToken ct)
