@@ -88,7 +88,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
   const cerrados = conAlgoFacturado(a);
   const moneda = useMonedaDeVenta(form, form.fecha, a);
-  const cargos = useCargosDocumento({ clienteId: abierto(a.estado) ? a.clienteId : "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados, moneda });
+  const cargos = useCargosDocumento({ clienteId: abierto(a.estado) ? a.clienteId : "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], articulos: form.lineas.map((l) => l.productoId), fecha: form.fecha, repartidos: cerrados, moneda });
   const { empezar } = cargos;
   useEffect(() => {
     setForm(formularioDeAlbaran(a));

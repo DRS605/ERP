@@ -28,6 +28,9 @@ public sealed record CargoComando(string? Concepto, decimal Valor, string? Codig
     /// <summary>El número de la línea sobre la que se calcula, desde 1 y en el orden en que se mandan con él. Null = todo el documento.</summary>
     public int? Linea { get; init; }
 
+    /// <summary>En lugar de uno escrito, los que la empresa aplica siempre al artículo de esa línea. Es lo único que se lee de él.</summary>
+    public bool DelArticulo { get; init; }
+
     /// <summary>Lo mismo cuando ya se sabe cuál es, porque el documento ya lo tenía. No se admite de fuera.</summary>
     internal Guid? LineaId { get; init; }
 
@@ -42,7 +45,7 @@ public sealed record CargoComando(string? Concepto, decimal Valor, string? Codig
     /// <param name="lineas">Las del documento, en el orden en que se han escrito. Uno de una línea que no dice su IVA lleva el de ella.</param>
     internal Resultado<DatosCargo> Datos(IReadOnlyList<LineaConIva>? lineas = null)
     {
-        var suya = LineaId is { } id ? lineas?.FirstOrDefault(l => l.Id == id) : Linea is { } n && n >= 1 && n <= lineas?.Count ? lineas[n - 1] : null;
+        var suya = SuLinea(lineas);
         if (suya is null && (LineaId is not null || Linea is not null))
         {
             return Resultado.Fallo<DatosCargo>(DatosCargo.SinSuLinea(Concepto));
@@ -57,10 +60,15 @@ public sealed record CargoComando(string? Concepto, decimal Valor, string? Codig
 
         return datos.EsFallo || suya is null ? datos : datos.Valor.EnLinea(suya.Id);
     }
+
+    /// <summary>Aquella sobre la que se calcula. Null = todo el documento, o una que no está.</summary>
+    internal LineaConIva? SuLinea(IReadOnlyList<LineaConIva>? lineas) =>
+        LineaId is { } id ? lineas?.FirstOrDefault(l => l.Id == id) : Linea is { } n && n >= 1 && n <= lineas?.Count ? lineas[n - 1] : null;
 }
 
 /// <summary>Una línea de un documento, para los cargos y abonos que son solo de ella.</summary>
-internal sealed record LineaConIva(Guid Id, string? CodigoIva);
+/// <param name="ProductoId">Su artículo, para los que la empresa aplica siempre a él o a su familia.</param>
+internal sealed record LineaConIva(Guid Id, string? CodigoIva, Guid? ProductoId = null);
 
 /// <summary>Un cargo o abono de un presupuesto, un pedido o un albarán.</summary>
 /// <param name="Porcentaje">Es un tanto por ciento.</param>
@@ -156,10 +164,34 @@ public sealed class CargosDeVenta
         _avisos = avisos;
     }
 
-    /// <summary>Los que la empresa aplica siempre a ese cliente, en su orden: los de todos, los de su tipo y los suyos.</summary>
+    /// <summary>Los que la empresa aplica siempre a los documentos de ese cliente, en su orden: los de todos, los de su tipo y los suyos. Sin los que se limitan a unos artículos.</summary>
     /// <param name="moneda">La del documento. La empresa los tiene puestos en euros.</param>
-    internal async Task<IReadOnlyList<DatosCargo>> PorDefectoAsync(Guid empresaId, ClienteDto cliente, MonedaDocumento moneda, CancellationToken ct) =>
-        CargosAbonosAplicables.Resolver(await _defecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false), cliente.Id, cliente.Tipo).Select(c => c.Datos().Pasar(MonedaDocumento.Euro, moneda)).ToList();
+    internal Task<IReadOnlyList<DatosCargo>> PorDefectoAsync(Guid empresaId, ClienteDto cliente, MonedaDocumento moneda, CancellationToken ct) => DeSiempreAsync(empresaId, cliente, [], delDocumento: true, moneda, ct);
+
+    /// <summary>Los que la empresa aplica siempre en las líneas de esos artículos al venderlos a ese cliente, por artículo. Los artículos sin ninguno no salen.</summary>
+    /// <param name="moneda">La del documento. La empresa los tiene puestos en euros.</param>
+    internal async Task<IReadOnlyDictionary<Guid, IReadOnlyList<DatosCargo>>> DeArticulosAsync(Guid empresaId, ClienteDto cliente, IEnumerable<Guid> articulos, MonedaDocumento moneda, CancellationToken ct)
+    {
+        var suyos = CargosAbonosAplicables.Resolver(await _defecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false), cliente.Id, cliente.Tipo);
+        return (await ConceptosPorArticulo.DeCadaUnoAsync(_productos, suyos, c => c.Articulos, articulos, ct).ConfigureAwait(false))
+            .ToDictionary(a => a.Key, a => (IReadOnlyList<DatosCargo>)a.Value.Select(c => c.Datos().Pasar(MonedaDocumento.Euro, moneda)).ToList());
+    }
+
+    /// <summary>Los que se piden por el artículo de su línea en lugar de escritos.</summary>
+    internal Task<IReadOnlyList<DatosCargo>> DelArticuloAsync(Guid empresaId, ClienteDto cliente, IReadOnlyList<CargoComando> pedidos, IReadOnlyList<LineaConIva> lineas, MonedaDocumento moneda, CancellationToken ct) =>
+        pedidos.Where(c => c.DelArticulo).Select(c => c.SuLinea(lineas)).OfType<LineaConIva>().Distinct().ToList() is { Count: > 0 } marcadas
+            ? DeSiempreAsync(empresaId, cliente, marcadas, delDocumento: false, moneda, ct) : Task.FromResult<IReadOnlyList<DatosCargo>>([]);
+
+    /// <summary>Todos los que la empresa aplica siempre a un documento de ese cliente: en cada línea, los de su artículo y su familia y, al final, los de todo el documento.</summary>
+    private async Task<IReadOnlyList<DatosCargo>> DeSiempreAsync(Guid empresaId, ClienteDto cliente, IReadOnlyList<LineaConIva> lineas, bool delDocumento, MonedaDocumento moneda, CancellationToken ct)
+    {
+        var suyos = CargosAbonosAplicables.Resolver(await _defecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false), cliente.Id, cliente.Tipo);
+        var porArticulo = await ConceptosPorArticulo.DeCadaUnoAsync(_productos, suyos, c => c.Articulos, lineas.Select(l => l.ProductoId).OfType<Guid>(), ct).ConfigureAwait(false);
+        var deLineas = lineas.SelectMany(l => l.ProductoId is { } articulo && porArticulo.TryGetValue(articulo, out var cuales) ? cuales.Select(c => EnSuLinea(c.Datos().Pasar(MonedaDocumento.Euro, moneda), l)) : []);
+        return [.. deLineas, .. suyos.Where(c => delDocumento && !c.Articulos.EsDeLinea).Select(c => c.Datos().Pasar(MonedaDocumento.Euro, moneda))];
+
+        static DatosCargo EnSuLinea(DatosCargo c, LineaConIva l) => c with { LineaId = l.Id, CodigoIva = c.CodigoIva.Length > 0 ? c.CodigoIva : l.CodigoIva ?? Impuesto.IvaGeneral.Codigo };
+    }
 
     /// <summary>Los que la empresa tiene guardados para elegirlos al hacer un documento: no se aplican solos a nadie.</summary>
     /// <param name="moneda">La del documento. La empresa los tiene puestos en euros.</param>
@@ -210,7 +242,8 @@ public sealed class CargosDeVenta
         IvaResuelto? regimen, MonedaDocumento moneda, CancellationToken ct)
     {
         var datos = new List<DatosCargo>();
-        foreach (var c in (pedidos ?? []).Where(c => c.LineaId is not { } id || lineas.Any(l => l.Id == id)))
+        pedidos ??= [];
+        foreach (var c in pedidos.Where(c => !c.DelArticulo && (c.LineaId is not { } id || lineas.Any(l => l.Id == id))))
         {
             var suyo = c.Datos(lineas);
             if (suyo.EsFallo)
@@ -228,9 +261,10 @@ public sealed class CargosDeVenta
         }
 
         datos = EnOrden(comprobados.Valor, lineas);
-        if (deSiempre && cliente is not null)
+        if (cliente is not null)
         {
-            datos.AddRange((await PorDefectoAsync(empresaId, cliente, moneda, ct).ConfigureAwait(false)).Where(c => esFactura || !c.VaAparte));
+            var suyos = await (deSiempre ? DeSiempreAsync(empresaId, cliente, lineas, delDocumento: true, moneda, ct) : DelArticuloAsync(empresaId, cliente, pedidos, lineas, moneda, ct)).ConfigureAwait(false);
+            datos = EnOrden(datos.Concat(suyos.Where(c => esFactura || !c.VaAparte)), lineas);
         }
 
         if (datos.Count == 0)
@@ -238,7 +272,7 @@ public sealed class CargosDeVenta
             return Resultado.Ok<IReadOnlyList<CargoConIva>>([]);
         }
 
-        if (DatosCargo.Demasiados(datos.Count) is { } demasiados)
+        if (DatosCargo.Demasiados(datos.Select(c => c.LineaId)) is { } demasiados)
         {
             return Resultado.Fallo<IReadOnlyList<CargoConIva>>(demasiados);
         }
@@ -307,7 +341,7 @@ public sealed class CargosDeVenta
     }
 
     /// <param name="lineas">Con su identificador.</param>
-    internal static List<LineaConIva> ConSuIva(IEnumerable<NuevaLinea> lineas) => lineas.Select(l => new LineaConIva(l.Id!.Value, l.CodigoIva)).ToList();
+    internal static List<LineaConIva> ConSuIva(IEnumerable<NuevaLinea> lineas) => lineas.Select(l => new LineaConIva(l.Id!.Value, l.CodigoIva, l.ProductoId)).ToList();
 
     /// <summary>Pone en las líneas de un documento los cargos y abonos que entran en su precio o en su coste.</summary>
     /// <param name="deAqui">Si cada línea se ha escrito en este documento o viene de otro, que ya le puso los que la empresa aplica siempre.</param>
@@ -339,7 +373,8 @@ public sealed class CargosDeVenta
     {
         ArgumentNullException.ThrowIfNull(cliente);
         ArgumentNullException.ThrowIfNull(articulos);
-        var cargos = (await PorDefectoAsync(empresaId, cliente, moneda, ct).ConfigureAwait(false)).Where(c => c is { Destino: DestinoCargo.EnElPrecio, EsFijo: false }).ToList();
+        var deCadaUno = articulos.Select(a => new LineaConIva(a.ProductoId, null, a.ProductoId)).ToList();
+        var cargos = (await DeSiempreAsync(empresaId, cliente, deCadaUno, delDocumento: true, moneda, ct).ConfigureAwait(false)).Where(c => c is { Destino: DestinoCargo.EnElPrecio, EsFijo: false }).ToList();
         if (cargos.Count == 0)
         {
             return articulos.ToDictionary(a => a.ProductoId, a => a.Precio);
@@ -347,7 +382,7 @@ public sealed class CargosDeVenta
 
         var medidas = await MedidasAsync(articulos.Select(a => a.ProductoId), ct).ConfigureAwait(false);
         var lista = articulos.ToList();
-        var reparto = CalculoCargos.Repartir(lista.ConvertAll(a => new LineaParaCargos(a.Nombre, 1m, a.Precio, 0m, medidas.GetValueOrDefault(a.ProductoId))), cargos);
+        var reparto = CalculoCargos.Repartir(lista.ConvertAll(a => new LineaParaCargos(a.Nombre, 1m, a.Precio, 0m, medidas.GetValueOrDefault(a.ProductoId)) { Id = a.ProductoId }), cargos);
         return lista.Select((a, i) => (a.ProductoId, Precio: a.Precio + (reparto.EsCorrecto ? CalculoCargos.EnElPrecio(reparto.Valor.PorLinea[i]) : 0m))).ToDictionary(a => a.ProductoId, a => a.Precio);
     }
 

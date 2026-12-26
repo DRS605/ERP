@@ -273,7 +273,7 @@ public sealed class CrearAlbaranCompra
         }
 
         // Todo se comprueba ANTES de guardar nada: un albarán guardado cuya mercancía no puede entrar en el almacén dejaría el pedido recibido y el stock sin subir.
-        var preparado = await _preparacion.PrepararAsync(empresaId, new ContenidoAlbaran(proveedor, moneda.Valor, fecha, pedidas, c.Conceptos ?? (pedidos.Count > 0 ? [] : null), c.AlmacenId, pedidos, null), ct).ConfigureAwait(false);
+        var preparado = await _preparacion.PrepararAsync(empresaId, new ContenidoAlbaran(proveedor, moneda.Valor, fecha, pedidas, ConceptosDeCompra.DeAlbaranNuevo(c.Conceptos, pedidas), c.AlmacenId, pedidos, null), ct).ConfigureAwait(false);
         if (preparado.EsFallo)
         {
             return No(preparado.Error);

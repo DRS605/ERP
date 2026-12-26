@@ -28,16 +28,22 @@ public sealed record AlcanceConceptoCompra(AmbitoConceptoCompra Ambito, string? 
 {
     public const int LongitudTipo = 80;
 
+    /// <summary>Los artículos a los que se limita. Con ellos es un concepto de cada una de sus líneas y no de todo el documento.</summary>
+    public ArticulosDeConcepto Articulos { get; init; } = ArticulosDeConcepto.Todos;
+
     /// <summary>El mismo sin lo que no es de su ámbito. Falla si no dice a quién.</summary>
-    internal Resultado<AlcanceConceptoCompra> Comprobado()
+    /// <param name="concepto">El concepto al que se le pone.</param>
+    internal Resultado<AlcanceConceptoCompra> Comprobado(DatosCargo concepto)
     {
         var tipo = TipoProveedor?.Trim();
+        var articulos = ArticulosDeConcepto.Crear(Articulos.ProductoId, Articulos.FamiliaId, concepto, aPeticion: Ambito == AmbitoConceptoCompra.AMano);
         return Ambito switch
         {
-            AmbitoConceptoCompra.Global or AmbitoConceptoCompra.AMano => Resultado.Ok(new AlcanceConceptoCompra(Ambito)),
-            AmbitoConceptoCompra.TipoProveedor when tipo is { Length: > 0 and <= LongitudTipo } => Resultado.Ok(new AlcanceConceptoCompra(Ambito, tipo)),
+            _ when articulos.EsFallo => Resultado.Fallo<AlcanceConceptoCompra>(articulos.Error),
+            AmbitoConceptoCompra.Global or AmbitoConceptoCompra.AMano => Resultado.Ok(new AlcanceConceptoCompra(Ambito) { Articulos = articulos.Valor }),
+            AmbitoConceptoCompra.TipoProveedor when tipo is { Length: > 0 and <= LongitudTipo } => Resultado.Ok(new AlcanceConceptoCompra(Ambito, tipo) { Articulos = articulos.Valor }),
             AmbitoConceptoCompra.TipoProveedor => Fallo("cargo.tipo_proveedor_obligatorio", "Indica el tipo de proveedor."),
-            AmbitoConceptoCompra.Proveedor when ProveedorId is { } id && id != Guid.Empty => Resultado.Ok(new AlcanceConceptoCompra(Ambito, ProveedorId: id)),
+            AmbitoConceptoCompra.Proveedor when ProveedorId is { } id && id != Guid.Empty => Resultado.Ok(new AlcanceConceptoCompra(Ambito, ProveedorId: id) { Articulos = articulos.Valor }),
             AmbitoConceptoCompra.Proveedor => Fallo("cargo.proveedor_obligatorio", "Indica el proveedor."),
             _ => Fallo("cargo.ambito_invalido", "Ámbito de aplicación no válido."),
         };
@@ -108,6 +114,15 @@ public sealed class ConceptoPorDefecto : RaizAgregadoEmpresa<Guid>
 
     public Guid? ProveedorDestinoId { get; private set; }
 
+    /// <summary>El artículo al que se limita. Null = a ninguno.</summary>
+    public Guid? ProductoId { get; private set; }
+
+    /// <summary>La familia a la que se limita, con sus subfamilias. Null = a ninguna.</summary>
+    public Guid? FamiliaId { get; private set; }
+
+    /// <summary>Con un artículo o una familia, entra en cada una de sus líneas; sin ellos, es de todo el documento.</summary>
+    public ArticulosDeConcepto Articulos => new(ProductoId, FamiliaId);
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
@@ -133,7 +148,7 @@ public sealed class ConceptoPorDefecto : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(noVale);
         }
 
-        var suyo = alcance.Comprobado();
+        var suyo = alcance.Comprobado(datos);
         if (suyo.EsFallo)
         {
             return Resultado.Fallo(suyo.Error);
@@ -149,6 +164,8 @@ public sealed class ConceptoPorDefecto : RaizAgregadoEmpresa<Guid>
         (CuentaContable, AcreedorId, AcreedorNombre, EnCoste) = (datos.Detalle.Cuenta, datos.Detalle.Acreedor?.Id, datos.Detalle.Acreedor?.Nombre, datos.Detalle.EnCoste);
         CodigoIva = datos.Destino == DestinoCargo.Aparte && !string.IsNullOrWhiteSpace(codigoIva) ? codigoIva.Trim() : null;
         (Ambito, TipoProveedorDestino, ProveedorDestinoId) = suyo.Valor;
+        (ProductoId, FamiliaId) = suyo.Valor.Articulos;
+        Reparto = suyo.Valor.Articulos.EsDeLinea ? RepartoCargo.PorImporte : Reparto;
         ConceptoEnIdiomas = traducido.Valor;
         Orden = orden;
         ActualizadoEn = reloj.AhoraUtc;

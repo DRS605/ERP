@@ -63,7 +63,7 @@ beforeEach(() => {
 const poner = (etiqueta: string | RegExp, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 const mandado = (metodo: typeof post, ruta: string) => metodo.mock.calls.filter(([r]) => r === ruta).pop()?.[1] as { cargos: DatosCargo[] | null; omitirCargosDefecto?: boolean; lineas: { precioUnitario: number }[] };
 const totales = () => document.querySelector(".totales-documento")!.textContent!.replace(/\u00a0/g, " ");
-async function elegir(etiqueta: string, nombre: RegExp) {
+async function elegir(etiqueta: string | RegExp, nombre: RegExp) {
   poner(etiqueta, "a");
   fireEvent.mouseDown(await screen.findByRole("option", { name: nombre }));
 }
@@ -319,6 +319,45 @@ describe("Los conceptos adicionales de una línea", () => {
     expect(await screen.findByLabelText("Valor de Lavado de Naranja")).toHaveValue(0.1);
   });
 
+  const MANIPULADO = cargo("Manipulado", { valor: 0.5, codigoIva: "", calculo: "PorUnidad", destino: "EnElPrecio", porDefecto: true });
+  const RESIDUOS = cargo("Residuos", { valor: 1.5, codigoIva: "", porDefecto: true });
+  it("los que la empresa aplica siempre a su artículo entran con ella, y los que se quitan no vuelven", async () => {
+    Object.assign(datos, { "/ventas/cargos/cliente/c1/articulos": { p1: [MANIPULADO, RESIDUOS] }, "/ventas/cargos/cliente/c2/articulos": { p1: [RESIDUOS] } });
+    await nuevaFactura();
+    const suyos = within(await screen.findByRole("group", { name: "Conceptos adicionales de Naranja" }));
+    expect(suyos.getByDisplayValue("Manipulado")).toBeInTheDocument();
+    const enLineas = () => [...mandado(post, "/facturas/prever").cargos!].sort((a, b) => (a.linea ?? 9) - (b.linea ?? 9));
+    await waitFor(() => expect(enLineas()).toEqual([{ ...MANIPULADO, linea: 1 }, { ...RESIDUOS, linea: 1 }, ECOTASA, GESTION]));
+    fireEvent.click(screen.getByRole("button", { name: "Quitar Manipulado de Naranja" }));
+    poner("Cantidad de Naranja", "20");
+    await waitFor(() => expect(enLineas()).toEqual([{ ...RESIDUOS, linea: 1 }, ECOTASA, GESTION]));
+    // Otra línea del mismo artículo entra con los dos.
+    await elegir("Añadir un artículo", /^N1/);
+    await waitFor(() => expect(enLineas().map((c) => [c.concepto, c.linea])).toEqual([["Residuos", 1], ["Manipulado", 2], ["Residuos", 2], ["Ecotasa", undefined], ["Gestión", undefined]]));
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar" }));
+    await elegir("Cliente", /Bar Sol/);
+    await waitFor(() => expect(enLineas().map((c) => [c.concepto, c.linea])).toEqual([["Residuos", 1], ["Residuos", 2]]));
+  });
+
+  it("el presupuesto lleva los que entran en el precio; los de línea aparte se anuncian", async () => {
+    datos["/ventas/cargos/cliente/c2/articulos"] = { p1: [MANIPULADO, RESIDUOS] };
+    await nuevoPresupuesto(/Bar Sol/);
+    expect(await screen.findByLabelText("Valor de Manipulado de Naranja")).toHaveValue(0.5);
+    expect(screen.queryByDisplayValue("Residuos")).toBeNull();
+    expect(screen.getByText(/Se añade al facturar: Residuos/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos")).toMatchObject({ cargos: [{ concepto: "Manipulado", linea: 1, porDefecto: true }], omitirCargosDefecto: true });
+  });
+
+  it("si no se pueden saber los de su artículo, los pone el servidor", async () => {
+    get.mockImplementation((ruta: string) => (ruta.includes("/articulos") ? Promise.reject(new Error("Sin red")) : Promise.resolve(datos[ruta] ?? datos[ruta.split("?")[0]] ?? [])));
+    await nuevoPresupuesto(/Bar Sol/);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos").cargos).toMatchObject([{ linea: 1, delArticulo: true }]);
+  });
+
   it("los que no tienen nada escrito, o su línea ya no está, no se mandan", () => {
     const escritos = [{ ...cargoNuevo("", "b"), concepto: "Envases", valor: "2" }, { ...cargoNuevo("", "c"), concepto: "Lavado", valor: "1" }, cargoNuevo("", "a"), { ...cargoNuevo("IVA21"), concepto: "Portes", valor: "9" }];
     expect(cuerpoCargos(escritos, ["a", "b"]).map((c) => [c.concepto, c.linea ?? null])).toEqual([["Envases", 2], ["Portes", null]]);
@@ -471,8 +510,33 @@ describe("La pantalla «Cargos y abonos»", () => {
     poner(/^Tipo de cliente/, "Hostelería");
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(mandado(post, "/parametros/cargos-defecto")).toEqual({
-      concepto: "Seguro", valor: 2, calculo: "Porcentaje", esAbono: false, destino: "EnElPrecio", reparto: "PorImporte", base: "Acumulado", codigoIva: "IVA21", orden: 40, ambito: "TipoCliente", tipoClienteDestino: "Hostelería", clienteDestinoId: null, conceptoEnIdiomas: {},
+      concepto: "Seguro", valor: 2, calculo: "Porcentaje", esAbono: false, destino: "EnElPrecio", reparto: "PorImporte", base: "Acumulado", codigoIva: "IVA21", orden: 40, productoId: null, familiaId: null, ambito: "TipoCliente", tipoClienteDestino: "Hostelería", clienteDestinoId: null, conceptoEnIdiomas: {},
     }));
+  });
+
+  it("se limita a un artículo o a una familia, y entonces su impuesto es el de la línea", async () => {
+    datos["/familias"] = [{ id: "f1", nombre: "Cítricos", rutaCompleta: "Fruta › Cítricos", activo: true }];
+    abrir("/cargos-abonos/nuevo");
+    await screen.findByRole("heading", { name: "Nuevo concepto adicional" });
+    poner(/^Concepto(?! en)/, "Ecotasa");
+    poner(/^Valor/, "2");
+    fireEvent.click(screen.getByRole("tab", { name: "Ámbito" }));
+    poner("Alcance", "Articulo");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Selecciona el artículo.")).toBeInTheDocument();
+    await elegir(/^Artículo/, /Naranja/);
+    expect(await screen.findByRole("button", { name: "Naranja" })).toHaveClass("enlace");
+    poner("Alcance", "Familia");
+    poner(/^Familia/, "f1");
+    fireEvent.click(screen.getByRole("tab", { name: "Datos" }));
+    expect((screen.getByLabelText("Impuesto") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Según línea");
+    expect(screen.getByText(/El importe se aplica una vez por línea\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/parametros/cargos-defecto")).toMatchObject({ concepto: "Ecotasa", codigoIva: "", productoId: null, familiaId: "f1", ambito: "Global" }));
+    // Uno que solo se pone a petición, o un suplido, no es de ningún artículo.
+    const suyo = formularioCargo({ ...DE_SIEMPRE[0], productoId: "p1", productoNombre: "Naranja" }, "IVA21");
+    expect(cuerpoCargoDefecto({ ...suyo, ambito: "AMano" })).toMatchObject({ productoId: null });
+    expect(cuerpoCargoDefecto({ ...suyo, destino: "Suplido" })).toMatchObject({ productoId: null });
   });
 
   it("un suplido no pregunta por el IVA ni por el justificante, que es de cada documento", async () => {

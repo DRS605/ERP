@@ -341,6 +341,10 @@ describe("Lo que se manda", () => {
     expect(sonLosDeSiempre([cargo({ valor: 4 })], [cargo()])).toBe(false);
     expect(sonLosDeSiempre([], [cargo()])).toBe(false);
     expect(sonLosDeSiempre([], null)).toBe(true);
+    // Tampoco los de los artículos de sus líneas; si falta uno, se ha quitado.
+    const deLinea = (linea: number) => cargo({ concepto: "Ecotasa", linea });
+    expect(sonLosDeSiempre([deLinea(2), cargo(), deLinea(1)], [cargo()], [deLinea(1), deLinea(2)])).toBe(true);
+    expect(sonLosDeSiempre([cargo(), deLinea(1)], [cargo()], [deLinea(1), deLinea(2)])).toBe(false);
   });
 
   it("pregunta por el fin de mes solo cuando hay duda", () => {

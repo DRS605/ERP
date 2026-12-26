@@ -18,7 +18,7 @@ import type { Articulo } from "../lib/articulos";
 import { conPropuesta, NINGUNO } from "../lib/cabeceraVenta";
 import type { CargoEscrito } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
-import { useConceptosCompra, useConceptosDeSiempre } from "../lib/conceptosCompra";
+import { useConceptosCompra, useConceptosDeArticulos, useConceptosDeSiempre } from "../lib/conceptosCompra";
 import { cuerpoAdjuntoFactura, TIPOS_ADJUNTO_FACTURA } from "../lib/facturasCompra";
 import { fecha } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
@@ -63,7 +63,9 @@ export function NuevoAlbaranCompra({ consulta, onHecho, onCerrar }: Props) {
     de: "albaran", lista: form.conceptos, cambiar: setConceptos, proveedorId: proveedor?.id, lineas: lineasPorCalcular(form.lineas, cuerpoLineaAlbaran), fecha: form.fecha, moneda, siempre: suyos.length > 0,
   });
   // Lo de un pedido ya trae los conceptos que se acordaron en él: los que la empresa añade siempre son de lo que llega sin pedido.
-  const conceptosSabidos = useConceptosDeSiempre(suyos.length > 0 ? "" : proveedor?.id ?? (sinFicha === null ? "" : NINGUNO), moneda, setConceptos);
+  const quien = proveedor?.id ?? (sinFicha === null ? "" : NINGUNO);
+  const conceptosSabidos = useConceptosDeSiempre(suyos.length > 0 ? "" : quien, moneda, setConceptos) || suyos.length > 0;
+  const conLosDeArticulos = useConceptosDeArticulos({ quien, lineas: form.lineas, moneda, cambiar: setConceptos });
   const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos, poner, moneda, fecha: form.fecha });
   useMonedaPropuesta(monedaDeOrigen(suyos) ?? (para && { divisa: para.propuesta.divisa ?? "EUR", cambio: "", obligada: false }), { form, poner, cambiarDivisa });
 
@@ -123,7 +125,7 @@ export function NuevoAlbaranCompra({ consulta, onHecho, onCerrar }: Props) {
     if (falta) throw new ErrorFicha(falta, "albaran");
     const cuerpo = cuerpoAlbaranCompraNuevo(form, articuloDe);
     const albaran = await api.post<AlbaranCompra>("/compras/albaranes", {
-      ...cuerpo, conceptos: conceptosSabidos || cuerpo.conceptos.length > 0 ? cuerpo.conceptos : null, proveedorId: proveedor?.id ?? null, proveedorTexto: proveedor?.nombre ?? sinFicha?.trim(), serie: numeracion.serie,
+      ...cuerpo, conceptos: conceptosSabidos || cuerpo.conceptos.some((c) => !c.porDefecto) ? conLosDeArticulos(cuerpo.conceptos) : null, proveedorId: proveedor?.id ?? null, proveedorTexto: proveedor?.nombre ?? sinFicha?.trim(), serie: numeracion.serie,
       actualizarPrecios: guardarPrecios,
     });
     // El albarán ya está registrado: si un documento no se puede subir, se añade después desde su ficha.

@@ -12,7 +12,7 @@ import type { Articulo } from "../lib/articulos";
 import { conPropuesta, NINGUNO } from "../lib/cabeceraVenta";
 import type { CargoEscrito } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
-import { useConceptosCompra, useConceptosDeSiempre } from "../lib/conceptosCompra";
+import { useConceptosCompra, useConceptosDeArticulos, useConceptosDeSiempre } from "../lib/conceptosCompra";
 import { eur, fecha } from "../lib/format";
 import { hoyIso, masDias } from "../lib/hoy";
 import { useImpuestos } from "../lib/impuestos";
@@ -57,7 +57,9 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaForm[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
   const [setConceptos] = useState(() => (cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => setForm((f) => ({ ...f, conceptos: cambio(f.conceptos) })));
   const conceptos = useConceptosCompra({ lista: form.conceptos, cambiar: setConceptos, proveedorId: proveedor?.id, lineas: lineasPorCalcular(form.lineas), fecha: form.fecha, moneda });
-  const conceptosSabidos = useConceptosDeSiempre(proveedor?.id ?? (sinFicha === null ? "" : NINGUNO), moneda, setConceptos);
+  const quien = proveedor?.id ?? (sinFicha === null ? "" : NINGUNO);
+  const conceptosSabidos = useConceptosDeSiempre(quien, moneda, setConceptos);
+  const conLosDeArticulos = useConceptosDeArticulos({ quien, lineas: form.lineas, moneda, cambiar: setConceptos });
   const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos, poner, moneda, fecha: form.fecha });
 
   /** Con el proveedor llegan lo habitual en él y lo que ya se le ha pedido. */
@@ -128,7 +130,7 @@ export function NuevoPedidoCompra({ consulta, onHecho, onCerrar }: Props) {
     if (falta) throw new ErrorFicha(falta, "pedido");
     const cuerpo = cuerpoCompraNueva(form);
     onHecho(await api.post<Pedido>("/compras/pedidos", {
-      ...cuerpo, conceptos: conceptosSabidos || cuerpo.conceptos.length > 0 ? cuerpo.conceptos : null, fechaPrevista: form.fechaPrevista || entregaPropuesta || null, proveedorId: proveedor?.id ?? null, proveedorTexto: proveedor?.nombre ?? sinFicha?.trim(),
+      ...cuerpo, conceptos: conceptosSabidos || cuerpo.conceptos.some((c) => !c.porDefecto) ? conLosDeArticulos(cuerpo.conceptos) : null, fechaPrevista: form.fechaPrevista || entregaPropuesta || null, proveedorId: proveedor?.id ?? null, proveedorTexto: proveedor?.nombre ?? sinFicha?.trim(),
       serie: numeracion.serie, confirmar,
     }));
   }

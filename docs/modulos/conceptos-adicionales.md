@@ -143,6 +143,23 @@ una compra: cuenta, acreedor y si se repercute en el coste de entrada. No hay su
 - Uno que no se puede aplicar (por kilo a un artículo sin peso) no impide el pedido: se avisa y no se añade. Los que no suman nada no se guardan en él.
 - Cambiar uno solo vale para los pedidos nuevos. Un proveedor o un tipo en uso no se elimina; al renombrar un tipo se renombra también en ellos.
 
+### De un artículo o de una familia (C9b)
+
+En ventas y en compras, uno de los que se aplican siempre se puede **limitar a un artículo o a una familia** (con sus subfamilias): «Alcance», en la pestaña Ámbito. Se combina con
+el cliente o el proveedor: la ecotasa de los tomates, solo a los clientes minoristas.
+
+- Entra en **cada línea** de esos artículos, no en el documento: uno de importe fijo se aplica una vez por línea. Sin IVA propio, el de su línea.
+- Llega a los mismos sitios que los demás: presupuesto, pedido, albarán, factura, portal y periódicas; en compras, a pedidos, albaranes, reposición y peticiones adjudicadas.
+- En la pantalla aparece debajo de su línea al elegir el artículo. Si se quita, no vuelve; si se cambia de artículo, de cliente o de proveedor, salen los del anterior.
+- Lo que viene de otro documento ya los lleva. Al facturar se añaden solo los que van aparte.
+- A una línea a la que no se le puede aplicar (sin peso, con el precio ya fijado) no se le pone. Si le falta una medida, se avisa.
+- No se combina con «Solo a petición», y un suplido no se limita a ningún artículo.
+- Caben **50** conceptos en todo el documento y **20** en cada línea.
+- Un artículo o una familia que use alguno no se elimina. Los de una familia de baja se siguen aplicando a sus artículos.
+
+Un documento puede pedir los de una línea sin escribirlos: `{ "linea": 2, "delArticulo": true }` entre sus conceptos los pone el servidor. Es lo que hace la pantalla si aún no los
+ha podido leer.
+
 ## De un documento a otro
 
 - Las líneas pasan con su precio ya cargado, y con cuánto es de cada cargo. Los que van aparte pasan con su cálculo.
@@ -173,7 +190,8 @@ CargoComando(Concepto, Valor, CodigoIva?, Porcentaje = false, EsAbono = false, C
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/ventas/cargos/cliente/{id}` | `factura.leer` | Los que la empresa aplica siempre a ese cliente. |
+| `GET` | `/ventas/cargos/cliente/{id}` | `factura.leer` | Los que la empresa aplica siempre a los documentos de ese cliente. |
+| `GET` | `/ventas/cargos/cliente/{id}/articulos` | `factura.leer` | Los que aplica en las líneas de esos artículos (`articulo`, repetido; `divisa`, `cambio`), por artículo. |
 | `GET` | `/ventas/cargos/guardados` | `factura.leer` | Los que se guardan para elegirlos (`divisa` y `cambio`, si el documento no va en euros). |
 | `GET` | `/informes/cargos-acreedor` · `/pdf` | `informe.leer` | Lo que se debe a cada acreedor: `desde`, `hasta` (sin ellos, este mes), `acreedor`, `situacion` (`Todo`, `Facturado`, `SinFacturar`). |
 | `GET` | `/informes/cargos-acreedor/csv` | `datos.exportar` | Lo mismo en CSV, un cargo por fila. |
@@ -196,6 +214,8 @@ mira también dentro de esos jsonb (migración `UsoEnListas` de Organización).
 
 Migraciones `Suplidos` (Facturación: tabla `suplido_factura`, `total_suplidos` y `suplidos_divisa` en la factura, `justificante` en las tablas de cargos) y `SuplidosDelDocumento`
 (Contabilidad: `suplidos` en `documento_pendiente`).
+
+Migraciones `ConceptosPorArticulo` (Facturación y Compras): `producto_id` y `familia_id` en `facturacion.cargo_abono_defecto` y `compras.concepto_defecto`.
 
 Migración `ConceptosPorLinea`: `linea_id` y `cobrado_en_id` (la factura que cobró uno de importe fijo de una línea) en las tablas de cargos del presupuesto, el pedido y el albarán, y `cargo_de_linea_id` y `calculo_cargo` en `linea_factura`. Los de antes son de
 todo el documento.

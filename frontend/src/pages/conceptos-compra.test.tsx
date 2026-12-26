@@ -236,6 +236,22 @@ describe("Los conceptos adicionales que la empresa añade siempre a un proveedor
     expect(pedidos()[0].conceptos).toBeNull();
   });
 
+  it("los de un artículo entran en su línea y salen al cambiar de proveedor", async () => {
+    const NARANJA = { id: "p1", nombre: "Naranja", referencia: "N1", codigo: "N1", precioUnitario: 3, precioCompra: 2, codigoIva: "IVA10", tipo: "Bien", unidad: "kg", activo: true };
+    const SELECCION = { ...DE_SIEMPRE[0], concepto: "Selección", valor: 0.1, calculo: "PorUnidad", destino: "EnElPrecio", cuenta: null, enCoste: false };
+    montar("/pedidos-compra/nuevo?proveedor=pr4", { ...conSuyos, "/productos/buscar": { elementos: [NARANJA] }, "/productos/p1": NARANJA, "/compras/conceptos/proveedor/pr4/articulos": { p1: [SELECCION] } });
+    fireEvent.change(await screen.findByLabelText("Añadir un artículo"), { target: { value: "nar" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Naranja/ }));
+    escribir("Cantidad de Naranja", "10");
+    escribir("Precio de Naranja", "2");
+    expect(await screen.findByLabelText("Valor de Selección de Naranja")).toHaveValue(0.1);
+    pulsar("Quitar Portes");
+    pulsar("Quitar Flete");
+    pulsar("Confirmar pedido");
+    await waitFor(() => expect(pedidos()).toHaveLength(1));
+    expect(pedidos()[0].conceptos).toEqual([expect.objectContaining({ concepto: "Selección", linea: 1, codigoIva: null, porDefecto: true })]);
+  });
+
   it("a quien vende sin ficha se le añaden los de todos los proveedores", async () => {
     montar("/pedidos-compra/nuevo", { "/compras/conceptos/proveedor/00000000-0000-0000-0000-000000000000": [DE_SIEMPRE[0]] });
     fireEvent.click(await screen.findByRole("button", { name: "Proveedor sin ficha" }));
@@ -284,7 +300,7 @@ describe("El maestro de conceptos adicionales de compra", () => {
     escribir("Cuenta contable", "624");
     pulsar("Guardar");
     await waitFor(() => expect(mandado(post)?.[1]).toEqual({
-      concepto: "Aduana", conceptoEnIdiomas: {}, valor: 60, calculo: "Importe", esAbono: false, destino: "Aparte", reparto: "PorImporte", base: "Neto", codigoIva: null, orden: 30, ambito: "TipoProveedor", tipoProveedorDestino: "Transitario",
+      concepto: "Aduana", conceptoEnIdiomas: {}, valor: 60, calculo: "Importe", esAbono: false, destino: "Aparte", reparto: "PorImporte", base: "Neto", codigoIva: null, orden: 30, productoId: null, familiaId: null, ambito: "TipoProveedor", tipoProveedorDestino: "Transitario",
       proveedorDestinoId: null, cuenta: "624", acreedorId: null, enCoste: true,
     }));
   });

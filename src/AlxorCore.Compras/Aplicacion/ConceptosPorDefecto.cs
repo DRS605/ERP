@@ -1,3 +1,4 @@
+using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Compras.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -27,22 +28,40 @@ public sealed record ConceptoPorDefectoDto(Guid Id, string Concepto, decimal Val
     /// <summary>Va aparte, pero es parte de lo que cuesta la mercancía.</summary>
     public bool EnCoste { get; init; }
 
-    public static ConceptoPorDefectoDto Desde(ConceptoPorDefecto c)
+    /// <summary>El artículo al que se limita. Con él o con una familia, entra en cada una de sus líneas.</summary>
+    public Guid? ProductoId { get; init; }
+
+    public string? ProductoNombre { get; init; }
+
+    /// <summary>La familia a la que se limita, con sus subfamilias.</summary>
+    public Guid? FamiliaId { get; init; }
+
+    public string? FamiliaNombre { get; init; }
+
+    public static ConceptoPorDefectoDto Desde(ConceptoPorDefecto c, DestinoDeConcepto? destino = null)
     {
         ArgumentNullException.ThrowIfNull(c);
         return new(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.Activo, c.Orden, c.Ambito, c.TipoProveedorDestino, c.ProveedorDestinoId)
         {
             ConceptoEnIdiomas = c.ConceptoEnIdiomas, Cuenta = c.CuentaContable, AcreedorId = c.AcreedorId, AcreedorNombre = c.AcreedorNombre, EnCoste = c.EnCoste,
+            ProductoId = c.ProductoId, ProductoNombre = c.ProductoId is null ? null : destino?.Nombre, FamiliaId = c.FamiliaId, FamiliaNombre = c.FamiliaId is null ? null : destino?.Nombre,
         };
     }
 }
 
 /// <summary>Los datos de un concepto adicional de compra por defecto.</summary>
-/// <param name="CodigoIva">Null = el que corresponda al proveedor de cada pedido.</param>
+/// <param name="CodigoIva">Null = el que corresponda al proveedor de cada pedido o, si se limita a un artículo o a una familia, el de cada línea.</param>
 /// <param name="ConceptoEnIdiomas">Cómo se llama en los otros idiomas de los documentos, por código de idioma. Null = no cambia.</param>
 public sealed record ConceptoPorDefectoComando(string? Concepto, decimal Valor, string? CodigoIva = null, bool EsAbono = false, CalculoCargo Calculo = CalculoCargo.Importe, DestinoCargo Destino = DestinoCargo.Aparte,
     RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto, int Orden = 0, AmbitoConceptoCompra Ambito = AmbitoConceptoCompra.Global, string? TipoProveedorDestino = null,
-    Guid? ProveedorDestinoId = null, IReadOnlyDictionary<string, string?>? ConceptoEnIdiomas = null, string? Cuenta = null, Guid? AcreedorId = null, bool EnCoste = false);
+    Guid? ProveedorDestinoId = null, IReadOnlyDictionary<string, string?>? ConceptoEnIdiomas = null, string? Cuenta = null, Guid? AcreedorId = null, bool EnCoste = false)
+{
+    /// <summary>El artículo al que se limita: entra en cada una de sus líneas. Null = a ninguno.</summary>
+    public Guid? ProductoId { get; init; }
+
+    /// <summary>La familia a la que se limita, con sus subfamilias: entra en cada una de las líneas de sus artículos. Null = a ninguna.</summary>
+    public Guid? FamiliaId { get; init; }
+}
 
 /// <summary>Un concepto adicional de los de la empresa, listo para ponerlo en un pedido y en su moneda.</summary>
 /// <param name="CodigoIva">Null = el que corresponda al proveedor o, si se pone en una línea, el de ella.</param>
@@ -78,22 +97,33 @@ public sealed class ConceptosDeLaEmpresa
     private readonly IRepositorioConceptosPorDefecto _repositorio;
     private readonly CabecerasDePedido _cabeceras;
     private readonly MonedasDeDocumento _monedas;
+    private readonly IConsultaProductos _productos;
     private readonly IReloj _reloj;
 
-    public ConceptosDeLaEmpresa(IRepositorioConceptosPorDefecto repositorio, CabecerasDePedido cabeceras, MonedasDeDocumento monedas, IReloj reloj)
+    public ConceptosDeLaEmpresa(IRepositorioConceptosPorDefecto repositorio, CabecerasDePedido cabeceras, MonedasDeDocumento monedas, IConsultaProductos productos, IReloj reloj)
     {
+        _productos = productos;
         _repositorio = repositorio;
         _cabeceras = cabeceras;
         _monedas = monedas;
         _reloj = reloj;
     }
 
-    /// <summary>Los que se añaden siempre a los pedidos de ese proveedor, en su orden: los de todos, los de su tipo y los suyos.</summary>
+    /// <summary>
+    /// Los que se añaden siempre a los pedidos de ese proveedor, en su orden: los de todos, los de su tipo y los suyos. Primero, en cada línea, los que se limitan a
+    /// su artículo o a su familia y, al final, los de todo el documento.
+    /// </summary>
     /// <param name="proveedor">Null = uno sin ficha.</param>
-    internal async Task<IReadOnlyList<ConceptoCompraComando>> DeSiempreAsync(Guid empresaId, ProveedorDto? proveedor, MonedaDocumento moneda, CancellationToken ct) =>
-        (await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(c => c.Activo && c.AplicaA(proveedor?.Id, proveedor?.Tipo)).Select(c => ConceptoParaPedidoDto.De(c, moneda).ComoPedido()).ToList();
+    /// <param name="articulos">El de cada línea, en su orden. Null = una línea sin artículo.</param>
+    internal async Task<IReadOnlyList<ConceptoCompraComando>> DeSiempreAsync(Guid empresaId, ProveedorDto? proveedor, MonedaDocumento moneda, IReadOnlyList<Guid?> articulos, CancellationToken ct)
+    {
+        var suyos = (await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(c => c.Activo && c.AplicaA(proveedor?.Id, proveedor?.Tipo)).ToList();
+        var porArticulo = await ConceptosPorArticulo.DeCadaUnoAsync(_productos, suyos, c => c.Articulos, articulos.OfType<Guid>(), ct).ConfigureAwait(false);
+        var deLineas = articulos.SelectMany((a, i) => a is { } id && porArticulo.TryGetValue(id, out var cuales) ? cuales.Select(c => ConceptoParaPedidoDto.De(c, moneda).ComoPedido() with { Linea = i + 1 }) : []);
+        return [.. deLineas, .. suyos.Where(c => !c.Articulos.EsDeLinea).Select(c => ConceptoParaPedidoDto.De(c, moneda).ComoPedido())];
+    }
 
-    /// <summary>Los mismos, para verlos antes de hacer el pedido.</summary>
+    /// <summary>Los mismos de todo el documento, para verlos antes de hacer el pedido.</summary>
     /// <param name="proveedorId"><see cref="Guid.Empty"/> = uno sin ficha, al que solo se le añaden los de todos.</param>
     /// <param name="divisa">En qué moneda. Null = en la del proveedor.</param>
     /// <param name="cambio">Las unidades que se dan por un euro. Null = el cambio de hoy.</param>
@@ -105,7 +135,32 @@ public sealed class ConceptosDeLaEmpresa
             return Resultado.Fallo<IReadOnlyList<ConceptoParaPedidoDto>>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
         }
 
-        return await EnMonedaAsync(empresaId, c => c.AplicaA(proveedor?.Id, proveedor?.Tipo), divisa, proveedor?.Divisa, cambio, ct).ConfigureAwait(false);
+        return await EnMonedaAsync(empresaId, c => !c.Articulos.EsDeLinea && c.AplicaA(proveedor?.Id, proveedor?.Tipo), divisa, proveedor?.Divisa, cambio, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Los que entran en las líneas de esos artículos al comprárselos a ese proveedor, por artículo. Los artículos sin ninguno no salen.</summary>
+    /// <param name="proveedorId"><see cref="Guid.Empty"/> = uno sin ficha.</param>
+    public async Task<Resultado<IReadOnlyDictionary<Guid, IReadOnlyList<ConceptoParaPedidoDto>>>> DeArticulosAsync(Guid empresaId, Guid proveedorId, IReadOnlyCollection<Guid> articulos, string? divisa, decimal? cambio,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(articulos);
+        var proveedor = await _cabeceras.ProveedorAsync(proveedorId, ct).ConfigureAwait(false);
+        if (proveedor is null && proveedorId != Guid.Empty)
+        {
+            return Resultado.Fallo<IReadOnlyDictionary<Guid, IReadOnlyList<ConceptoParaPedidoDto>>>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
+        }
+
+        var suyos = (await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(c => c.Activo && c.AplicaA(proveedor?.Id, proveedor?.Tipo)).ToList();
+        var porArticulo = await ConceptosPorArticulo.DeCadaUnoAsync(_productos, suyos, c => c.Articulos, articulos, ct).ConfigureAwait(false);
+        if (porArticulo.Count == 0)
+        {
+            return Resultado.Ok<IReadOnlyDictionary<Guid, IReadOnlyList<ConceptoParaPedidoDto>>>(new Dictionary<Guid, IReadOnlyList<ConceptoParaPedidoDto>>());
+        }
+
+        var moneda = await MonedaAsync(empresaId, divisa, proveedor?.Divisa, cambio, ct).ConfigureAwait(false);
+        return moneda.EsFallo ? Resultado.Fallo<IReadOnlyDictionary<Guid, IReadOnlyList<ConceptoParaPedidoDto>>>(moneda.Error)
+            : Resultado.Ok<IReadOnlyDictionary<Guid, IReadOnlyList<ConceptoParaPedidoDto>>>(porArticulo.ToDictionary(a => a.Key,
+                a => (IReadOnlyList<ConceptoParaPedidoDto>)a.Value.Select(c => ConceptoParaPedidoDto.De(c, moneda.Valor)).ToList()));
     }
 
     /// <summary>Los guardados para elegirlos al hacer un pedido, en su orden.</summary>
@@ -120,10 +175,13 @@ public sealed class ConceptosDeLaEmpresa
             return Resultado.Ok<IReadOnlyList<ConceptoParaPedidoDto>>([]);
         }
 
-        var moneda = await _monedas.ResolverAsync(ModificarPedidoCompra.Documento, empresaId, new MonedaPedida(divisa, cambio), laSuya, _reloj.Hoy, null, [], ct).ConfigureAwait(false);
+        var moneda = await MonedaAsync(empresaId, divisa, laSuya, cambio, ct).ConfigureAwait(false);
         return moneda.EsFallo ? Resultado.Fallo<IReadOnlyList<ConceptoParaPedidoDto>>(moneda.Error)
             : Resultado.Ok<IReadOnlyList<ConceptoParaPedidoDto>>(suyos.ConvertAll(c => ConceptoParaPedidoDto.De(c, moneda.Valor)));
     }
+
+    private Task<Resultado<MonedaDocumento>> MonedaAsync(Guid empresaId, string? divisa, string? laSuya, decimal? cambio, CancellationToken ct) =>
+        _monedas.ResolverAsync(ModificarPedidoCompra.Documento, empresaId, new MonedaPedida(divisa, cambio), laSuya, _reloj.Hoy, null, [], ct);
 }
 
 /// <summary>Caso de uso: mantener los conceptos adicionales de compra por defecto de la empresa.</summary>
@@ -134,11 +192,14 @@ public sealed class GestionConceptosPorDefecto
     private readonly IvaDePedido _iva;
     private readonly CabecerasDePedido _cabeceras;
     private readonly IConsultaTiposTercero _tipos;
+    private readonly ConceptosPorArticulo _articulos;
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public GestionConceptosPorDefecto(IRepositorioConceptosPorDefecto repositorio, DetallesDeCargos detalles, IvaDePedido iva, CabecerasDePedido cabeceras, IConsultaTiposTercero tipos, IUnidadDeTrabajoCompras unidad, IReloj reloj)
+    public GestionConceptosPorDefecto(IRepositorioConceptosPorDefecto repositorio, DetallesDeCargos detalles, IvaDePedido iva, CabecerasDePedido cabeceras, IConsultaTiposTercero tipos, ConceptosPorArticulo articulos,
+        IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
+        _articulos = articulos;
         _repositorio = repositorio;
         _detalles = detalles;
         _iva = iva;
@@ -149,10 +210,15 @@ public sealed class GestionConceptosPorDefecto
     }
 
     public async Task<IReadOnlyList<ConceptoPorDefectoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
-        (await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(ConceptoPorDefectoDto.Desde).ToList();
+        await ConNombresAsync(await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
     public async Task<Resultado<ConceptoPorDefectoDto>> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
-        await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is { } concepto ? Resultado.Ok(ConceptoPorDefectoDto.Desde(concepto)) : Resultado.Fallo<ConceptoPorDefectoDto>(NoExiste());
+        await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is { } concepto ? Resultado.Ok(await ConNombreAsync(concepto, ct).ConfigureAwait(false)) : Resultado.Fallo<ConceptoPorDefectoDto>(NoExiste());
+
+    private async Task<List<ConceptoPorDefectoDto>> ConNombresAsync(IReadOnlyList<ConceptoPorDefecto> conceptos, CancellationToken ct) =>
+        conceptos.Zip(await _articulos.DestinosAsync(conceptos.Select(c => c.Articulos).ToList(), ct).ConfigureAwait(false), ConceptoPorDefectoDto.Desde).ToList();
+
+    private async Task<ConceptoPorDefectoDto> ConNombreAsync(ConceptoPorDefecto concepto, CancellationToken ct) => (await ConNombresAsync([concepto], ct).ConfigureAwait(false))[0];
 
     public async Task<Resultado<ConceptoPorDefectoDto>> CrearAsync(Guid empresaId, ConceptoPorDefectoComando d, CancellationToken ct = default)
     {
@@ -171,7 +237,7 @@ public sealed class GestionConceptosPorDefecto
 
         _repositorio.Agregar(creado.Valor);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ConceptoPorDefectoDto.Desde(creado.Valor));
+        return Resultado.Ok(await ConNombreAsync(creado.Valor, ct).ConfigureAwait(false));
     }
 
     public Task<Resultado<ConceptoPorDefectoDto>> CambiarAsync(Guid empresaId, Guid id, ConceptoPorDefectoComando d, CancellationToken ct = default)
@@ -217,7 +283,7 @@ public sealed class GestionConceptosPorDefecto
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ConceptoPorDefectoDto.Desde(concepto));
+        return Resultado.Ok(await ConNombreAsync(concepto, ct).ConfigureAwait(false));
     }
 
     /// <summary>Lo escrito, comprobado con los maestros. Lo que ya tenía y no cambia se acepta como está, aunque ahora esté de baja.</summary>
@@ -267,7 +333,19 @@ public sealed class GestionConceptosPorDefecto
             return No(Error.Validacion("cargo.proveedor_desconocido", "El proveedor indicado no existe."));
         }
 
-        return Resultado.Ok<(DatosCargo Datos, string? CodigoIva, AlcanceConceptoCompra Alcance)>((comprobados.Valor[0], codigoIva, new AlcanceConceptoCompra(d.Ambito, tipo, d.ProveedorDestinoId)));
+        var articulos = ArticulosDeConcepto.Crear(d.ProductoId, d.FamiliaId, comprobados.Valor[0], aPeticion: d.Ambito == AmbitoConceptoCompra.AMano);
+        if (articulos.EsFallo)
+        {
+            return No(articulos.Error);
+        }
+
+        if (await _articulos.ComprobarAsync(articulos.Valor, actual?.Articulos, ct).ConfigureAwait(false) is { } noValen)
+        {
+            return No(noValen);
+        }
+
+        return Resultado.Ok<(DatosCargo Datos, string? CodigoIva, AlcanceConceptoCompra Alcance)>((comprobados.Valor[0], codigoIva,
+            new AlcanceConceptoCompra(d.Ambito, tipo, d.ProveedorDestinoId) { Articulos = articulos.Valor }));
 
         static Resultado<(DatosCargo, string?, AlcanceConceptoCompra)> No(Error error) => Resultado.Fallo<(DatosCargo, string?, AlcanceConceptoCompra)>(error);
     }

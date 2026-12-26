@@ -39,7 +39,7 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
         CodigoIva = null!;
     }
 
-    private CargoAbonoDefecto(Guid id, Guid empresaId, DatosCargo datos, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, DateTimeOffset ahora)
+    private CargoAbonoDefecto(Guid id, Guid empresaId, DatosCargo datos, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, ArticulosDeConcepto articulos, DateTimeOffset ahora)
         : base(id, empresaId)
     {
         Concepto = null!;
@@ -49,6 +49,7 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
         Ambito = ambito;
         TipoClienteDestino = tipoClienteDestino;
         ClienteDestinoId = clienteDestinoId;
+        (ProductoId, FamiliaId) = articulos;
         Activo = true;
         CreadoEn = ahora;
         ActualizadoEn = ahora;
@@ -75,7 +76,7 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
     /// <summary>El importe, el tanto por ciento o lo que se cobra por cada kilo, unidad, bulto o palé. Nunca negativo: el signo lo da <see cref="EsAbono"/>.</summary>
     public decimal Valor { get; private set; }
 
-    /// <summary>Código de IVA que se aplica a la línea del cargo/abono.</summary>
+    /// <summary>El de su línea, si va aparte. En blanco, en uno que se limita a un artículo o a una familia: el de la línea en la que entre.</summary>
     public string CodigoIva { get; private set; }
 
     public CalculoCargo Calculo { get; private set; }
@@ -103,6 +104,15 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Cliente destino (solo si <see cref="Ambito"/> es <see cref="AmbitoCargoAbono.Cliente"/>).</summary>
     public Guid? ClienteDestinoId { get; private set; }
+
+    /// <summary>El artículo al que se limita. Null = a ninguno.</summary>
+    public Guid? ProductoId { get; private set; }
+
+    /// <summary>La familia a la que se limita, con sus subfamilias. Null = a ninguna.</summary>
+    public Guid? FamiliaId { get; private set; }
+
+    /// <summary>Con un artículo o una familia, entra en cada una de sus líneas; sin ellos, es de todo el documento.</summary>
+    public ArticulosDeConcepto Articulos => new(ProductoId, FamiliaId);
 
     public DateTimeOffset CreadoEn { get; private set; }
 
@@ -141,7 +151,8 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
         _ => false,
     };
 
-    public static Resultado<CargoAbonoDefecto> Crear(Guid empresaId, DatosCargo datos, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, IReloj reloj)
+    /// <param name="articulos">A los que se limita. Null = a ninguno.</param>
+    public static Resultado<CargoAbonoDefecto> Crear(Guid empresaId, DatosCargo datos, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, IReloj reloj, ArticulosDeConcepto? articulos = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(datos);
@@ -151,12 +162,14 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<CargoAbonoDefecto>(ambitoVal.Error);
         }
 
-        return Resultado.Ok(new CargoAbonoDefecto(
-            Guid.NewGuid(), empresaId, datos, orden, ambito, ambitoVal.Valor.TipoCliente, ambitoVal.Valor.ClienteId, reloj.AhoraUtc));
+        var suyos = ArticulosDeConcepto.Crear(articulos?.ProductoId, articulos?.FamiliaId, datos, aPeticion: ambito == AmbitoCargoAbono.AMano);
+        return suyos.EsFallo ? Resultado.Fallo<CargoAbonoDefecto>(suyos.Error)
+            : Resultado.Ok(new CargoAbonoDefecto(Guid.NewGuid(), empresaId, datos, orden, ambito, ambitoVal.Valor.TipoCliente, ambitoVal.Valor.ClienteId, suyos.Valor, reloj.AhoraUtc));
     }
 
     /// <summary>Actualiza los datos del cargo/abono.</summary>
-    public Resultado Actualizar(DatosCargo datos, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, IReloj reloj)
+    /// <param name="articulos">A los que se limita. Null = a ninguno.</param>
+    public Resultado Actualizar(DatosCargo datos, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, IReloj reloj, ArticulosDeConcepto? articulos = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(datos);
@@ -166,7 +179,14 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(ambitoVal.Error);
         }
 
+        var suyos = ArticulosDeConcepto.Crear(articulos?.ProductoId, articulos?.FamiliaId, datos, aPeticion: ambito == AmbitoCargoAbono.AMano);
+        if (suyos.EsFallo)
+        {
+            return Resultado.Fallo(suyos.Error);
+        }
+
         Tomar(datos);
+        (ProductoId, FamiliaId) = suyos.Valor;
         Orden = orden;
         Ambito = ambito;
         TipoClienteDestino = ambitoVal.Valor.TipoCliente;

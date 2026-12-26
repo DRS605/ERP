@@ -374,9 +374,17 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("es_abono");
 
+                    b.Property<Guid?>("FamiliaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("familia_id");
+
                     b.Property<int>("Orden")
                         .HasColumnType("integer")
                         .HasColumnName("orden");
+
+                    b.Property<Guid?>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
 
                     b.Property<string>("Reparto")
                         .IsRequired()
@@ -3041,7 +3049,7 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.WithOwner()
                                 .HasForeignKey("albaran_venta_id");
 
-                            b1.OwnsOne("AlxorCore.Facturacion.Dominio.MedidasDeLinea", "Medidas", b2 =>
+                            b1.OwnsOne("AlxorCore.Nucleo.Comun.MedidasDeLinea", "Medidas", b2 =>
                                 {
                                     b2.Property<Guid>("LineaAlbaranVentaId")
                                         .HasColumnType("uuid");
@@ -3574,7 +3582,7 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.WithOwner()
                                 .HasForeignKey("devolucion_venta_id");
 
-                            b1.OwnsOne("AlxorCore.Facturacion.Dominio.MedidasDeLinea", "Medidas", b2 =>
+                            b1.OwnsOne("AlxorCore.Nucleo.Comun.MedidasDeLinea", "Medidas", b2 =>
                                 {
                                     b2.Property<Guid>("LineaDevolucionVentaId")
                                         .HasColumnType("uuid");
@@ -3900,7 +3908,7 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.WithOwner()
                                 .HasForeignKey("factura_id");
 
-                            b1.OwnsOne("AlxorCore.Facturacion.Dominio.MedidasDeLinea", "Medidas", b2 =>
+                            b1.OwnsOne("AlxorCore.Nucleo.Comun.MedidasDeLinea", "Medidas", b2 =>
                                 {
                                     b2.Property<Guid>("LineaFacturaId")
                                         .HasColumnType("uuid");
@@ -4461,7 +4469,7 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.WithOwner()
                                 .HasForeignKey("pedido_venta_id");
 
-                            b1.OwnsOne("AlxorCore.Facturacion.Dominio.MedidasDeLinea", "Medidas", b2 =>
+                            b1.OwnsOne("AlxorCore.Nucleo.Comun.MedidasDeLinea", "Medidas", b2 =>
                                 {
                                     b2.Property<Guid>("LineaPedidoVentaId")
                                         .HasColumnType("uuid");
@@ -4807,7 +4815,7 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.WithOwner()
                                 .HasForeignKey("presupuesto_id");
 
-                            b1.OwnsOne("AlxorCore.Facturacion.Dominio.MedidasDeLinea", "Medidas", b2 =>
+                            b1.OwnsOne("AlxorCore.Nucleo.Comun.MedidasDeLinea", "Medidas", b2 =>
                                 {
                                     b2.Property<Guid>("LineaPresupuestoId")
                                         .HasColumnType("uuid");

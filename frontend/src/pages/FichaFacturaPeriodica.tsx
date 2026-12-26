@@ -128,7 +128,7 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
   }
 
   const escritos = cargos.cuerpo().cargos;
-  const cargosSuyos = sonLosDeSiempre(escritos, cargos.deSiempre) ? null : escritos;
+  const cargosSuyos = sonLosDeSiempre(escritos, cargos.deSiempre, cargos.deSusArticulos) ? null : escritos;
   const clienteId = cliente?.id ?? "";
   const entera = cuerpoPeriodica(clienteId, form, cargosSuyos);
   const cambiada = puede && !!guardada && JSON.stringify(entera) !== JSON.stringify(cuerpoPeriodica(guardada.clienteId, formularioDePeriodica(guardada), suyosDe(guardada)));

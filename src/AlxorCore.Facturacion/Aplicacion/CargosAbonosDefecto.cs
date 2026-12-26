@@ -1,3 +1,4 @@
+using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -8,6 +9,7 @@ using AlxorCore.Terceros.Aplicacion;
 namespace AlxorCore.Facturacion.Aplicacion;
 
 /// <summary>Cargo/abono por defecto de la empresa.</summary>
+/// <param name="CodigoIva">En blanco, en uno que se limita a un artículo o a una familia: el de la línea en la que entre.</param>
 public sealed record CargoAbonoDefectoDto(
     Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono, bool Activo, int Orden,
     string Ambito, string? TipoClienteDestino, Guid? ClienteDestinoId, CalculoCargo Calculo, DestinoCargo Destino, RepartoCargo Reparto, BaseCargo Base)
@@ -26,11 +28,22 @@ public sealed record CargoAbonoDefectoDto(
     /// <summary>No cuenta para la comisión del comercial.</summary>
     public bool SinComision { get; init; }
 
-    public static CargoAbonoDefectoDto Desde(CargoAbonoDefecto c) =>
+    /// <summary>El artículo al que se limita. Con él o con una familia, entra en cada una de sus líneas.</summary>
+    public Guid? ProductoId { get; init; }
+
+    public string? ProductoNombre { get; init; }
+
+    /// <summary>La familia a la que se limita, con sus subfamilias.</summary>
+    public Guid? FamiliaId { get; init; }
+
+    public string? FamiliaNombre { get; init; }
+
+    public static CargoAbonoDefectoDto Desde(CargoAbonoDefecto c, DestinoDeConcepto? destino = null) =>
         new(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Activo, c.Orden,
             c.Ambito.ToString(), c.TipoClienteDestino, c.ClienteDestinoId, c.Calculo, c.Destino, c.Reparto, c.Base)
         {
             ConceptoEnIdiomas = c.ConceptoEnIdiomas, Cuenta = c.CuentaContable, AcreedorId = c.AcreedorId, AcreedorNombre = c.AcreedorNombre, SinComision = c.SinComision,
+            ProductoId = c.ProductoId, ProductoNombre = c.ProductoId is null ? null : destino?.Nombre, FamiliaId = c.FamiliaId, FamiliaNombre = c.FamiliaId is null ? null : destino?.Nombre,
         };
 }
 
@@ -43,9 +56,24 @@ public sealed record CargoAbonoDefectoComando(
     DestinoCargo Destino = DestinoCargo.Aparte, RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto,
     IReadOnlyDictionary<string, string?>? ConceptoEnIdiomas = null, string? Cuenta = null, Guid? AcreedorId = null, bool SinComision = false)
 {
-    internal Resultado<DatosCargo> Datos() => Destino == DestinoCargo.Aparte && string.IsNullOrWhiteSpace(CodigoIva)
-        ? Resultado.Fallo<DatosCargo>(Error.Validacion("cargo.iva_obligatorio", "Indica el IVA del concepto adicional en línea aparte."))
-        : new CargoComando(Concepto, Valor, CodigoIva, Porcentaje, EsAbono, Calculo, Destino, Reparto, Base, PorDefecto: true, Cuenta, AcreedorId, SinComision).Datos();
+    /// <summary>El artículo al que se limita: entra en cada una de sus líneas. Null = a ninguno.</summary>
+    public Guid? ProductoId { get; init; }
+
+    /// <summary>La familia a la que se limita, con sus subfamilias: entra en cada una de las líneas de sus artículos. Null = a ninguna.</summary>
+    public Guid? FamiliaId { get; init; }
+
+    internal Resultado<DatosCargo> Datos()
+    {
+        var sinIva = string.IsNullOrWhiteSpace(CodigoIva);
+        var deLinea = new ArticulosDeConcepto(ProductoId, FamiliaId).EsDeLinea;
+        if (Destino == DestinoCargo.Aparte && sinIva && !deLinea)
+        {
+            return Resultado.Fallo<DatosCargo>(Error.Validacion("cargo.iva_obligatorio", "Indica el IVA del concepto adicional en línea aparte."));
+        }
+
+        var datos = new CargoComando(Concepto, Valor, CodigoIva, Porcentaje, EsAbono, Calculo, Destino, deLinea ? RepartoCargo.PorImporte : Reparto, Base, PorDefecto: true, Cuenta, AcreedorId, SinComision).Datos();
+        return datos.EsFallo || !deLinea || !sinIva ? datos : Resultado.Ok(datos.Valor with { CodigoIva = string.Empty });
+    }
 }
 
 /// <summary>Repositorio de cargos/abonos por defecto (por empresa).</summary>
@@ -78,9 +106,11 @@ public sealed class GestionCargosDefecto
     private readonly IReloj _reloj;
     private readonly IConsultaTiposTercero? _tipos;
     private readonly DetallesDeCargos _detalles;
+    private readonly ConceptosPorArticulo _articulos;
 
-    public GestionCargosDefecto(IRepositorioCargosDefecto repositorio, IUnidadDeTrabajoFacturacion unidad, IReloj reloj, DetallesDeCargos detalles, IConsultaTiposTercero? tipos = null)
+    public GestionCargosDefecto(IRepositorioCargosDefecto repositorio, IUnidadDeTrabajoFacturacion unidad, IReloj reloj, DetallesDeCargos detalles, ConceptosPorArticulo articulos, IConsultaTiposTercero? tipos = null)
     {
+        _articulos = articulos;
         _detalles = detalles;
         _repositorio = repositorio;
         _unidad = unidad;
@@ -108,7 +138,7 @@ public sealed class GestionCargosDefecto
             : Resultado.Ok(comando with { TipoClienteDestino = nombre });
     }
 
-    private async Task<Resultado<DatosCargo>> DatosAsync(Guid empresaId, CargoAbonoDefectoComando comando, Guid? acreedorActual, CancellationToken ct)
+    private async Task<Resultado<DatosCargo>> DatosAsync(Guid empresaId, CargoAbonoDefectoComando comando, CargoAbonoDefecto? actual, CancellationToken ct)
     {
         var datos = comando.Datos();
         if (datos.EsFallo)
@@ -116,17 +146,27 @@ public sealed class GestionCargosDefecto
             return datos;
         }
 
-        // Un acreedor que se dio de baja después se queda donde estaba.
-        var comprobado = await _detalles.ComprobarAsync(empresaId, [datos.Valor], soloDeAlta: comando.AcreedorId != acreedorActual, ct).ConfigureAwait(false);
+        // Un acreedor o un artículo que se dieron de baja después se quedan donde estaban.
+        if (await _articulos.ComprobarAsync(new ArticulosDeConcepto(comando.ProductoId, comando.FamiliaId), actual?.Articulos, ct).ConfigureAwait(false) is { } noValen)
+        {
+            return Resultado.Fallo<DatosCargo>(noValen);
+        }
+
+        var comprobado = await _detalles.ComprobarAsync(empresaId, [datos.Valor], soloDeAlta: comando.AcreedorId != actual?.AcreedorId, ct).ConfigureAwait(false);
         return comprobado.EsFallo ? Resultado.Fallo<DatosCargo>(comprobado.Error) : Resultado.Ok(comprobado.Valor[0]);
     }
 
     public async Task<IReadOnlyList<CargoAbonoDefectoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
-        (await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(CargoAbonoDefectoDto.Desde).ToList();
+        await ConNombresAsync(await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
     public async Task<Resultado<CargoAbonoDefectoDto>> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
-        await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is { } cargo ? Resultado.Ok(CargoAbonoDefectoDto.Desde(cargo))
+        await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is { } cargo ? Resultado.Ok(await ConNombreAsync(cargo, ct).ConfigureAwait(false))
             : Resultado.Fallo<CargoAbonoDefectoDto>(Error.NoEncontrado("cargo.no_encontrado", "El concepto adicional no existe."));
+
+    private async Task<List<CargoAbonoDefectoDto>> ConNombresAsync(IReadOnlyList<CargoAbonoDefecto> cargos, CancellationToken ct) =>
+        cargos.Zip(await _articulos.DestinosAsync(cargos.Select(c => c.Articulos).ToList(), ct).ConfigureAwait(false), CargoAbonoDefectoDto.Desde).ToList();
+
+    private async Task<CargoAbonoDefectoDto> ConNombreAsync(CargoAbonoDefecto cargo, CancellationToken ct) => (await ConNombresAsync([cargo], ct).ConfigureAwait(false))[0];
 
     public async Task<Resultado<CargoAbonoDefectoDto>> CrearAsync(Guid empresaId, CargoAbonoDefectoComando comando, CancellationToken ct = default)
     {
@@ -144,7 +184,8 @@ public sealed class GestionCargosDefecto
             return Resultado.Fallo<CargoAbonoDefectoDto>(datos.Error);
         }
 
-        var creado = CargoAbonoDefecto.Crear(empresaId, datos.Valor, comando.Orden, comando.Ambito, comando.TipoClienteDestino, comando.ClienteDestinoId, _reloj);
+        var creado = CargoAbonoDefecto.Crear(empresaId, datos.Valor, comando.Orden, comando.Ambito, comando.TipoClienteDestino, comando.ClienteDestinoId, _reloj,
+            new ArticulosDeConcepto(comando.ProductoId, comando.FamiliaId));
         if (creado.EsFallo)
         {
             return Resultado.Fallo<CargoAbonoDefectoDto>(creado.Error);
@@ -157,7 +198,7 @@ public sealed class GestionCargosDefecto
 
         _repositorio.Agregar(creado.Valor);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(CargoAbonoDefectoDto.Desde(creado.Valor));
+        return Resultado.Ok(await ConNombreAsync(creado.Valor, ct).ConfigureAwait(false));
     }
 
     public async Task<Resultado<CargoAbonoDefectoDto>> ActualizarAsync(Guid empresaId, Guid id, CargoAbonoDefectoComando comando, CancellationToken ct = default)
@@ -176,13 +217,14 @@ public sealed class GestionCargosDefecto
         }
 
         comando = tipo.Valor;
-        var datos = await DatosAsync(empresaId, comando, cargo.AcreedorId, ct).ConfigureAwait(false);
+        var datos = await DatosAsync(empresaId, comando, cargo, ct).ConfigureAwait(false);
         if (datos.EsFallo)
         {
             return Resultado.Fallo<CargoAbonoDefectoDto>(datos.Error);
         }
 
-        var r = cargo.Actualizar(datos.Valor, comando.Orden, comando.Ambito, comando.TipoClienteDestino, comando.ClienteDestinoId, _reloj);
+        var r = cargo.Actualizar(datos.Valor, comando.Orden, comando.Ambito, comando.TipoClienteDestino, comando.ClienteDestinoId, _reloj,
+            new ArticulosDeConcepto(comando.ProductoId, comando.FamiliaId));
         if (r.EsFallo)
         {
             return Resultado.Fallo<CargoAbonoDefectoDto>(r.Error);
@@ -194,7 +236,7 @@ public sealed class GestionCargosDefecto
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(CargoAbonoDefectoDto.Desde(cargo));
+        return Resultado.Ok(await ConNombreAsync(cargo, ct).ConfigureAwait(false));
     }
 
     public async Task<Resultado> ActivarAsync(Guid empresaId, Guid id, bool activo, CancellationToken ct = default)

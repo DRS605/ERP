@@ -435,9 +435,17 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("es_abono");
 
+                    b.Property<Guid?>("FamiliaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("familia_id");
+
                     b.Property<int>("Orden")
                         .HasColumnType("integer")
                         .HasColumnName("orden");
+
+                    b.Property<Guid?>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
 
                     b.Property<Guid?>("ProveedorDestinoId")
                         .HasColumnType("uuid")

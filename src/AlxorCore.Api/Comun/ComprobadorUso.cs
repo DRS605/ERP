@@ -137,6 +137,8 @@ public static class ReferenciasRegistros
                 ("compras.linea_solicitud.producto_id", "solicitudes de compra"),
                 ("compras.linea_peticion.producto_id", "peticiones de oferta"),
                 ("gastos.linea_gasto.producto_id", "facturas de compra"),
+                ("facturacion.cargo_abono_defecto.producto_id", "conceptos adicionales de venta que se le aplican"),
+                ("compras.concepto_defecto.producto_id", "conceptos adicionales de compra que se le aplican"),
                 ("contabilidad.documento_pendiente.producto_id", "documentos pendientes de contabilizar"),
                 ("contabilidad.apunte_plastico.producto_id", "apuntes del impuesto de los envases de plástico"),
                 ("inventario.movimiento_inventario.producto_id", "movimientos de almacén"),
@@ -162,6 +164,8 @@ public static class ReferenciasRegistros
                 ("catalogo.producto.familia_id", "artículos (cámbialos antes de familia)"),
                 ("terceros.comercial_comision.familia_id", "comisiones de comerciales"),
                 ("catalogo.linea_precio_venta.familia_id", "precios en tarifas"),
+                ("facturacion.cargo_abono_defecto.familia_id", "conceptos adicionales de venta que se le aplican"),
+                ("compras.concepto_defecto.familia_id", "conceptos adicionales de compra que se le aplican"),
             ],
             [TiposRegistro.Tarifa] =
             [

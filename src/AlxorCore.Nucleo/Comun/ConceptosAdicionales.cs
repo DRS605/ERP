@@ -90,6 +90,40 @@ public sealed record DetalleCargo(string? Cuenta = null, AcreedorCargo? Acreedor
     public static DetalleCargo Ninguno { get; } = new();
 }
 
+/// <summary>
+/// Los artículos a los que se limita uno de los conceptos adicionales que la empresa aplica siempre: uno solo o los de una familia, con sus subfamilias.
+/// Entonces no es de todo el documento: entra en cada una de las líneas de esos artículos.
+/// </summary>
+public sealed record ArticulosDeConcepto(Guid? ProductoId = null, Guid? FamiliaId = null)
+{
+    /// <summary>Sin límite: el concepto es del documento.</summary>
+    public static ArticulosDeConcepto Todos { get; } = new();
+
+    public bool EsDeLinea => ProductoId is not null || FamiliaId is not null;
+
+    /// <param name="familias">La del artículo y las que tiene por encima.</param>
+    public bool Incluye(Guid productoId, IReadOnlyCollection<Guid> familias)
+    {
+        ArgumentNullException.ThrowIfNull(familias);
+        return ProductoId is { } suyo ? suyo == productoId : FamiliaId is { } familia && familias.Contains(familia);
+    }
+
+    /// <summary>Lo escrito, comprobado con el concepto. Que existan se comprueba en el catálogo.</summary>
+    /// <param name="aPeticion">El concepto no se aplica solo: se guarda para elegirlo al hacer un documento.</param>
+    public static Resultado<ArticulosDeConcepto> Crear(Guid? productoId, Guid? familiaId, DatosCargo concepto, bool aPeticion)
+    {
+        ArgumentNullException.ThrowIfNull(concepto);
+        var suyos = new ArticulosDeConcepto(productoId is { } p && p != Guid.Empty ? p : null, familiaId is { } f && f != Guid.Empty ? f : null);
+        return !suyos.EsDeLinea ? Resultado.Ok(Todos)
+            : suyos is { ProductoId: not null, FamiliaId: not null } ? Fallo("cargo.articulo_y_familia", "Indica un artículo o una familia, no ambos.")
+            : aPeticion ? Fallo("cargo.articulo_a_peticion", $"«{concepto.Concepto}» solo se aplica a petición: no se limita a un artículo ni a una familia.")
+            : concepto.EsSuplido ? Fallo("cargo.suplido_linea", $"«{concepto.Concepto}» es un suplido: corresponde al documento, no a una de sus líneas.")
+            : Resultado.Ok(suyos);
+
+        static Resultado<ArticulosDeConcepto> Fallo(string codigo, string mensaje) => Resultado.Fallo<ArticulosDeConcepto>(Error.Validacion(codigo, mensaje));
+    }
+}
+
 /// <summary>Un concepto adicional de un documento de venta o de compra: portes, seguro, envases, comisión, descuento de campaña…</summary>
 /// <param name="Valor">El importe, el tanto por ciento o lo que se cobra por cada kilo, unidad, bulto o palé. Nunca negativo: el signo lo da <paramref name="EsAbono"/>.</param>
 /// <param name="CodigoIva">El IVA de su línea, si va aparte. Dentro del precio lleva el de cada artículo.</param>
@@ -102,8 +136,11 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
 {
     public const int LongitudConcepto = 200;
 
-    /// <summary>Los que caben en un documento.</summary>
+    /// <summary>Los que caben en un documento, sin contar los de cada línea.</summary>
     public const int Maximo = 50;
+
+    /// <summary>Los que caben en una línea.</summary>
+    public const int MaximoPorLinea = 20;
 
     public DetalleCargo Detalle { get; init; } = DetalleCargo.Ninguno;
 
@@ -113,7 +150,7 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
     /// <summary>El mismo, solo para una línea. No hay entre qué repartirlo, y lo que se paga por cuenta del cliente no es de ninguna.</summary>
     public Resultado<DatosCargo> EnLinea(Guid lineaId) => EsSuplido
         ? Fallo("cargo.suplido_linea", $"«{Concepto}» es un suplido: corresponde al documento, no a una de sus líneas.")
-        : Resultado.Ok(this with { LineaId = lineaId, Reparto = RepartoCargo.PorImporte, PorDefecto = false });
+        : Resultado.Ok(this with { LineaId = lineaId, Reparto = RepartoCargo.PorImporte });
 
     /// <summary>El mismo en otro documento: si es de una línea, de la que es la suya allí.</summary>
     public DatosCargo EnOtra(IReadOnlyDictionary<Guid, Guid> lineas) => LineaId is { } id ? this with { LineaId = lineas[id] } : this;
@@ -178,13 +215,31 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
     }
 
     /// <summary>Comprueba que caben en un documento.</summary>
-    public static Error? Demasiados(int cuantos) =>
-        cuantos > Maximo ? Error.Validacion("cargo.demasiados", $"Un documento admite {Maximo} conceptos adicionales como máximo.") : null;
+    /// <param name="lineas">La línea de cada uno. Null = es de todo el documento.</param>
+    public static Error? Demasiados<TLinea>(IEnumerable<TLinea?> lineas)
+        where TLinea : struct
+    {
+        var (deTodo, porLinea) = (0, new Dictionary<TLinea, int>());
+        foreach (var linea in lineas)
+        {
+            if (linea is not { } suya)
+            {
+                deTodo++;
+            }
+            else
+            {
+                porLinea[suya] = porLinea.GetValueOrDefault(suya) + 1;
+            }
+        }
+
+        return deTodo > Maximo ? Error.Validacion("cargo.demasiados", $"Un documento admite {Maximo} conceptos adicionales como máximo, además de los de sus líneas.")
+            : porLinea.Values.Any(n => n > MaximoPorLinea) ? Error.Validacion("cargo.demasiados", $"Una línea admite {MaximoPorLinea} conceptos adicionales como máximo.") : null;
+    }
 
     /// <summary>Comprueba que caben en un documento y que los de una línea son de una de las suyas.</summary>
     public static Error? NoCaben(IReadOnlyCollection<DatosCargo> cargos, IEnumerable<Guid> lineas)
     {
-        if (Demasiados(cargos.Count) is { } demasiados)
+        if (Demasiados(cargos.Select(c => c.LineaId)) is { } demasiados)
         {
             return demasiados;
         }
@@ -481,7 +536,7 @@ public static class CalculoCargos
                 elegibles.Add(i);
             }
 
-            if (elegibles.Count == 0 && d.LineaId is { } linea)
+            if (elegibles.Count == 0 && d is { LineaId: { } linea, PorDefecto: false })
             {
                 return NoEntraEnSuLinea(d, _lineas.Where(l => l.Id == linea).ToList(), enElPrecio);
             }

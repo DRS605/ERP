@@ -87,7 +87,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   // Con algo ya entregado, los cargos y abonos no se reparten de nuevo.
   const cerrados = !!p.conMovimiento;
   const moneda = useMonedaDeVenta(form, form.fecha, p);
-  const cargos = useCargosDocumento({ clienteId: p.puedeCambiarse ? p.clienteId : "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados, moneda });
+  const cargos = useCargosDocumento({ clienteId: p.puedeCambiarse ? p.clienteId : "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], articulos: form.lineas.map((l) => l.productoId), fecha: form.fecha, repartidos: cerrados, moneda });
   const { empezar } = cargos;
   useCargosDePresupuestos(cargos, form.lineas, documentos, cerrados);
   useEffect(() => {

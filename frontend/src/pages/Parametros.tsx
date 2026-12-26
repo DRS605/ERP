@@ -86,7 +86,7 @@ export function Parametros() {
                     {ajustes.filter((a) => a.seccion === sec).map((a) => (
                       <tr key={a.clave}>
                         <td><strong>{a.descripcion}</strong><div className="muted" style={{ fontSize: 12 }}>Por defecto: {nombreDe(a, a.valorPorDefecto) || "—"}</div></td>
-                        <td className={a.tipo === "DireccionWeb" ? "valor ancho" : "valor"}>
+                        <td className={a.tipo === "DireccionWeb" || a.opciones?.length ? "valor ancho" : "valor"}>
                           {opcionesDe(a).length > 0 ? (
                             <select value={a.valorEmpresa ?? ""} aria-label={a.descripcion} onChange={(e) => setAjustes(ajustes.map((x) => x.clave === a.clave ? { ...x, valorEmpresa: e.target.value || null } : x))}>
                               <option value="">General ({heredado(a)})</option>{opcionesDe(a).map((o) => <option key={o.valor} value={o.valor}>{o.nombre}</option>)}

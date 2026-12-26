@@ -66,6 +66,8 @@ export interface LineaEnAlbaran extends PrecioDeLinea {
   servicio?: boolean;
   /** Los cargos y abonos que la empresa aplica siempre ya se le pusieron en el documento del que vino. Sin decirlo, a las que se recuperan. */
   conLosDeSiempre?: boolean;
+  /** Los conceptos adicionales de su artículo ya se le pusieron: es de la copia de otro documento. */
+  conSusCargos?: boolean;
 }
 
 let siguiente = 0;
@@ -306,7 +308,7 @@ export const lineasPorCalcular = (lineas: LineaEnAlbaran[], iva: (l: LineaEnAlba
     const { productoId, descripcion, precioUnitario, porcentajeDescuento, codigoIva, sinPrecio } = cuerpoLineaAlbaran(l, iva(l));
     return {
       clave: l.clave, productoId, descripcion: descripcion ?? (productoId ? null : "Sin descripción"), cantidad: seCobran(l), precioUnitario: precioUnitario === null ? null : precioConLosSuyos(l), porcentajeDescuento, codigoIva, sinPrecio,
-      deOtroDocumento: l.conLosDeSiempre ?? !!l.origen, ...(l.origen?.tipo === "Albarán" && { precioFijo: true }),
+      deOtroDocumento: l.conLosDeSiempre ?? !!l.origen, conSusCargos: !!l.id || !!l.conSusCargos, ...(l.origen?.tipo === "Albarán" && { precioFijo: true }),
     };
   });
 

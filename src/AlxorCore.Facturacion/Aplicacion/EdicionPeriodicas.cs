@@ -45,11 +45,13 @@ public sealed class EdicionPeriodicas
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
     private readonly DetallesDeCargos _detalles;
+    private readonly CargosDeVenta _cargos;
 
     public EdicionPeriodicas(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioFacturasRecurrentes repositorio, IUnidadDeTrabajoFacturacion unidad, LineasDeVenta lineasDeVenta,
         MonedasDeVenta monedas, CabecerasDeVenta cabeceras, ImputacionCentros centros, IConsultaAlmacenes almacenes, ControlBloqueosTercero bloqueos, IUsuariosDeEmpresa usuarios, CalculoPeriodicas calculo,
-        IAvisosPeticion avisos, IReloj reloj, DetallesDeCargos detalles)
+        IAvisosPeticion avisos, IReloj reloj, DetallesDeCargos detalles, CargosDeVenta cargos)
     {
+        _cargos = cargos;
         _detalles = detalles;
         _clientes = clientes;
         _productos = productos;
@@ -313,7 +315,7 @@ public sealed class EdicionPeriodicas
             return Resultado.Fallo<DatosPeriodica>(cabecera.Error);
         }
 
-        var cargos = await CargosDeAsync(empresaId, datos, actual, lineas.Valor, ct).ConfigureAwait(false);
+        var cargos = await CargosDeAsync(empresaId, cliente, datos, actual, lineas.Valor, moneda, ct).ConfigureAwait(false);
         if (cargos.EsFallo)
         {
             return Resultado.Fallo<DatosPeriodica>(cargos.Error);
@@ -346,7 +348,7 @@ public sealed class EdicionPeriodicas
         });
     }
 
-    private async Task<Resultado<IReadOnlyList<DatosCargo>?>> CargosDeAsync(Guid empresaId, DatosFacturaRecurrente datos, FacturaRecurrente? actual, List<NuevaLinea> lineas, CancellationToken ct)
+    private async Task<Resultado<IReadOnlyList<DatosCargo>?>> CargosDeAsync(Guid empresaId, ClienteDto cliente, DatosFacturaRecurrente datos, FacturaRecurrente? actual, List<NuevaLinea> lineas, MonedaDocumento moneda, CancellationToken ct)
     {
         if (datos.CargosDeLaEmpresa || datos.Cargos is null)
         {
@@ -356,7 +358,7 @@ public sealed class EdicionPeriodicas
 
         var suyos = new List<DatosCargo>();
         var conSuIva = CargosDeVenta.ConSuIva(lineas);
-        foreach (var cargo in datos.Cargos)
+        foreach (var cargo in datos.Cargos.Where(c => !c.DelArticulo))
         {
             var leido = cargo.Datos(conSuIva);
             if (leido.EsFallo)
@@ -368,7 +370,8 @@ public sealed class EdicionPeriodicas
         }
 
         var comprobados = await _detalles.ComprobarAsync(empresaId, suyos, ct: ct).ConfigureAwait(false);
-        return comprobados.EsFallo ? Resultado.Fallo<IReadOnlyList<DatosCargo>?>(comprobados.Error) : Resultado.Ok<IReadOnlyList<DatosCargo>?>(comprobados.Valor);
+        return comprobados.EsFallo ? Resultado.Fallo<IReadOnlyList<DatosCargo>?>(comprobados.Error)
+            : Resultado.Ok<IReadOnlyList<DatosCargo>?>([.. comprobados.Valor, .. await _cargos.DelArticuloAsync(empresaId, cliente, datos.Cargos, conSuIva, moneda, ct).ConfigureAwait(false)]);
     }
 
     private async Task<Resultado<Autor?>> ResponsableAsync(Guid empresaId, Guid? pedido, FacturaRecurrente? actual, Autor quien, CancellationToken ct)

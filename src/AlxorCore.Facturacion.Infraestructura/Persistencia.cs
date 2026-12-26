@@ -876,6 +876,9 @@ internal sealed class ConfiguracionCargoAbonoDefecto : IEntityTypeConfiguration<
         builder.Property(c => c.Ambito).HasColumnName("ambito").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(c => c.TipoClienteDestino).HasColumnName("tipo_cliente_destino").HasMaxLength(CargoAbonoDefecto.LongitudTipoCliente);
         builder.Property(c => c.ClienteDestinoId).HasColumnName("cliente_destino_id");
+        builder.Property(c => c.ProductoId).HasColumnName("producto_id");
+        builder.Property(c => c.FamiliaId).HasColumnName("familia_id");
+        builder.Ignore(c => c.Articulos);
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
         builder.HasIndex(c => new { c.EmpresaId, c.Activo, c.Orden }).HasDatabaseName("ix_cargo_abono_defecto_empresa");

@@ -124,6 +124,12 @@ public static class EndpointsVentas
             .WithSummary("Los conceptos adicionales que la empresa aplica siempre a un cliente, en su orden. Con divisa, sus importes en esa moneda al cambio dicho (unidades por euro) o al de hoy.")
             .RequierePermiso(Permisos.FacturaLeer);
 
+        cargos.MapGet("/cliente/{id:guid}/articulos", async (Guid id, Guid[]? articulo, string? divisa, decimal? cambio, IContextoEmpresa c, PreverCargos caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.DeArticulosAsync(e, id, articulo ?? [], divisa, cambio, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Los conceptos adicionales que la empresa aplica siempre en las líneas de esos artículos (?articulo=, repetido) al venderlos a un cliente, por artículo.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         cargos.MapGet("/guardados", async (string? divisa, decimal? cambio, IContextoEmpresa c, PreverCargos caso, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
                     : (await caso.GuardadosAsync(e, divisa, cambio, ct).ConfigureAwait(false)).AOk())

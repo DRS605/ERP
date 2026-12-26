@@ -71,6 +71,10 @@ public static class EndpointsCompras
                 c.EmpresaId is not { } e ? SinEmpresa() : (await caso.DeProveedorAsync(e, id, divisa, cambio, ct).ConfigureAwait(false)).AOk())
             .WithTags("Compras · Conceptos adicionales").WithSummary("Los conceptos adicionales que la empresa añade siempre a los pedidos de un proveedor, en su orden. Sus importes, en la moneda dicha o en la del proveedor, al cambio dicho (unidades por euro) o al de hoy.")
             .RequierePermiso(Permisos.CompraLeer);
+        rutas.MapGet("/compras/conceptos/proveedor/{id:guid}/articulos", async (Guid id, Guid[]? articulo, string? divisa, decimal? cambio, IContextoEmpresa c, ConceptosDeLaEmpresa caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.DeArticulosAsync(e, id, articulo ?? [], divisa, cambio, ct).ConfigureAwait(false)).AOk())
+            .WithTags("Compras · Conceptos adicionales").WithSummary("Los conceptos adicionales que la empresa añade siempre en las líneas de esos artículos (?articulo=, repetido) al comprárselos a un proveedor, por artículo.")
+            .RequierePermiso(Permisos.CompraLeer);
         rutas.MapGet("/compras/conceptos/guardados", async (string? divisa, decimal? cambio, IContextoEmpresa c, ConceptosDeLaEmpresa caso, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? SinEmpresa() : (await caso.GuardadosAsync(e, divisa, cambio, ct).ConfigureAwait(false)).AOk())
             .WithTags("Compras · Conceptos adicionales").WithSummary("Los conceptos adicionales de compra guardados para elegirlos al hacer un pedido, en su orden. Con divisa, sus importes en esa moneda.")

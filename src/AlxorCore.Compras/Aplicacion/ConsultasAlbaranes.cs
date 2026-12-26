@@ -205,7 +205,7 @@ public sealed class PreverAlbaranCompra
         }
 
         var preparado = await _preparacion.PrepararAsync(empresaId,
-            new ContenidoAlbaran(proveedor, moneda.Valor, fecha, lineas, d.Conceptos ?? (actual is null && pedidos.Valor.Count > 0 ? [] : null), null, pedidos.Valor, actual, ParaGuardar: false), ct).ConfigureAwait(false);
+            new ContenidoAlbaran(proveedor, moneda.Valor, fecha, lineas, actual is null ? ConceptosDeCompra.DeAlbaranNuevo(d.Conceptos, lineas) : d.Conceptos, null, pedidos.Valor, actual, ParaGuardar: false), ct).ConfigureAwait(false);
         if (preparado.EsFallo)
         {
             return No(preparado.Error);

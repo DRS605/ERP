@@ -48,7 +48,7 @@ export function useEdicionPresupuesto(activo: boolean, inicial: () => Formulario
 
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
   const moneda = useMonedaDeVenta(form, form.fecha, suyo);
-  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: activo ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, moneda });
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: activo ? lineasPorCalcular(form.lineas, suIva) : [], articulos: form.lineas.map((l) => l.productoId), fecha: form.fecha, moneda });
 
   const poner = (cambio: Partial<FormularioPresupuesto>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));

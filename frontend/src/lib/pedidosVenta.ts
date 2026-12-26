@@ -335,7 +335,7 @@ export const copiaDeCargos = (p: { lineas: { id: string }[]; cargos?: CargoVenta
 };
 export const copiaDeLineas = (p: { lineas: LineaCopiable[] }): LineaEnAlbaran[] => p.lineas.map((l, i) => ({
   clave: claveDeCopia(l, i), productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioSinCargos ?? l.precioUnitario, descuento: l.productoId ? 0 : l.porcentajeDescuento ?? 0,
-  codigoIva: l.codigoIva, lote: "", esKit: !!l.kit, referenciaCliente: l.referenciaCliente, facturada: 0, aMano: !l.productoId,
+  codigoIva: l.codigoIva, lote: "", esKit: !!l.kit, referenciaCliente: l.referenciaCliente, facturada: 0, aMano: !l.productoId, conSusCargos: true,
 }));
 
 /** «420 kg, 30 bultos y 2 palés» */

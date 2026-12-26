@@ -69,6 +69,24 @@ public sealed class PreverCargos
             : Resultado.Ok<IReadOnlyList<CargoComando>>((await _cargos.PorDefectoAsync(empresaId, cliente, moneda.Valor, ct).ConfigureAwait(false)).Select(CargoComando.De).ToList());
     }
 
+    /// <summary>Los que entran en las líneas de esos artículos al venderlos a un cliente, por artículo. Los artículos sin ninguno no salen.</summary>
+    /// <param name="divisa">En qué moneda se quieren sus importes. Null = en euros.</param>
+    /// <param name="cambio">Las unidades de esa moneda que se dan por un euro. Null = el cambio de hoy.</param>
+    public async Task<Resultado<IReadOnlyDictionary<Guid, IReadOnlyList<CargoComando>>>> DeArticulosAsync(Guid empresaId, Guid clienteId, IReadOnlyCollection<Guid> articulos, string? divisa = null, decimal? cambio = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(articulos);
+        if (await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is not { } cliente)
+        {
+            return Resultado.Fallo<IReadOnlyDictionary<Guid, IReadOnlyList<CargoComando>>>(NoExiste());
+        }
+
+        var moneda = await _monedas.ParaCalcularAsync(empresaId, divisa, cambio, _reloj.Hoy, ct).ConfigureAwait(false);
+        return moneda.EsFallo ? Resultado.Fallo<IReadOnlyDictionary<Guid, IReadOnlyList<CargoComando>>>(moneda.Error)
+            : Resultado.Ok<IReadOnlyDictionary<Guid, IReadOnlyList<CargoComando>>>((await _cargos.DeArticulosAsync(empresaId, cliente, articulos, moneda.Valor, ct).ConfigureAwait(false))
+                .ToDictionary(a => a.Key, a => (IReadOnlyList<CargoComando>)a.Value.Select(CargoComando.De).ToList()));
+    }
+
     /// <summary>Los que la empresa tiene guardados para elegirlos a mano.</summary>
     /// <param name="divisa">En qué moneda se quieren sus importes. Null = en euros.</param>
     /// <param name="cambio">Las unidades de esa moneda que se dan por un euro. Null = el cambio de hoy.</param>

@@ -173,7 +173,7 @@ public sealed class AdjudicarPeticionOferta
         if (oferta.Portes > 0m && !yaConPedido)
         {
             var ficha = await _cabeceras.ProveedorAsync(oferta.ProveedorId, ct).ConfigureAwait(false);
-            conceptos = [.. await _conceptos.DeSiempreAsync(peticion.EmpresaId, ficha, oferta.Moneda, ct).ConfigureAwait(false), new ConceptoCompraComando("Portes", oferta.Portes, EnCoste: true)];
+            conceptos = [.. await _conceptos.DeSiempreAsync(peticion.EmpresaId, ficha, oferta.Moneda, suyas.Select(a => a.Linea.ProductoId).ToList(), ct).ConfigureAwait(false), new ConceptoCompraComando("Portes", oferta.Portes, EnCoste: true)];
         }
 
         return new CrearPedidoComando(oferta.ProveedorId is null ? oferta.Nombre : null, suyas.Select(a => new LineaPedidoComando(a.Linea.Descripcion, a.Cantidad, a.Precio.Precio, a.Linea.ProductoId, a.Linea.Unidad,

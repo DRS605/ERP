@@ -53,6 +53,21 @@ public class CargoAbonoDefectoTests
     }
 
     [Fact]
+    public void Se_limita_a_un_articulo_o_a_una_familia_y_entonces_su_iva_es_el_de_la_linea()
+    {
+        var (tomate, hortalizas) = (Guid.NewGuid(), Guid.NewGuid());
+        var c = CargoAbonoDefecto.Crear(Empresa, Cargo("Ecotasa", 5m) with { CodigoIva = string.Empty }, 0, G, null, null, Reloj, new ArticulosDeConcepto(tomate)).Valor;
+        (c.ProductoId, c.FamiliaId, c.CodigoIva).Should().Be((tomate, null, string.Empty));
+        (c.Articulos.Incluye(tomate, []), c.Articulos.Incluye(Guid.NewGuid(), [hortalizas])).Should().Be((true, false));
+
+        c.Actualizar(Cargo("Ecotasa", 5m), 0, G, null, null, Reloj, new ArticulosDeConcepto(FamiliaId: hortalizas)).EsCorrecto.Should().BeTrue();
+        (c.Articulos.Incluye(tomate, []), c.Articulos.Incluye(tomate, [Guid.NewGuid(), hortalizas])).Should().Be((false, true), "también los de sus subfamilias");
+
+        CargoAbonoDefecto.Crear(Empresa, Cargo("Ecotasa", 5m), 0, G, null, null, Reloj, new ArticulosDeConcepto(tomate, hortalizas)).Error.Codigo.Should().Be("cargo.articulo_y_familia");
+        CargoAbonoDefecto.Crear(Empresa, Cargo("Ecotasa", 5m), 0, AmbitoCargoAbono.AMano, null, null, Reloj, new ArticulosDeConcepto(tomate)).Error.Codigo.Should().Be("cargo.articulo_a_peticion");
+    }
+
+    [Fact]
     public void Ambito_tipo_cliente_exige_el_tipo_destino()
     {
         CargoAbonoDefecto.Crear(Empresa, Cargo("X", 5m), 0, AmbitoCargoAbono.TipoCliente, null, null, Reloj)

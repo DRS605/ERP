@@ -16,11 +16,12 @@ import { RecuperarDePedidos } from "../components/RecuperarDePedidos";
 import {
   conRecuperadas, cuerpoDeAlbaranCompra, cuerpoLineaAlbaran, ESTADOS_ALBARAN_COMPRA, etiquetasDeAlbaran, formularioDeAlbaranCompra, type AlbaranCompra, type ArticuloDe, type FormularioAlbaranCompra, type LineaAlbaranForm, type ParaAlbaranCompra,
 } from "../lib/albaranesCompra";
+import { NINGUNO } from "../lib/cabeceraVenta";
 import type { CargoEscrito } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES_COMPRA } from "../lib/comercioExterior";
-import { useConceptosCompra } from "../lib/conceptosCompra";
+import { useConceptosCompra, useConceptosDeArticulos } from "../lib/conceptosCompra";
 import { cantidad, fecha, fechaHora } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { descargarListado } from "../lib/listadoTerceros";
@@ -96,6 +97,7 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
   const conceptos = useConceptosCompra({
     de: "albaran", lista: edita ? form.conceptos : [], cambiar: setConceptos, documentoId: a.id, proveedorId: a.proveedorId, lineas: edita ? lineasPorCalcular(form.lineas, cuerpoLineaAlbaran) : [], fecha: form.fecha, moneda, siempre: true,
   });
+  const conLosDeArticulos = useConceptosDeArticulos({ quien: edita && !facturado ? a.proveedorId ?? NINGUNO : "", lineas: form.lineas, moneda, cambiar: setConceptos });
   const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos, poner, moneda, fecha: form.fecha, guardada: a });
   const guardado = useMemo(() => escrito(formularioDeAlbaranCompra(a)), [a]);
   const cambiado = edita && escrito(form, articuloDe) !== guardado;
@@ -105,7 +107,7 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
     if (falta) throw new ErrorFicha(falta, "albaran");
     const cuerpo = cuerpoDeAlbaranCompra(form, articuloDe);
     // Con algo facturado, los conceptos adicionales ya no cambian: no se mandan.
-    onCambio(await api.put<AlbaranCompra>(`/compras/albaranes/${a.id}`, { ...cuerpo, conceptos: facturado ? null : cuerpo.conceptos, actualizarPrecios: guardarPrecios }));
+    onCambio(await api.put<AlbaranCompra>(`/compras/albaranes/${a.id}`, { ...cuerpo, conceptos: facturado ? null : conLosDeArticulos(cuerpo.conceptos), actualizarPrecios: guardarPrecios }));
     toast("Albarán guardado.", "ok");
   }
   const avisando = (hacer: () => Promise<unknown>) => () => void hacer().catch((e: Error) => toast(e.message, "err"));

@@ -264,9 +264,12 @@ export const cuerpoPeriodica = (clienteId: string, f: FormularioPeriodica, cargo
 });
 
 const igualQue = (a: DatosCargo[], b: DatosCargo[]) => JSON.stringify(a) === JSON.stringify(b);
-/** Si los que se ven son los que la empresa aplica siempre a ese cliente, sin haber tocado nada. */
-export const sonLosDeSiempre = (escritos: DatosCargo[], deSiempre: DatosCargo[] | null) =>
-  deSiempre === null ? escritos.every((c) => c.porDefecto) : igualQue(escritos, deSiempre.map((c) => cuerpoCargo(cargoEscrito({ ...c, porDefecto: true }))));
+/** Si los que se ven son los que la empresa aplica siempre a ese cliente y a esos artículos, sin haber tocado nada. @param deSusArticulos Los de cada línea, como se mandan. */
+export function sonLosDeSiempre(escritos: DatosCargo[], deSiempre: DatosCargo[] | null, deSusArticulos: DatosCargo[] = []): boolean {
+  if (deSiempre === null) return escritos.every((c) => c.porDefecto);
+  const deLineas = escritos.filter((c) => c.linea && !c.delArticulo).sort((a, b) => a.linea! - b.linea!);
+  return igualQue(escritos.filter((c) => !c.linea), deSiempre.map((c) => cuerpoCargo(cargoEscrito({ ...c, porDefecto: true })))) && igualQue(deLineas, deSusArticulos);
+}
 
 /** Una línea de la que ya se sabe lo que suma. */
 export const seCalcula = (l: LineaEnAlbaran) => Number(l.cantidad) > 0 && (!!l.productoId || !!l.descripcion.trim()) && (l.precioUnitario !== null || !!l.segunTarifa);

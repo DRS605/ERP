@@ -17,12 +17,13 @@ import { CompraLeida, LineasCompra } from "../components/LineasCompra";
 import { OtrosDisenos } from "../components/OtrosDisenos";
 import { PedidoCompraEnviado } from "../components/PedidoCompraEnviado";
 import { RecibirPedidoCompra } from "../components/RecibirPedidoCompra";
+import { NINGUNO } from "../lib/cabeceraVenta";
 import type { CargoEscrito } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { useAprobaciones } from "../lib/aprobaciones";
 import { api } from "../lib/cliente";
 import { PORTES_COMPRA } from "../lib/comercioExterior";
-import { useConceptosCompra } from "../lib/conceptosCompra";
+import { useConceptosCompra, useConceptosDeArticulos } from "../lib/conceptosCompra";
 import type { EtiquetaPedida } from "../lib/etiquetas";
 import { fecha, fechaHora } from "../lib/format";
 import { EN_ESPANOL, nombreDeIdioma } from "../lib/idiomas";
@@ -102,6 +103,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   const conceptos = useConceptosCompra({
     lista: edita ? form.conceptos : [], cambiar: setConceptos, documentoId: p.id, proveedorId: p.proveedorId, lineas: lineasPorCalcular(form.lineas), fecha: form.fecha, moneda, conMovimiento: fijo,
   });
+  const conLosDeArticulos = useConceptosDeArticulos({ quien: edita && !fijo ? p.proveedorId ?? NINGUNO : "", lineas: form.lineas, moneda, cambiar: setConceptos });
   const cambiarDivisa = useDivisaDeCompra({ lineas: form.lineas, setLineas, conceptos, poner, moneda, fecha: form.fecha, guardada: p });
   const guardado = useMemo(() => escrito(formularioDeCompra(p)), [p]);
   const cambiado = edita && escrito(form) !== guardado;
@@ -109,7 +111,8 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
   async function guardar(confirmar = false): Promise<Pedido> {
     const falta = faltaEnCompra(form.lineas);
     if (falta) throw new ErrorFicha(falta, "pedido");
-    const g = await api.put<Pedido>(`/compras/pedidos/${p.id}`, { ...cuerpoDeCompra(form), confirmar });
+    const cuerpo = cuerpoDeCompra(form);
+    const g = await api.put<Pedido>(`/compras/pedidos/${p.id}`, { ...cuerpo, conceptos: conLosDeArticulos(cuerpo.conceptos), confirmar });
     onCambio(g);
     toast(confirmar ? (g.estado === "PendienteAprobacion" ? "Pedido pendiente de aprobación." : "Pedido confirmado.") : "Pedido guardado.", "ok");
     return g;

@@ -21,7 +21,7 @@ public sealed class ConceptosPorLineaTests
         [new("Naranja", 10m, 20m, 0m, Caja) { Id = Naranja }, new("Montaje", 2m, 30m, 0m, null) { Id = Montaje }];
 
     private static DatosCargo En(Guid linea, string concepto, decimal valor, CalculoCargo calculo = CalculoCargo.Importe, bool abono = false, DestinoCargo destino = DestinoCargo.Aparte, BaseCargo @base = BaseCargo.Neto) =>
-        new DatosCargo(concepto, valor, "IVA21", calculo, abono, destino, RepartoCargo.PorKilos, @base, PorDefecto: true).EnLinea(linea).Valor;
+        new DatosCargo(concepto, valor, "IVA21", calculo, abono, destino, RepartoCargo.PorKilos, @base).EnLinea(linea).Valor;
 
     private static PedidoVenta Pedido(params DatosCargo[] cargos)
     {
@@ -83,6 +83,21 @@ public sealed class ConceptosPorLineaTests
         Codigo(enPrecio, Lineas[0] with { Descuento = 100m }).Should().Be("cargo.linea_no_valida");
         Codigo(enPrecio, Lineas[0] with { Precio = null }).Should().Be("bien", "entrará cuando la línea tenga precio");
         CalculoCargos.FaltaParaAparte(En(Montaje, "Manipulado", 1m, CalculoCargo.PorKilo), Lineas).Should().Contain("Montaje");
+
+        // Uno de los que la empresa aplica siempre al artículo no lo impide: esa línea se queda sin él.
+        Codigo(enPrecio with { PorDefecto = true }, Lineas[0] with { PrecioFijo = true }).Should().Be("bien");
+        var sinPeso = CalculoCargos.Repartir(Lineas, [En(Montaje, "Ecotasa", 1m, CalculoCargo.PorKilo, destino: DestinoCargo.EnElPrecio) with { PorDefecto = true }]).Valor;
+        sinPeso.PorLinea.Should().AllSatisfy(l => l.Should().BeEmpty());
+        sinPeso.Avisos.Should().ContainSingle().Which.Should().Contain("Montaje").And.Contain("No se ha aplicado");
+    }
+
+    [Fact]
+    public void Caben_cincuenta_en_todo_el_documento_y_veinte_en_cada_linea()
+    {
+        static IEnumerable<int?> Veces(int? linea, int n) => Enumerable.Repeat(linea, n);
+        DatosCargo.Demasiados(Veces(null, 50).Concat(Veces(1, 20)).Concat(Veces(2, 20))).Should().BeNull();
+        DatosCargo.Demasiados(Veces(null, 51))!.Codigo.Should().Be("cargo.demasiados");
+        DatosCargo.Demasiados(Veces(1, 21))!.Codigo.Should().Be("cargo.demasiados");
     }
 
     // ----------------------------------------------------------------------------- Documentos

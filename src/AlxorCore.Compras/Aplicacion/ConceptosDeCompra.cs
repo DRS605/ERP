@@ -24,6 +24,9 @@ public sealed record ConceptoCompraComando(string? Concepto, decimal Valor, stri
     /// <summary>El número de la línea sobre la que se calcula, desde 1 y en el orden en que se mandan con él. Null = todo el documento.</summary>
     public int? Linea { get; init; }
 
+    /// <summary>En lugar de uno escrito, los que la empresa añade siempre al artículo de esa línea. Es lo único que se lee de él.</summary>
+    public bool DelArticulo { get; init; }
+
     /// <summary>Lo escrito, comprobado por sí solo. El IVA, la cuenta y el acreedor se comprueban después.</summary>
     internal Resultado<DatosCargo> Datos(IReadOnlyList<DatosLineaCompra> lineas)
     {
@@ -114,9 +117,14 @@ public sealed class ConceptosDeCompra
     internal async Task<Resultado<PedidoConConceptos>> PonerAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<DatosLineaCompra> lineas, IReadOnlyList<ConceptoCompraComando>? pedidos, MonedaDocumento moneda,
         DocumentoDeAntes? actual, bool paraGuardar, CancellationToken ct)
     {
-        if (actual is null)
+        if (pedidos is null && actual is null)
         {
-            pedidos ??= await _deLaEmpresa.DeSiempreAsync(empresaId, proveedor, moneda, ct).ConfigureAwait(false);
+            pedidos = await _deLaEmpresa.DeSiempreAsync(empresaId, proveedor, moneda, lineas.Select(l => l.ProductoId).ToList(), ct).ConfigureAwait(false);
+        }
+        else if (pedidos?.Where(p => p.DelArticulo).Select(p => p.Linea).ToHashSet() is { Count: > 0 } marcadas)
+        {
+            var suyos = await _deLaEmpresa.DeSiempreAsync(empresaId, proveedor, moneda, lineas.Select((l, i) => marcadas.Contains(i + 1) ? l.ProductoId : null).ToList(), ct).ConfigureAwait(false);
+            pedidos = [.. pedidos.Where(p => !p.DelArticulo), .. suyos.Where(c => c.Linea is not null)];
         }
 
         var resueltos = pedidos is null ? Resultado.Ok(LosQueTiene(actual, lineas, moneda)) : await ResolverAsync(empresaId, proveedor, pedidos, lineas, actual, ct).ConfigureAwait(false);
@@ -142,6 +150,11 @@ public sealed class ConceptosDeCompra
         return repartidos.EsFallo ? Resultado.Fallo<PedidoConConceptos>(repartidos.Error) : Resultado.Ok(new PedidoConConceptos(repartidos.Valor.Lineas, conceptos, avisos));
     }
 
+    /// <summary>Los de un albarán nuevo del que no se dice nada: con mercancía de un pedido, que ya trae los suyos, solo los del artículo de cada línea que llega sin pedido.</summary>
+    internal static IReadOnlyList<ConceptoCompraComando>? DeAlbaranNuevo(IReadOnlyList<ConceptoCompraComando>? conceptos, IReadOnlyList<LineaAlbaranCompraComando> lineas) =>
+        conceptos is not null || lineas.All(l => l.LineaPedidoId is null) ? conceptos
+            : lineas.Select((l, i) => (l.LineaPedidoId, Puesto: i + 1)).Where(l => l.LineaPedidoId is null).Select(l => new ConceptoCompraComando(null, 0m) { DelArticulo = true, Linea = l.Puesto }).ToList();
+
     private static List<DatosConceptoCompra> LosQueTiene(DocumentoDeAntes? actual, IReadOnlyList<DatosLineaCompra> lineas, MonedaDocumento moneda)
     {
         var quedan = lineas.Select(l => l.LineaId).OfType<Guid>().ToHashSet();
@@ -158,7 +171,7 @@ public sealed class ConceptosDeCompra
     private async Task<Resultado<List<DatosConceptoCompra>>> ResolverAsync(Guid empresaId, ProveedorDto? proveedor, IReadOnlyList<ConceptoCompraComando> pedidos, IReadOnlyList<DatosLineaCompra> lineas, DocumentoDeAntes? actual,
         CancellationToken ct)
     {
-        if (DatosCargo.Demasiados(pedidos.Count) is { } demasiados)
+        if (DatosCargo.Demasiados(pedidos.Select(p => p.Linea)) is { } demasiados)
         {
             return No(demasiados);
         }

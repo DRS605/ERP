@@ -1,10 +1,10 @@
 // Los conceptos adicionales de un pedido o de un albarán de compra (portes, envases, seguro, descuentos, el flete de otro proveedor…): lo que cambia respecto a los de un documento de venta.
 import { useEffect, useRef } from "react";
 import {
-  cargoEscrito, cargoNuevo, conLosDeHoy, losQueVan, useCalculoDeCargos, useCargosDeSiempre, type CargoEscrito, type CargosPrevistos, type CargoVenta, type ControlCargos, type DatosCargo, type DestinoCargo,
+  cargoEscrito, cargoNuevo, conLosDeHoy, conLosDeOtro, losQueVan, useCalculoDeCargos, useCargosDeArticulos, useCargosDeLinea, useCargosDeSiempre, type CargoEscrito, type CargosPrevistos, type CargoVenta, type ControlCargos, type DatosCargo, type DestinoCargo,
 } from "./cargosVenta";
 import { esEuro, type MonedaEnUso } from "./moneda";
-import type { LineaPedido, TotalesPedido } from "./pedidosCompra";
+import type { LineaEscrita, LineaPedido, TotalesPedido } from "./pedidosCompra";
 
 /** Uno de un documento guardado o calculado, con lo que suma. */
 export interface ConceptoCompra extends CargoVenta {
@@ -93,12 +93,24 @@ export function useConceptosDeSiempre(quien: string, moneda: MonedaEnUso, cambia
   useEffect(() => {
     if (!quien && puestos.current.de) {
       puestos.current = { de: "", lista: [] };
-      cambiar((lista) => lista.filter((c) => !c.porDefecto));
+      cambiar((lista) => conLosDeOtro(lista, []));
     }
     if (!suyos) return;
     const antes = puestos.current;
     puestos.current = { de: quien, lista: suyos };
-    cambiar((lista) => (antes.de === quien ? conLosDeHoy(lista, antes.lista, suyos) : [...lista.filter((c) => !c.porDefecto), ...suyos.map((c) => cargoEscrito({ ...c, porDefecto: true }))]));
+    cambiar((lista) => (antes.de === quien ? conLosDeHoy(lista, antes.lista, suyos) : conLosDeOtro(lista, suyos)));
   }, [suyos, quien, cambiar]);
   return suyos !== null;
+}
+
+/**
+ * Los que la empresa añade siempre a un artículo o a su familia entran en su línea al escribirla. Lo que viene de un pedido ya trae los que se acordaron en él.
+ * @param quien Como en los de todo el documento. Vacío también si ya no se le añade ninguno.
+ * @returns Lo que se manda de ellos: los escritos y, en las líneas de las que aún no se saben, los que ponga el servidor.
+ */
+export function useConceptosDeArticulos({ quien, lineas, moneda, cambiar }: { quien: string; lineas: (LineaEscrita & { guardada?: unknown; dePedido?: unknown })[]; moneda: MonedaEnUso; cambiar: ControlCargos["cambiar"] }) {
+  const nuevas = lineas.filter((l) => !l.dePedido).map((l) => ({ clave: l.clave, productoId: l.productoId, conSusCargos: !!l.guardada }));
+  const suyos = useCargosDeArticulos(quien, nuevas.map((l) => l.productoId), moneda, "/compras/conceptos/proveedor");
+  const { conLosQueFaltan } = useCargosDeLinea({ quien, lineas: nuevas, suyos, vale: () => true, cambiar });
+  return (conceptos: ReturnType<typeof cuerpoConceptos>) => conLosQueFaltan(conceptos, lineas.map((l) => l.clave));
 }

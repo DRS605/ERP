@@ -242,7 +242,7 @@ public sealed class PreparacionAlbaranes
             datos[i] = datos[i] with { Datos = datos[i].Datos with { Id = datos[i].LineaId ?? Guid.NewGuid() } };
         }
 
-        var lineas = datos.ConvertAll(d => new LineaConIva(d.Datos.Id!.Value, d.Datos.CodigoIva));
+        var lineas = datos.ConvertAll(d => new LineaConIva(d.Datos.Id!.Value, d.Datos.CodigoIva, d.Datos.ProductoId));
         IReadOnlyList<DatosCargo> tenia = actual?.Cargos.Select(c => otraMoneda ? c.Datos().Pasar(actual.Moneda, moneda) : c.Datos()).ToList() ?? [];
         if (otraMoneda || otroIva)
         {

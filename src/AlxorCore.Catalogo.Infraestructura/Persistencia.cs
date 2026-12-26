@@ -884,6 +884,32 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         return kits.ToDictionary(id => id, id => arbol.Kit(id)!);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> FamiliasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        var ids = productoIds.Distinct().ToList();
+        var suyas = await _contexto.Productos.AsNoTracking().Where(p => p.FamiliaId != null && ids.Contains(p.Id)).Select(p => new { p.Id, FamiliaId = p.FamiliaId!.Value }).ToListAsync(ct).ConfigureAwait(false);
+        if (suyas.Count == 0)
+        {
+            return new Dictionary<Guid, IReadOnlyList<Guid>>();
+        }
+
+        var padres = (await _contexto.Familias.AsNoTracking().Select(f => new { f.Id, f.PadreId }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(f => f.Id, f => f.PadreId);
+        var ramas = suyas.Select(p => p.FamiliaId).Distinct().ToDictionary(id => id, Rama);
+        return suyas.ToDictionary(p => p.Id, p => (IReadOnlyList<Guid>)ramas[p.FamiliaId]);
+
+        List<Guid> Rama(Guid familia)
+        {
+            var rama = new List<Guid>();
+            for (Guid? actual = familia; actual is { } id && !rama.Contains(id); actual = padres.GetValueOrDefault(id))
+            {
+                rama.Add(id);
+            }
+
+            return rama;
+        }
+    }
+
     public async Task<IReadOnlyDictionary<Guid, MedidasDeArticulo>> MedidasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(productoIds);

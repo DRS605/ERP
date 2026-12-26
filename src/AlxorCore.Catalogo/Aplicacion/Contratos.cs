@@ -339,6 +339,10 @@ public interface IConsultaProductos
     /// <summary>Los que llevan plástico de esos artículos, con sus datos para el impuesto sobre los envases.</summary>
     Task<IReadOnlyDictionary<Guid, PlasticoDeArticulo>> PlasticosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 
+    /// <summary>La familia de cada uno de esos artículos y las que tiene por encima, de abajo arriba. Los que no tienen familia no salen.</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> FamiliasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>>(new Dictionary<Guid, IReadOnlyList<Guid>>());
+
     /// <summary>Artículo con alguna de esas claves de código de barras (véase <see cref="CodigosBarras.Claves"/>); null si ninguno.</summary>
     Task<ProductoDto?> PorCodigoBarrasAsync(IReadOnlyList<string> claves, CancellationToken ct = default);
 
