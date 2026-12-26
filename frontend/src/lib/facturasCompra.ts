@@ -38,6 +38,8 @@ export interface LineaFacturaCompra {
   base: number;
   codigoIva: string; porcentajeIva: number; porcentajeRecargo: number; operacion: OperacionCompra; porcentajeDeducible: number; noDeducible: number;
   cuenta: string | null; centroCosteId: string | null; suplido: boolean;
+  /** En una compra a otro país de la Unión, es un servicio y no mercancía. */
+  servicio?: boolean;
   origen?: OrigenLineaCompra | null;
   /** Los conceptos adicionales de otras compras y ventas que se le pagan con ella al acreedor. */
   liquida?: ConceptoLiquidado[];
@@ -177,10 +179,12 @@ export interface LineaFacturaForm extends LineaEscrita {
   deducible: string;
   cuenta: string;
   centroCosteId: string;
+  /** En una compra a otro país de la Unión, si es un servicio (clave I del 349) o mercancía (clave A). Null: según el artículo o la cuenta. */
+  servicio: boolean | null;
   suplido: boolean;
 }
 const txt = (v: string | null | undefined) => v ?? "";
-const SIN_MAS = { importe: null, autoliquidado: "", deducible: "", cuenta: "", centroCosteId: "", suplido: false };
+const SIN_MAS = { importe: null, autoliquidado: "", deducible: "", cuenta: "", centroCosteId: "", servicio: null, suplido: false };
 
 /** Una línea nueva con un artículo del catálogo o, sin él, con una descripción. */
 export const lineaDeFactura = (articulo?: ProductoCompra): LineaFacturaForm => ({ ...conArticulo(lineaVacia(), articulo), ...SIN_MAS });
@@ -220,9 +224,9 @@ export const yaPuesto = (id: string, lineas: LineaFacturaForm[]) =>
 /** @param de Las facturas que rectifica la suya. */
 export function lineaDeGuardada(l: LineaFacturaCompra, de?: RectificacionCompra | null): LineaFacturaForm {
   const escrita = {
-    ...lineaDeFactura(), guardada: l, productoId: l.productoId ?? "", descripcion: l.descripcion, referencia: txt(l.referenciaProveedor), cantidad: String(l.cantidad), unidad: txt(l.unidad), precioUnitario: precioTexto(l.precioUnitario),
+    ...lineaDeFactura(), clave: l.id, guardada: l, productoId: l.productoId ?? "", descripcion: l.descripcion, referencia: txt(l.referenciaProveedor), cantidad: String(l.cantidad), unidad: txt(l.unidad), precioUnitario: precioTexto(l.precioUnitario),
     descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva, aMano: { precio: true, unidad: true, referencia: true }, enSuMoneda: true,
-    autoliquidado: seAutoliquida(l.operacion) ? String(l.porcentajeIva) : "", deducible: l.porcentajeDeducible === 100 ? "" : String(l.porcentajeDeducible), cuenta: txt(l.cuenta), centroCosteId: txt(l.centroCosteId), suplido: l.suplido,
+    autoliquidado: seAutoliquida(l.operacion) ? String(l.porcentajeIva) : "", deducible: l.porcentajeDeducible === 100 ? "" : String(l.porcentajeDeducible), cuenta: txt(l.cuenta), centroCosteId: txt(l.centroCosteId), suplido: l.suplido, servicio: l.operacion === "Intracomunitaria" ? !!l.servicio : null,
     ...(l.rectifica && { rectifica: { ...l.rectifica, numero: de?.facturas.find((f) => f.facturaId === l.rectifica!.facturaId)?.numero ?? "" } }),
   };
   return { ...escrita, importe: sinRedondeo(l.importe, escrita) };
@@ -247,7 +251,7 @@ export function cuerpoLineaFactura(l: LineaFacturaForm, n = 0) {
   return {
     id: l.guardada?.id ?? null, productoId: l.productoId || null, descripcion: l.descripcion.trim() || `Línea ${n + 1}`, referenciaProveedor: l.referencia.trim() || null, cantidad: Number(l.cantidad) || 0, unidad: l.unidad || null,
     precioUnitario: Number(l.precioUnitario) || 0, descuento, descuento2, importe: l.importe, codigoIva: l.codigoIva || null, porcentajeAutoliquidado: numero(l.autoliquidado), porcentajeDeducible: l.deducible.trim() === "" ? (l.guardada ? 100 : null) : numero(l.deducible),
-    cuenta: l.cuenta.trim() || null, centroCosteId: l.centroCosteId || null, suplido: l.suplido, lineaAlbaranId: l.origen?.lineaAlbaranId ?? null, lineaPedidoId: l.origen?.lineaPedidoId ?? null, conceptoId: l.origen?.conceptoId ?? null,
+    cuenta: l.cuenta.trim() || null, centroCosteId: l.centroCosteId || null, servicio: l.servicio, suplido: l.suplido, lineaAlbaranId: l.origen?.lineaAlbaranId ?? null, lineaPedidoId: l.origen?.lineaPedidoId ?? null, conceptoId: l.origen?.conceptoId ?? null,
     liquida: l.liquida?.map(paraLiquidar) ?? null, imputa: l.imputa ? { reparto: l.imputa.reparto, albaranes: l.imputa.albaranes.map((a) => a.id) } : null, rectificaLineaId: l.rectifica?.lineaId ?? null, lineaDevolucionId: l.devolucion?.lineaId ?? null,
   };
 }

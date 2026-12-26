@@ -982,9 +982,9 @@ def main():
     # despacha en el propio aeropuerto y se paga allí, y una última factura a la que le falta la declaración.
     precintadora = llamar("POST", "/productos", {"nombre": "Precintadora de mano 50 mm", "referencia": "PREC-50", "clase": "Mercaderia", "precioUnitario": 19.9, "precioCompra": 8.6, "codigoIva": "IVA21",
                                                  "unidad": "ud", "pesoNeto": 0.42, "codigoIntrastat": "84223000", "paisOrigen": "US"})["id"]
-    def importar(numero, albaran, cantidad, precio, dias):
-        entrada = llamar("POST", "/compras/albaranes", {"proveedorId": boston, "fecha": (HOY - timedelta(days=dias)).isoformat(), "referencia": albaran, "almacenId": general,
-                                                        "lineas": [{"productoId": precintadora, "cantidad": cantidad, "precioUnitario": precio}]})
+    def importar(numero, albaran, cantidad, precio, dias, internacional, origen=None):
+        entrada = llamar("POST", "/compras/albaranes", {"proveedorId": boston, "fecha": (HOY - timedelta(days=dias)).isoformat(), "referencia": albaran, "almacenId": general, "internacional": internacional,
+                                                        "lineas": [{"productoId": precintadora, "cantidad": cantidad, "precioUnitario": precio, "paisOrigen": origen}]})
         lineas = llamar("POST", "/compras/facturas/lineas", {"albaranes": [entrada["id"]]})["lineas"]
         return entrada, llamar("POST", "/compras/facturas", {"proveedorId": boston, "numeroFacturaProveedor": numero, "fechaFactura": (HOY - timedelta(days=dias + 4)).isoformat(),
                                                              "fecha": (HOY - timedelta(days=dias)).isoformat(), "lineas": lineas})
@@ -995,16 +995,17 @@ def main():
         return llamar("POST", "/compras/facturas", {"proveedorId": representante, "numeroFacturaProveedor": mrn, "fechaFactura": dia, "fecha": dia, "lineas": [
                 {"referenciaProveedor": codigo, "descripcion": nombre, "cantidad": 1, "precioUnitario": importe, "imputa": {"reparto": "PorImporte", "albaranes": [e["id"] for e in entradas]}} for codigo, nombre, importe in gravamenes],
             "dua": {"clase": "Importacion", "valorEnAduana": inicio["valorEnAduana"], "facturas": [f["id"] for f in facturas], "impuestos": [{"codigoIva": "IVA21", "base": round(inicio["valorEnAduana"] + derechos, 2)}], **mas}})
-    entrada, maritima = importar("BP-10498", "PL-5521", 140, 9.2, 16)
+    entrada, maritima = importar("BP-10498", "PL-5521", 140, 9.2, 16, {"modo": "1", "contenedor": "MSCU4821905", "precinto": "FX-4471820", "medio": "MSC Aurora 451E", "conocimiento": "MEDUBO448217",
+                                                                                 "lugarCarga": "Boston", "lugarDescarga": "Valencia", "paisExpedicion": "US"})
     despacho = declarar(f"{HOY.year % 100}ES00461110042157", 15, [maritima], [entrada], [("A00", "Derechos de importación", 20.18)], transitario, pago="Representante", aduana="ES004611 Valencia marítima")
     suplido = llamar("GET", f"/compras/facturas/nueva?proveedorId={transitario}")["conceptos"]
     suplido = llamar("POST", "/compras/facturas/lineas", {"proveedorId": transitario, "conceptos": [c for c in suplido if c["origen"] == "Dua"]})["lineas"]
     del_transitario = llamar("POST", "/compras/facturas", {"proveedorId": transitario, "numeroFacturaProveedor": "TP-3302", "fechaFactura": (HOY - timedelta(days=13)).isoformat(), "fecha": (HOY - timedelta(days=12)).isoformat(),
         "concepto": "Despacho de importación", "lineas": [*suplido, {"descripcion": "Despacho de aduana y gestión documental", "cantidad": 1, "precioUnitario": 95, "codigoIva": "IVA21", "cuenta": "624",
                                                                      "imputa": {"reparto": "PorImporte", "albaranes": [entrada["id"]]}}]})
-    entrada, aerea = importar("BP-10533", "PL-5570", 30, 9.6, 8)
+    entrada, aerea = importar("BP-10533", "PL-5570", 30, 9.6, 8, {"modo": "4", "medio": "IB6166", "conocimiento": "075-41872236", "lugarCarga": "Boston Logan (BOS)", "lugarDescarga": "Madrid-Barajas (MAD)"}, origen="MX")
     en_aeropuerto = declarar(f"{HOY.year % 100}ES00280110098841", 8, [aerea], [entrada], [("A00", "Derechos de importación", 4.51)], pago="Aduana", aduana="ES002801 Madrid-Barajas aeropuerto")
-    _, sin_declarar = importar("BP-10587", "PL-5634", 60, 9.2, 2)
+    _, sin_declarar = importar("BP-10587", "PL-5634", 60, 9.2, 2, {"modo": "4", "medio": "IB6166", "conocimiento": "075-41880954", "lugarCarga": "Boston Logan (BOS)", "lugarDescarga": "Madrid-Barajas (MAD)"})
     paso(f"importaciones: {despacho['numeroCompleto']}, liquidada con la factura {del_transitario['numeroCompleto']} del transitario; {en_aeropuerto['numeroCompleto']}, por pagar a la aduana, y la factura "
          f"{sin_declarar['numeroCompleto']}, pendiente de DUA")
     # Impuesto de los envases de plástico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
@@ -1025,6 +1026,8 @@ def main():
     def vender_fuera(articulo, cantidad, dia):
         return llamar("POST", "/facturas", {"clienteId": portugues, "fechaEmision": dia.isoformat(), "diasVencimiento": 60, "lineas": [{"productoId": articulo, "cantidad": cantidad}]})
     comprar_film(60, anterior + timedelta(days=20), "BL-7741")
+    llamar("POST", "/compras/facturas", {"proveedorId": frances, "numeroFacturaProveedor": "FA-7755", "fechaFactura": (anterior + timedelta(days=28)).isoformat(), "fecha": (anterior + timedelta(days=30)).isoformat(),
+                                         "concepto": "Formación en el uso del film", "lineas": [{"descripcion": "Formación en planta", "cantidad": 1, "precioUnitario": 240, "cuenta": "623"}]})
     una = vender_fuera(film, 15, anterior + timedelta(days=72))
     presentada = llamar("POST", "/impuesto-plastico/presentadas", {
         "actividad": "Adquirente", "ejercicio": anterior.year, "periodo": f"{(anterior.month - 1) // 3 + 1}T", "fecha": min(inicio + timedelta(days=11), HOY).isoformat(), "destino": "Ingresar",

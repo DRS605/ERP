@@ -21,6 +21,9 @@ public sealed record DesgloseGasto(string CodigoIva, decimal PorcentajeIva, deci
     /// <summary>Lo que se quita de la factura a la que sustituye una rectificativa, en negativo. No está escrito en ella.</summary>
     public bool DeRectificada { get; init; }
 
+    /// <summary>En una operación con otro país de la Unión, son servicios y no mercancía.</summary>
+    public bool Servicio { get; init; }
+
     /// <summary>IVA a la importación que no se paga en la aduana: se ingresa con la autoliquidación.</summary>
     public bool Diferida { get; init; }
 
@@ -51,7 +54,7 @@ public sealed record ImportesGasto(IReadOnlyList<DesgloseGasto> Desglose, decima
     internal static Resultado<ImportesGasto> Calcular(IReadOnlyList<LineaGasto> lineas, MonedaDocumento moneda, decimal porcentajeIrpf, IReadOnlyList<CuotaIndicada> indicadas)
     {
         var grupos = lineas.Where(l => !l.Suplido)
-            .GroupBy(l => (Codigo: l.CodigoIva.ToUpperInvariant(), l.PorcentajeIva, l.PorcentajeRecargo, l.Operacion, l.PorcentajeDeducible))
+            .GroupBy(l => (Codigo: l.CodigoIva.ToUpperInvariant(), l.PorcentajeIva, l.PorcentajeRecargo, l.Operacion, l.PorcentajeDeducible, l.Servicio))
             .Select(g => (Lineas: g.ToList(), Suma: g.Sum(l => l.Importe)))
             .ToList();
         if (indicadas.FirstOrDefault(c => !grupos.Exists(g => EsDe(c, g.Lineas[0]))) is { } sinLineas)
@@ -91,6 +94,7 @@ public sealed record ImportesGasto(IReadOnlyList<DesgloseGasto> Desglose, decima
                     Redondeo.Dos(cuota * linea.PorcentajeDeducible / 100m))
                 {
                     BaseDivisa = moneda.EsEuro ? null : suma, CuotaDivisa = moneda.EsEuro ? null : cuotas[i], RecargoDivisa = moneda.EsEuro ? null : recargos[i],
+                    Servicio = linea.Servicio,
                 };
                 Repartir(suyos[i].Lineas, moneda, fila);
                 desglose.Add(fila);
@@ -156,7 +160,7 @@ public sealed record ImportesGasto(IReadOnlyList<DesgloseGasto> Desglose, decima
     internal ImportesGasto Menos(IReadOnlyList<Gasto> sustituidas)
     {
         var quitan = sustituidas.SelectMany(g => g.Desglose.Where(d => !d.DeRectificada))
-            .GroupBy(d => (Codigo: d.CodigoIva.ToUpperInvariant(), d.PorcentajeIva, d.PorcentajeRecargo, d.Operacion, d.PorcentajeDeducible))
+            .GroupBy(d => (Codigo: d.CodigoIva.ToUpperInvariant(), d.PorcentajeIva, d.PorcentajeRecargo, d.Operacion, d.PorcentajeDeducible, d.Servicio))
             .Select(g => g.First() with
             {
                 Base = -g.Sum(d => d.Base), Cuota = -g.Sum(d => d.Cuota), Recargo = -g.Sum(d => d.Recargo), CuotaDeducible = -g.Sum(d => d.CuotaDeducible),

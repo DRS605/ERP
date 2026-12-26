@@ -18,7 +18,9 @@ ProveedorNif, ClaveRetencion, FormaPagoId, FechaVencimiento, Vencimientos[], Not
   régimen especial, el de su régimen.
 - **Autoliquidación.** En las adquisiciones intracomunitarias (`INTRA`) y la inversión del sujeto pasivo (`ISP`) el proveedor no
   cobra IVA: la cuota la calcula la empresa al tipo del artículo, al del proveedor o al general (`PorcentajeAutoliquidado` lo
-  cambia), se apunta a la vez en 472 y 477 y no entra en el total.
+  cambia), se apunta a la vez en 472 y 477 y no entra en el total. En una intracomunitaria la línea dice además si es mercancía o
+  un servicio (`Servicio`; sin indicar, según el artículo o la cuenta), que se declaran con distinta clave en el
+  [modelo 349](modelo-349.md).
 - **No deducible.** `PorcentajeDeducible` por línea (100 por defecto). Lo que no se deduce es más coste: va a la cuenta de la
   línea, al centro de coste y a los informes de beneficio. Una empresa en **recargo de equivalencia** no deduce nada y sus
   artículos llevan el recargo del tipo.

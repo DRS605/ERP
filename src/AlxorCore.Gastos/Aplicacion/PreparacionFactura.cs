@@ -116,7 +116,7 @@ public sealed class PreparacionFacturaCompra
             return Fallo(conSusConceptos.Error);
         }
 
-        var lineas = await _lineas.CompletarAsync(empresaId, ficha, comando.CodigoIva, conSusConceptos.Valor, ct).ConfigureAwait(false);
+        var lineas = await _lineas.CompletarAsync(empresaId, ficha, comando.CodigoIva, conSusConceptos.Valor, condiciones?.CuentaGasto, ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return Fallo(lineas.Error);

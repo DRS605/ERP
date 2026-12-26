@@ -32,7 +32,11 @@ public sealed record DatosLineaAlbaran(DatosLineaCompra Linea, OrigenDeLinea? Or
     /// <summary>En una reposición, lo que costó cada unidad de la mercancía a la que sustituye, en euros. Null = no es una reposición, o el que tenía.</summary>
     public decimal? CosteRepuesto { get; init; }
 
-    internal Error? NoValida() => Linea.NoValida("albaran");
+    /// <summary>De qué país es la mercancía (ISO 3166). Null = el que diga la ficha del artículo.</summary>
+    public string? PaisOrigen { get; init; }
+
+    internal Error? NoValida() => Linea.NoValida("albaran")
+        ?? (PaisOrigen is null || NombresDePais.Existe(PaisOrigen) ? null : Error.Validacion("albaran.pais", $"«{Linea.Descripcion?.Trim()}»: «{PaisOrigen}» no es un código de país."));
 }
 
 /// <summary>Línea de un albarán de compra: lo que ha entrado, con el precio al que se compra. Si es de un pedido, dice de qué línea.</summary>
@@ -70,6 +74,9 @@ public sealed class LineaAlbaran : LineaDeCompra
     /// <summary>En una reposición, lo que costó cada unidad de la mercancía a la que sustituye, en euros.</summary>
     public decimal? CosteRepuesto { get; private set; }
 
+    /// <summary>De qué país es la mercancía (ISO 3166). Null = el que diga la ficha del artículo.</summary>
+    public string? PaisOrigen { get; private set; }
+
     /// <summary>Lo que aún puede traer una factura: el proveedor puede facturar lo devuelto y abonarlo después.</summary>
     public decimal SinFacturar => Math.Max(0m, Cantidad - CantidadFacturada);
 
@@ -103,6 +110,7 @@ public sealed class LineaAlbaran : LineaDeCompra
         (PedidoId, LineaPedidoId) = (datos.Origen?.PedidoId, datos.Origen?.LineaPedidoId);
         (Lotes, Plastico, SinValorar) = ([.. datos.Lotes], datos.Plastico, datos.SinValorar);
         CosteRepuesto = datos.CosteRepuesto is { } coste ? Precio(coste) : CosteRepuesto;
+        PaisOrigen = datos.PaisOrigen;
     }
 }
 

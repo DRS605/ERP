@@ -13,7 +13,12 @@ internal sealed record ImpuestoRecibido(GastoDto Gasto, DesgloseGasto Fila, bool
 
     /// <summary>Las facturas de compra computables, separadas por impuesto.</summary>
     public static IEnumerable<ImpuestoRecibido> De(IEnumerable<GastoDto> gastos, CompensacionesReagp compensaciones) =>
-        gastos.SelectMany(g => g.PorImpuesto().Select(d => new ImpuestoRecibido(g, d, compensaciones.Es(g, d))));
+        gastos.SelectMany(g => Juntos(g.PorImpuesto()).Select(d => new ImpuestoRecibido(g, d, compensaciones.Es(g, d))));
+
+    /// <summary>La mercancía y los servicios del mismo proveedor de la Unión solo se separan en el 349: aquí van en una sola fila.</summary>
+    private static IEnumerable<DesgloseGasto> Juntos(IReadOnlyList<DesgloseGasto> desglose) =>
+        !desglose.Any(d => d.Servicio) ? desglose : desglose.GroupBy(d => (d.CodigoIva, d.PorcentajeIva, d.PorcentajeRecargo, d.Operacion, d.PorcentajeDeducible, d.DeRectificada, d.Diferida))
+            .Select(x => x.First() with { Servicio = false, Base = x.Sum(d => d.Base), Cuota = x.Sum(d => d.Cuota), Recargo = x.Sum(d => d.Recargo), CuotaDeducible = x.Sum(d => d.CuotaDeducible) });
 }
 
 /// <summary>

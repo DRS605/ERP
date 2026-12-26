@@ -139,6 +139,10 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(3)")
                         .HasColumnName("incoterm");
 
+                    b.Property<string>("Internacional")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("transporte_internacional");
+
                     b.Property<string>("Matricula")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
@@ -1029,6 +1033,11 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
+
+                            b1.Property<string>("PaisOrigen")
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("pais_origen");
 
                             b1.Property<Guid?>("PedidoId")
                                 .HasColumnType("uuid")

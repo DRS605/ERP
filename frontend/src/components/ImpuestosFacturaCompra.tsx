@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { esAjustable, importesDeFactura, seAutoliquida, totalEscrito, type FacturaCompra, type FormularioFacturaCompra, type ImportesCompra } from "../lib/facturasCompra";
+import { esAjustable, importesDeFactura, seAutoliquida, totalEscrito, type FacturaCompra, type FormularioFacturaCompra, type ImportesCompra, type ImpuestoDeFactura } from "../lib/facturasCompra";
 import { eur } from "../lib/format";
 import { etiquetaImpuesto, type Impuesto } from "../lib/impuestos";
 import { useDinero } from "../lib/moneda";
@@ -23,7 +23,9 @@ export function useClavesRetencion(activo: boolean) {
   return claves;
 }
 
-const nombreDe = (codigo: string, porcentaje: number, impuestos: Impuesto[]) => { const suyo = impuestos.find((i) => i.codigo === codigo); return etiquetaImpuesto(suyo ? { ...suyo, porcentaje } : { codigo, nombre: codigo, porcentaje }); };
+/** Cómo se llama un impuesto en una compra: el catálogo nombra la operación intracomunitaria como la ve quien vende. */
+const nombreDe = ({ codigoIva: codigo, porcentaje, operacion }: ImpuestoDeFactura, impuestos: Impuesto[]) =>
+  etiquetaImpuesto({ nombre: operacion === "Intracomunitaria" ? "Adquisición intracomunitaria" : impuestos.find((i) => i.codigo === codigo)?.nombre ?? codigo, porcentaje });
 
 /** Los impuestos y la retención de una factura que se está escribiendo: se cotejan con los que trae el documento, y la cuota se ajusta si difiere en céntimos. */
 export function ImpuestosFacturaCompra({ form, poner, prevista, alDia, impuestos, fijo, porcentajeProveedor }: {
@@ -56,10 +58,10 @@ export function ImpuestosFacturaCompra({ form, poner, prevista, alDia, impuestos
               {suma.cuotas.map((c) => {
                 const escrita = form.cuotas[c.codigoIva];
                 const ajustable = !fijo && esAjustable(c, suma.cuotas);
-                const nombre = nombreDe(c.codigoIva, c.porcentaje, impuestos);
+                const nombre = nombreDe(c, impuestos);
                 return (
                   <tr key={`${c.codigoIva}|${c.porcentaje}`}>
-                    <td data-titulo="Impuesto">{nombre}{seAutoliquida(c.operacion) && <span className="dato-menor">Autoliquidado</span>}</td>
+                    <td data-titulo="Impuesto"><div>{nombre}{seAutoliquida(c.operacion) && <span className="dato-menor">Autoliquidado</span>}</div></td>
                     <td data-titulo="Base" className="num">{dinero(c.base)}</td>
                     <td data-titulo="Cuota" className="num">
                       {ajustable ? <input className="num" type="number" step="0.01" aria-label={`Cuota de ${nombre}`} value={escrita?.cuota ?? String(c.cuota)} onChange={(e) => ajustar(c.codigoIva, { cuota: e.target.value }, c)} /> : dinero(c.cuota)}
@@ -105,7 +107,7 @@ export function TotalesFacturaCompra({ factura: f, importes: x = importesDeFactu
   return (
     <div className={`totales-documento${alDia ? "" : " calculando"}`}>
       {(cobradas.length > 0 || x.suplidos !== 0 || x.retencion !== 0) && <TotalDocumento etiqueta="Base imponible" valor={dinero(x.base)} />}
-      {cobradas.map((c) => <TotalDocumento key={`${c.codigoIva}|${c.porcentaje}`} etiqueta={nombreDe(c.codigoIva, c.porcentaje, impuestos)} valor={dinero(c.cuota)} />)}
+      {cobradas.map((c) => <TotalDocumento key={`${c.codigoIva}|${c.porcentaje}`} etiqueta={nombreDe(c, impuestos)} valor={dinero(c.cuota)} />)}
       {x.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={dinero(x.recargo)} />}
       {x.retencion !== 0 && <TotalDocumento etiqueta={`Retención de IRPF ${f.porcentajeIrpf.toLocaleString("es-ES")} %`} valor={dinero(-x.retencion)} />}
       {x.suplidos !== 0 && <TotalDocumento etiqueta="Suplidos" valor={dinero(x.suplidos)} />}
@@ -135,7 +137,7 @@ export function ImpuestosLeidos({ factura: f, impuestos }: { factura: FacturaCom
           <tbody>
             {cuotas.map((c) => (
               <tr key={`${c.codigoIva}|${c.porcentaje}`}>
-                <td data-titulo="Impuesto">{nombreDe(c.codigoIva, c.porcentaje, impuestos)}{seAutoliquida(c.operacion) && <span className="dato-menor">Autoliquidado</span>}</td>
+                <td data-titulo="Impuesto"><div>{nombreDe(c, impuestos)}{seAutoliquida(c.operacion) && <span className="dato-menor">Autoliquidado</span>}</div></td>
                 <td data-titulo="Base" className="num">{dinero(c.base)}</td><td data-titulo="Cuota" className="num">{dinero(c.cuota)}</td>{recargo !== 0 && <td data-titulo="Recargo" className="num">{dinero(c.recargo)}</td>}
                 <td data-titulo="Deducible" className="num">{eur(c.deducible)}</td>
               </tr>

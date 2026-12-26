@@ -112,6 +112,7 @@ export function LineasFacturaCompra({ lineas, onCambio, articuloDe, proveedorId,
   );
 }
 
+const clave349 = (servicio: boolean | undefined) => `Clave ${servicio ? "I (servicios)" : "A (bienes)"} del modelo 349`;
 /** Tiene algo puesto que no es lo de siempre: se ve sin tener que abrirlo. */
 const conSuContabilidad = (l: LineaFacturaForm) => !!(l.cuenta || l.centroCosteId || l.deducible.trim() || l.suplido || imputacionDe(l));
 
@@ -135,13 +136,16 @@ function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codig
   const poner = (campos: Partial<LineaFacturaForm>, aMano?: LineaFacturaForm["aMano"]) =>
     onCambio((x) => ({ ...x, ...("cantidad" in campos || "precioUnitario" in campos || "descuento" in campos ? { importe: null } : {}), ...campos, aMano: { ...x.aMano, ...aMano } }));
   const nombre = l.descripcion.trim() || `la línea ${n}`;
-  const autoliquida = seAutoliquida(calculada?.operacion);
+  // Mientras se vuelve a calcular sigue siendo la operación que era: si no, el campo que se está cambiando desaparecería.
+  const [operacion, setOperacion] = useState(calculada);
+  if (calculada && calculada !== operacion) setOperacion(calculada);
+  const autoliquida = seAutoliquida(operacion?.operacion);
   const dePrecio = useNotasDePrecio(l, proveedorId !== "", onCambio);
   const notas = [
     leerDescuento(l.descuento) === null && <MalDescuento key="dto" />,
     l.origen?.lineaAlbaranId && l.precioUnitario === "" && <span key="sinprecio" className="mal">Albarán sin precio.</span>,
     ...(deDocumento ? [] : dePrecio),
-    autoliquida && <span key="isp">Impuesto autoliquidado al {cantidad(calculada!.porcentajeIva)} %.</span>,
+    autoliquida && <span key="isp">Impuesto autoliquidado al {cantidad(operacion!.porcentajeIva)} %{operacion!.operacion === "Intracomunitaria" && ` · ${clave349(l.servicio ?? operacion!.servicio)}`}.</span>,
   ].filter(Boolean);
   const nombreCuenta = l.cuenta.trim().length >= 3 && plan.length > 0 ? describirCuenta(l.cuenta.trim(), plan)?.nombre ?? "La cuenta no existe en el plan contable" : "";
   const ruta = l.origen?.ruta ?? (origen && "albaranId" in origen ? (origen.albaranId ? `/albaranes-compra/${origen.albaranId}` : origen.pedidoId ? `/pedidos-compra/${origen.pedidoId}` : undefined) : undefined);
@@ -198,7 +202,15 @@ function Linea({ linea: l, n, articulo, nueva, unidades, proveedorId, dia, codig
               )}
               {autoliquida && (
                 <label>Tipo autoliquidado, %
-                  <input className="num" type="number" min={0} max={100} step="any" aria-label={`Tipo autoliquidado de ${nombre}`} value={l.autoliquidado || String(calculada!.porcentajeIva)} onChange={(e) => poner({ autoliquidado: e.target.value })} />
+                  <input className="num" type="number" min={0} max={100} step="any" aria-label={`Tipo autoliquidado de ${nombre}`} value={l.autoliquidado || String(operacion!.porcentajeIva)} onChange={(e) => poner({ autoliquidado: e.target.value })} />
+                </label>
+              )}
+              {operacion?.operacion === "Intracomunitaria" && (
+                <label>Clave del modelo 349
+                  <select aria-label={`Clave del modelo 349 de ${nombre}`} value={(l.servicio ?? operacion.servicio) ? "I" : "A"} onChange={(e) => poner({ servicio: e.target.value === "I" })}>
+                    <option value="A">A · Bienes</option>
+                    <option value="I">I · Servicios</option>
+                  </select>
                 </label>
               )}
               {!l.productoId && !deDocumento && (
@@ -261,7 +273,7 @@ export function LineasFacturaLeidas({ factura: f, centros, plan }: { factura: Fa
           {f.lineas.map((l) => {
             const contable = [
               l.cuenta && `Cuenta ${l.cuenta}${plan.length > 0 && describirCuenta(l.cuenta, plan) ? ` · ${describirCuenta(l.cuenta, plan)!.nombre}` : ""}`, centro(l.centroCosteId), l.porcentajeDeducible < 100 && `Cuota deducible al ${cantidad(l.porcentajeDeducible)} %`,
-              seAutoliquida(l.operacion) && `Impuesto autoliquidado al ${cantidad(l.porcentajeIva)} %`,
+              seAutoliquida(l.operacion) && `Impuesto autoliquidado al ${cantidad(l.porcentajeIva)} %`, l.operacion === "Intracomunitaria" && clave349(l.servicio),
             ].filter(Boolean).join(" · ");
             const x = l.origen;
             const ruta = x?.albaranId ? `/albaranes-compra/${x.albaranId}` : x?.pedidoId ? `/pedidos-compra/${x.pedidoId}` : null;

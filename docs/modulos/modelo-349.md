@@ -17,7 +17,11 @@ Estado miembro**:
 
 - **Entregas (clave E)**: facturas emitidas cuyo cliente es operador intracomunitario. La ficha se
   busca por id y, si no, por el NIF fiscal congelado en la factura.
-- **Adquisiciones (clave A)**: gastos cuyo proveedor (por id) es operador intracomunitario.
+- **Adquisiciones de bienes (clave A) y de servicios (clave I)**: facturas de compra cuyo proveedor (por id) es operador intracomunitario. Si cada línea es mercancía o
+  servicio lo dice el tipo de su artículo; sin artículo, en una factura sin mercancía es un servicio si va a una cuenta de servicios exteriores (62) o si el proveedor es un
+  acreedor. Los portes y demás gastos que el proveedor cobra con su mercancía son parte de la base de ella (LIVA, arts. 78 y 82). La clave se ve en la línea y se cambia en su
+  contabilización (`servicio`). Una rectificativa lleva la de la línea que corrige. Lo registrado antes de esta versión sigue en la clave A, con la que se declaró, hasta que se
+  corrija la factura.
 - Se agrupa por clave y NIF-IVA y se suma la **base imponible** del trimestre. Una entrega va en el trimestre en que se devenga: el día de la
   factura o, si se hace más tarde, el 15 del mes siguiente al del envío (ver [Informes](informes.md#a-qué-periodo-va-cada-venta-v1b2)).
 - **Rectificaciones**: una rectificativa de una factura que se declaró en otro trimestre no resta en este. Va aparte, diciendo qué ejercicio y periodo corrige, cuánto es
@@ -48,7 +52,7 @@ Estado miembro**:
 | Tipo 2 | 18-75 | En blanco |
 | | 76-92 | NIF-IVA del operador: país (2) + número |
 | | 93-132 | Nombre o razón social |
-| | 133 | Clave (E/A) |
+| | 133 | Clave (E/A/I) |
 | | 134-146 | Base imponible (11+2, sin signo). En una rectificación, en blanco |
 | | 147-152 | Solo en una rectificación: ejercicio y periodo que corrige (`20261T`) |
 | | 153-165 | Base rectificada: todo lo del operador en aquel periodo, ya corregido (11+2) |
@@ -59,19 +63,19 @@ con el servicio de predeclaración de la AEAT** antes de presentarlo.
 
 ## Alcance (honesto)
 
-Se cubren las claves **E** (entregas de bienes) y **A** (adquisiciones), que son el caso habitual de
-una pyme. Las claves de servicios (S/I), triangulares (T) y ventas en consigna (R/D/C) no se derivan
-automáticamente porque el ERP no distingue bienes de servicios ni marca esas operaciones especiales;
-quedan como ampliación futura (una clave por operación en factura/gasto).
+Se cubren las claves **E** (entregas de bienes), **A** (adquisiciones de bienes) e **I** (adquisiciones de servicios).
+Los servicios prestados (S), las triangulares (T) y las ventas en consigna (R/D/C) no se derivan automáticamente
+y quedan para el módulo de Impuestos.
 
 ## Tests
 
 - **Unitarios**:
   - `Modelo349Tests`: entregas y adquisiciones, filtro por trimestre, el fichero posición a posición,
-    NIF-IVA español excluido, país de la ficha sin prefijo, Grecia como EL, los registros de rectificación
+    las claves A e I de una misma factura y de su rectificativa, NIF-IVA español excluido, país de la ficha sin prefijo, Grecia como EL, los registros de rectificación
     y los abonos sueltos fuera del fichero.
   - `AeatPresentacionTests`: casos del NIF-IVA.
-- **Integración** (`FicherosAeatInformativasTests`, `InformesEndpointsTests`): cliente francés con
+- **Integración** (`FacturaCompraLineasEndpointsTests`: mercancía, portes y servicios de un mismo proveedor, su corrección y su rectificativa;
+  `FicherosAeatInformativasTests`, `InformesEndpointsTests`): cliente francés con
   NIF-IVA sin prefijo frente a un cliente con NIF-IVA español; el fichero en sus posiciones; un
   justificante de otro modelo da 400.
 

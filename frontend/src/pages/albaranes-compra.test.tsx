@@ -303,14 +303,51 @@ describe("Ficha del albarán de compra", () => {
     expect(mandado(put, "/compras/albaranes/ac1")).toMatchObject({ referencia: "ALB-78" });
   });
 
+  it("lo que llega de otro país lleva su transporte internacional y el origen de la mercancía", async () => {
+    abierto({ lineas: [DEL_PEDIDO] });
+    await screen.findByLabelText("Cantidad de Zumo");
+    pestana("Transporte");
+    expect(screen.queryByLabelText("Contenedor")).not.toBeInTheDocument();
+    pulsar("Añadir transporte internacional");
+    escribir("Modalidad de transporte", "1");
+    escribir("Contenedor", "CSQU3054384");
+    expect(screen.getByText("Dígito de control incorrecto: CSQU3054384.")).toBeInTheDocument();
+    escribir("Contenedor", "CSQU 305438-3");
+    expect(screen.queryByText(/Dígito de control/)).not.toBeInTheDocument();
+    escribir("País de expedición", "MA");
+    pestana("Albarán");
+    pulsar("Más datos de Zumo");
+    expect(valor("País de origen de Zumo")).toBe("");
+    escribir("País de origen de Zumo", "TN");
+    pulsar(/^Guardar/);
+    await waitFor(() => expect(mandado(put, "/compras/albaranes/ac1")).toMatchObject({
+      internacional: { modo: "1", contenedor: "CSQU 305438-3", paisExpedicion: "MA", precinto: null, naturaleza: null }, lineas: [{ id: "l1", paisOrigen: "TN" }],
+    }));
+  });
+
+  it("si el proveedor es de fuera se ofrece sin pedirlo, y vacío no se manda", async () => {
+    abierto({ lineas: [DEL_PEDIDO] }, { "/proveedores/pr4": { ...NORTE, pais: "FR", regimenIva: "Intracomunitario" } });
+    await screen.findByLabelText("Cantidad de Zumo");
+    pestana("Transporte");
+    expect(await screen.findByRole("option", { name: "Según proveedor (Francia)" })).toBeInTheDocument();
+    expect(valor("Naturaleza de la transacción")).toBe("11");
+    escribir("Bultos", "4");
+    pulsar(/^Guardar/);
+    await waitFor(() => expect(mandado(put, "/compras/albaranes/ac1")).toMatchObject({ bultos: 4, internacional: null, lineas: [{ paisOrigen: "" }] }));
+  });
+
   it("quien solo consulta lo lee entero, con los lotes y su transporte", async () => {
     permisos.sin = "compra.gestionar";
-    abierto({ lineas: [DEL_PEDIDO], transportistaId: "tr1", transportistaNombre: "Logística Norte", matricula: "4821 LKM", bultos: 7, pesoKg: 74.5 });
+    abierto({
+      lineas: [{ ...DEL_PEDIDO, paisOrigen: "TN" }], transportistaId: "tr1", transportistaNombre: "Logística Norte", matricula: "4821 LKM", bultos: 7, pesoKg: 74.5,
+      internacional: { modo: "4", contenedor: null, precinto: null, medio: "IB6166", conocimiento: "075-41872236", lugarCarga: null, lugarDescarga: null, paisExpedicion: "MA", naturaleza: "21" },
+    });
     expect(await screen.findByRole("table", { name: "Líneas" })).toHaveTextContent("Z-1");
+    expect(screen.getByRole("table", { name: "Líneas" })).toHaveTextContent("Origen: Túnez");
     for (const no of ["Anular", "Guardar", "Cerrar sin factura"]) expect(screen.queryByRole("button", { name: new RegExp(`^${no}`) })).not.toBeInTheDocument();
     pestana("Transporte");
     expect(screen.getByRole("tabpanel")).toHaveTextContent("4821 LKM");
-    expect(screen.getByRole("tabpanel")).toHaveTextContent("74,5 kg");
+    for (const dato of ["74,5 kg", "Aéreo", "IB6166", "075-41872236", "Marruecos", "21 · Devolución de mercancías"]) expect(screen.getByRole("tabpanel")).toHaveTextContent(dato);
   });
 });
 

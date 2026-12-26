@@ -9,6 +9,7 @@ import { etiquetaCorta, impuestosDeCompra, nombreImpuesto } from "../lib/impuest
 import { loteVacio, reglasDe, type FilaLote } from "../lib/lotes";
 import { useDinero, useMonedaEnUso } from "../lib/moneda";
 import type { Almacen } from "../lib/movimientosStock";
+import { nombreDePais, PAISES } from "../lib/paises";
 import {
   conUnidad, DECIMALES_PRECIO, importeEscrito, ivaDeLineaCompra, leerDescuento, precioTexto, textoDescuento, totalesDeCompra, usePropuestaCompra, type ProductoCompra, type ReglaIvaCompra, type TotalesPedido,
 } from "../lib/pedidosCompra";
@@ -148,7 +149,8 @@ function Linea({ linea: l, n, articulo, columnas, nueva, unidades, proveedorId, 
   const suyos = useMemo<FilaLote[]>(() => (g ? filasDeLotes(g, reglas) : [loteVacio()]), [g, reglas.trazabilidad]); // eslint-disable-line react-hooks/exhaustive-deps
   const conLotes = !!l.productoId && entra > 0 && !soloPrecio && (reglas.trazabilidad !== "Ninguna" || masDatos || !!l.lotes?.length || !!g?.lotes.length);
   const conAlmacen = !soloPrecio && almacenes.length > 1 && (masDatos || !!l.almacenId);
-  const puedeMas = !soloPrecio && !masDatos && ((!!l.productoId && !conLotes && entra > 0) || (almacenes.length > 1 && !conAlmacen));
+  const conOrigen = !soloPrecio && (masDatos || !!l.paisOrigen);
+  const puedeMas = !soloPrecio && !masDatos && (!conOrigen || (!!l.productoId && !conLotes && entra > 0) || (almacenes.length > 1 && !conAlmacen));
 
   const pendiente = l.dePedido?.pendiente ?? (g?.lineaPedidoId ? (g.pendientePedido ?? 0) + g.cantidad : null);
   const numeroPedido = l.dePedido?.numero ?? g?.pedidoNumero;
@@ -184,7 +186,7 @@ function Linea({ linea: l, n, articulo, columnas, nueva, unidades, proveedorId, 
               {soloPrecio ? l.referencia && <span className="mono">{l.referencia}</span>
                 : <input aria-label={`Referencia del proveedor de ${nombre}`} placeholder="Ref. proveedor" maxLength={60} value={l.referencia} onChange={(e) => poner({ referencia: e.target.value }, { referencia: true })} />}
               {numeroPedido && pedidoId && <Enlace a={`/pedidos-compra/${pedidoId}`} className="mono entero">{numeroPedido}</Enlace>}
-              {puedeMas && <button type="button" className="enlace" aria-label={`${almacenes.length > 1 ? "Lote y almacén" : "Lote"} de ${nombre}`} onClick={() => setMasDatos(true)}>{!l.productoId ? "Almacén" : almacenes.length > 1 ? "Lote y almacén" : "Lote"}</button>}
+              {puedeMas && <button type="button" className="enlace" aria-label={`Más datos de ${nombre}`} onClick={() => setMasDatos(true)}>Más datos</button>}
             </span>
           </div>
         </td>
@@ -213,17 +215,27 @@ function Linea({ linea: l, n, articulo, columnas, nueva, unidades, proveedorId, 
           )}
         </td>
       </tr>
-      {conAlmacen && (
+      {(conAlmacen || conOrigen) && (
         <tr className="notas-linea">
           <td colSpan={columnas}>
             <div className="mas-de-linea">
-              <label>Almacén
-                <select aria-label={`Almacén de ${nombre}`} value={l.almacenId ?? ""} onChange={(e) => poner({ almacenId: e.target.value })}>
-                  <option value="">Según albarán</option>
-                  {l.almacenId && !almacenes.some((a) => a.id === l.almacenId) && <option value={l.almacenId}>{g?.almacenNombre ?? "Almacén"}</option>}
-                  {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
-                </select>
-              </label>
+              {conAlmacen && (
+                <label>Almacén
+                  <select aria-label={`Almacén de ${nombre}`} value={l.almacenId ?? ""} onChange={(e) => poner({ almacenId: e.target.value })}>
+                    <option value="">Según albarán</option>
+                    {l.almacenId && !almacenes.some((a) => a.id === l.almacenId) && <option value={l.almacenId}>{g?.almacenNombre ?? "Almacén"}</option>}
+                    {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+                  </select>
+                </label>
+              )}
+              {conOrigen && (
+                <label>País de origen
+                  <select aria-label={`País de origen de ${nombre}`} value={l.paisOrigen ?? ""} onChange={(e) => poner({ paisOrigen: e.target.value })}>
+                    <option value="">Según artículo</option>
+                    {PAISES.map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre}</option>)}
+                  </select>
+                </label>
+              )}
             </div>
           </td>
         </tr>
@@ -277,6 +289,7 @@ function LineasLeidasDeAlbaran({ lineas, conceptos, totales }: { lineas: LineaAl
                   {l.pedidoNumero && l.pedidoId && <span className="dato-menor">Pedido <Enlace a={`/pedidos-compra/${l.pedidoId}`} className="mono">{l.pedidoNumero}</Enlace></span>}
                   {l.lotes.length > 0 && <span className="dato-menor">Lote <span className="mono">{lotesEscritos(l.lotes)}</span></span>}
                   {l.almacenNombre && <span className="dato-menor">{l.almacenNombre}</span>}
+                  {l.paisOrigen && <span className="dato-menor">Origen: {nombreDePais(l.paisOrigen)}</span>}
                   {!!l.cantidadDevuelta && <span className="dato-menor">Devuelto: {cantidadCon(l.cantidadDevuelta, l.unidad)}</span>}
                   {!!l.conceptos?.length && <NotaCargos cargos={l.conceptos} costeDeEntrada={l.costeUnitario} />}
                 </div>

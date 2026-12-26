@@ -64,6 +64,23 @@ internal static class TablasDeTextos
         Salida | Departure | Départ | Abfahrt | Partenza | Saída
         Llegada | Arrival | Arrivée | Ankunft | Arrivo | Chegada
         Bultos | Packages | Colis | Packstücke | Colli | Volumes
+        Transporte | Transport | Transport | Transport | Trasporto | Transporte
+        Contenedor | Container | Conteneur | Container | Container | Contentor
+        Precinto | Seal | Scellé | Plombe | Sigillo | Selo
+        Buque o vuelo | Vessel or flight | Navire ou vol | Schiff oder Flug | Nave o volo | Navio ou voo
+        Conocimiento de embarque | Bill of lading | Connaissement | Konnossement | Polizza di carico | Conhecimento de embarque
+        Lugar de carga | Place of loading | Lieu de chargement | Ladeort | Luogo di carico | Local de carga
+        Lugar de descarga | Place of unloading | Lieu de déchargement | Entladeort | Luogo di scarico | Local de descarga
+        País de expedición | Country of dispatch | Pays d'expédition | Versendungsland | Paese di spedizione | País de expedição
+        País de origen: {0} | Country of origin: {0} | Pays d'origine : {0} | Ursprungsland: {0} | Paese di origine: {0} | País de origem: {0}
+        Marítimo | Sea | Maritime | Seeverkehr | Marittimo | Marítimo
+        Ferrocarril | Rail | Ferroviaire | Eisenbahn | Ferroviario | Ferroviário
+        Carretera | Road | Routier | Straße | Stradale | Rodoviário
+        Aéreo | Air | Aérien | Luftverkehr | Aereo | Aéreo
+        Envío postal | Postal consignment | Envoi postal | Postsendung | Invio postale | Remessa postal
+        Instalación de transporte fija | Fixed transport installation | Installation de transport fixe | Fest installierte Transporteinrichtung | Installazione di trasporto fissa | Instalação de transporte fixa
+        Navegación interior | Inland waterway | Navigation intérieure | Binnenschifffahrt | Navigazione interna | Navegação interior
+        Autopropulsión | Own propulsion | Propulsion propre | Eigener Antrieb | Propulsione propria | Propulsão própria
         Peso | Weight | Poids | Gewicht | Peso | Peso
         Descripción | Description | Désignation | Beschreibung | Descrizione | Descrição
         Cantidad | Quantity | Quantité | Menge | Quantità | Quantidade

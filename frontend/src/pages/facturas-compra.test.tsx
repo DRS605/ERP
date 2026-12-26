@@ -367,6 +367,24 @@ describe("Ficha de la factura de compra", () => {
     expect(await screen.findByText("Factura guardada.")).toBeInTheDocument();
   });
 
+  it("de un proveedor de la Unión se elige si cada línea es mercancía o un servicio, para el modelo 349", async () => {
+    const lineas = [
+      lineaFacturaCompra("lf1", "Cajas", { operacion: "Intracomunitaria", codigoIva: "INTRA" }), lineaFacturaCompra("lf2", "Montaje", { operacion: "Intracomunitaria", codigoIva: "INTRA", servicio: true, cuenta: "623" }),
+    ];
+    abierta({ lineas });
+    calculada = (c) => ({ ...calcular(c), factura: facturaCompra({ lineas }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Contabilización de Cajas" }));
+    expect(await screen.findByLabelText("Clave del modelo 349 de Cajas")).toHaveValue("A");
+    expect(valor("Clave del modelo 349 de Montaje")).toBe("I");
+    escribir("Clave del modelo 349 de Cajas", "I");
+    expect(valor("Clave del modelo 349 de Cajas")).toBe("I");
+    // Se está calculando otra vez: el campo sigue ahí.
+    escribir("Tipo autoliquidado de Cajas", "10");
+    expect(valor("Tipo autoliquidado de Cajas")).toBe("10");
+    pulsar(/^Guardar/);
+    await waitFor(() => expect(mandado(put, "/compras/facturas/f1")).toMatchObject({ lineas: [{ id: "lf1", servicio: true, porcentajeAutoliquidado: 10 }, { id: "lf2", servicio: true }] }));
+  });
+
   it("una línea conserva los albaranes a los que está imputada hasta que se cambian", async () => {
     const imputa = { reparto: "PorImporte" as const, albaranes: [{ id: "ac7", numero: "AC2026/00007", fecha: "2026-12-03", peso: 100 }] };
     abierta({ lineas: [lineaFacturaCompra("lf1", "Arancel", { imputa })] }, { "/compras/albaranes": { albaranes: [], hayMas: false } });

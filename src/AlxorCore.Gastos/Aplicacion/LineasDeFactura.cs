@@ -1,3 +1,4 @@
+using AlxorCore.Terceros.Dominio;
 using System.Text.Json.Serialization;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
@@ -45,6 +46,9 @@ public sealed record LineaFacturaCompraComando(string? Descripcion, decimal Cant
 
     /// <summary>Null = el de la factura o el del artículo.</summary>
     public Guid? CentroCosteId { get; init; }
+
+    /// <summary>En una compra a otro país de la Unión, si es un servicio (clave I del modelo 349) o mercancía (clave A). Null = según el artículo o la cuenta de gasto.</summary>
+    public bool? Servicio { get; init; }
 
     public bool Suplido { get; init; }
 
@@ -104,6 +108,9 @@ public sealed record LineaGastoDto(Guid Id, int Orden, Guid? ProductoId, string 
     /// <summary>El albarán o el pedido del que viene.</summary>
     public OrigenLineaGasto? Origen { get; init; }
 
+    /// <summary>En una compra a otro país de la Unión, es un servicio y no mercancía.</summary>
+    public bool Servicio { get; init; }
+
     /// <summary>Los conceptos adicionales de ventas y compras que se le pagan con ella al acreedor.</summary>
     public IReadOnlyList<ConceptoLiquidado> Liquida { get; init; } = [];
 
@@ -117,7 +124,7 @@ public sealed record LineaGastoDto(Guid Id, int Orden, Guid? ProductoId, string 
     {
         ArgumentNullException.ThrowIfNull(l);
         return new(l.Id, l.Orden, l.ProductoId, l.Descripcion, l.ReferenciaProveedor, l.Cantidad, l.Unidad, l.PrecioUnitario, l.Descuento, l.Descuento2,
-            l.Importe, l.Base, l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo, l.Operacion, l.PorcentajeDeducible, l.NoDeducible, l.Cuenta, l.CentroCosteId, l.Suplido) { Origen = l.Origen, Liquida = l.Liquida, Imputa = l.Imputa, Rectifica = l.Rectifica };
+            l.Importe, l.Base, l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo, l.Operacion, l.PorcentajeDeducible, l.NoDeducible, l.Cuenta, l.CentroCosteId, l.Suplido) { Origen = l.Origen, Servicio = l.Servicio, Liquida = l.Liquida, Imputa = l.Imputa, Rectifica = l.Rectifica };
     }
 }
 
@@ -142,8 +149,9 @@ public sealed class LineasDeFacturaCompra
     }
 
     /// <param name="codigoComun">El IVA de las líneas que no dicen el suyo. Null = el que les toque.</param>
+    /// <param name="cuentaProveedor">La cuenta de gasto a la que van las líneas que no dicen la suya.</param>
     public async Task<Resultado<IReadOnlyList<DatosLineaGasto>>> CompletarAsync(Guid empresaId, ProveedorDto? proveedor, string? codigoComun, IReadOnlyList<LineaFacturaCompraComando> lineas,
-        CancellationToken ct = default)
+        string? cuentaProveedor = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
 
@@ -175,6 +183,7 @@ public sealed class LineasDeFacturaCompra
         }
 
         var (catalogo, general) = (await _catalogo.ObtenerAsync(ct).ConfigureAwait(false), await _catalogo.GeneralAsync(ct).ConfigureAwait(false));
+        var conMercancia = articulos.Values.Any(a => a.Tipo != TipoProducto.Servicio) || lineas.Any(l => l.Origen is not null);
         var completas = new List<DatosLineaGasto>(lineas.Count);
         foreach (var l in lineas)
         {
@@ -192,12 +201,26 @@ public sealed class LineasDeFacturaCompra
             {
                 Id = l.Id, ProductoId = l.ProductoId, Unidad = string.IsNullOrWhiteSpace(l.Unidad) ? articulo?.Unidad : l.Unidad, ReferenciaProveedor = l.ReferenciaProveedor,
                 Descuento = l.Descuento, Descuento2 = l.Descuento2, Importe = l.Importe, PorcentajeDeducible = l.PorcentajeDeducible ?? (enRecargo ? 0m : 100m),
-                Cuenta = l.Cuenta, CentroCosteId = l.CentroCosteId, Suplido = l.Suplido, Origen = l.Origen, BaseReconocida = l.BaseReconocida, Liquida = l.Liquidados,
+                Cuenta = l.Cuenta, CentroCosteId = l.CentroCosteId, Suplido = l.Suplido, Servicio = EsServicio(l, impuesto.Valor.Operacion, proveedor, articulo, conMercancia, cuentaProveedor), Origen = l.Origen, BaseReconocida = l.BaseReconocida, Liquida = l.Liquidados,
                 Imputa = l.Imputado, Rectifica = l.Rectificada,
             });
         }
 
         return Resultado.Ok<IReadOnlyList<DatosLineaGasto>>(completas);
+    }
+
+    // Solo hace falta saberlo si se declara en el 349: lo que se compra a un proveedor de otro país de la Unión. Los portes y demás gastos que cobra con su mercancía son parte de la
+    // base de ella (LIVA, arts. 78 y 82); los de una factura sin mercancía son un servicio si van a una cuenta de servicios exteriores.
+    private static bool EsServicio(LineaFacturaCompraComando l, OperacionCompra operacion, ProveedorDto? proveedor, ProductoDto? articulo, bool conMercancia, string? cuentaProveedor)
+    {
+        if (operacion != OperacionCompra.Intracomunitaria && (operacion != OperacionCompra.Exenta || proveedor?.RegimenIva != RegimenIvaProveedor.Intracomunitario))
+        {
+            return false;
+        }
+
+        var cuenta = string.IsNullOrWhiteSpace(l.Cuenta) ? cuentaProveedor : l.Cuenta.Trim();
+        return l.Servicio ?? (articulo is not null ? articulo.Tipo == TipoProducto.Servicio
+            : !conMercancia && (string.IsNullOrWhiteSpace(cuenta) ? proveedor is { EsAcreedor: true } : cuenta.StartsWith("62", StringComparison.Ordinal)));
     }
 
     private async Task<Resultado<ImpuestoDeLinea>> ImpuestoAsync(Guid empresaId, string codigo, decimal? autoliquidado, string?[] candidatos, CatalogoIva catalogo, bool conRecargo, CancellationToken ct)

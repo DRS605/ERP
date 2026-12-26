@@ -45,6 +45,7 @@ public sealed class GenerarModelo349
 {
     public const string ClaveEntregas = "E";
     public const string ClaveAdquisiciones = "A";
+    public const string ClaveServiciosAdquiridos = "I";
 
     private readonly IConsultaFacturas _facturas;
     private readonly IConsultaGastos _gastos;
@@ -175,18 +176,21 @@ public sealed class GenerarModelo349
                 Trimestre(f.FacturaId is { } id && compras.GetValueOrDefault(id) is { } original ? DeLaCompra(original) : f.FechaRegistro ?? f.Fecha), Redondeo.Parte(suma, cambian, i)));
         }
 
-        var adquisiciones = compras.Values
+        List<Operacion> DeCompra(bool servicios) => compras.Values
             .Where(g => g.Fecha <= hasta && g.ProveedorId is { } id && proveedoresIntra.ContainsKey(id))
-            .SelectMany(g => CompraPorTrimestre(g, g.PorImpuesto().Where(d => d.Operacion is OperacionCompra.Intracomunitaria or OperacionCompra.Exenta).Sum(d => d.Base))
-                .Select(p => new Operacion(g.Fecha, p.Base, proveedoresIntra[g.ProveedorId!.Value].NifIva!, proveedoresIntra[g.ProveedorId!.Value].Ficha.Nombre, p.DeQue)))
+            .Select(g => (Gasto: g, Suyo: g.PorImpuesto().Where(d => d.Operacion is OperacionCompra.Intracomunitaria or OperacionCompra.Exenta && d.Servicio == servicios).Sum(d => d.Base)))
+            .Where(x => x.Suyo != 0m)
+            .SelectMany(x => CompraPorTrimestre(x.Gasto, x.Suyo)
+                .Select(p => new Operacion(x.Gasto.Fecha, p.Base, proveedoresIntra[x.Gasto.ProveedorId!.Value].NifIva!, proveedoresIntra[x.Gasto.ProveedorId!.Value].Ficha.Nombre, p.DeQue)))
             .ToList();
-        var (compradas, comprasRectificadas) = Declarar(ClaveAdquisiciones, adquisiciones, desde);
+        var (compradas, comprasRectificadas) = Declarar(ClaveAdquisiciones, DeCompra(servicios: false), desde);
+        var (servicios, serviciosRectificados) = Declarar(ClaveServiciosAdquiridos, DeCompra(servicios: true), desde);
 
-        var operadores = entregas.Concat(compradas)
+        var operadores = entregas.Concat(compradas).Concat(servicios)
             .Where(o => o.BaseImponible != 0m)
             .OrderBy(o => o.Clave).ThenByDescending(o => o.BaseImponible)
             .ToList();
-        return (operadores, [.. rectificadas, .. comprasRectificadas]);
+        return (operadores, [.. rectificadas, .. comprasRectificadas, .. serviciosRectificados]);
     }
 
     /// <summary>Lo de una factura que corresponde a un trimestre.</summary>

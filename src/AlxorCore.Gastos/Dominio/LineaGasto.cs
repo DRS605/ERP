@@ -69,6 +69,9 @@ public sealed record DatosLineaGasto(string? Descripcion, decimal Cantidad, deci
     /// <summary>Null = el de la factura o el del artículo.</summary>
     public Guid? CentroCosteId { get; init; }
 
+    /// <summary>En una operación con otro país de la Unión, es un servicio y no mercancía: el modelo 349 lo declara con otra clave.</summary>
+    public bool Servicio { get; init; }
+
     /// <summary>Pagado por el proveedor en nombre de la empresa (tasas, aranceles): suma al total, pero no a la base imponible.</summary>
     public bool Suplido { get; init; }
 
@@ -147,6 +150,9 @@ public sealed class LineaGasto : EntidadBase<Guid>
 
     public Guid? CentroCosteId { get; private set; }
 
+    /// <summary>En una operación con otro país de la Unión, es un servicio y no mercancía.</summary>
+    public bool Servicio { get; private set; }
+
     public bool Suplido { get; private set; }
 
     public Guid? AlbaranId { get; private set; }
@@ -210,7 +216,7 @@ public sealed class LineaGasto : EntidadBase<Guid>
         PorcentajeDeducible = d.PorcentajeDeducible;
         Cuenta = Limpio(d.Cuenta);
         CentroCosteId = d.CentroCosteId is { } c && c != Guid.Empty ? c : null;
-        Suplido = d.Suplido;
+        (Suplido, Servicio) = (d.Suplido, d.Servicio && !d.Suplido);
         (AlbaranId, LineaAlbaranId, PedidoId, LineaPedidoId, ConceptoId) = (d.Origen?.AlbaranId, d.Origen?.LineaAlbaranId, d.Origen?.PedidoId, d.Origen?.LineaPedidoId, d.Origen?.ConceptoId);
         OrigenDocumento = Limpio(d.Origen?.Documento) is { } documento ? documento[..Math.Min(documento.Length, LongitudMaximaDocumento)] : null;
         BaseReconocida = d.BaseReconocida;

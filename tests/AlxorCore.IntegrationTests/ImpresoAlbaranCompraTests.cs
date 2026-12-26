@@ -120,6 +120,43 @@ public sealed class ImpresoAlbaranCompraTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
+    public async Task Lleva_el_transporte_internacional_y_el_origen_de_la_mercancia()
+    {
+        var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var proveedor = Id(await CrearAsync(c, "/proveedores", new { Nombre = "Emballages du Midi SARL", Pais = "FR", NifIva = "FR40303265045", RegimenIva = "Intracomunitario", Idioma = "fr" }));
+        var film = Id(await CrearAsync(c, "/productos", new { Nombre = "Film", Tipo = "Bien", ControlarStock = true, Unidad = "bobina", PrecioCompra = 90m, PrecioVenta = 120m, CodigoIva = "IVA21", PaisOrigen = "IT" }));
+        object Datos(object? internacional, string? origen) => new
+        {
+            ProveedorId = proveedor, Referencia = "BL-77", Internacional = internacional, Lineas = new object[] { new { ProductoId = film, Cantidad = 5m, PrecioUnitario = 90m, PaisOrigen = origen }, new { Descripcion = "Palés", Cantidad = 2m, PrecioUnitario = 4m } },
+        };
+
+        var r = await c.PostAsJsonAsync("/compras/albaranes", Datos(new { Modo = "1", Contenedor = "csqu 305438-3; TGHU1234560", Precinto = "SL-9", Medio = "MSC Aurora", Conocimiento = "BL-2026-88", LugarCarga = "Marsella", LugarDescarga = "Algeciras", PaisExpedicion = "ma" }, "tn"));
+        r.StatusCode.Should().Be(HttpStatusCode.Created, "{0}", await r.Content.ReadAsStringAsync());
+        Uri.UnescapeDataString(string.Join('|', r.Headers.GetValues("X-Avisos"))).Should().Contain("TGHU1234560").And.NotContain("CSQU3054383", "su dígito de control es el que le corresponde");
+        var albaran = await JsonAsync(c.GetAsync($"/compras/albaranes/{Id(JsonSerializer.Deserialize<JsonElement>(await r.Content.ReadAsStringAsync()))}"));
+        var suyo = albaran.GetProperty("internacional");
+        (suyo.GetProperty("modo").GetString(), suyo.GetProperty("contenedor").GetString(), suyo.GetProperty("paisExpedicion").GetString(), suyo.GetProperty("naturaleza").GetString()).Should().Be(("1", "CSQU3054383, TGHU1234560", "MA", null));
+        albaran.GetProperty("lineas").EnumerateArray().Select(l => l.GetProperty("paisOrigen").GetString()).Should().Equal("TN", null);
+
+        var ruta = $"/compras/albaranes/{Id(albaran)}";
+        Lleva(await PdfAsync(c, $"{ruta}/pdf"), "Marítimo", "CSQU3054383, TGHU1234560", "SL-9", "MSC Aurora", "BL-2026-88", "Marsella", "Algeciras", "Marruecos", "País de origen: Túnez");
+        Lleva(await PdfAsync(c, $"{ruta}/pdf?idioma=fr"), "Conteneur", "Maritime", "Lieu de chargement", "Maroc", "Pays d'origine : Tunisie");
+        foreach (var busqueda in new[] { "CSQU3054383", "BL-2026-88" })
+        {
+            (await JsonAsync(c.GetAsync($"/compras/albaranes?texto={busqueda}"))).GetRawText().Should().Contain(albaran.GetProperty("numeroCompleto").GetString()!);
+        }
+
+        // Lo que no vale se rechaza, y lo que se quita desaparece.
+        (await RechazoAsync(c.PutAsJsonAsync(ruta, Datos(new { Modo = "6" }, null)), HttpStatusCode.BadRequest)).Should().Be("albaran.modo_transporte");
+        (await RechazoAsync(c.PutAsJsonAsync(ruta, Datos(new { Naturaleza = "13" }, null)), HttpStatusCode.BadRequest)).Should().Be("albaran.naturaleza");
+        (await RechazoAsync(c.PutAsJsonAsync(ruta, Datos(new { PaisExpedicion = "ZZ" }, null)), HttpStatusCode.BadRequest)).Should().Be("albaran.pais");
+        (await RechazoAsync(c.PutAsJsonAsync(ruta, Datos(null, "Italia")), HttpStatusCode.BadRequest)).Should().Be("albaran.pais");
+        var sinEl = await JsonAsync(c.PutAsJsonAsync(ruta, Datos(null, "")));
+        sinEl.GetProperty("internacional").ValueKind.Should().Be(JsonValueKind.Null);
+        NoLleva(await PdfAsync(c, $"{ruta}/pdf"), "Marítimo", "MSC Aurora", "Túnez", "Contenedor");
+    }
+
+    [Fact]
     public async Task Varios_en_un_solo_pdf_y_ninguno_de_otra_empresa()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);

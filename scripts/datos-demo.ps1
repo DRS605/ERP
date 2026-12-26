@@ -887,9 +887,9 @@ Paso "factura $($puestaEnMarcha.numeroCompleto) de Boston Packaging, de 380 USD,
 # despacha en el propio aeropuerto y se paga alli, y una ultima factura a la que le falta la declaracion.
 $precintadora = (Call POST "/productos" @{ nombre = "Precintadora de mano 50 mm"; referencia = "PREC-50"; clase = "Mercaderia"; precioUnitario = 19.9; precioCompra = 8.6; codigoIva = "IVA21"
     unidad = "ud"; pesoNeto = 0.42; codigoIntrastat = "84223000"; paisOrigen = "US" }).id
-function Importar($numero, $albaran, $cantidad, $precio, $dias) {
-    $entrada = Call POST "/compras/albaranes" @{ proveedorId = $boston; fecha = $hoyCompras.AddDays(-$dias).ToString("yyyy-MM-dd"); referencia = $albaran; almacenId = $general
-        lineas = @(, @{ productoId = $precintadora; cantidad = $cantidad; precioUnitario = $precio }) }
+function Importar($numero, $albaran, $cantidad, $precio, $dias, $internacional, $origen) {
+    $entrada = Call POST "/compras/albaranes" @{ proveedorId = $boston; fecha = $hoyCompras.AddDays(-$dias).ToString("yyyy-MM-dd"); referencia = $albaran; almacenId = $general; internacional = $internacional
+        lineas = @(, @{ productoId = $precintadora; cantidad = $cantidad; precioUnitario = $precio; paisOrigen = $origen }) }
     $deEntrada = (Call POST "/compras/facturas/lineas" @{ albaranes = @($entrada.id) }).lineas
     $factura = Call POST "/compras/facturas" @{ proveedorId = $boston; numeroFacturaProveedor = $numero; fechaFactura = $hoyCompras.AddDays(-($dias + 4)).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-$dias).ToString("yyyy-MM-dd")
         lineas = @($deEntrada) }
@@ -904,16 +904,16 @@ function Declarar($mrn, $dias, $importada, $derechos, $representante, $pago, $ad
             impuestos = @(, @{ codigoIva = "IVA21"; base = [math]::Round($inicioDua.valorEnAduana + $derechos, 2) }) } }
 }
 $anioDua = $hoyCompras.ToString("yy")
-$maritima = Importar "BP-10498" "PL-5521" 140 9.2 16
+$maritima = Importar "BP-10498" "PL-5521" 140 9.2 16 @{ modo = "1"; contenedor = "MSCU4821905"; precinto = "FX-4471820"; medio = "MSC Aurora 451E"; conocimiento = "MEDUBO448217"; lugarCarga = "Boston"; lugarDescarga = "Valencia"; paisExpedicion = "US" }
 $despacho = Declarar "$($anioDua)ES00461110042157" 15 $maritima 20.18 $transitario "Representante" "ES004611 Valencia maritima"
 $pendientesDua = @((Call GET "/compras/facturas/nueva?proveedorId=$transitario").conceptos | Where-Object { $_.origen -eq "Dua" })
 $suplidoDua = @((Call POST "/compras/facturas/lineas" @{ proveedorId = $transitario; conceptos = $pendientesDua }).lineas)
 $delTransitario = Call POST "/compras/facturas" @{ proveedorId = $transitario; numeroFacturaProveedor = "TP-3302"; fechaFactura = $hoyCompras.AddDays(-13).ToString("yyyy-MM-dd"); fecha = $hoyCompras.AddDays(-12).ToString("yyyy-MM-dd")
     concepto = "Despacho de importacion"; lineas = @($suplidoDua) + @(, @{ descripcion = "Despacho de aduana y gestion documental"; cantidad = 1; precioUnitario = 95; codigoIva = "IVA21"; cuenta = "624"
         imputa = @{ reparto = "PorImporte"; albaranes = @($maritima.entrada.id) } }) }
-$aerea = Importar "BP-10533" "PL-5570" 30 9.6 8
+$aerea = Importar "BP-10533" "PL-5570" 30 9.6 8 @{ modo = "4"; medio = "IB6166"; conocimiento = "075-41872236"; lugarCarga = "Boston Logan (BOS)"; lugarDescarga = "Madrid-Barajas (MAD)" } "MX"
 $enAeropuerto = Declarar "$($anioDua)ES00280110098841" 8 $aerea 4.51 $null "Aduana" "ES002801 Madrid-Barajas aeropuerto"
-$sinDeclarar = Importar "BP-10587" "PL-5634" 60 9.2 2
+$sinDeclarar = Importar "BP-10587" "PL-5634" 60 9.2 2 @{ modo = "4"; medio = "IB6166"; conocimiento = "075-41880954"; lugarCarga = "Boston Logan (BOS)"; lugarDescarga = "Madrid-Barajas (MAD)" }
 Paso "importaciones: $($despacho.numeroCompleto), liquidada con la factura $($delTransitario.numeroCompleto) del transitario; $($enAeropuerto.numeroCompleto), por pagar a la aduana, y la factura $($sinDeclarar.factura.numeroCompleto), pendiente de DUA"
 
 # Impuesto de los envases de plastico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
@@ -942,6 +942,8 @@ function VenderFuera($articulo, $cantidad, $cuando) {
     Call POST "/facturas" @{ clienteId = $portugues; fechaEmision = $cuando.ToString("yyyy-MM-dd"); diasVencimiento = 60; lineas = @(@{ productoId = $articulo; cantidad = $cantidad }) }
 }
 ComprarFilm 60 ($anterior.AddDays(20)) "BL-7741"
+$null = Call POST "/compras/facturas" @{ proveedorId = $frances; numeroFacturaProveedor = "FA-7755"; fechaFactura = $anterior.AddDays(28).ToString("yyyy-MM-dd"); fecha = $anterior.AddDays(30).ToString("yyyy-MM-dd")
+    concepto = "Formacion en el uso del film"; lineas = @(, @{ descripcion = "Formacion en planta"; cantidad = 1; precioUnitario = 240; cuenta = "623" }) }
 $una = VenderFuera $film 15 ($anterior.AddDays(72))
 $presentada = Call POST "/impuesto-plastico/presentadas" @{ actividad = "Adquirente"; ejercicio = $anterior.Year; periodo = $trimestre; fecha = (NoDespues ($inicio.AddDays(11))); destino = "Ingresar"
     justificante = "5921234567890" }

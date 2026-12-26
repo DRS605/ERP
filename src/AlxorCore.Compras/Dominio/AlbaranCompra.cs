@@ -60,6 +60,9 @@ public sealed record CabeceraAlbaranCompra(string? Referencia = null, Guid? Alma
     public decimal? PesoKg { get; init; }
 
     public string? NotasInternas { get; init; }
+
+    /// <summary>Si viene de otro país. Null = no se indica.</summary>
+    public TransporteInternacional? Internacional { get; init; }
 }
 
 /// <summary>
@@ -182,6 +185,9 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
 
     /// <summary>Lo que pesa todo, en kilos, según el transporte.</summary>
     public decimal? PesoKg { get; private set; }
+
+    /// <summary>Cómo viaja, si viene de otro país. Null = no se indica.</summary>
+    public TransporteInternacional? Internacional { get; private set; }
 
     /// <summary>Centro de coste al que se imputa la recepción (dimensión analítica). Null = sin centro.</summary>
     public Guid? CentroCosteId { get; private set; }
@@ -334,6 +340,13 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>, IDocumentoConMone
             return Resultado.Fallo(noVale);
         }
 
+        var internacional = TransporteInternacional.Comprobar(c.Internacional);
+        if (internacional.EsFallo)
+        {
+            return Resultado.Fallo(internacional.Error);
+        }
+
+        Internacional = internacional.Valor;
         Referencia = Limpio(c.Referencia);
         (AlmacenId, AlmacenNombre) = DeMaestro(c.AlmacenId, c.AlmacenNombre);
         (TransportistaId, TransportistaNombre) = DeMaestro(c.TransportistaId, c.TransportistaNombre);

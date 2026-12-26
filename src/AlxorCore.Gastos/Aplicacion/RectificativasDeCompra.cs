@@ -193,7 +193,7 @@ public sealed class RectificacionDeFacturaCompra
                 Unidad = l.Unidad ?? suya.Unidad, ReferenciaProveedor = l.ReferenciaProveedor ?? suya.ReferenciaProveedor, CodigoIva = mismo ? suya.CodigoIva : l.CodigoIva,
                 PorcentajeDeducible = l.PorcentajeDeducible ?? suya.PorcentajeDeducible, ConRecargo = l.ConRecargo ?? (mismo ? suya.PorcentajeRecargo > 0m : null),
                 PorcentajeAutoliquidado = l.PorcentajeAutoliquidado ?? (mismo && ImpuestoDeLinea.EsAutoliquidada(suya.Operacion) ? suya.PorcentajeIva : null),
-                Cuenta = l.Cuenta ?? suya.Cuenta, CentroCosteId = l.CentroCosteId ?? suya.CentroCosteId,
+                Cuenta = l.Cuenta ?? suya.Cuenta, CentroCosteId = l.CentroCosteId ?? suya.CentroCosteId, Servicio = l.Servicio ?? (mismo ? suya.Servicio : null),
             });
         }
 

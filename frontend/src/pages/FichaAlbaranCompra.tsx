@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStat
 import { ProveedorDocumento, useDivisaDeCompra, useMaestrosCompra } from "../components/CabeceraCompra";
 import { CosteDeEntrada } from "../components/CosteDeEntrada";
 import { CamposNotas, nombreIncoterm } from "../components/CabeceraVenta";
-import { CamposAlbaranCompra, CamposTransporteCompra } from "../components/DatosAlbaranCompra";
+import { CamposAlbaranCompra, CamposTransporteCompra, datosInternacionales } from "../components/DatosAlbaranCompra";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { DatosDocumento } from "../components/DocumentoLeido";
 import { DocumentosEnlazados, Enlace } from "../components/Enlace";
@@ -185,10 +185,10 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
           },
           {
             id: "transporte", titulo: "Transporte",
-            contenido: edita ? <CamposTransporteCompra form={form} poner={poner} maestros={maestros} guardado={a} /> : <DatosDocumento datos={[
+            contenido: edita ? <CamposTransporteCompra form={form} poner={poner} maestros={maestros} guardado={a} proveedor={proveedor} /> : <DatosDocumento datos={[
               ["Transportista", a.transportistaNombre && (a.transportistaId ? <Enlace a={`/transportistas/${a.transportistaId}`}>{a.transportistaNombre}</Enlace> : a.transportistaNombre)],
               ["Portes", a.portes !== "NoAplica" && PORTES_COMPRA.find((x) => x.valor === a.portes)?.nombre], ["Matrícula", a.matricula], ["Conductor", a.conductor], ["Salida", a.fechaSalida && fecha(a.fechaSalida)], ["Llegada", a.fechaLlegada && fecha(a.fechaLlegada)],
-              ["Incoterm", nombreIncoterm(a.incoterm)], ["Bultos", a.bultos], ["Peso", a.pesoKg && `${cantidad(a.pesoKg)} kg`],
+              ["Incoterm", nombreIncoterm(a.incoterm)], ["Bultos", a.bultos], ["Peso", a.pesoKg && `${cantidad(a.pesoKg)} kg`], ...datosInternacionales(a.internacional),
             ]} />,
           },
           ...(a.estado !== "Anulado" && a.lineas.some((l) => l.productoId) ? [{ id: "coste", titulo: "Coste de entrada", contenido: <CosteDeEntrada albaran={a} /> }] : []),

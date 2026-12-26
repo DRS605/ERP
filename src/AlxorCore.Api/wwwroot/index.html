@@ -5336,7 +5336,7 @@
       res.innerHTML=`<h4 style="margin:0 0 8px">${e.nombre}</h4><table><thead><tr><th>Fecha</th><th>Documento</th><th class="num">Total</th><th class="num">${tipo==="Proveedor"?"Pagado":"Cobrado"}</th><th class="num">Pendiente</th></tr></thead><tbody>${filas}<tr><td colspan="2" class="right"><strong>Totales</strong></td><td class="num"><strong>${eur(e.totalDocumentos)}</strong></td><td class="num"><strong>${eur(e.totalLiquidado)}</strong></td><td class="num"><strong>${eur(e.pendiente)}</strong></td></tr></tbody></table>`;
     }
     function panelIntracomunitarias(m,anio){
-      const clave=c=>({E:"Entregas (ventas)",A:"Adquisiciones (compras)"}[c]||c);
+      const clave=c=>({E:"Entregas (ventas)",A:"Adquisiciones de bienes",I:"Adquisiciones de servicios"}[c]||c);
       const filas=m.operadores.map(o=>`<tr><td><span class="pill" style="font-size:11px">${o.clave}</span> ${clave(o.clave)}</td><td>${cpEscapar(o.nombre)}</td><td class="mono muted">${cpEscapar(o.nifIva)}</td><td class="num"><strong>${eur(o.baseImponible)}</strong></td></tr>`).join("");
       const rect=m.rectificaciones||[], neg=m.negativos||[], avisos349=[];
       if(rect.length) avisos349.push(`El fichero incluye las correcciones de otros periodos: ${rect.map(o=>`${cpEscapar(o.nombre)} ${cpEscapar(o.nifIva)} en el ${cpEscapar(o.periodo)} de ${o.ejercicio}, ${eur(o.baseRectificada)} en lugar de ${eur(o.baseAnterior)}`).join("; ")}.`);

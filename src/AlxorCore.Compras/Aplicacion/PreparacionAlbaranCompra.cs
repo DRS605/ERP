@@ -79,6 +79,7 @@ public sealed class PreparacionAlbaranCompra
             Linea = l.Linea with { AlmacenId = destinos[i].Id == delAlbaran.Id ? null : destinos[i].Id, AlmacenNombre = destinos[i].Id == delAlbaran.Id ? null : destinos[i].Nombre },
             Lotes = lotes.Valor[i],
             Plastico = Plastico(l.Linea, suyas.GetValueOrDefault(l.Linea.SuId), plasticos),
+            PaisOrigen = c.Lineas[i].PaisOrigen is { } pais ? pais.Trim() is { Length: > 0 } suyo ? suyo.ToUpperInvariant() : null : suyas.GetValueOrDefault(l.Linea.SuId)?.PaisOrigen,
         }).ToList(), conConceptos.Valor.Conceptos, delAlbaran, conConceptos.Valor.Avisos));
 
         static Resultado<AlbaranPreparado> No(Error error) => Resultado.Fallo<AlbaranPreparado>(error);

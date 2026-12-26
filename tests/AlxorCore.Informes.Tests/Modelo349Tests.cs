@@ -117,6 +117,26 @@ public class Modelo349Tests
     }
 
     [Fact]
+    public async Task Los_servicios_del_proveedor_se_declaran_con_otra_clave_que_su_mercancia()
+    {
+        static DesgloseGasto Fila(decimal suBase, bool servicio) => new("INTRA", 21m, 0m, OperacionCompra.Intracomunitaria, 100m, suBase, suBase * 0.21m, 0m, suBase * 0.21m) { Servicio = servicio };
+        var mixta = Gasto(ProvIntra, new DateOnly(2026, 2, 1), 700m) with { Desglose = [Fila(500m, false), Fila(200m, true)] };
+        var abono = Gasto(ProvIntra, new DateOnly(2026, 5, 4), -50m) with
+        {
+            Desglose = [Fila(-50m, true)],
+            Rectificacion = new RectificacionCompra(MetodoRectificacionCompra.Diferencias, CausaRectificacionCompra.DiferenciaPrecio, ClaveRectificacionCompra.R1, null,
+                [new FacturaRectificada(mixta.Id, "F-1", mixta.Fecha) { FechaRegistro = mixta.Fecha, Cambia = -50m }]),
+        };
+        var caso = new GenerarModelo349(new FakeFacturas([]), new FakeGastos([mixta, abono]), new FakeClientes([]), new FakeProveedores([ProveedorIntra()]), new FakeEmpresas(EmpresaDeclarante()));
+
+        var primero = await caso.EjecutarAsync(Empresa, 2026, 1);
+        primero.Operadores.Select(o => (o.Clave, o.NifIva, o.BaseImponible)).Should().BeEquivalentTo([("A", "IT99999999999", 500m), ("I", "IT99999999999", 200m)]);
+        var segundo = await caso.EjecutarAsync(Empresa, 2026, 2);
+        segundo.Operadores.Should().BeEmpty();
+        segundo.Rectificaciones.Select(r => (r.Clave, r.Periodo, r.BaseRectificada, r.BaseAnterior)).Should().Equal([("I", "1T", 150m, 200m)], "la mercancía no cambia");
+    }
+
+    [Fact]
     public async Task Fuera_del_trimestre_no_hay_operaciones()
     {
         var m = await Caso().EjecutarAsync(Empresa, 2026, 4);

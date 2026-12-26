@@ -34,7 +34,7 @@ public sealed class ContabilidadDeGastos
 
     /// <summary>Lo que se declara de ella: además del asiento, cuánto va con cada impuesto.</summary>
     internal static string QueSeDeclara(Gasto g) => string.Join('|', new[] { $"{g.FechaOperacion:yyyyMMdd}" }
-        .Concat(GastoDto.Desde(g).PorImpuesto().Select(d => $"{d.CodigoIva}:{Escrito(d.PorcentajeIva)}:{d.Operacion}:{Escrito(d.Base)}:{Escrito(d.Cuota)}:{Escrito(d.CuotaDeducible)}:{d.Diferida}").Order(StringComparer.Ordinal)));
+        .Concat(GastoDto.Desde(g).PorImpuesto().Select(d => $"{d.CodigoIva}:{Escrito(d.PorcentajeIva)}:{d.Operacion}:{Escrito(d.Base)}:{Escrito(d.Cuota)}:{Escrito(d.CuotaDeducible)}:{d.Diferida}:{d.Servicio}").Order(StringComparer.Ordinal)));
 
     internal static string Escrito(decimal importe) => Redondeo.Dos(importe).ToString("0.00", CultureInfo.InvariantCulture);
 
@@ -182,6 +182,7 @@ public sealed class CorregirGasto
                 {
                     CodigoIva = codigo, PorcentajeDeducible = l.PorcentajeDeducible ?? suya.PorcentajeDeducible, ConRecargo = l.ConRecargo ?? (mismo ? suya.PorcentajeRecargo > 0m : null),
                     PorcentajeAutoliquidado = l.PorcentajeAutoliquidado ?? (mismo && ImpuestoDeLinea.EsAutoliquidada(suya.Operacion) ? suya.PorcentajeIva : null),
+                    Servicio = l.Servicio ?? (mismo ? suya.Servicio : null),
                     Liquida = l.Liquida ?? suya.Liquida.Select(ConceptoALiquidar.De).ToList(), Origen = l.Origen ?? suya.Origen, BaseReconocida = l.Origen is null ? suya.BaseReconocida : l.BaseReconocida,
                     Rectificada = l.RectificaLineaId is null ? suya.Rectifica : l.Rectificada,
                     Imputado = l.Imputa is not null || l.Suplido || l.Origen is not null || l.Liquida is { Count: > 0 } ? l.Imputado : suya.Imputa,

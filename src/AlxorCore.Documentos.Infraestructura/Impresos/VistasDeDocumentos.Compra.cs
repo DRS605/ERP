@@ -93,6 +93,10 @@ internal static partial class VistasDeDocumentos
             ("Matricula", a.Matricula), ("Conductor", a.Conductor), ("FechaSalida", a.FechaSalida), ("FechaLlegada", a.FechaLlegada), ("Bultos", (decimal?)a.Bultos), ("Peso", a.PesoKg),
             ("FormaPago", a.FormaPagoNombre ?? a.FormaPagoProveedor));
         DelTercero(valores, apoyo, "proveedor", ficha?.Id);
+        Poner(valores,
+            ("ModoTransporte", a.Internacional?.Modo is { } modo && ModosTransporte.Todos.TryGetValue(modo, out var modalidad) ? t[modalidad] : null), ("Contenedor", a.Internacional?.Contenedor), ("Precinto", a.Internacional?.Precinto),
+            ("MedioTransporte", a.Internacional?.Medio), ("ConocimientoEmbarque", a.Internacional?.Conocimiento), ("LugarCarga", a.Internacional?.LugarCarga), ("LugarDescarga", a.Internacional?.LugarDescarga),
+            ("PaisExpedicion", Pais(t, a.Internacional?.PaisExpedicion)));
 
         var visto = new DocumentoVisto(TipoImpreso.AlbaranCompra, t, emisor, titulo, impreso.Proveedor, valores)
         {
@@ -110,7 +114,7 @@ internal static partial class VistasDeDocumentos
                 Precio = conPrecio ? l.PrecioUnitario : null, Descuento = valorado ? l.Descuento : 0m, CodigoIva = l.CodigoIva, Base = conPrecio ? l.Importe : null,
                 PorcentajeIva = conPrecio && l.CodigoIva is { } codigo && porcentajes.TryGetValue(codigo, out var iva) ? iva : null, Origen = pedido is null || numeros.Count < 2 ? null : t.Con("Pedido {0}", pedido),
                 Detalles = l.Lotes.Where(x => !string.IsNullOrWhiteSpace(x.Codigo)).Select(x => x.Caducidad is { } dia ? t.Con("Lote {0}: {1}. Caducidad: {2}", x.Codigo, t.Cantidad(x.Cantidad), t.Dia(dia)) : t.Con("Lote {0}: {1}", x.Codigo, t.Cantidad(x.Cantidad)))
-                    .Concat(l.AlmacenNombre is { } otro && l.AlmacenId != a.AlmacenId ? [t.Con("Almacén: {0}", otro)] : [])
+                    .Concat(l.AlmacenNombre is { } otro && l.AlmacenId != a.AlmacenId ? [t.Con("Almacén: {0}", otro)] : []).Concat(l.PaisOrigen is { } pais ? [t.Con("País de origen: {0}", Pais(t, pais)!)] : [])
                     .Concat(l.CantidadDevuelta > 0m ? [t.Con("Cantidad devuelta: {0}", t.Cantidad(l.CantidadDevuelta))] : []).ToList(),
                 Otros =
                 [
@@ -118,6 +122,7 @@ internal static partial class VistasDeDocumentos
                     ("Linea.PrecioPendiente", valorado && l.SinPrecio ? t["Por fijar"] : null), ("Linea.CosteEntrada", conPrecio ? (l.CosteEntrada * a.Cambio) ?? l.CosteUnitario : null), ("Linea.Referencia", l.ReferenciaProveedor), ("Linea.Unidad", l.Unidad),
                     ("Linea.Contenido", l.FactorUnidad != 1m ? l.FactorUnidad : null), ("Linea.Almacen", l.AlmacenNombre ?? a.AlmacenNombre), ("Linea.Pedido", pedido), ("Linea.CantidadDevuelta", l.CantidadDevuelta != 0m ? l.CantidadDevuelta : null),
                     ("Linea.Lotes", string.Join(", ", l.Lotes.Select(x => x.Codigo).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct())), ("Linea.Caducidad", l.Lotes.Min(x => x.Caducidad)),
+                    .. l.PaisOrigen is { } deOrigen ? [("Linea.Articulo.Origen", (object?)Pais(t, deOrigen))] : Array.Empty<(string, object?)>(),
                 ],
             }, l.Id, conceptos, porcentajes);
         }));

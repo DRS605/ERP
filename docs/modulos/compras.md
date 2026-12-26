@@ -195,18 +195,24 @@ sale con las condiciones del proveedor, como la de un pedido.
   recibe. `valorado=false` quita precios y totales, para el almacén. Uno anulado o cerrado sin factura lo dice arriba, con su motivo. Se puede cambiar el diseño y asignarlo a
   un proveedor o a una serie: ver [`disenos-impresos.md`](disenos-impresos.md).
 
+**Transporte internacional** (C6b). El albarán admite en `internacional` los datos con que la mercancía cruza la frontera, para el despacho y la declaración Intrastat: modalidad de
+transporte (`modo`, códigos 1 a 9), contenedor o contenedores, precinto, buque o vuelo (`medio`), conocimiento de embarque, AWB o CMR (`conocimiento`), lugares de carga y descarga, país de
+expedición (sin indicar, el del proveedor) y naturaleza de la transacción (sin indicar, `11`, compraventa). El dígito de control de los contenedores se comprueba (ISO 6346): si no corresponde
+se avisa, pero se guarda. Cada línea puede llevar su `paisOrigen`; sin indicar, el del artículo. Todo ello sale en el impreso, se puede usar en un diseño propio y el contenedor y el
+conocimiento se encuentran desde la lista. Errores: `albaran.modo_transporte`, `albaran.naturaleza`, `albaran.pais`, `albaran.texto_largo` (400).
+
 **Interfaz** (**Compras → Albaranes de compra**, `/albaranes-compra`):
 - **Lista**: estado, almacén, fechas y texto; los seleccionados se imprimen juntos.
 - **Alta** (`/albaranes-compra/nuevo`): admite `proveedor`, `pedidos` (uno o varios, separados por comas) y `articulo`. «Recuperar de pedidos» añade lo que el proveedor tiene por
   servir, eligiendo líneas y cantidades; el lector de códigos suma en la línea que lo espera, con su lote y su caducidad. También se abre desde la ficha del pedido y, con varios
   seleccionados del mismo proveedor, desde su lista. «Recibir», en el pedido, sigue siendo el camino corto para uno solo.
-- **Ficha** (`/albaranes-compra/{id}`): pestañas Albarán, Transporte, Coste de entrada (previsto, ajustes de cada factura y resultado), Facturas y Notas, con anular, cerrar sin factura, reabrir, etiquetas e imprimir. Con algo facturado solo se
+- **Ficha** (`/albaranes-compra/{id}`): pestañas Albarán, Transporte (con el internacional si el proveedor es de otro país o se añade), Coste de entrada (previsto, ajustes de cada factura y resultado), Facturas y Notas, con anular, cerrar sin factura, reabrir, etiquetas e imprimir. Con algo facturado solo se
   cambian los precios de lo que falta.
 - Los precios recibidos pasan a la ficha del proveedor según el ajuste de la empresa (`compras.precio_proveedor_al_recibir`); cada albarán puede decir otra cosa.
 
 | Método | Ruta | Permiso | Descripción |
 |---|---|---|---|
-| `GET` | `/compras/albaranes` | `compra.leer` | La lista, filtrada: `desde`, `hasta`, `proveedorId`, `estado`, `almacenId`, `porFacturar` y `texto` (número, el del proveedor, su nombre, un pedido, un artículo o un lote). |
+| `GET` | `/compras/albaranes` | `compra.leer` | La lista, filtrada: `desde`, `hasta`, `proveedorId`, `estado`, `almacenId`, `porFacturar` y `texto` (número, el del proveedor, su nombre, un pedido, un artículo, un lote, el contenedor o el conocimiento de embarque). |
 | `GET` | `/compras/albaranes/nuevo` | `compra.leer` | Lo que propone un proveedor y sus pedidos por recibir (`proveedorId`, `fecha`). |
 | `POST` | `/compras/albaranes/calcular` | `compra.leer` | Precios, coste, impuestos y totales sin guardarlo. |
 | `GET` | `/compras/albaranes/{id}` | `compra.leer` | La ficha. |

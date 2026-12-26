@@ -101,7 +101,8 @@ internal static class DisenosEstandar
             Franja.De(Datos(
                 ("Motivo", "{MotivoCierre}"), ("Albarán del proveedor", "{Referencia}"), ("Pedido", "{SI(NO(VariosPedidos); Pedidos)}"), ("Pedidos", "{SI(VariosPedidos; Pedidos)}"), ("Almacén", "{Almacen}"), ("Forma de pago", "{FormaPago}"),
                 ("Transportista", "{Transportista}"), ("Matrícula", "{Matricula}"), ("Conductor", "{Conductor}"), ("Salida", "{FechaSalida}"), ("Llegada", "{FechaLlegada}"), ("Bultos", "{Bultos}"),
-                ("Peso", "{Peso} kg"), ("Incoterm", "{Incoterm}"), ("Portes", "{Portes}"), ("Moneda", "{Moneda}"))) with { Junta = true },
+                ("Peso", "{Peso} kg"), ("Incoterm", "{Incoterm}"), ("Portes", "{Portes}"), ("Transporte", "{ModoTransporte}"), ("Contenedor", "{Contenedor}"), ("Precinto", "{Precinto}"), ("Buque o vuelo", "{MedioTransporte}"),
+                ("Conocimiento de embarque", "{ConocimientoEmbarque}"), ("Lugar de carga", "{LugarCarga}"), ("Lugar de descarga", "{LugarDescarga}"), ("País de expedición", "{PaisExpedicion}"), ("Moneda", "{Moneda}"))) with { Junta = true },
             Franja.De(new Elemento
             {
                 Id = "lineas", Tipo = TipoElemento.Tabla, Grupo = "{Linea.Documento}", ReunirGrupos = true,

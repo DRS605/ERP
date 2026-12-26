@@ -54,7 +54,18 @@ export interface LineaAlbaranCompra {
   cantidadDevuelta?: number;
   /** Donde ha entrado, si no es donde el albarán. */
   almacenId?: string | null; almacenNombre?: string | null;
+  /** El de esta mercancía, si no es el del artículo. */
+  paisOrigen?: string | null;
   conceptos?: CargoDeLinea[];
+}
+/** Cómo ha cruzado la frontera lo que llega de otro país. */
+export interface TransporteInternacional {
+  modo: string | null; contenedor: string | null; precinto: string | null;
+  /** El buque, el vuelo o el tren. */
+  medio: string | null;
+  /** El conocimiento de embarque, el AWB o el CMR. */
+  conocimiento: string | null;
+  lugarCarga: string | null; lugarDescarga: string | null; paisExpedicion: string | null; naturaleza: string | null;
 }
 export interface DocumentoCompra { id: string; numeroCompleto: string }
 /** Lo que una factura suma o resta al coste previsto de una línea, en euros. */
@@ -68,6 +79,7 @@ export interface AlbaranCompra extends ConMoneda {
   almacenId: string | null; almacenNombre: string | null;
   incoterm: string | null; portes: CondicionPortes; transportistaId: string | null; transportistaNombre: string | null; matricula: string | null; conductor: string | null;
   fechaSalida: string | null; fechaLlegada: string | null; bultos?: number | null; pesoKg?: number | null;
+  internacional?: TransporteInternacional | null;
   formaPagoId?: string | null; formaPagoNombre?: string | null;
   /** Como se le paga siempre, si el albarán no dice otra cosa. */
   formaPagoProveedor?: string | null;
@@ -129,6 +141,8 @@ export interface LineaAlbaranForm extends LineaEscrita {
   lotes?: FilaLote[];
   /** Cómo lleva los lotes su artículo, si se sabe sin leerlo. */
   reglas?: ReglasLotes;
+  /** El de esta mercancía. Vacío: el del artículo. */
+  paisOrigen?: string;
 }
 
 /** Una línea nueva con un artículo del catálogo o, sin él, con una descripción. */
@@ -150,7 +164,7 @@ export const lineaDePedidoPorRecibir = (p: PedidoPorRecibir, l: LineaPorRecibir,
 /** Una línea guardada, para cambiarla. */
 export const lineaDeAlbaranCompra = (l: LineaAlbaranCompra): LineaAlbaranForm => ({
   ...lineaVacia(), clave: l.id, guardada: l, productoId: l.productoId ?? "", descripcion: l.descripcion, referencia: l.referenciaProveedor ?? "", cantidad: String(l.cantidad), unidad: l.unidad ?? "",
-  precioUnitario: l.sinPrecio ? "" : String(l.precioSinConceptos), descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva ?? "", almacenId: l.almacenId ?? "", aMano: { precio: true, unidad: true, referencia: true },
+  precioUnitario: l.sinPrecio ? "" : String(l.precioSinConceptos), descuento: textoDescuento(l.descuento, l.descuento2), codigoIva: l.codigoIva ?? "", almacenId: l.almacenId ?? "", paisOrigen: l.paisOrigen ?? "", aMano: { precio: true, unidad: true, referencia: true },
 });
 
 /** Cuánto falta de una línea de un pedido, sin lo que ya hay de ella en el albarán. @param guardadas Las que el albarán ya tenía: lo suyo no está en lo que falta. */
@@ -230,7 +244,7 @@ export function cuerpoLineaAlbaran(l: LineaAlbaranForm, n: number) {
     ...(l.guardada && { id: l.guardada.id }), lineaPedidoId: l.dePedido?.lineaId ?? l.guardada?.lineaPedidoId ?? null, productoId: l.productoId || null, descripcion: l.descripcion.trim(), cantidad: Number(l.cantidad) || 0,
     unidad: (l.leyendo && !l.aMano.unidad ? null : l.unidad) || null, precioUnitario: porDecir || sinPrecio ? null : Number(l.precioUnitario) || 0, sinPrecio,
     descuento: porDecir ? null : descuento[0], descuento2: porDecir ? null : descuento[1], referenciaProveedor: l.leyendo && !l.aMano.referencia ? null : l.referencia.trim(),
-    codigoIva: l.codigoIva || null, almacenId: l.almacenId || null,
+    codigoIva: l.codigoIva || null, almacenId: l.almacenId || null, paisOrigen: l.paisOrigen ?? "",
   };
 }
 /** Una línea entera, con sus lotes. Sin tocarlos van sin decir: se quedan los que tenía. */
@@ -244,23 +258,31 @@ export function lineaConLotes(l: LineaAlbaranForm, n: number, articulo: Producto
 
 // ---------------------------------------------------------------------------- La cabecera
 
+export type InternacionalEscrito = Record<keyof TransporteInternacional, string>;
+export const SIN_INTERNACIONAL: InternacionalEscrito = { modo: "", contenedor: "", precinto: "", medio: "", conocimiento: "", lugarCarga: "", lugarDescarga: "", paisExpedicion: "", naturaleza: "" };
+const DATOS_INTERNACIONAL = Object.keys(SIN_INTERNACIONAL) as (keyof TransporteInternacional)[];
+export const conInternacional = (x: InternacionalEscrito) => DATOS_INTERNACIONAL.some((k) => x[k].trim() !== "");
+const internacionalEscrito = (x: TransporteInternacional | null | undefined) => Object.fromEntries(DATOS_INTERNACIONAL.map((k) => [k, x?.[k] ?? ""])) as InternacionalEscrito;
+const cuerpoInternacional = (x: InternacionalEscrito) => (conInternacional(x) ? Object.fromEntries(DATOS_INTERNACIONAL.map((k) => [k, o(x[k])])) : null);
+
 export interface FormularioAlbaranCompra {
   fecha: string; referencia: string; almacenId: string; formaPagoId: string; centroCosteId: string;
   divisa: string; cambio: string;
   incoterm: string; portes: CondicionPortes; transportistaId: string; matricula: string; conductor: string; fechaSalida: string; fechaLlegada: string; bultos: string; pesoKg: string;
+  internacional: InternacionalEscrito;
   observaciones: string; notasInternas: string;
   lineas: LineaAlbaranForm[];
   conceptos: CargoEscrito[];
 }
 export const formularioAlbaranCompraVacio = (): FormularioAlbaranCompra => ({
   fecha: hoyIso(), referencia: "", almacenId: "", formaPagoId: "", centroCosteId: "", divisa: "EUR", cambio: "", incoterm: "", portes: "NoAplica", transportistaId: "", matricula: "", conductor: "",
-  fechaSalida: "", fechaLlegada: "", bultos: "", pesoKg: "", observaciones: "", notasInternas: "", lineas: [], conceptos: [],
+  fechaSalida: "", fechaLlegada: "", bultos: "", pesoKg: "", internacional: SIN_INTERNACIONAL, observaciones: "", notasInternas: "", lineas: [], conceptos: [],
 });
 const numero = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
 export const formularioDeAlbaranCompra = (a: AlbaranCompra): FormularioAlbaranCompra => ({
   fecha: a.fecha, referencia: a.referencia ?? "", almacenId: a.almacenId ?? "", formaPagoId: a.formaPagoId ?? "", centroCosteId: a.centroCosteId ?? "", ...monedaEscrita(a), incoterm: a.incoterm ?? "", portes: a.portes ?? "NoAplica",
   transportistaId: a.transportistaId ?? "", matricula: a.matricula ?? "", conductor: a.conductor ?? "", fechaSalida: a.fechaSalida ?? "", fechaLlegada: a.fechaLlegada ?? "", bultos: numero(a.bultos), pesoKg: numero(a.pesoKg),
-  observaciones: a.observaciones ?? "", notasInternas: a.notasInternas ?? "", lineas: a.lineas.map(lineaDeAlbaranCompra), conceptos: (a.conceptos ?? []).map(conceptoEscrito),
+  internacional: internacionalEscrito(a.internacional), observaciones: a.observaciones ?? "", notasInternas: a.notasInternas ?? "", lineas: a.lineas.map(lineaDeAlbaranCompra), conceptos: (a.conceptos ?? []).map(conceptoEscrito),
 });
 
 export type CabeceraPropuesta = Pick<FormularioAlbaranCompra, "almacenId" | "formaPagoId" | "centroCosteId" | "incoterm" | "portes" | "transportistaId" | "observaciones">;
@@ -283,7 +305,7 @@ const enNumero = (v: string) => (v.trim() === "" ? null : Number(v));
 const cabecera = (f: FormularioAlbaranCompra) => ({
   fecha: f.fecha || null, referencia: o(f.referencia), almacenId: f.almacenId || null, formaPagoId: f.formaPagoId || null, centroCosteId: f.centroCosteId || null, ...cuerpoMoneda(f), incoterm: f.incoterm || null, portes: f.portes,
   transportistaId: f.transportistaId || null, matricula: o(f.matricula), conductor: o(f.conductor), fechaSalida: f.fechaSalida || null, fechaLlegada: f.fechaLlegada || null, bultos: enNumero(f.bultos), pesoKg: enNumero(f.pesoKg),
-  observaciones: o(f.observaciones), notasInternas: o(f.notasInternas), conceptos: cuerpoConceptos(f.conceptos, f.lineas.map((l) => l.clave)),
+  internacional: cuerpoInternacional(f.internacional), observaciones: o(f.observaciones), notasInternas: o(f.notasInternas), conceptos: cuerpoConceptos(f.conceptos, f.lineas.map((l) => l.clave)),
 });
 /** El artículo de una línea, si se sabe. */
 export type ArticuloDe = (l: LineaAlbaranForm) => ProductoCompra | undefined;

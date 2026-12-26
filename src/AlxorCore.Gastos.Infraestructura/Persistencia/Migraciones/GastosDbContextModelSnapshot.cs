@@ -501,6 +501,12 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(60)")
                         .HasColumnName("referencia_proveedor");
 
+                    b.Property<bool>("Servicio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("servicio");
+
                     b.Property<bool>("Suplido")
                         .HasColumnType("boolean")
                         .HasColumnName("suplido");

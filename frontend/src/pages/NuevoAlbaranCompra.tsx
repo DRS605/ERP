@@ -163,7 +163,7 @@ export function NuevoAlbaranCompra({ consulta, onHecho, onCerrar }: Props) {
               </>
             ),
           },
-          { id: "transporte", titulo: "Transporte", contenido: <CamposTransporteCompra form={form} poner={poner} maestros={maestros} /> },
+          { id: "transporte", titulo: "Transporte", contenido: <CamposTransporteCompra form={form} poner={poner} maestros={maestros} proveedor={proveedor} /> },
           { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en el albarán" /> },
         ]} />
       {recuperando && (

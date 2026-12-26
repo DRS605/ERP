@@ -57,6 +57,10 @@ La que se paga a la aduana tiene su vencimiento y se paga como cualquier factura
   registrado en el mismo mes o antes; si llega antes, se envía como **F6** con clave **13** y sin cuota. La del representante se envía solo por sus honorarios.
 - **347**: ni la factura extranjera ni la declaración.
 
+## Transporte y origen
+
+El contenedor, el conocimiento de embarque, los lugares de carga y descarga, el país de expedición y el origen de cada mercancía se anotan en el [albarán de compra](compras.md) con el que entra.
+
 ## API
 
 Lectura con `gasto.leer`; escritura con `gasto.gestionar`.

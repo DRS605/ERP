@@ -109,6 +109,7 @@ internal sealed class ConfiguracionAlbaran : IEntityTypeConfiguration<AlbaranCom
         builder.Property(a => a.FechaLlegada).HasColumnName("fecha_llegada");
         builder.Property(a => a.Bultos).HasColumnName("bultos");
         builder.Property(a => a.PesoKg).HasColumnName("peso_kg").HasColumnType("numeric(14,3)");
+        builder.Property(a => a.Internacional).HasColumnName("transporte_internacional").HasColumnType("jsonb").HasConversion(ConversionJson.Objeto<TransporteInternacional>());
         builder.Property(a => a.CentroCosteId).HasColumnName("centro_coste_id");
         builder.Property(a => a.FormaPagoId).HasColumnName("forma_pago_id");
         builder.Property(a => a.FormaPagoNombre).HasColumnName("forma_pago_nombre").HasMaxLength(PedidoCompra.LongitudMaximaTexto);
@@ -126,6 +127,7 @@ internal sealed class ConfiguracionAlbaran : IEntityTypeConfiguration<AlbaranCom
             l.Property(x => x.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
             l.Property(x => x.CantidadDevuelta).HasColumnName("cantidad_devuelta").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
             l.Property(x => x.CosteRepuesto).HasColumnName("coste_repuesto").HasColumnType("numeric(18,6)");
+            l.Property(x => x.PaisOrigen).HasColumnName("pais_origen").HasMaxLength(2);
             l.Property(x => x.Lotes).HasColumnName("lotes").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
                 .HasConversion(ConversionJson.Lista<LoteAlbaran>(), ConversionJson.ComparadorLista<LoteAlbaran>());
             l.Property(x => x.Plastico).HasColumnName("plastico").HasColumnType("jsonb")
@@ -238,7 +240,7 @@ internal sealed class RepositorioAlbaranes : IRepositorioAlbaranes
         return new ListaAlbaranesCompra(suyos.ConvertAll(a => AlbaranCompraResumen.De(a, numeros)), albaranes.Count > FiltroAlbaranesCompra.Maximo);
     }
 
-    /// <summary>Los que llevan el texto en su número, en el del proveedor, en el de su pedido, en un artículo o en un lote.</summary>
+    /// <summary>Los que llevan el texto en su número, en el del proveedor, en el de su pedido, en un artículo, en un lote, en un contenedor o en el conocimiento de embarque.</summary>
     private IQueryable<AlbaranCompra> ConTexto(IQueryable<AlbaranCompra> albaranes, Guid empresaId, string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto))
@@ -250,6 +252,8 @@ internal sealed class RepositorioAlbaranes : IRepositorioAlbaranes
         var conEseLote = _contexto.Database.SqlQuery<Guid>($"""
             SELECT l.albaran_id AS "Value" FROM compras.linea_albaran l JOIN compras.albaran_compra a ON a.id = l.albaran_id
             WHERE a.empresa_id = {empresaId} AND EXISTS (SELECT 1 FROM jsonb_array_elements(l.lotes) x WHERE x->>'codigo' ILIKE {patron} OR x->>'loteProveedor' ILIKE {patron})
+            UNION SELECT a.id FROM compras.albaran_compra a
+            WHERE a.empresa_id = {empresaId} AND (a.transporte_internacional->>'contenedor' ILIKE {patron} OR a.transporte_internacional->>'conocimiento' ILIKE {patron})
             """);
         return albaranes.Where(a => EF.Functions.ILike(a.ProveedorTexto, patron, "\\")
             || (a.Referencia != null && EF.Functions.ILike(a.Referencia, patron, "\\"))

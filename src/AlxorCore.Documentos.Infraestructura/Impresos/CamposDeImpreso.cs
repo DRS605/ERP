@@ -80,6 +80,14 @@ internal static class CamposDeImpreso
         FechaLlegada | Fecha de llegada | Fecha | AR
         Bultos | Bultos | Entero | ADRE
         Peso | Peso en kg | Cantidad | ARE
+        ModoTransporte | Modalidad de transporte | Texto | R
+        Contenedor | Contenedor | Texto | R
+        Precinto | Precinto | Texto | R
+        MedioTransporte | Buque, vuelo o tren | Texto | R
+        ConocimientoEmbarque | Conocimiento de embarque, AWB o CMR | Texto | R
+        LugarCarga | Puerto o aeropuerto de carga | Texto | R
+        LugarDescarga | Puerto o aeropuerto de descarga | Texto | R
+        PaisExpedicion | País de expedición | Texto | R
         # Pago
         FormaPago | Forma de pago | Texto | PVAFCR
         ProntoPago | Descuento por pronto pago | Porcentaje | F

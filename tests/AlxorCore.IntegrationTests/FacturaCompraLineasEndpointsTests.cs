@@ -15,8 +15,8 @@ public sealed class FacturaCompraLineasEndpointsTests : IClassFixture<FabricaApi
 
     private sealed record IdDto(Guid Id);
     private sealed record ProblemaDto(string Title, string? Codigo);
-    private sealed record LineaDto(Guid Id, Guid? ProductoId, string Descripcion, string CodigoIva, decimal PorcentajeIva, decimal PorcentajeRecargo, string Operacion, decimal PorcentajeDeducible, decimal Base, decimal NoDeducible, bool Suplido, string? Cuenta);
-    private sealed record DesgloseDto(string CodigoIva, decimal PorcentajeIva, string Operacion, decimal Base, decimal Cuota, decimal CuotaDeducible);
+    private sealed record LineaDto(Guid Id, Guid? ProductoId, string Descripcion, string CodigoIva, decimal PorcentajeIva, decimal PorcentajeRecargo, string Operacion, decimal PorcentajeDeducible, decimal Base, decimal NoDeducible, bool Suplido, string? Cuenta, bool Servicio = false);
+    private sealed record DesgloseDto(string CodigoIva, decimal PorcentajeIva, string Operacion, decimal Base, decimal Cuota, decimal CuotaDeducible, bool Servicio = false);
     private sealed record VencimientoDto(int Numero, DateOnly Fecha, decimal Importe, decimal? ImporteDivisa);
     private sealed record FacturaDto(Guid Id, string? NumeroCompleto, DateOnly Fecha, DateOnly? FechaFactura, decimal BaseImponible, decimal CuotaIva, decimal CuotaAutoliquidada, decimal CuotaRecargo, decimal NoDeducible,
         decimal Suplidos, decimal Total, string Divisa, decimal Cambio, decimal? TotalDivisa, string Estado, string? RegistradoPor, List<LineaDto> Lineas, List<DesgloseDto> Desglose, List<VencimientoDto> Vencimientos);
@@ -24,6 +24,9 @@ public sealed class FacturaCompraLineasEndpointsTests : IClassFixture<FabricaApi
     private sealed record AsientoDto(Guid Id, List<ApunteDto> Apuntes);
     private sealed record M303Dto(decimal IntracomunitariaBase, decimal IntracomunitariaCuota, decimal IntracomunitariaDeducibleCuota, decimal InversionCuota, decimal IvaDeducibleBase, decimal IvaDeducibleCuota, decimal TotalDevengado, decimal Resultado);
     private sealed record TrimestreDto(M303Dto Modelo303);
+    private sealed record Operador349Dto(string Clave, decimal BaseImponible);
+    private sealed record Rectificacion349Dto(string Clave, decimal BaseRectificada, decimal BaseAnterior);
+    private sealed record M349Dto(List<Operador349Dto> Operadores, List<Rectificacion349Dto>? Rectificaciones);
     private sealed record AsientoIvaDto(string? Registro, DateOnly Fecha, DateOnly? FechaExpedicion, string Documento, decimal Base, decimal Cuota, decimal CuotaDeducible, string? Operacion);
     private sealed record LibroDto(List<AsientoIvaDto> Asientos, decimal TotalDeducible);
 
@@ -119,6 +122,60 @@ public sealed class FacturaCompraLineasEndpointsTests : IClassFixture<FabricaApi
 
         var sii = await (await c.GetAsync("/informes/sii?tipo=Recibidas&ejercicio=2026&periodo=2")).Content.ReadAsStringAsync();
         sii.Should().Contain("<siiLR:InversionSujetoPasivo>").And.Contain("<siiLR:ClaveRegimenEspecialOTrascendencia>09</siiLR:ClaveRegimenEspecialOTrascendencia>");
+    }
+
+    [Fact]
+    public async Task El_349_separa_la_mercancia_de_los_servicios_del_proveedor_de_la_Union()
+    {
+        var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var frances = await CrearAsync(c, "/proveedores", new { Nombre = "Emballages SARL", Pais = "FR", NifIva = "FR40303265045", RegimenIva = "Intracomunitario" });
+        var caja = await ArticuloAsync(c, "Caja");
+        var montaje = await CrearAsync(c, "/productos", new { Nombre = "Montaje", Tipo = "Servicio", ControlarStock = false, PrecioCompra = 80m, PrecioVenta = 100m, CodigoIva = "IVA21" });
+        async Task<List<(string, decimal)>> ClavesAsync(int trimestre) => (await c.GetFromJsonAsync<M349Dto>($"/informes/modelo-349?anio=2026&trimestre={trimestre}"))!.Operadores.Select(o => (o.Clave, o.BaseImponible)).Order().ToList();
+
+        // Los portes que cobra con su mercancía son parte de ella aunque vayan a una cuenta de servicios.
+        var mixta = await RegistrarAsync(c, new
+        {
+            Concepto = "Cajas", ProveedorId = frances, NumeroFacturaProveedor = "FR-1", Fecha = "2026-02-12",
+            Lineas = new object[]
+            {
+                new { ProductoId = caja, Cantidad = 100m, PrecioUnitario = 2m }, new { ProductoId = montaje, Cantidad = 1m, PrecioUnitario = 80m }, new { Descripcion = "Portes", Cantidad = 1m, PrecioUnitario = 50m, Cuenta = "624" },
+            },
+        });
+        mixta.Lineas.Select(l => l.Servicio).Should().Equal(false, true, false);
+        mixta.Desglose.Select(d => (d.Base, d.Servicio)).Should().BeEquivalentTo([(250m, false), (80m, true)]);
+        // En una factura sin mercancía lo dice la cuenta, y siempre se puede indicar.
+        var consultoria = await RegistrarAsync(c, new
+        {
+            Concepto = "Consultoría", ProveedorId = frances, NumeroFacturaProveedor = "FR-2", Fecha = "2026-02-20",
+            Lineas = new object[] { new { Descripcion = "Consultoría", Cantidad = 1m, PrecioUnitario = 300m, Cuenta = "623" }, new { Descripcion = "Licencias", Cantidad = 1m, PrecioUnitario = 40m, Servicio = true } },
+        });
+        consultoria.Lineas.Select(l => l.Servicio).Should().Equal(true, true);
+        (await ClavesAsync(1)).Should().Equal(("A", 250m), ("I", 420m));
+
+        // Solo se separan en el 349: en el libro cada factura es una fila.
+        var libro = (await c.GetFromJsonAsync<LibroDto>("/informes/libro-iva?tipo=Soportado&desde=2026-01-01&hasta=2026-03-31"))!;
+        libro.Asientos.Select(a => (a.Documento, a.Base, a.Cuota, a.CuotaDeducible)).Should().Equal(("FR-1", 330m, 69.3m, 69.3m), ("FR-2", 340m, 71.4m, 71.4m));
+
+        // Al corregirla se queda como estaba, salvo que se diga otra cosa.
+        async Task<FacturaDto> CorregirAsync(bool? portes) => await LeerAsync<FacturaDto>(await c.PutAsJsonAsync($"/compras/facturas/{mixta.Id}", new
+        {
+            Concepto = "Cajas", ProveedorId = frances, NumeroFacturaProveedor = "FR-1", Fecha = "2026-02-12",
+            Lineas = mixta.Lineas.Select((l, i) => new { l.Id, l.ProductoId, l.Descripcion, Cantidad = i == 0 ? 100m : 1m, PrecioUnitario = i switch { 0 => 2m, 1 => 80m, _ => 50m }, Cuenta = i == 2 ? "624" : null, Servicio = i == 2 ? portes : null }),
+        }));
+        (await CorregirAsync(null)).Lineas.Select(l => l.Servicio).Should().Equal(false, true, false);
+        (await CorregirAsync(true)).Lineas.Select(l => l.Servicio).Should().Equal(false, true, true);
+        (await ClavesAsync(1)).Should().Equal(("A", 200m), ("I", 470m));
+
+        // La rectificativa va con la clave de la línea que corrige.
+        await RegistrarAsync(c, new
+        {
+            Concepto = "Abono del montaje", ProveedorId = frances, NumeroFacturaProveedor = "FR-A1", Fecha = "2026-05-04", Rectifica = new { Metodo = "Diferencias", Causa = "DiferenciaPrecio", Facturas = new[] { new { FacturaId = mixta.Id } } },
+            Lineas = new[] { new { RectificaLineaId = mixta.Lineas[1].Id, Cantidad = 1m, PrecioUnitario = -30m } },
+        });
+        var segundo = (await c.GetFromJsonAsync<M349Dto>("/informes/modelo-349?anio=2026&trimestre=2"))!;
+        segundo.Operadores.Should().BeEmpty();
+        segundo.Rectificaciones!.Select(r => (r.Clave, r.BaseRectificada, r.BaseAnterior)).Should().Equal(("I", 440m, 470m));
     }
 
     [Fact]

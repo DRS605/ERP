@@ -22,6 +22,9 @@ public static class NombresDePais
         return Codigos.TryGetValue(pais.Trim(), out var codigo) ? Nombres[codigo][Idiomas.Posicion(idioma)] : pais.Trim();
     }
 
+    /// <summary>¿Es el código ISO 3166 de un país?</summary>
+    public static bool Existe(string? codigo) => codigo is not null && Nombres.ContainsKey(codigo);
+
     // Código y nombre en español, inglés, francés, alemán, italiano y portugués (CLDR).
     private const string Tabla = """
         AF|Afganistán|Afghanistan|Afghanistan|Afghanistan|Afghanistan|Afeganistão

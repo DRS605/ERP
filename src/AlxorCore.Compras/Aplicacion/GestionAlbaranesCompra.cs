@@ -346,7 +346,7 @@ public sealed class CrearAlbaranCompra
                 c.Portes == PortesCompra.NoAplica ? habitual?.Portes ?? CabeceraDePedidos.Comun(pedidos, p => p.Portes) : c.Portes, c.Matricula, c.Conductor, c.FechaSalida, c.FechaLlegada, centro,
                 c.Observaciones ?? CabeceraDePedidos.Comun(pedidos, p => p.Observaciones))
             {
-                FormaPagoId = formaPago.Valor.Id, FormaPagoNombre = formaPago.Valor.Nombre, Bultos = c.Bultos, PesoKg = c.PesoKg, NotasInternas = c.NotasInternas,
+                FormaPagoId = formaPago.Valor.Id, FormaPagoNombre = formaPago.Valor.Nombre, Bultos = c.Bultos, PesoKg = c.PesoKg, NotasInternas = c.NotasInternas, Internacional = c.Internacional,
             });
     }
 
@@ -482,6 +482,11 @@ public sealed class ReglasDeAlbaranCompra
     /// <summary>Avisa si otro albarán del proveedor lleva su mismo número: casi siempre es que se ha recibido dos veces.</summary>
     internal async Task AvisarSiRepetidoAsync(AlbaranCompra a, CancellationToken ct)
     {
+        foreach (var contenedor in a.Internacional?.ContenedoresConError() ?? [])
+        {
+            _avisos.Avisar($"El dígito de control del contenedor {contenedor} no corresponde a su número: compruébalo.");
+        }
+
         if (a is { Referencia: { } suya, ProveedorId: { } proveedorId } && await _albaranes.OtroConReferenciaAsync(a.EmpresaId, proveedorId, suya, a.Id, ct).ConfigureAwait(false) is { } otro)
         {
             _avisos.Avisar($"El albarán {otro} de {a.ProveedorTexto} ya tiene el número de proveedor «{suya}»: comprueba que no esté duplicado.");
@@ -726,7 +731,7 @@ public sealed class GestionAlbaranesCompra
             : Resultado.Ok(new CabeceraAlbaranCompra(d.Referencia, almacen.Id, almacen.Nombre, d.Incoterm, transportista.Valor.Id, transportista.Valor.Nombre, d.Portes, d.Matricula, d.Conductor, d.FechaSalida, d.FechaLlegada,
                 centro, d.Observaciones)
             {
-                FormaPagoId = formaPago.Valor.Id, FormaPagoNombre = formaPago.Valor.Nombre, Bultos = d.Bultos, PesoKg = d.PesoKg, NotasInternas = d.NotasInternas,
+                FormaPagoId = formaPago.Valor.Id, FormaPagoNombre = formaPago.Valor.Nombre, Bultos = d.Bultos, PesoKg = d.PesoKg, NotasInternas = d.NotasInternas, Internacional = d.Internacional,
             });
     }
 

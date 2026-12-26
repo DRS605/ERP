@@ -64,6 +64,9 @@ public sealed record LineaAlbaranDto(Guid? LineaPedidoId, Guid? ProductoId, stri
 
     public string? AlmacenNombre { get; init; }
 
+    /// <summary>De qué país es la mercancía. Null = el que diga la ficha del artículo.</summary>
+    public string? PaisOrigen { get; init; }
+
     /// <summary>Los conceptos adicionales que han entrado en su precio o en su coste. Los heredados son de su pedido.</summary>
     public IReadOnlyList<CargoDeLinea> Conceptos { get; init; } = [];
 
@@ -90,6 +93,7 @@ public sealed record LineaAlbaranDto(Guid? LineaPedidoId, Guid? ProductoId, stri
             CantidadDevuelta = l.CantidadDevuelta,
             AlmacenId = l.AlmacenId,
             AlmacenNombre = l.AlmacenNombre,
+            PaisOrigen = l.PaisOrigen,
             Conceptos = l.Conceptos,
         };
     }
@@ -139,6 +143,9 @@ public sealed record AlbaranDto(Guid Id, Guid? PedidoId, int Numero, string Nume
     public int? Bultos { get; init; }
 
     public decimal? PesoKg { get; init; }
+
+    /// <summary>Cómo viaja, si viene de otro país. Null = no se indica.</summary>
+    public TransporteInternacional? Internacional { get; init; }
 
     public string? NotasInternas { get; init; }
 
@@ -210,6 +217,7 @@ public sealed record AlbaranDto(Guid Id, Guid? PedidoId, int Numero, string Nume
             FormaPagoNombre = a.FormaPagoNombre,
             Bultos = a.Bultos,
             PesoKg = a.PesoKg,
+            Internacional = a.Internacional,
             NotasInternas = a.NotasInternas,
             Divisa = a.Divisa,
             Cambio = a.Moneda.PorEuro,
@@ -327,6 +335,9 @@ public sealed record LineaAlbaranCompraComando(decimal Cantidad, Guid? ProductoI
 
     /// <summary>Los lotes o los números de serie. Null = los que tenía.</summary>
     public IReadOnlyList<LoteRecibidoComando>? Lotes { get; init; }
+
+    /// <summary>De qué país es la mercancía (ISO 3166). Null = el que tenía; vacío, el que diga la ficha del artículo.</summary>
+    public string? PaisOrigen { get; init; }
 }
 
 /// <summary>
@@ -350,6 +361,9 @@ public sealed record CrearAlbaranCompraComando(IReadOnlyList<LineaAlbaranCompraC
     public int? Bultos { get; init; }
 
     public decimal? PesoKg { get; init; }
+
+    /// <summary>Cómo viaja, si viene de otro país.</summary>
+    public TransporteInternacional? Internacional { get; init; }
 
     public string? NotasInternas { get; init; }
 
@@ -378,6 +392,9 @@ public sealed record ModificarAlbaranCompraComando(IReadOnlyList<LineaAlbaranCom
     public int? Bultos { get; init; }
 
     public decimal? PesoKg { get; init; }
+
+    /// <summary>Cómo viaja, si viene de otro país. Null = se quita.</summary>
+    public TransporteInternacional? Internacional { get; init; }
 
     public string? NotasInternas { get; init; }
 

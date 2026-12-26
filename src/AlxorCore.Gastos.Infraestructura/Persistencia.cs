@@ -165,6 +165,7 @@ internal sealed class ConfiguracionLineaGasto : IEntityTypeConfiguration<LineaGa
         linea.Property(l => l.Cuenta).HasColumnName("cuenta").HasMaxLength(LineaGasto.LongitudMaximaCuenta);
         linea.Property(l => l.CentroCosteId).HasColumnName("centro_coste_id");
         linea.Property(l => l.Suplido).HasColumnName("suplido").IsRequired();
+        linea.Property(l => l.Servicio).HasColumnName("servicio").HasDefaultValue(false).IsRequired();
         linea.Property(l => l.AlbaranId).HasColumnName("albaran_id");
         linea.Property(l => l.LineaAlbaranId).HasColumnName("linea_albaran_id");
         linea.Property(l => l.PedidoId).HasColumnName("pedido_id");
