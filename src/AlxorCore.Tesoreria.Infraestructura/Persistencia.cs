@@ -33,6 +33,8 @@ public sealed class TesoreriaDbContext : DbContextEmpresaBase
 
     public DbSet<RemesaAdeudos> Remesas => Set<RemesaAdeudos>();
 
+    public DbSet<RemesaPago> RemesasPago => Set<RemesaPago>();
+
     public DbSet<Caja> Cajas => Set<Caja>();
 
     public DbSet<TurnoCaja> TurnosCaja => Set<TurnoCaja>();
@@ -189,6 +191,7 @@ internal sealed class ConfiguracionCuentaBancaria : IEntityTypeConfiguration<Cue
         builder.Property(c => c.Subcuenta).HasColumnName("subcuenta").HasMaxLength(CuentaBancaria.LongitudMaximaSubcuenta);
         builder.Property(c => c.IdentificadorAcreedor).HasColumnName("identificador_acreedor").HasMaxLength(CuentaBancaria.LongitudMaximaIdentificador);
         builder.Property(c => c.SufijoOrdenante).HasColumnName("sufijo_ordenante").HasMaxLength(CuentaBancaria.LongitudSufijo);
+        builder.Property(c => c.VersionSepa).HasColumnName("version_sepa").HasMaxLength(10).HasConversion<string>().IsRequired();
         builder.Property(c => c.AcreedorId).HasColumnName("acreedor_id");
         builder.Property(c => c.Oficina).HasColumnName("oficina").HasMaxLength(CuentaBancaria.LongitudMaximaTexto);
         builder.Property(c => c.Gestor).HasColumnName("gestor").HasMaxLength(CuentaBancaria.LongitudMaximaTexto);
@@ -436,12 +439,25 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMand
             .Select(r => new { Cuenta = r.CuentaBancariaId!.Value, Importe = r.Lineas.Where(l => l.Estado == EstadoLineaRemesa.Incluida && l.MovimientoId == null).Sum(l => l.Importe) })
             .GroupBy(x => x.Cuenta).Select(g => new { g.Key, Importe = g.Sum(x => x.Importe) }).ToDictionaryAsync(x => x.Key, x => x.Importe, ct).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<DevolucionAnterior>> DevolucionesAsync(Guid empresaId, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default) =>
-        documentoIds.Count == 0 ? [] : await _contexto.Remesas.AsNoTracking()
+    public async Task<IReadOnlyList<DevolucionAnterior>> DevolucionesAsync(Guid empresaId, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default)
+    {
+        if (documentoIds.Count == 0)
+        {
+            return [];
+        }
+
+        var adeudos = await _contexto.Remesas.AsNoTracking()
             .Where(r => r.EmpresaId == empresaId)
             .SelectMany(r => r.Lineas.Where(l => l.Estado == EstadoLineaRemesa.Devuelta && documentoIds.Contains(l.DocumentoId))
                 .Select(l => new DevolucionAnterior(l.DocumentoId, l.NumeroVencimiento, r.Numero, l.FechaDevolucion, l.CodigoDevolucion, l.MotivoDevolucion)))
             .ToListAsync(ct).ConfigureAwait(false);
+        var pagos = await _contexto.RemesasPago.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId)
+            .SelectMany(r => r.Lineas.Where(l => l.Estado == EstadoLineaPago.Rechazada && documentoIds.Contains(l.DocumentoId))
+                .Select(l => new DevolucionAnterior(l.DocumentoId, l.NumeroVencimiento, r.Numero, l.FechaRechazo, l.CodigoRechazo, l.MotivoRechazo)))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return [.. adeudos, .. pagos];
+    }
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, CancellationToken ct = default)
     {
@@ -458,13 +474,22 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMand
             return [];
         }
 
-        return await _contexto.Remesas.AsNoTracking()
+        var adeudos = await _contexto.Remesas.AsNoTracking()
             .Where(r => r.EmpresaId == empresaId)
             .SelectMany(r => r.Lineas
                 .Where(l => l.Estado == EstadoLineaRemesa.Incluida && documentoIds.Contains(l.DocumentoId))
                 .Select(l => new LineaRemesaViva(l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Importe, l.MovimientoId, r.Id, r.Numero, r.Estado) { Anticipada = r.FechaAnticipo != null }))
             .ToListAsync(ct).ConfigureAwait(false);
+        var pagos = await _contexto.RemesasPago.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId)
+            .SelectMany(r => r.Lineas.Where(l => l.Estado == EstadoLineaPago.Incluida && documentoIds.Contains(l.DocumentoId)).Select(l => new { Linea = l, r.Id, r.Numero, r.Estado }))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return [.. adeudos, .. pagos.Select(p => DePago(p.Linea, p.Id, p.Numero, p.Estado))];
     }
+
+    private static LineaRemesaViva DePago(LineaRemesaPago l, Guid remesaId, int numero, EstadoRemesaPago estado) =>
+        new(l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Importe, l.MovimientoId, remesaId, numero,
+            estado switch { EstadoRemesaPago.Pagada => EstadoRemesa.Cobrada, EstadoRemesaPago.Anulada => EstadoRemesa.Anulada, _ => EstadoRemesa.Generada }) { DePago = true };
 
     // Adeudos de cada mandato en las remesas no anuladas (sin los adeudos anulados): cuántos se cobraron (no
     // devueltos), la fecha del último presentado y con qué referencia y cuenta se presentó.
@@ -489,13 +514,54 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMand
         });
     }
 
-    public async Task<LineaRemesaViva?> LineaDelCobroAsync(Guid empresaId, Guid movimientoId, CancellationToken ct = default) =>
-        await _contexto.Remesas.AsNoTracking()
+    public async Task<LineaRemesaViva?> LineaDelCobroAsync(Guid empresaId, Guid movimientoId, CancellationToken ct = default)
+    {
+        var adeudo = await _contexto.Remesas.AsNoTracking()
             .Where(r => r.EmpresaId == empresaId)
             .SelectMany(r => r.Lineas
                 .Where(l => l.MovimientoId == movimientoId || l.MovimientoDevolucionId == movimientoId)
                 .Select(l => new LineaRemesaViva(l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Importe, l.MovimientoId, r.Id, r.Numero, r.Estado)))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (adeudo is not null)
+        {
+            return adeudo;
+        }
+
+        var pago = await _contexto.RemesasPago.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId)
+            .SelectMany(r => r.Lineas.Where(l => l.MovimientoId == movimientoId || l.MovimientoRechazoId == movimientoId).Select(l => new { Linea = l, r.Id, r.Numero, r.Estado }))
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return pago is null ? null : DePago(pago.Linea, pago.Id, pago.Numero, pago.Estado);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, RemesaDeMovimiento>> DeMovimientosAsync(Guid empresaId, IReadOnlyCollection<Guid> movimientoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(movimientoIds);
+        if (movimientoIds.Count == 0)
+        {
+            return new Dictionary<Guid, RemesaDeMovimiento>();
+        }
+
+        var ids = movimientoIds.Select(m => (Guid?)m).ToList();
+        var adeudos = await _contexto.Remesas.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId)
+            .SelectMany(r => r.Lineas.Where(l => ids.Contains(l.MovimientoId) || ids.Contains(l.MovimientoDevolucionId)).Select(l => new { l.MovimientoId, Vuelta = l.MovimientoDevolucionId, r.Id, r.Numero }))
+            .ToListAsync(ct).ConfigureAwait(false);
+        var pagos = await _contexto.RemesasPago.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId)
+            .SelectMany(r => r.Lineas.Where(l => ids.Contains(l.MovimientoId) || ids.Contains(l.MovimientoRechazoId)).Select(l => new { l.MovimientoId, Vuelta = l.MovimientoRechazoId, r.Id, r.Numero }))
+            .ToListAsync(ct).ConfigureAwait(false);
+        var suyas = new Dictionary<Guid, RemesaDeMovimiento>();
+        foreach (var l in adeudos.Concat(pagos))
+        {
+            foreach (var movimiento in new[] { l.MovimientoId, l.Vuelta }.OfType<Guid>())
+            {
+                suyas[movimiento] = new RemesaDeMovimiento(l.Id, l.Numero);
+            }
+        }
+
+        return suyas;
+    }
 }
 
 internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsultaTesoreria

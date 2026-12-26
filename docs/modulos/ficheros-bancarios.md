@@ -28,8 +28,10 @@ El ciclo de la remesa (presentar, anticipar, cobrar, devolver, anular, volver a 
 
 ## Pagos a proveedores — Transferencias SEPA (pain.001 / Cuaderno 34.14)
 
-`GenerarTransferenciasSepa` produce el fichero `pain.001.001.03` de transferencias para pagar el
-pendiente de los gastos indicados.
+Cada fichero sale de una **remesa de pagos** guardada (su ciclo, en `tesoreria.md`). El de transferencias es `pain.001.001.03` o, si la cuenta
+de cargo lo indica en su ficha, `pain.001.001.09` (SEPA 2019), con el código `INST` cuando son inmediatas. Un `PmtInf` por día de cargo; la
+referencia de cada transferencia (`EndToEndId`) identifica los rechazos que devuelve el banco, y el concepto lleva los números de factura del
+proveedor.
 
 - **Ordenante (cuenta de cargo, T6c2b).** El **banco propio elegido** (`cuentaBancariaId`, ha de ser
   una cuenta bancaria activa de la empresa; si no, 400 `pagos.cuenta_cargo_no_valida`) o, sin elegir,
@@ -46,27 +48,21 @@ pendiente de los gastos indicados.
   - los de proveedores con los **pagos bloqueados** (bloqueo `Pagos` o total, T6b);
   - los de proveedores que tienen fijado **otro banco propio** en sus condiciones
     (`CuentaBancariaEmpresaId`): «se le paga desde {banco}: va en una remesa de esa cuenta»;
-  - los de proveedores sin cuenta, con IBAN inválido o con una cuenta fuera de la zona SEPA.
+  - los de proveedores sin cuenta, con IBAN inválido o con una cuenta fuera de la zona SEPA;
+  - los que se pagan por otro medio, los que van en otra moneda y los que ya están en otra remesa;
+  - los abonos que superan lo que se paga a ese proveedor.
 
-`POST /tesoreria/transferencias` con `{ gastoIds, fechaPago?, cuentaBancariaId? }`.
+`POST /tesoreria/remesas-pago` con `{ formato, vencimientos: [{ tipo, documentoId, numero }], fecha?, cuentaBancariaId?, agrupar, cargoUnico, inmediata, notas? }`.
 
-### Qué se puede pagar — `GET /tesoreria/pagos/pendientes`
+### Qué se puede pagar — `GET /tesoreria/remesas-pago/vencimientos`
 
-Lista para elegir los pagos de una remesa (`?cuenta=` banco de cargo, `?hasta=` primer vencimiento).
-Por cada gasto registrado con pago pendiente:
-
-- concepto, factura del proveedor y proveedor;
-- `vence`: su **primer plazo pendiente** (lo pagado salda los primeros), `plazosPendientes` de
-  `totalPlazos`, `vencido` y el `pendiente` total;
-- la cuenta a la que se le pagaría (`iban` formateado y `titular`) y su banco propio (`bancoPago`);
-- `pagable` + `motivo` (pagos bloqueados → `bloqueado`, u otro banco propio) y `transferible` +
-  `motivoTransferencia` (sin cuenta SEPA válida: solo por confirming).
-
-Ordenada por vencimiento y proveedor. Permiso `pago.registrar`.
+Un vencimiento por fila (`?formato=`, `?cuenta=` banco de cargo, `?hasta=`), con los abonos en negativo: documento y registro, proveedor,
+vencimiento, pendiente, forma de pago, la cuenta a la que se le pagaría, `admitido` y, si no, su `motivo`; `bloqueado` si tiene los pagos
+bloqueados, y la remesa en la que ya está. La interfaz clásica sigue leyendo `GET /tesoreria/pagos/pendientes`, por gasto.
 
 ## UI
 
-En **Tesorería → Remesas SEPA** (las dos UI):
+En **Tesorería → Remesas de adeudos** (las dos UI):
 
 - **Adeudos a clientes**: un vencimiento por fila, con formato (SEPA XML o Cuaderno 19), corte «Vencen
   hasta», «Cargo no antes de» y esquema (Automático, CORE o B2B). Cada fila enseña el **mandato** que se
@@ -76,14 +72,10 @@ En **Tesorería → Remesas SEPA** (las dos UI):
 - **Remesas generadas**: lista con estado; el detalle (con el mandato y la secuencia de cada adeudo)
   permite descargar de nuevo el fichero, marcarla cobrada (con fecha de abono), anularla y devolver un
   adeudo con su motivo.
-- **Pagos a proveedores**: transferencias SEPA y confirming desde el **banco de cargo** elegido (de
-  entrada, el predeterminado), con corte «Vencen hasta» y fecha de pago. Cada gasto enseña su primer
-  vencimiento (en rojo si ya venció, con los plazos que quedan), la **cuenta del proveedor** a la que se
-  le paga y su banco propio. Lo que no se puede pagar desde ese banco sale con el motivo y sin poder
-  marcarse: «Pagos bloqueados», «Otro banco de cargo»; «Sin cuenta SEPA» (React) o «Solo confirming»
-  (clásica) cuando solo cabe el confirming. El resultado dice en qué cuenta se carga. Desde la lista de
-  *Pagos* (clásica), las acciones «Transferencia SEPA» y «Confirming» pagan con el banco predeterminado
-  y enumeran lo que quedó fuera y por qué.
+- **Remesas de pago** (React, en su propia pantalla): lista con filtros, remesa nueva con el formato, la cuenta de cargo y los vencimientos,
+  y su ficha, desde la que se descarga el fichero, se presenta, se paga, se registran o importan los rechazos y se avisa a los proveedores.
+  También se abre desde *Pagos*, con los vencimientos seleccionados («Incluir en una remesa»). En la clásica, «Transferencia SEPA» y
+  «Confirming» guardan la remesa con el banco predeterminado y enumeran lo que quedó fuera y por qué.
 
 El fichero se descarga para subirlo al banco. Las acciones en masa de *Facturas* y *Cobros* generan
 también remesas guardadas (con todos los plazos pendientes de las facturas elegidas).
@@ -121,7 +113,7 @@ derecha; importes en céntimos; mayúsculas sin acentos conservando la Ñ).
 - **Unitarios**: `RemesaAdeudosTests` (validaciones al crear, cobrar, devolver, anular).
 - **Integración**: `RemesaPorVencimientoTests` (10) — tres plazos en tres `PmtInf`, sin re-remesar
   por SEPA ni por C19, plazo suelto y después el resto, corte por fecha, anular libera, cobrar +
-  devolver, cobro de remesa no borrable a mano, cobrar tras un cobro manual (409), factura en remesa no
+  devolver, cobro de remesa no borrable a mano, cobrar aparte lo que ya va en una (409), factura en remesa no
   anulable, motivo sin mandato, C19 guardado por bloques.
 - **Integración**: `MandatosSepaEndpointsTests` — secuencia por mandato (FRST → RCUR dentro de una
   remesa y entre remesas, OOFF consumido), separación CORE/B2B, mandatos sin firma, caducados o de baja,
@@ -132,6 +124,9 @@ derecha; importes en céntimos; mayúsculas sin acentos conservando la Ñ).
   el IBAN de cobro, banco propio del proveedor (solo desde esa cuenta), pagos bloqueados y gastos
   anulados fuera, cuenta de cargo no válida (400), y la lista de pagables (primer plazo, `hasta`, sin
   cuenta = solo confirming, lo pagado ya no sale).
+- **Unitarios**: `RemesaPagoTests` — agrupación, abonos, cargo único, cambios antes de presentarla, pago por días, rechazos y sus vueltas atrás.
+- **Integración**: `RemesasDePagoEndpointsTests` — ciclo completo con sus asientos, aprobación, abonos, rechazos registrados y leídos del
+  fichero, avisos por correo, permisos y lo que no se puede pagar aparte.
 - **Unitarios**: `CuentaCargoPagoTests` (3) — BIC escrito, deducido del IBAN o desconocido.
 - **Integración**: la remesa de transferencias genera un `pain.001` con los proveedores con cuenta
   (con su BIC y el titular como beneficiario) y omite los que no la tienen; el Cuaderno 19 clásico produce registros de 162 posiciones (5180…5980);

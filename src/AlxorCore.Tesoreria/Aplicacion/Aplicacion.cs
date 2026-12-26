@@ -158,11 +158,13 @@ public sealed class RegistrarCobro
     private readonly GestionCajas _cajas;
     private readonly IControlBloqueoDocumentos _periodos;
     private readonly IAvisosPeticion _avisos;
+    private readonly IRepositorioRemesas _remesas;
     private readonly IReloj _reloj;
 
     public RegistrarCobro(IConsultaFacturas facturas, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas, IControlBloqueoDocumentos periodos,
-        IAvisosPeticion avisos, IReloj reloj)
+        IAvisosPeticion avisos, IRepositorioRemesas remesas, IReloj reloj)
     {
+        _remesas = remesas;
         _periodos = periodos;
         _cajas = cajas;
         _avisos = avisos;
@@ -212,7 +214,7 @@ public sealed class RegistrarCobro
         }
 
         return await RegistrarAsync(empresaId, TipoDocumentoTesoreria.Factura, comando.FacturaId, SentidoMovimiento.Cobro,
-            comando.Importe, factura.Total, comando.Fecha, comando.Metodo, caja.Valor, comando.CuentaBancariaId, _movimientos, _unidadDeTrabajo, _reloj, ct).ConfigureAwait(false);
+            comando.Importe, factura.Total, comando.Fecha, comando.Metodo, caja.Valor, comando.CuentaBancariaId, _movimientos, _remesas, _unidadDeTrabajo, _reloj, ct).ConfigureAwait(false);
     }
 
     /// <summary>Apunta lo que se ha cobrado al vender en el mostrador, cada parte con lo que se ha pagado: todas o ninguna.</summary>
@@ -251,7 +253,8 @@ public sealed class RegistrarCobro
 
     internal static async Task<Resultado<SaldoDto>> RegistrarAsync(
         Guid empresaId, TipoDocumentoTesoreria tipo, Guid documentoId, SentidoMovimiento sentido, decimal importe, decimal totalDocumento,
-        DateOnly? fecha, string? metodo, Guid? turnoCajaId, Guid? cuentaBancariaId, IRepositorioMovimientos movimientos, IUnidadDeTrabajo unidadDeTrabajo, IReloj reloj, CancellationToken ct)
+        DateOnly? fecha, string? metodo, Guid? turnoCajaId, Guid? cuentaBancariaId, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IUnidadDeTrabajo unidadDeTrabajo,
+        IReloj reloj, CancellationToken ct)
     {
         var importeRedondeado = Redondeo.Dos(importe);
         if (importeRedondeado <= 0)
@@ -265,6 +268,14 @@ public sealed class RegistrarCobro
         if (liquidado + importeRedondeado > totalDocumento)
         {
             return Resultado.Fallo<SaldoDto>(Error.Conflicto("movimiento.sobrepago", "El importe supera el pendiente del documento."));
+        }
+
+        // Lo que va en una remesa lo mueve el banco: por otro lado solo se salda lo que queda fuera de ella.
+        var enRemesa = (await remesas.LineasVivasAsync(empresaId, [documentoId], ct).ConfigureAwait(false)).Where(l => l.Tipo == tipo && l.PorCargar).ToList();
+        if (enRemesa.Count > 0 && liquidado + importeRedondeado + enRemesa.Sum(l => l.Importe) > totalDocumento)
+        {
+            return Resultado.Fallo<SaldoDto>(Error.Conflicto("movimiento.en_remesa", $"El importe está incluido en la {enRemesa[0].Remesa}: " + (enRemesa[0].DePago
+                ? "registra su pago en la remesa o quítalo de ella." : "registra su cobro en la remesa o quítalo de ella.")));
         }
 
         var fechaMovimiento = fecha ?? reloj.Hoy;
@@ -295,12 +306,13 @@ public sealed class RegistrarPago
     private readonly LectorDocumentos _documentos;
     private readonly IControlBloqueoDocumentos _periodos;
     private readonly IAvisosPeticion _avisos;
+    private readonly IRepositorioRemesas _remesas;
     private readonly IReloj _reloj;
 
     public RegistrarPago(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo, LectorDocumentos documentos, IConversorDivisa cambios, GestionCajas cajas,
-        IControlBloqueoDocumentos periodos, IAvisosPeticion avisos, IReloj reloj)
+        IControlBloqueoDocumentos periodos, IAvisosPeticion avisos, IRepositorioRemesas remesas, IReloj reloj)
     {
-        (_documentos, _periodos) = (documentos, periodos);
+        (_documentos, _periodos, _remesas) = (documentos, periodos, remesas);
         _cambios = cambios;
         _cajas = cajas;
         _avisos = avisos;
@@ -351,7 +363,7 @@ public sealed class RegistrarPago
         }
 
         return await RegistrarCobro.RegistrarAsync(empresaId, TipoDocumentoTesoreria.Gasto, comando.GastoId, SentidoMovimiento.Pago,
-            comando.Importe, gasto.Total, comando.Fecha, comando.Metodo, caja.Valor, comando.CuentaBancariaId, _movimientos, _unidadDeTrabajo, _reloj, ct).ConfigureAwait(false);
+            comando.Importe, gasto.Total, comando.Fecha, comando.Metodo, caja.Valor, comando.CuentaBancariaId, _movimientos, _remesas, _unidadDeTrabajo, _reloj, ct).ConfigureAwait(false);
     }
 }
 
@@ -372,6 +384,8 @@ public sealed record FacturaCompensadaDto(Guid Id, string NumeroCompleto);
 /// <param name="RemesaNumero">La remesa con la que se cobró: para deshacerlo se devuelve su recibo.</param>
 public sealed record CobroHechoDto(Guid Id, DateOnly Fecha, decimal Importe, string? Metodo, int? RemesaNumero)
 {
+    public Guid? RemesaId { get; init; }
+
     /// <summary>Lo que se pagó en la moneda de la factura. Null si es el euro.</summary>
     public decimal? ImporteDivisa { get; init; }
 
@@ -468,14 +482,16 @@ public sealed class ConsultarSaldo
         // En otra moneda está pagada cuando lo está en la suya, aunque en euros baile un céntimo.
         var falta = !vale || faltaDivisa == 0m ? 0m : Redondeo.Dos(factura.Total - cobrado);
         var compensadas = await CompensadasAsync(facturaId, cobros, ct).ConfigureAwait(false);
+        var enRemesa = await _remesas.DeMovimientosAsync(empresaId, cobros.Select(m => m.Id).ToList(), ct).ConfigureAwait(false);
         var numeros = await _operaciones.NumerosAsync(cobros.Select(m => m.OperacionId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         return Resultado.Ok(new CobroFacturaDto(factura.Total, cobrado, falta, CobroDeFactura.Situacion(factura.Estado, falta, vencimientos.Exists(v => v.Vencido)), vencimientos,
-            cobros.OrderBy(m => m.Fecha).Select(m => new CobroHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, recibos.Find(l => l.MovimientoId == m.Id)?.RemesaNumero)
+            cobros.OrderBy(m => m.Fecha).Select(m => new CobroHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, enRemesa.GetValueOrDefault(m.Id)?.Numero)
             {
                 ImporteDivisa = m.ImporteDivisa,
                 DiferenciaCambio = m.DiferenciaCambio,
                 CompensadaCon = m.CompensacionId is { } c ? compensadas.GetValueOrDefault(c) : null,
                 TurnoCajaId = m.TurnoCajaId,
+                RemesaId = enRemesa.GetValueOrDefault(m.Id)?.Id,
                 OperacionId = m.OperacionId,
                 Operacion = m.OperacionId is { } o ? numeros.GetValueOrDefault(o) : null,
             }).ToList())
@@ -575,6 +591,17 @@ public sealed class ConsultarSaldo
     }
 }
 
+/// <summary>Los cobros y los pagos tienen permisos distintos: quien gestiona unos no toca los otros.</summary>
+internal static class PermisosDeTesoreria
+{
+    public static Error? NoGestiona(this IPermisosUsuario permisos, SentidoMovimiento sentido)
+    {
+        var pago = sentido == SentidoMovimiento.Pago;
+        return permisos.Tiene(pago ? Permisos.PagoRegistrar : Permisos.CobroRegistrar) ? null
+            : Error.Prohibido("tesoreria.sin_permiso", pago ? "No tienes permiso para gestionar pagos." : "No tienes permiso para gestionar cobros.");
+    }
+}
+
 /// <summary>
 /// Caso de uso: deshacer un cobro, una devolución, una compensación o un pago registrado por error (o para poder anular su documento).
 /// Borra el movimiento; el saldo y el estado del documento se recalculan solos porque se derivan de
@@ -608,17 +635,16 @@ public sealed class DeshacerMovimiento
             return Resultado.Fallo(Error.NoEncontrado("movimiento.no_encontrado", "El cobro o pago no existe."));
         }
 
-        var pago = movimiento.Sentido == SentidoMovimiento.Pago;
-        if (!_permisos.Tiene(pago ? Permisos.PagoRegistrar : Permisos.CobroRegistrar))
+        if (_permisos.NoGestiona(movimiento.Sentido) is { } sinPermiso)
         {
-            return Resultado.Fallo(Error.Prohibido("tesoreria.sin_permiso", pago ? "No tienes permiso para gestionar pagos." : "No tienes permiso para gestionar cobros."));
+            return Resultado.Fallo(sinPermiso);
         }
 
         // El cobro de un adeudo remesado se deshace devolviendo el adeudo, para que la remesa lo sepa.
         if (await _remesas.LineaDelCobroAsync(empresaId, movimientoId, ct).ConfigureAwait(false) is { } linea)
         {
             return Resultado.Fallo(Error.Conflicto("movimiento.de_remesa",
-                $"Este cobro es de la remesa de adeudos nº {linea.RemesaNumero}: devuelve el adeudo desde la remesa."));
+                linea.DePago ? $"Este pago es de la {linea.Remesa}: registra su rechazo desde la remesa." : $"Este cobro es de la remesa de adeudos nº {linea.RemesaNumero}: devuelve el adeudo desde la remesa."));
         }
 
         if (movimiento.EsDeImpago)

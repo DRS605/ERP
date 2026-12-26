@@ -281,14 +281,17 @@ public abstract class SaldosDeTercero
             return Resultado.Ok(new CuentaDeFactura(factura, faltaDivisa < 0m, Math.Abs(faltaDivisa), 0m, new DeudaEnDivisa(factura.Divisa, deuda)));
         }
 
-        var enRemesa = falta <= 0m ? 0m : (await EnRemesaAsync(empresaId, [facturaId], ct).ConfigureAwait(false)).GetValueOrDefault(facturaId);
-        return Resultado.Ok(new CuentaDeFactura(factura, falta < 0m, falta < 0m ? -falta : Math.Max(0m, falta - enRemesa), enRemesa, null));
+        var enRemesa = falta == 0m ? 0m : (await EnRemesaAsync(empresaId, [facturaId], ct).ConfigureAwait(false)).GetValueOrDefault(facturaId);
+        return Resultado.Ok(new CuentaDeFactura(factura, falta < 0m, Math.Abs(SinRemesar(falta, enRemesa)), Math.Abs(enRemesa), null));
     }
+
+    /// <summary>Lo pendiente que no va en ninguna remesa. En una de pagos también se descuentan abonos, en negativo.</summary>
+    private protected static decimal SinRemesar(decimal falta, decimal enRemesa) => falta < 0m ? Math.Min(0m, falta - enRemesa) : Math.Max(0m, falta - enRemesa);
 
     /// <summary>Lo que va de cada factura en una remesa que el banco aún puede cargar.</summary>
     private protected async Task<Dictionary<Guid, decimal>> EnRemesaAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct) =>
         facturaIds.Count == 0 ? [] : (await _remesas.LineasVivasAsync(empresaId, facturaIds, ct).ConfigureAwait(false))
-            .Where(l => l.Tipo == Tipo && l.EstadoRemesa == EstadoRemesa.Generada && l.MovimientoId is null)
+            .Where(l => l.Tipo == Tipo && l.PorCargar)
             .GroupBy(l => l.DocumentoId)
             .ToDictionary(g => g.Key, g => g.Sum(l => l.Importe));
 

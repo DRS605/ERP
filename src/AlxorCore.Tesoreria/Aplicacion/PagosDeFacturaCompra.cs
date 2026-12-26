@@ -23,6 +23,8 @@ public sealed record PagoVencimientoDto(int Numero, DateOnly Fecha, decimal Impo
 /// <summary>Un pago que se ha hecho de la factura. En negativo, dinero que ha devuelto el proveedor.</summary>
 public sealed record PagoHechoDto(Guid Id, DateOnly Fecha, decimal Importe, string? Metodo, int? RemesaNumero)
 {
+    public Guid? RemesaId { get; init; }
+
     /// <summary>El turno de la caja de la que salió. Null si no fue de una caja.</summary>
     public Guid? TurnoCajaId { get; init; }
 
@@ -104,10 +106,12 @@ public sealed class PagosDeFacturaCompra
         var faltaDivisa = factura.TotalEnOtraMoneda is not { } deEsta ? (decimal?)null : anulada ? 0m : Redondeo.Dos(deEsta - pagadoDivisa);
         var falta = anulada || faltaDivisa == 0m ? 0m : Redondeo.Dos(factura.Total - pagado);
         var compensadas = await CompensadasAsync(facturaId, pagos, ct).ConfigureAwait(false);
+        var enRemesa = await _remesas.DeMovimientosAsync(empresaId, pagos.Select(m => m.Id).ToList(), ct).ConfigureAwait(false);
         var numeros = await _operaciones.NumerosAsync(pagos.Select(m => m.OperacionId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         return Resultado.Ok(new PagoFacturaCompraDto(factura.Total, pagado, falta, PagoDeFactura.Situacion(factura.Estado, falta, vencimientos.Exists(v => v.Vencido)), vencimientos,
-            pagos.OrderBy(m => m.Fecha).Select(m => new PagoHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, remesados.Find(l => l.MovimientoId == m.Id)?.RemesaNumero) 
+            pagos.OrderBy(m => m.Fecha).Select(m => new PagoHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, enRemesa.GetValueOrDefault(m.Id)?.Numero) 
             {
+                RemesaId = enRemesa.GetValueOrDefault(m.Id)?.Id,
                 TurnoCajaId = m.TurnoCajaId,
                 OperacionId = m.OperacionId,
                 Operacion = m.OperacionId is { } o ? numeros.GetValueOrDefault(o) : null,

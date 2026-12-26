@@ -7,7 +7,7 @@ import { Enlace } from "./Enlace";
 import { MarcaFilas } from "./MarcaFilas";
 
 const situacion = (l: LineaCartera) => (l.pendiente < 0 ? "Saldo a favor" : l.descontado ? "Descontado" : l.remesa !== null ? "En remesa" : l.devoluciones ? "Devuelto" : l.diasVencido > 0 ? "Vencido" : "Al día");
-/** Lo que está en una remesa se cobra con ella. */
+/** Lo que está en una remesa se cobra o se paga con ella. */
 export const seleccionable = (l: LineaCartera) => l.remesa === null;
 
 interface Props {

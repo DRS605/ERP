@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -33,11 +34,13 @@ public sealed record DatosPartidaCartera(
 public sealed class CrearPartidaCartera
 {
     private readonly IRepositorioCarteraInicial _repositorio;
+    private readonly IPermisosUsuario _permisos;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IReloj _reloj;
 
-    public CrearPartidaCartera(IRepositorioCarteraInicial repositorio, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
+    public CrearPartidaCartera(IRepositorioCarteraInicial repositorio, IPermisosUsuario permisos, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
     {
+        _permisos = permisos;
         _repositorio = repositorio;
         _unidad = unidad;
         _reloj = reloj;
@@ -50,6 +53,11 @@ public sealed class CrearPartidaCartera
         if (!Enum.TryParse<SentidoMovimiento>(datos.Sentido, ignoreCase: true, out var sentido))
         {
             return Resultado.Fallo<PartidaCarteraDto>(Error.Validacion("cartera.sentido_invalido", "El sentido debe ser «Cobro» o «Pago»."));
+        }
+
+        if (_permisos.NoGestiona(sentido) is { } sinPermiso)
+        {
+            return Resultado.Fallo<PartidaCarteraDto>(sinPermiso);
         }
 
         var partida = PartidaCarteraInicial.Crear(
@@ -128,10 +136,15 @@ public sealed class RegistrarMovimientoCartera
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IControlBloqueoDocumentos _periodos;
+    private readonly IRepositorioRemesas _remesas;
+    private readonly IPermisosUsuario _permisos;
     private readonly IReloj _reloj;
 
-    public RegistrarMovimientoCartera(IRepositorioCarteraInicial repositorio, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidad, IControlBloqueoDocumentos periodos, IReloj reloj)
+    public RegistrarMovimientoCartera(IRepositorioCarteraInicial repositorio, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidad, IControlBloqueoDocumentos periodos,
+        IRepositorioRemesas remesas, IPermisosUsuario permisos, IReloj reloj)
     {
+        _permisos = permisos;
+        _remesas = remesas;
         _periodos = periodos;
         _repositorio = repositorio;
         _movimientos = movimientos;
@@ -149,6 +162,11 @@ public sealed class RegistrarMovimientoCartera
             return Resultado.Fallo<SaldoDto>(Error.NoEncontrado("cartera.no_encontrada", "La partida de cartera no existe."));
         }
 
+        if (_permisos.NoGestiona(partida.Sentido) is { } sinPermiso)
+        {
+            return Resultado.Fallo<SaldoDto>(sinPermiso);
+        }
+
         if (await _periodos.NoAdmiteMovimientoAsync(empresaId, partida.Sentido, comando.Fecha ?? _reloj.Hoy, ct).ConfigureAwait(false) is { } cerrado)
         {
             return Resultado.Fallo<SaldoDto>(cerrado);
@@ -157,7 +175,7 @@ public sealed class RegistrarMovimientoCartera
         // Reutiliza el registro de movimientos (control de sobrepago incluido), con el sentido de la partida.
         return await RegistrarCobro.RegistrarAsync(
             empresaId, TipoDocumentoTesoreria.CarteraInicial, partida.Id, partida.Sentido,
-            comando.Importe, partida.Importe, comando.Fecha, comando.Metodo, null, comando.CuentaBancariaId, _movimientos, _unidad, _reloj, ct).ConfigureAwait(false);
+            comando.Importe, partida.Importe, comando.Fecha, comando.Metodo, null, comando.CuentaBancariaId, _movimientos, _remesas, _unidad, _reloj, ct).ConfigureAwait(false);
     }
 }
 
@@ -166,10 +184,14 @@ public sealed class EliminarPartidaCartera
 {
     private readonly IRepositorioCarteraInicial _repositorio;
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IRepositorioRemesas _remesas;
+    private readonly IPermisosUsuario _permisos;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
 
-    public EliminarPartidaCartera(IRepositorioCarteraInicial repositorio, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidad)
+    public EliminarPartidaCartera(IRepositorioCarteraInicial repositorio, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IPermisosUsuario permisos, IUnidadDeTrabajoTesoreria unidad)
     {
+        _permisos = permisos;
+        _remesas = remesas;
         _repositorio = repositorio;
         _movimientos = movimientos;
         _unidad = unidad;
@@ -183,6 +205,11 @@ public sealed class EliminarPartidaCartera
             return Resultado.Fallo(Error.NoEncontrado("cartera.no_encontrada", "La partida de cartera no existe."));
         }
 
+        if (_permisos.NoGestiona(partida.Sentido) is { } sinPermiso)
+        {
+            return Resultado.Fallo(sinPermiso);
+        }
+
         if (partida.Origen != OrigenCartera.SaldoInicial)
         {
             return Resultado.Fallo(Error.Conflicto("cartera.de_devolucion", $"«{partida.Referencia}» procede de un adeudo devuelto: anula la devolución o regístralo como importe no recuperado."));
@@ -192,6 +219,11 @@ public sealed class EliminarPartidaCartera
         if (liquidado > 0m)
         {
             return Resultado.Fallo(Error.Conflicto("cartera.con_movimientos", "No se puede eliminar una partida con cobros o pagos registrados."));
+        }
+
+        if ((await _remesas.LineasVivasAsync(empresaId, [partida.Id], ct).ConfigureAwait(false)).FirstOrDefault(l => l.PorCargar) is { } remesada)
+        {
+            return Resultado.Fallo(Error.Conflicto("cartera.en_remesa", $"«{partida.Referencia}» está incluida en la {remesada.Remesa}: para eliminarla, debe quitarse de la remesa."));
         }
 
         _repositorio.Eliminar(partida);

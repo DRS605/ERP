@@ -8,9 +8,10 @@ import { api } from "../lib/cliente";
 import { consultaDe } from "../lib/documentosAlmacen";
 import { eur } from "../lib/format";
 import { esEuro } from "../lib/moneda";
-import { claveLinea, consulta as loVe, gestiona, type Cartera, type LineaCartera, type SentidoCartera } from "../lib/operaciones";
+import { claveLinea, consulta as loVe, gestiona, rutaDeRemesa, type Cartera, type LineaCartera, type SentidoCartera } from "../lib/operaciones";
 import { redondear } from "../lib/redondeo";
 import { claveVencimiento, prepararRemesa } from "../lib/remesas";
+import { prepararRemesaPago } from "../lib/remesasPago";
 import { RutaFicha, useAnotarConsulta, useConsulta, useFichaDeLista, useIr } from "../lib/ruta";
 import { useToast } from "../lib/toast";
 import { FichaOperacion } from "./FichaOperacion";
@@ -58,9 +59,10 @@ export function CarteraTesoreria({ sentido }: { sentido: SentidoCartera }) {
   const suma = redondear(marcadas.reduce((t, l) => t + l.pendiente, 0));
   const unSaldo = marcadas.length === 1 && marcadas[0].pendiente < 0 && marcadas[0].tipo !== "CarteraInicial" ? marcadas[0] : null;
   const ir = useIr();
-  // En una remesa van los cobros en euros que no estén ya en otra.
-  const remesables = compra || !ir ? [] : marcadas.filter((l) => l.pendiente > 0 && l.remesa === null && esEuro(l.divisa) && l.tipo !== "Gasto");
-  const remesar = () => { prepararRemesa(remesables.map((l) => claveVencimiento({ ...l, numero: l.vencimiento ?? 1 }))); ir?.("/remesas/nuevo"); };
+  // En una remesa van los vencimientos en euros que no estén ya en otra. En las de pagos, también los abonos que se descuentan.
+  const remesables = !ir ? [] : marcadas.filter((l) => l.remesa === null && esEuro(l.divisa) && (compra ? l.tipo !== "Factura" : l.tipo !== "Gasto" && l.pendiente > 0));
+  const sePuedeRemesar = suma > 0 && remesables.length > 0 && remesables.length === marcadas.length;
+  const remesar = () => { (compra ? prepararRemesaPago : prepararRemesa)(remesables.map((l) => claveVencimiento({ ...l, numero: l.vencimiento ?? 1 }))); ir?.(rutaDeRemesa(sentido, "nuevo")); };
   const empezar = (con: LineaCartera[]) => { setNuevas(con); abrir(null); };
   const cambiado = () => { cargar(); registrados.cargar(); };
 
@@ -106,7 +108,7 @@ export function CarteraTesoreria({ sentido }: { sentido: SentidoCartera }) {
                 <div className="barra-elegidos" role="toolbar" aria-label="Con los vencimientos seleccionados">
                   <strong>{marcadas.length} {marcadas.length === 1 ? "seleccionado" : "seleccionados"} · {eur(suma)}</strong>
                   <button type="button" className="btn small" onClick={() => empezar(marcadas)}>{suma < 0 ? (compra ? "Registrar reembolso" : "Registrar devolución") : `Registrar ${nombres[0]}`}</button>
-                  {remesables.length > 0 && remesables.length === marcadas.length && <button type="button" className="btn small secondary" onClick={remesar}>Incluir en una remesa</button>}
+                  {sePuedeRemesar && <button type="button" className="btn small secondary" onClick={remesar}>Incluir en una remesa</button>}
                   {unSaldo && <button type="button" className="btn small secondary" onClick={() => setCompensar(unSaldo)}>Compensar con otra factura</button>}
                   <button type="button" className="btn small ghost" onClick={() => setElegidos(new Set())}>Quitar la selección</button>
                 </div>
@@ -116,7 +118,7 @@ export function CarteraTesoreria({ sentido }: { sentido: SentidoCartera }) {
               {cartera?.hayMas && <p className="aviso" role="note">Demasiados resultados. Reduce las fechas o afina la búsqueda.</p>}
               {cartera && (
                 <TablaCartera sentido={sentido} lineas={lineas} elegidos={elegidos} onMarcar={puede ? marcar : undefined} exportarComo={`${nombres[1]}-pendientes`}
-                  onFila={!puede ? undefined : (l) => (l.remesa === null ? empezar([l]) : l.remesaId && ir ? ir(`/remesas/${l.remesaId}`) : toast(`${l.numero} está en la remesa ${l.remesa}.`))} />
+                  onFila={!puede ? undefined : (l) => (l.remesa === null ? empezar([l]) : l.remesaId && ir ? ir(rutaDeRemesa(sentido, l.remesaId)) : toast(`${l.numero} está en la remesa ${l.remesa}.`))} />
               )}
             </>
           )}

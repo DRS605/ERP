@@ -212,17 +212,22 @@ public sealed class RemesaPorVencimientoTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
-    public async Task No_se_cobra_una_remesa_si_el_plazo_ya_se_cobro_a_mano()
+    public async Task Lo_que_va_en_una_remesa_no_se_cobra_tambien_a_mano()
     {
         var (cli, factura) = await FacturaATresPlazosAsync();
         var remesa = await RemesarAsync(cli, new { FacturaIds = new[] { factura.Id } });
+        var aMano = await cli.PostAsJsonAsync("/cobros", new { FacturaId = factura.Id, Importe = 121m });
+        aMano.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await aMano.Content.ReadAsStringAsync()).Should().Contain("movimiento.en_remesa").And.Contain("remesa nº 1");
+        (await SaldoAsync(cli, factura.Id)).Liquidado.Should().Be(0m);
+
+        // Lo que se quita de la remesa sí: el banco ya no lo carga.
+        var adeudos = (await cli.GetFromJsonAsync<RemesaDetalle>($"/tesoreria/remesas/{remesa.RemesaId}"))!.Lineas!;
+        (await cli.PostAsJsonAsync($"/tesoreria/remesas/{remesa.RemesaId}/quitar", new { Adeudos = new[] { adeudos[0].Id } })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await cli.PostAsJsonAsync("/cobros", new { FacturaId = factura.Id, Importe = 121.01m })).StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await cli.PostAsJsonAsync("/cobros", new { FacturaId = factura.Id, Importe = 121m })).IsSuccessStatusCode.Should().BeTrue();
-
-        var cobrar = await cli.PostAsJsonAsync($"/tesoreria/remesas/{remesa.RemesaId}/cobrar", new { });
-
-        cobrar.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await cobrar.Content.ReadAsStringAsync()).Should().Contain("se cobró manualmente");
-        (await SaldoAsync(cli, factura.Id)).Liquidado.Should().Be(121m, "no se ha registrado nada más");
+        (await cli.PostAsJsonAsync($"/tesoreria/remesas/{remesa.RemesaId}/cobrar", new { Fecha = Ayudas.Hoy })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SaldoAsync(cli, factura.Id)).Pendiente.Should().Be(0m);
     }
 
     [Fact]

@@ -21,6 +21,12 @@ public interface IConsultaPagosDocumento
     Task<int?> RemesaPendienteFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
 
     /// <summary>
+    /// Número de la remesa de pagos sin pagar en la que va algún vencimiento de la factura de compra, o ella misma si es un abono. Null si no va en
+    /// ninguna: mientras el banco puede pagarla, no se debe anular ni cambiar su importe.
+    /// </summary>
+    Task<int?> RemesaPendienteGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) => Task.FromResult<int?>(null);
+
+    /// <summary>
     /// Qué vencimientos de la factura, por su número, van en una remesa: los que el banco puede cargar y los que ya cargó y no se han
     /// devuelto. Su fecha y su importe son los del recibo, así que no pueden cambiar.
     /// </summary>

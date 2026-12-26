@@ -62,6 +62,12 @@ public enum TipoLiquidacion
 
     /// <summary>Uno o varios adeudos devueltos.</summary>
     Devolucion = 3,
+
+    /// <summary>Los pagos que ha hecho el banco, en una remesa de pagos.</summary>
+    Pago = 4,
+
+    /// <summary>Los pagos que ha devuelto.</summary>
+    Rechazo = 5,
 }
 
 /// <summary>Una liquidación del banco, con la operación que la recoge.</summary>

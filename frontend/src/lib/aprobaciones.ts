@@ -3,9 +3,10 @@ import { api } from "./cliente";
 import type { FacturaNuevaPrevista } from "./facturaNueva";
 
 /** Los documentos que se pueden sujetar a aprobación, como los llama el servidor. */
-export type TipoAprobacion = "Factura" | "Gasto" | "Pedido" | "SolicitudCompra";
+export type TipoAprobacion = "Factura" | "Gasto" | "Pedido" | "SolicitudCompra" | "RemesaPago";
 export const TIPOS_APROBACION: { valor: TipoAprobacion; nombre: string }[] = [
   { valor: "Factura", nombre: "Factura de venta" }, { valor: "Gasto", nombre: "Factura de compra" }, { valor: "Pedido", nombre: "Pedido de compra" }, { valor: "SolicitudCompra", nombre: "Solicitud de compra" },
+  { valor: "RemesaPago", nombre: "Remesa de pagos" },
 ];
 
 export type EstadoSolicitudAprobacion = "Pendiente" | "Aprobada" | "Rechazada" | "Anulada";
@@ -57,7 +58,7 @@ export const CUALQUIERA = "Cualquier usuario con permiso";
 export const quienesFirman = (p: PasoAprobacion) => (p.aprobadores.length > 0 ? p.aprobadores.join(", ") : CUALQUIERA);
 
 /** La ficha del documento. Una factura de venta no existe hasta que se aprueba. */
-const RUTAS: Partial<Record<string, string>> = { Pedido: "/pedidos-compra", Gasto: "/facturas-compra", SolicitudCompra: "/solicitudes-compra" };
+const RUTAS: Partial<Record<string, string>> = { Pedido: "/pedidos-compra", Gasto: "/facturas-compra", SolicitudCompra: "/solicitudes-compra", RemesaPago: "/remesas-pago" };
 export const rutaDelDocumento = (s: Pick<SolicitudAprobacion, "tipoDocumento" | "documentoId">): string | null => (RUTAS[s.tipoDocumento] ? `${RUTAS[s.tipoDocumento]}/${s.documentoId}` : null);
 /** Qué importe se compara con los límites: el de las facturas, con impuestos; el de lo que aún se va a comprar, sin ellos. */
 export const importeQueSeFirma = (tipo: string) => (tipo === "Pedido" ? "Base imponible" : tipo === "SolicitudCompra" ? "Total estimado" : "Total");

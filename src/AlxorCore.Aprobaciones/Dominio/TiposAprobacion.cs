@@ -7,6 +7,7 @@ public static class TiposAprobacion
     public const string Gasto = "Gasto";
     public const string Pedido = "Pedido";
     public const string SolicitudCompra = "SolicitudCompra";
+    public const string RemesaPago = "RemesaPago";
 
     private static readonly Dictionary<string, string> Nombres = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -14,6 +15,7 @@ public static class TiposAprobacion
         [Gasto] = "Factura de compra",
         [Pedido] = "Pedido de compra",
         [SolicitudCompra] = "Solicitud de compra",
+        [RemesaPago] = "Remesa de pagos",
     };
 
     public static bool Existe(string tipo) => Nombres.ContainsKey(tipo);

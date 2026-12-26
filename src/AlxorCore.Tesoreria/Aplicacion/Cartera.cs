@@ -10,7 +10,7 @@ namespace AlxorCore.Tesoreria.Aplicacion;
 /// <param name="Pendiente">En euros. En negativo, saldo a favor del cliente (en cobros) o de la empresa (en pagos).</param>
 /// <param name="Medio">El de su forma de pago.</param>
 /// <param name="CuentaBancariaId">La cuenta propia por la que se cobra o se paga. Null = la predeterminada.</param>
-/// <param name="Remesa">El número de la remesa sin cobrar en la que está incluido.</param>
+/// <param name="Remesa">El número de la remesa, de adeudos o de pagos, en la que está incluido y que el banco aún no ha liquidado.</param>
 public sealed record LineaCartera(TipoDocumentoTesoreria Tipo, Guid DocumentoId, string Numero, string? Registro, string? Concepto, Guid? TerceroId, string Tercero, DateOnly Emision, int? Vencimiento, int Plazos,
     DateOnly Vence, decimal Importe, decimal Pendiente, string Divisa, decimal? PendienteDivisa, int DiasVencido, string? FormaPago, string? Medio, Guid? CuentaBancariaId, int? Remesa)
 {
@@ -35,7 +35,11 @@ public sealed record CarteraDto(DateOnly ALaFecha, decimal Pendiente, decimal Ve
 
 /// <param name="Hasta">Solo lo que vence hasta ese día.</param>
 /// <param name="Texto">En el número, el tercero, el concepto o la referencia.</param>
-public sealed record FiltroCartera(SentidoMovimiento Sentido, Guid? TerceroId = null, DateOnly? Hasta = null, string? Texto = null);
+public sealed record FiltroCartera(SentidoMovimiento Sentido, Guid? TerceroId = null, DateOnly? Hasta = null, string? Texto = null)
+{
+    /// <summary>Solo estos documentos. Null = todos.</summary>
+    public IReadOnlyCollection<Guid>? Documentos { get; init; }
+}
 
 /// <summary>Un documento con importe pendiente, como sale de su módulo.</summary>
 public sealed record DocumentoEnCartera(TipoDocumentoTesoreria Tipo, Guid Id, string Numero, string? Registro, string? Concepto, Guid? TerceroId, string Tercero, DateOnly Emision, DateOnly Vence, decimal Total,
@@ -83,11 +87,11 @@ public sealed class ConsultarCartera
         }
 
         var (enRemesa, devueltos) = (new Dictionary<(Guid, int), LineaRemesaViva>(), new Dictionary<(Guid, int), List<DevolucionAnterior>>());
-        if (filtro.Sentido == SentidoMovimiento.Cobro && documentos.ConvertAll(d => d.Id) is { Count: > 0 } ids)
+        if (documentos.ConvertAll(d => d.Id) is { Count: > 0 } ids)
         {
-            enRemesa = (await _remesas.LineasVivasAsync(empresaId, ids, ct).ConfigureAwait(false)).Where(l => l.MovimientoId is null && l.EstadoRemesa == EstadoRemesa.Generada)
+            enRemesa = (await _remesas.LineasVivasAsync(empresaId, ids, ct).ConfigureAwait(false)).Where(l => l.PorCargar)
                 .GroupBy(l => (l.DocumentoId, l.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.First());
-            devueltos = (await _remesas.DevolucionesAsync(empresaId, ids, ct).ConfigureAwait(false)).GroupBy(d => (d.DocumentoId, d.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.OrderBy(d => d.RemesaNumero).ToList());
+            devueltos = (await _remesas.DevolucionesAsync(empresaId, ids, ct).ConfigureAwait(false)).GroupBy(d => (d.DocumentoId, d.NumeroVencimiento)).ToDictionary(g => g.Key, g => g.OrderBy(d => d.Fecha).ThenBy(d => d.RemesaNumero).ToList());
         }
 
         var lineas = documentos.SelectMany(d => Lineas(d, asignado.GetValueOrDefault(d.Id), hoy)).Where(l => filtro.Hasta is null || l.Vence <= filtro.Hasta).Select(EnBanco)
@@ -98,11 +102,8 @@ public sealed class ConsultarCartera
 
         LineaCartera EnBanco(LineaCartera l)
         {
-            if (l.Vencimiento is not { } plazo)
-            {
-                return l;
-            }
-
+            // Un abono va entero, como si tuviera un solo vencimiento.
+            var plazo = l.Vencimiento ?? 1;
             var con = enRemesa.TryGetValue((l.DocumentoId, plazo), out var suya) ? l with { Remesa = suya.RemesaNumero, RemesaId = suya.RemesaId, Descontado = suya.Anticipada } : l;
             return devueltos.TryGetValue((l.DocumentoId, plazo), out var veces) && veces[^1] is var ultima
                 ? con with { Devoluciones = veces.Count, Devuelto = ultima.Fecha, MotivoDevolucion = ultima.Codigo is null || ultima.Motivo is null ? ultima.Motivo ?? ultima.Codigo : $"{ultima.Codigo} · {ultima.Motivo}" } : con;

@@ -26,6 +26,7 @@ public static class RegistroServicios
         servicios.AddScoped<MotorAnalisis>();
 
         servicios.AddScoped<ObtenerDashboard>();
+        servicios.AddScoped<AvisosDePago>();
         servicios.AddScoped<GenerarLibroIva>();
         servicios.AddScoped<GenerarSii>();
         servicios.AddScoped<GenerarResumenesFiscales>();

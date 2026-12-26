@@ -7,7 +7,7 @@ import { ExtractoDeCuenta } from "../components/ExtractoDeCuenta";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { Modal } from "../components/Modal";
 import { api } from "../lib/cliente";
-import { CONDICIONES, cuerpoCuenta, formularioCuenta, nombreTipoCuenta, pestanaDelError, RUTA_CUENTAS, TIPOS_CUENTA, type CampoCondicion, type CuentaBancaria } from "../lib/cuentasBancarias";
+import { CONDICIONES, cuerpoCuenta, formularioCuenta, nombreTipoCuenta, pestanaDelError, RUTA_CUENTAS, TIPOS_CUENTA, type CampoCondicion, type CuentaBancaria, type VersionSepa } from "../lib/cuentasBancarias";
 import { eur, fechaHora } from "../lib/format";
 import { formatearIban } from "../lib/iban";
 import { ApiError } from "../lib/api";
@@ -99,6 +99,9 @@ export function FichaCuentaBancaria({ cuenta, siguienteCodigo, pestana, onCerrar
           <div className="rejilla">
             <Campo etiqueta="Identificador de acreedor" id="cb_ident" ancho={3}><input id="cb_ident" className="mono" maxLength={35} placeholder="Según ficha" value={form.identificadorAcreedor} onChange={escribir("identificadorAcreedor")} /></Campo>
             <Campo etiqueta="Sufijo del ordenante" id="cb_sufijo"><input id="cb_sufijo" className="mono" maxLength={3} value={form.sufijoOrdenante} onChange={escribir("sufijoOrdenante")} /></Campo>
+            <Campo etiqueta="Formato de las transferencias" id="cb_version" ancho={3}>
+              <select id="cb_version" value={form.versionSepa} onChange={(e) => poner("versionSepa", e.target.value as VersionSepa)}><option value="V2009">SEPA 2009 (pain.001.001.03)</option><option value="V2019">SEPA 2019 (pain.001.001.09)</option></select>
+            </Campo>
             <Campo etiqueta="Observaciones" id="cb_obs" ancho={6}><textarea id="cb_obs" rows={3} maxLength={1000} value={form.observaciones} onChange={escribir("observaciones")} /></Campo>
           </div>
         </>

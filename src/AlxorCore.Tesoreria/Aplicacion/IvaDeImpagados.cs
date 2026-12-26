@@ -262,7 +262,7 @@ public sealed class IvaDeImpagados
         var clientes = await ClientesAsync(grupoId, ct).ConfigureAwait(false);
         var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, suyas, ct).ConfigureAwait(false);
         var enRemesa = (await _remesas.LineasVivasAsync(empresaId, suyas, ct).ConfigureAwait(false))
-            .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.EstadoRemesa == EstadoRemesa.Generada && l.MovimientoId is null)
+            .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.PorCargar)
             .GroupBy(l => l.DocumentoId).ToDictionary(g => g.Key, g => g.Sum(l => l.Importe));
         var ivas = await _recuperar.ConsultarAsync(empresaId, suyas, ct).ConfigureAwait(false);
 

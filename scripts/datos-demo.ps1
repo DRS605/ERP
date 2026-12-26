@@ -639,13 +639,13 @@ if ($mesActual -gt 3) {
 #    regimen de IVA, que deciden el IVA y la retencion que se proponen en sus gastos y pedidos.
 Write-Host "Proveedores"
 $proveedores = @{}
-$proveedores.papeleria = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Papeleria Turia SL"; nifFiscal = "A11111119"; email = "pedidos@papeleriaturia.example"; codigoIvaDefecto = "IVA21"; criterioCaja = $true; portes = "Pagados"; plazoEntregaDias = 2; pedidoMinimo = 60; observacionesDocumentos = "Entregar en recepcion, de 9:00 a 14:00."; calle = "Calle de Cuba 15"; codigoPostal = "46006"; poblacion = "Valencia"; provincia = "Valencia" }).id
-$proveedores.muller = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.confirming90; nombre = "Maschinenbau Muller GmbH"; nifIva = "DE123456789"; pais = "DE"; poblacion = "Stuttgart"; calle = "Industriestrasse 40"; codigoPostal = "70565"; provincia = "Baden-Wurttemberg"; regimenIva = "Intracomunitario"; incoterm = "FCA"; portes = "Debidos"; plazoEntregaDias = 21; observacionesDocumentos = "Indicar el n. de maquina en cada pedido de recambios." }).id
+$proveedores.papeleria = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Papeleria Turia SL"; nifFiscal = "A11111119"; iban = "ES79 2100 0813 6101 2345 6789"; email = "pedidos@papeleriaturia.example"; codigoIvaDefecto = "IVA21"; criterioCaja = $true; portes = "Pagados"; plazoEntregaDias = 2; pedidoMinimo = 60; observacionesDocumentos = "Entregar en recepcion, de 9:00 a 14:00."; calle = "Calle de Cuba 15"; codigoPostal = "46006"; poblacion = "Valencia"; provincia = "Valencia" }).id
+$proveedores.muller = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.confirming90; nombre = "Maschinenbau Muller GmbH"; nifIva = "DE123456789"; pais = "DE"; iban = "DE89 3704 0044 0532 0130 00"; poblacion = "Stuttgart"; calle = "Industriestrasse 40"; codigoPostal = "70565"; provincia = "Baden-Wurttemberg"; regimenIva = "Intracomunitario"; incoterm = "FCA"; portes = "Debidos"; plazoEntregaDias = 21; observacionesDocumentos = "Indicar el n. de maquina en cada pedido de recambios." }).id
 $proveedores.asesora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; tipo = "Profesional"; tipoAcreedor = "Profesional"; porcentajeIrpfDefecto = 15; claveRetencion = "G01"; calle = "Gran Via Marques del Turia 49"; codigoPostal = "46005"; poblacion = "Valencia"; provincia = "Valencia" }).id
 $proveedores.arrendador = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Inmuebles Ruzafa SL"; nifFiscal = "B46123451"; esAcreedor = $true; tipoAcreedor = "Arrendador"; porcentajeIrpfDefecto = 19; claveRetencion = "ARR"; calle = "Calle de Sueca 30"; codigoPostal = "46006"; poblacion = "Valencia"; provincia = "Valencia" }).id
 $proveedores.electrica = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Electrica del Turia SA"; nifFiscal = "A46111118"; esAcreedor = $true; tipoAcreedor = "Suministros"; tipo = "Suministros"; calle = "Avenida de Aragon 30"; codigoPostal = "46021"; poblacion = "Valencia"; provincia = "Valencia" }).id
 $proveedores.agricultor = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.pagare60; nombre = "Joaquin Perez Lloret"; nifFiscal = "11111111H"; regimenIva = "Agricultura"; porcentajeIrpfDefecto = 2; claveRetencion = "H01" }).id
-$proveedores.distribuidora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Distribuciones Graficas Albufera SL"; nifFiscal = "B46444444"; email = "comercial@graficasalbufera.example"; codigoIvaDefecto = "IVA21"; portes = "Pagados"; plazoEntregaDias = 1; calle = "Cami de l'Alter 8"; codigoPostal = "46470"; poblacion = "Catarroja"; provincia = "Valencia" }).id
+$proveedores.distribuidora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Distribuciones Graficas Albufera SL"; nifFiscal = "B46444444"; iban = "ES71 0030 2053 0912 3456 7895"; email = "comercial@graficasalbufera.example"; codigoIvaDefecto = "IVA21"; portes = "Pagados"; plazoEntregaDias = 1; calle = "Cami de l'Alter 8"; codigoPostal = "46470"; poblacion = "Catarroja"; provincia = "Valencia" }).id
 # Telefonos, web, emails por uso y personas de contacto de los proveedores (estan en su sujeto).
 $contactoProveedores = @{
     papeleria = @{ telefono = "963 734 210"; emails = @(@{ email = "facturacion@papeleriaturia.example"; uso = "Facturas" });
@@ -1628,9 +1628,33 @@ $null = Call POST "/tesoreria/remesas/$($anticipada.remesaId)/anticipar" @{ fech
 $preparada = Remesar @($domiciliados[3]) "Core"
 Paso "remesa $($cobrada.numero) cobrada, con un adeudo devuelto y sus gastos reclamados; remesa $($anticipada.numero) al descuento, anticipada; y remesa $($preparada.numero) por presentar"
 
+# Remesas de pagos: una de transferencias pagada, con la que rechazo el banco, y otra de confirming que hizo administracion y espera la firma de gerencia.
+Write-Host "Remesas de pagos"
+$cuentaPagos = $cuentasPropias["ES9121000418450200051332"]
+$null = Call PUT "/aprobaciones/reglas" @{ tipoDocumento = "RemesaPago"; activa = $true; niveles = @(@{ desde = 4000; nombre = "Gerencia"; aprobadores = @($login.usuario.id) }) }
+function PorPagar($quien, $numero, $concepto, [int]$dias, $base, $iva = "IVA21") {
+    $cuenta = if ($numero -eq "DG-0911") { "627" } else { "602" }
+    $f = Call POST "/compras/facturas" @{ proveedorId = $proveedores[$quien]; numeroFacturaProveedor = $numero; concepto = $concepto; fechaFactura = (Hace $dias); fecha = (Hace $dias)
+        lineas = @(@{ descripcion = $concepto; cantidad = 1; precioUnitario = $base; codigoIva = $iva; cuenta = $cuenta }) }
+    return @{ tipo = "Gasto"; documentoId = $f.id; numero = 1 }
+}
+$transferidas = (Call POST "/tesoreria/remesas-pago" @{ formato = "Transferencia"; fecha = (Hace 0); cuentaBancariaId = $cuentaPagos; agrupar = $true; notas = "Pagos de la semana"; vencimientos = @(
+    (PorPagar "papeleria" "2301-26" "Archivadores y carpetas" 36 284.5), (PorPagar "papeleria" "2318-26" "Consumibles de impresion" 34 412), (PorPagar "distribuidora" "DG-0911" "Impresion de catalogos" 35 890)) }).remesa
+$rutaPago = "/tesoreria/remesas-pago/$($transferidas.id)"
+$null = Call POST "$rutaPago/presentar" @{ fecha = (Hace 0) }
+$propuesta = Call GET "$rutaPago/propuesta"
+$pagada = Call POST "$rutaPago/pagar" @{ hasta = (Hace 0); gastos = @{ comisiones = $propuesta.comisiones; iva = 0 } }
+$devuelta = @($pagada.lineas | Where-Object { $_.referencia -eq "DG-0911" })[0]
+$null = Call POST "/tesoreria/remesas-pago/rechazos" @{ pagos = @(@{ lineaId = $devuelta.id; codigo = "AC04"; gastos = 0 }); fecha = (Hace 0) }
+$recambios = @((PorPagar "muller" "RE-26-4471" "Recambios de la linea de envasado" 9 2480 $null), (PorPagar "muller" "RE-26-4502" "Rodamientos y correas" 5 1985 $null))
+Entrar "Administracion"
+$porFirmar = (Call POST "/tesoreria/remesas-pago" @{ formato = "Confirming"; cuentaBancariaId = $operativa; agrupar = $false; vencimientos = $recambios }).remesa
+$script:token = $dueno
+Paso "remesa $($transferidas.numero) pagada, con una transferencia rechazada por el banco, y remesa $($porFirmar.numero) de confirming, pendiente de la firma de gerencia"
+
 # Tesoreria: un cobro y un pago de varios vencimientos a la vez, un traspaso entre cuentas, unos intereses y un cobro anulado.
 Write-Host "Tesoreria"
-$cuentaPagos = $cuentasPropias["ES9121000418450200051332"]; $poliza = $cuentasPropias["ES1720852066623456789011"]
+$poliza = $cuentasPropias["ES1720852066623456789011"]
 function Saldar($sentido, $cuenta, [int]$dias, [int]$cuantos, $mas = @{}) {
     # Los del tercero que mas tiene pendientes en euros y sin remesa.
     $dia = (Get-Date).AddDays(-$dias).ToString("yyyy-MM-dd")

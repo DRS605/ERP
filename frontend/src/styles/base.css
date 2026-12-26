@@ -1016,6 +1016,18 @@ html.embebida body {
   border-bottom: 1px solid #e3e8ee;
   vertical-align: middle;
 }
+/* Los pagos de una misma transferencia van juntos. */
+@media (min-width: 721px) {
+  .tabla-ficha tr.sigue td {
+    border-bottom: 0;
+  }
+  .tabla-ficha .correo-aviso {
+    width: 40%;
+  }
+}
+.tabla-ficha .correo-aviso input {
+  width: 100%;
+}
 :root[data-theme="dark"] .tabla-ficha td {
   border-bottom-color: var(--line);
 }

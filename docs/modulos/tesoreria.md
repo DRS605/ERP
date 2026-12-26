@@ -85,7 +85,15 @@ Contabilidad lo que cambia. Los turnos se piden siempre en este orden: caja → 
 | `GET` · `PUT` · `DELETE` | `/tesoreria/cuentas-bancarias/{id}` | permiso `empresa.ajustes` | La ficha, con el saldo contable. Eliminar: 409 `cuenta.en_uso` si se ha usado. |
 | `POST` | `/tesoreria/cuentas-bancarias/{id}/baja` · `/reactivar` · `/predeterminada` | permiso `empresa.ajustes` | Su estado. |
 | `GET` | `/tesoreria/pagos/pendientes?cuenta=&hasta=` | permiso `pago.registrar` | Gastos que se pueden pagar desde un banco de cargo: primer plazo, cuenta del proveedor y motivo de lo que no (T6c2b; ver `ficheros-bancarios.md`). |
-| `POST` | `/tesoreria/transferencias` · `/tesoreria/confirming` | permiso `pago.registrar` | Ficheros de pago desde el banco de cargo elegido (`cuentaBancariaId`), a la cuenta de las condiciones del proveedor. |
+| `POST` | `/tesoreria/transferencias` · `/tesoreria/confirming` | permiso `pago.registrar` | Atajo de la interfaz clásica: guarda una remesa de pagos con los gastos indicados y devuelve su fichero. |
+| `GET` · `POST` | `/tesoreria/remesas-pago` | leer: `pago.registrar` o `informe.leer`; generar: `pago.registrar` | Las remesas de pagos (`?desde&hasta&cuenta&texto`) y generar una (`{ formato, vencimientos, fecha?, cuentaBancariaId?, agrupar, cargoUnico, inmediata, notas? }`). |
+| `GET` | `/tesoreria/remesas-pago/vencimientos` | permiso `pago.registrar` | Vencimientos y abonos de proveedores (`?formato=Transferencia\|Confirming&cuenta&hasta`): si se pueden remesar desde esa cuenta, con el motivo de los que no. |
+| `GET` · `PUT` | `/tesoreria/remesas-pago/{id}` | leer o `pago.registrar` | Detalle, y cambiar la fecha de ejecución, el cargo, las transferencias inmediatas y las notas. |
+| `GET` | `/tesoreria/remesas-pago/{id}/fichero` · `/pdf` | `pago.registrar` · leer | El fichero del banco (409 si espera aprobación) y la remesa impresa. |
+| `POST` | `/tesoreria/remesas-pago/{id}/presentar` · `/quitar` · `/anular` | permiso `pago.registrar` | Presentarla (o deshacerlo), quitarle pagos y anularla. |
+| `GET` · `POST` | `/tesoreria/remesas-pago/{id}/propuesta` · `/pagar` | permiso `pago.registrar` | Comisiones según las condiciones de la cuenta y registrar el pago (`{ fecha?, hasta?, gastos? }`; sin fecha, cada uno en su día de cargo). |
+| `POST` | `/tesoreria/remesas-pago/rechazos` · `/rechazos/leer` | permiso `pago.registrar` | Registrar los pagos que rechaza el banco, y leerlos de su fichero (`pain.002`). |
+| `GET` · `POST` | `/tesoreria/remesas-pago/{id}/avisos` (`/pdf`) | permiso `pago.registrar` | A quién se avisa de cada transferencia, el aviso impreso y enviarlos por correo. |
 | `POST` | `/tesoreria/conciliacion` | permiso `cobro.registrar` | Lee un extracto Norma 43 y propone casaciones. |
 | `POST` | `/tesoreria/remesa` | permiso `cobro.registrar` | Genera y guarda una remesa de adeudos SEPA (pain.008 / Norma 19), un adeudo por vencimiento. |
 | `POST` | `/tesoreria/cuaderno19` | permiso `cobro.registrar` | Igual, en Cuaderno 19 clásico (CSB). |
@@ -317,8 +325,7 @@ inválido; factura cuya **forma de pago** se cobra por otro medio (transferencia
 
 **Pagos por medio** (T7a): las transferencias SEPA solo pagan gastos cuyo medio (el de su forma de pago o
 el habitual del proveedor) es transferencia o sin indicar; el confirming, confirming o sin indicar; un gasto
-por recibo domiciliado, pagaré, efectivo, tarjeta, cheque o compensación no sale en ningún fichero. La lista
-de pagables dice `medio`, `formaPago`, `confirmable` y `motivoConfirming` además de lo que ya decía.
+por recibo domiciliado, pagaré, efectivo, tarjeta, cheque o compensación no sale en ningún fichero.
 
 **Remesa guardada** (`RemesaAdeudos`, numerada por empresa). Guarda formato, esquema, secuencia (la
 única de sus adeudos o `VARIAS`), el fichero generado y una línea por adeudo (documento, plazo, cliente,
@@ -359,6 +366,33 @@ y gastos. Lo que no se identifica se enumera con su incidencia y no se registra.
 Una remesa sin cuenta elegida se abona en el IBAN de los datos de cobro y queda ligada a la cuenta bancaria de la empresa que lo tenga. La operación de una remesa se anula desde su ficha mientras no haya otra
 posterior que dependa de ella, y con ella se deshace esa liquidación.
 
+## Remesas de pagos (transferencias SEPA y confirming)
+
+Una remesa de pagos (`RemesaPago`, numerada por empresa, aparte de las de adeudos) paga a la vez **vencimientos** de facturas de compra y de la cartera inicial desde una cuenta de la empresa. Solo en euros. Qué entra y por
+qué no lo demás está en `ficheros-bancarios.md`.
+
+**Agrupación.** Con *agrupar por proveedor* sale una transferencia por proveedor, cuenta y día, que puede descontar sus **abonos**; un abono sin facturas del mismo proveedor que lo cubran no entra. Sin agrupar, una por vencimiento.
+**Cargo único** (un apunte en el banco por día) o uno por transferencia. Las transferencias pueden ser **inmediatas**.
+
+| Situación | Cómo se llega | Qué supone |
+|---|---|---|
+| Pendiente de aprobación | al generarla, si una regla de `RemesaPago` alcanza su total | El fichero no se descarga ni se presenta. Rechazada, queda anulada y sus vencimientos, libres. Si al aprobarla ha pasado la fecha de ejecución, pasa al siguiente día hábil. |
+| Preparada | al generarla o aprobarla | Sus vencimientos no se pagan por otra vía (409 `movimiento.en_remesa`), ni sus facturas se anulan, corrigen o compensan. Se le pueden quitar pagos y cambiar la fecha: el fichero se rehace. |
+| Presentada | `presentar`, con su fecha | Ya no cambia. Se deshace mientras no tenga movimientos. |
+| Pagada en parte / Pagada | `pagar`, hasta un día de cargo | Una operación de pago por cada día de cargo, con un movimiento por vencimiento. |
+| Rechazada | todas sus transferencias rechazadas | — |
+| Anulada | `anular`, sin pagos registrados | Libera todos sus vencimientos. |
+
+**Rechazos.** El banco rechaza transferencias enteras, con su código SEPA (AC04, AM04…). El pago no se borra: el rechazo es otra operación, en negativo y con su fecha, y las facturas vuelven a estar pendientes. Si la transferencia
+no había salido de la cuenta, solo se anota. Los códigos de cuenta avisan de revisar la del proveedor. Las comisiones, en el pago y en el rechazo, siguen las mismas reglas que en las remesas de adeudos.
+
+**Aviso al proveedor.** Presentada o pagada, cada proveedor recibe por correo (a sus direcciones con uso «Pagos») el detalle de su transferencia en su idioma, con el PDF. Queda anotado cuándo se le avisó.
+
+| Asiento | Debe | Haber |
+|---|---|---|
+| Pago | 400 de cada proveedor, 626 | 572 |
+| Rechazo | 572, 626 | 400 de cada proveedor |
+
 ## Composición
 
 Tesorería consulta los totales de los documentos a **Facturación** (`IConsultaFacturas`) y **Gastos**
@@ -380,6 +414,8 @@ Esquema **`tesoreria`**:
   `CompensacionDeFacturas` le añade `compensacion_id`, el mismo en los dos movimientos de un descuento entre facturas.
 - `operacion` (RLS por empresa; único por `empresa_id, serie, ejercicio, numero` y contador): partidas y conceptos en `jsonb`. `movimiento` y `apunte_caja` la referencian con `operacion_id`, y `movimiento` guarda el
   plazo que salda (`numero_vencimiento`). Migración `OperacionesDeTesoreria`, que también numera lo que ya había.
+- `remesa_pago` (RLS por empresa; único por `empresa_id, numero`) y su hija `linea_remesa_pago` (índice único parcial sobre el vencimiento
+  con estado `Incluida`). Migración `RemesasDePago`, que añade a `cuenta_bancaria` la versión de los ficheros SEPA (`version_sepa`).
 - `remesa_adeudos` (RLS por empresa; único por `empresa_id, numero`) y su hija
   `linea_remesa_adeudos` (índice único parcial `ux_linea_remesa_vencimiento_vivo` sobre
   `tipo_documento, documento_id, numero_vencimiento` donde `estado = 'Incluida'`). Migración

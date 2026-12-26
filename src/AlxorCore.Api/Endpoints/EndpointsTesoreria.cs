@@ -39,19 +39,19 @@ public static class EndpointsTesoreria
 
         rutas.MapGet("/cartera-inicial", ListarCarteraAsync)
             .WithTags("Tesorería").WithSummary("Cartera inicial: cobros/pagos pendientes cargados al implantar.")
-            .RequierePermiso(Permisos.CobroRegistrar);
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.PagoRegistrar);
 
         rutas.MapPost("/cartera-inicial", CrearPartidaCarteraAsync)
             .WithTags("Tesorería").WithSummary("Da de alta una partida de cartera inicial (cobro de cliente o pago a proveedor).")
-            .RequierePermiso(Permisos.CobroRegistrar);
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.PagoRegistrar);
 
         rutas.MapPost("/cartera-inicial/{id:guid}/movimiento", MovimientoCarteraAsync)
             .WithTags("Tesorería").WithSummary("Registra un cobro o pago contra una partida de cartera inicial.")
-            .RequierePermiso(Permisos.CobroRegistrar);
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.PagoRegistrar);
 
         rutas.MapDelete("/cartera-inicial/{id:guid}", EliminarPartidaCarteraAsync)
             .WithTags("Tesorería").WithSummary("Elimina una partida de cartera inicial sin movimientos.")
-            .RequierePermiso(Permisos.CobroRegistrar);
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.PagoRegistrar);
 
         rutas.MapGet("/financiacion", ListarFinanciacionAsync)
             .WithTags("Tesorería").WithSummary("Lista los préstamos y leasing de la empresa.")
@@ -250,21 +250,9 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Devuelve hoy un adeudo, sin gastos: su vencimiento vuelve a estar pendiente.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
-        rutas.MapGet("/tesoreria/pagos/pendientes", GastosPagablesAsync)
-            .WithTags("Tesorería").WithSummary("Gastos pendientes de pago para remesar (?cuenta= banco propio de cargo, ?hasta= primer vencimiento): a qué cuenta se le paga a cada proveedor y si puede ir en la remesa.")
-            .RequierePermiso(Permisos.PagoRegistrar);
-
-        rutas.MapPost("/tesoreria/transferencias", TransferenciasAsync)
-            .WithTags("Tesorería").WithSummary("Genera una remesa de transferencias SEPA (pain.001 / Cuaderno 34) para pagar los gastos indicados.")
-            .RequierePermiso(Permisos.PagoRegistrar);
-
         rutas.MapPost("/tesoreria/cuaderno19", Cuaderno19Async)
             .WithTags("Tesorería").WithSummary("Genera y guarda una remesa en Cuaderno 19 clásico (CSB, texto): un adeudo por vencimiento, sin repetir los que ya van en otra remesa.")
             .RequierePermiso(Permisos.CobroRegistrar);
-
-        rutas.MapPost("/tesoreria/confirming", ConfirmingAsync)
-            .WithTags("Tesorería").WithSummary("Genera un fichero de confirming (Cuaderno 68) para pagar los gastos indicados.")
-            .RequierePermiso(Permisos.PagoRegistrar);
 
         rutas.MapGet("/tesoreria/diferencias-cambio", async (DateOnly? desde, DateOnly? hasta, IContextoEmpresa contexto, ListarDiferenciasCambio caso, CancellationToken ct) =>
                 contexto.EmpresaId is { } empresaId
@@ -317,22 +305,6 @@ public static class EndpointsTesoreria
         return resultado.AOk();
     }
 
-    private static async Task<IResult> TransferenciasAsync(GenerarPagosComando comando, IContextoEmpresa contexto, GenerarTransferenciasSepa caso, CancellationToken ct)
-    {
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
-        return resultado.AOk();
-    }
-
-    private static async Task<IResult> GastosPagablesAsync(Guid? cuenta, DateOnly? hasta, IContextoEmpresa contexto, CarteraPagable caso, CancellationToken ct) =>
-        contexto.EmpresaId is null
-            ? SinEmpresaRemesa()
-            : (await caso.ListarAsync(contexto.EmpresaId.Value, cuenta, hasta, ct).ConfigureAwait(false)).AOk();
-
     private static async Task<IResult> ConRemesaAsync<T>(IContextoEmpresa contexto, Func<Guid, Task<Resultado<T>>> caso) =>
         contexto.EmpresaId is { } empresaId ? (await caso(empresaId).ConfigureAwait(false)).AOk() : SinEmpresaRemesa();
 
@@ -374,17 +346,6 @@ public static class EndpointsTesoreria
         ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
     private static async Task<IResult> Cuaderno19Async(GenerarRemesaComando comando, IContextoEmpresa contexto, GenerarCuaderno19 caso, CancellationToken ct)
-    {
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
-        return resultado.AOk();
-    }
-
-    private static async Task<IResult> ConfirmingAsync(GenerarPagosComando comando, IContextoEmpresa contexto, GenerarConfirming caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {

@@ -12,18 +12,6 @@ using AlxorCore.Tesoreria.Dominio;
 namespace AlxorCore.Tesoreria.Aplicacion;
 
 /// <summary>
-/// Un pago a un proveedor (línea de una remesa de transferencias o de confirming). La cuenta es la de sus
-/// condiciones en la empresa o, si no fijan ninguna, la predeterminada para pagos de su sujeto;
-/// <paramref name="Titular"/> es el nombre que figura como beneficiario (el titular de la cuenta o, si no lo
-/// tiene, el del proveedor).
-/// </summary>
-public sealed record PagoProveedor(string Referencia, string ProveedorNombre, string? Iban, decimal Importe, string Concepto, string? Bic = null, string? Titular = null)
-{
-    /// <summary>Nombre del beneficiario en el fichero.</summary>
-    public string Beneficiario => string.IsNullOrWhiteSpace(Titular) ? ProveedorNombre : Titular;
-}
-
-/// <summary>
 /// Cuenta de la empresa desde la que se paga (el ordenante): un banco propio elegido (<paramref name="Id"/>) o,
 /// sin elegir, el IBAN de los datos de cobro de la empresa.
 /// </summary>
@@ -34,6 +22,8 @@ public sealed record CuentaCargoPago(Guid? Id, string Iban, string? BicCuenta = 
 
     /// <summary>El sufijo que dio la entidad para esa cuenta. Null = 000.</summary>
     public string? Sufijo { get; init; }
+
+    public VersionSepa Version { get; init; } = VersionSepa.V2009;
 
     /// <summary>Con lo que la entidad reconoce al ordenante: su NIF y el sufijo.</summary>
     public string NifSufijo(string nif) => nif + (Sufijo ?? "000");
@@ -71,12 +61,16 @@ internal sealed record DestinoPago(string Nombre, CuentaPredeterminadaDto? Cuent
 /// <summary>Lo que se necesita para decidir a dónde y desde dónde se paga a cada proveedor.</summary>
 internal sealed record DependenciasPago(
     IConsultaProveedores Proveedores, IConsultaCuentasTerceros Cuentas, ControlBloqueosTercero? Bloqueos,
-    ICondicionesTerceros? Condiciones, IRepositorioCuentasBancarias? Bancos, IConsultaFormasPago? FormasPago = null);
+    ICondicionesTerceros? Condiciones, IRepositorioCuentasBancarias? Bancos);
 
-/// <summary>Una remesa de pagos preparada: la cuenta de cargo, los pagos y lo que se dejó fuera (con el motivo).</summary>
-internal sealed record PagosPreparados(EmpresaDto Empresa, CuentaCargoPago Cargo, List<PagoProveedor> Lista, List<string> Omitidos);
+/// <summary>Lo que se necesita saber de un documento para decidir cómo se paga.</summary>
+/// <param name="Medio">El de su forma de pago. Sin indicar = el habitual del proveedor.</param>
+internal sealed record DocumentoDePago(Guid Id, Guid? ProveedorId, string Proveedor, string Divisa, MedioPago Medio, string? FormaPago)
+{
+    public static DocumentoDePago De(LineaCartera l) => new(l.DocumentoId, l.TerceroId, l.Tercero, l.Divisa, Enum.TryParse<MedioPago>(l.Medio, out var medio) ? medio : MedioPago.NoIndicado, l.FormaPago);
+}
 
-/// <summary>Recopila los pagos pendientes a proveedores para las remesas de pago. Compartido.</summary>
+/// <summary>Desde qué cuenta y a cuál se paga.</summary>
 internal static class Pagos
 {
     private static readonly IReadOnlyDictionary<Guid, CuentaPredeterminadaDto> SinCuentas = new Dictionary<Guid, CuentaPredeterminadaDto>();
@@ -93,26 +87,33 @@ internal static class Pagos
         {
             var cuenta = bancos is null ? null : await bancos.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
             return cuenta is { Activa: true }
-                ? Resultado.Ok(new CuentaCargoPago(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic) { Sufijo = cuenta.SufijoOrdenante })
+                ? Resultado.Ok(new CuentaCargoPago(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic) { Sufijo = cuenta.SufijoOrdenante, Version = cuenta.VersionSepa })
                 : Resultado.Fallo<CuentaCargoPago>(Error.Validacion("pagos.cuenta_cargo_no_valida", "La cuenta de cargo seleccionada no es una cuenta bancaria activa de la empresa."));
         }
 
         return string.IsNullOrWhiteSpace(empresa.Iban)
             ? Resultado.Fallo<CuentaCargoPago>(Error.Validacion("pagos.empresa_sin_iban",
                 "Selecciona la cuenta de cargo o configura el IBAN de la empresa (Ajustes → Datos de cobro)."))
-            : Resultado.Ok(new CuentaCargoPago(null, CuentaIban.Normalizar(empresa.Iban) ?? empresa.Iban));
+            : Resultado.Ok(await DeLaEmpresaAsync(empresaId, CuentaIban.Normalizar(empresa.Iban) ?? empresa.Iban, bancos, ct).ConfigureAwait(false));
+    }
+
+    // La de los datos de cobro suele estar también en el maestro de cuentas: con su ficha se sabe el sufijo y en qué cuenta se registran los pagos.
+    private static async Task<CuentaCargoPago> DeLaEmpresaAsync(Guid empresaId, string iban, IRepositorioCuentasBancarias? bancos, CancellationToken ct)
+    {
+        var cuenta = bancos is null ? null : (await bancos.ListarAsync(empresaId, ct).ConfigureAwait(false)).FirstOrDefault(c => c.Activa && (CuentaIban.Normalizar(c.Iban) ?? c.Iban) == iban);
+        return new CuentaCargoPago(cuenta?.Id, iban, cuenta?.Bic) { Sufijo = cuenta?.SufijoOrdenante, Version = cuenta?.VersionSepa ?? VersionSepa.V2009 };
     }
 
     /// <summary>
-    /// A dónde y desde dónde se le paga cada gasto con cargo en <paramref name="ibanCargo"/>: la cuenta de las
+    /// A dónde y desde dónde se paga cada documento con cargo en <paramref name="ibanCargo"/>: la cuenta de las
     /// condiciones del proveedor en la empresa (si sigue activa y es suya) o su predeterminada para pagos; y su banco
     /// propio, si lo fija (un proveedor que se paga desde otro banco no entra en esta remesa).
     /// </summary>
-    public static async Task<IReadOnlyDictionary<Guid, DestinoPago>> DestinosAsync(Guid empresaId, IReadOnlyCollection<GastoDto> gastos, string? ibanCargo,
+    public static async Task<IReadOnlyDictionary<Guid, DestinoPago>> DestinosAsync(Guid empresaId, IReadOnlyCollection<DocumentoDePago> documentos, string? ibanCargo,
         DateOnly? fecha, DependenciasPago d, CancellationToken ct)
     {
         var proveedores = new Dictionary<Guid, ProveedorDto?>();
-        foreach (var pid in gastos.Where(g => g.ProveedorId is not null).Select(g => g.ProveedorId!.Value).Distinct())
+        foreach (var pid in documentos.Select(g => g.ProveedorId).OfType<Guid>().Distinct())
         {
             proveedores[pid] = await d.Proveedores.ObtenerAsync(pid, ct).ConfigureAwait(false);
         }
@@ -134,21 +135,12 @@ internal static class Pagos
             ? []
             : await d.Bancos.ListarAsync(empresaId, ct).ConfigureAwait(false);
 
-        var formas = new Dictionary<Guid, FormaPagoDto?>();
-        if (d.FormasPago is not null)
-        {
-            foreach (var fp in gastos.Where(g => g.FormaPagoId is not null).Select(g => g.FormaPagoId!.Value).Distinct())
-            {
-                formas[fp] = await d.FormasPago.ObtenerAsync(fp, ct).ConfigureAwait(false);
-            }
-        }
-
         var bloqueos = new Dictionary<Guid, string?>();
         var destinos = new Dictionary<Guid, DestinoPago>();
-        foreach (var gasto in gastos)
+        foreach (var documento in documentos.DistinctBy(g => g.Id))
         {
-            var proveedor = gasto.ProveedorId is { } pid ? proveedores.GetValueOrDefault(pid) : null;
-            var nombre = proveedor?.Nombre ?? gasto.ProveedorTexto ?? gasto.Concepto;
+            var proveedor = documento.ProveedorId is { } pid ? proveedores.GetValueOrDefault(pid) : null;
+            var nombre = proveedor?.Nombre ?? documento.Proveedor;
             var c = proveedor is not null ? condiciones.GetValueOrDefault(proveedor.Id) : null;
 
             var cuenta = c?.CuentaBancariaSujetoId is { } fijada && cuentasFijadas.TryGetValue(fijada, out var cf) && cf.SujetoId == proveedor!.SujetoId
@@ -168,18 +160,16 @@ internal static class Pagos
 
             var bloqueado = motivo is not null;
 
-            if (motivo is null && !DivisasConocidas.EsEuro(gasto.Divisa))
+            if (motivo is null && !DivisasConocidas.EsEuro(documento.Divisa))
             {
-                motivo = $"está en {gasto.Divisa}, y las remesas de pagos van en euros.";
+                motivo = $"está en {documento.Divisa}, y las remesas de pagos van en euros.";
             }
 
             // Medio de pago: el de la forma de pago del gasto o, si no lo dice, el habitual del proveedor. Un recibo
             // domiciliado, efectivo, cheque… no sale en un fichero bancario; confirming y transferencia, cada uno en el suyo.
-            var forma = gasto.FormaPagoId is { } fpId ? formas.GetValueOrDefault(fpId) : null;
-            var medio = forma is { Medio: not MedioPago.NoIndicado } ? forma.Medio
-                : proveedor is not null ? (MedioPago)(int)proveedor.FormaPago
-                : MedioPago.NoIndicado;
-            var deDonde = forma is { Medio: not MedioPago.NoIndicado } ? $"forma de pago «{forma.Nombre}»" : "medio habitual del proveedor";
+            var conMedio = documento.Medio != MedioPago.NoIndicado;
+            var medio = conMedio ? documento.Medio : proveedor is not null ? (MedioPago)(int)proveedor.FormaPago : MedioPago.NoIndicado;
+            var deDonde = conMedio ? $"forma de pago «{documento.FormaPago}»" : "medio habitual del proveedor";
             if (motivo is null && MediosPago.MotivoSinFicheroPago(medio) is { } sinFichero)
             {
                 motivo = $"{sinFichero[..^1]} ({deDonde}).";
@@ -197,170 +187,9 @@ internal static class Pagos
                 : null;
             var motivoConfirming = MediosPago.AdmiteConfirming(medio) ? null
                 : $"se paga por {MediosPago.EnFrase(medio)} ({deDonde}), no por confirming.";
-            destinos[gasto.Id] = new DestinoPago(nombre, cuenta, banco, motivo, motivoTransferencia, bloqueado, motivoConfirming, medio, forma?.Nombre);
+            destinos[documento.Id] = new DestinoPago(nombre, cuenta, banco, motivo, motivoTransferencia, bloqueado, motivoConfirming, medio, documento.FormaPago);
         }
 
         return destinos;
-    }
-
-    public static async Task<Resultado<PagosPreparados>> RecopilarAsync(
-        Guid empresaId, GenerarPagosComando comando, IConsultaGastos gastos, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos,
-        DependenciasPago dependencias, bool transferencia, CancellationToken ct)
-    {
-        if (comando.GastoIds is null || comando.GastoIds.Count == 0)
-        {
-            return Resultado.Fallo<PagosPreparados>(Error.Validacion("pagos.sin_gastos", "Selecciona al menos un gasto para pagar."));
-        }
-
-        var empresa = await empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-        if (empresa is null)
-        {
-            return Resultado.Fallo<PagosPreparados>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
-        }
-
-        var cargo = await CuentaCargoAsync(empresaId, empresa, comando.CuentaBancariaId, dependencias.Bancos, ct).ConfigureAwait(false);
-        if (cargo.EsFallo)
-        {
-            return Resultado.Fallo<PagosPreparados>(cargo.Error);
-        }
-
-        var omitidos = new List<string>();
-        var aPagar = new List<(GastoDto Gasto, decimal Pendiente)>();
-        foreach (var gastoId in comando.GastoIds.Distinct())
-        {
-            var gasto = await gastos.ObtenerAsync(gastoId, ct).ConfigureAwait(false);
-            if (gasto is null)
-            {
-                omitidos.Add($"{gastoId}: gasto no encontrado.");
-                continue;
-            }
-
-            // Solo se paga lo registrado: un gasto anulado no se debe y uno pendiente de aprobación aún no se ha aceptado.
-            if (!EstadosGasto.Computa(gasto.Estado))
-            {
-                omitidos.Add($"{gasto.Concepto}: {(string.Equals(gasto.Estado, "Anulado", StringComparison.OrdinalIgnoreCase) ? "está anulado" : "está pendiente de aprobación")}.");
-                continue;
-            }
-
-            var liquidado = await movimientos.SumaAsync(TipoDocumentoTesoreria.Gasto, gastoId, ct).ConfigureAwait(false);
-            var pendiente = Redondeo.Dos(gasto.Total - liquidado);
-            if (pendiente <= 0m)
-            {
-                omitidos.Add($"{gasto.Concepto}: ya está pagado.");
-                continue;
-            }
-
-            aPagar.Add((gasto, pendiente));
-        }
-
-        var destinos = await DestinosAsync(empresaId, aPagar.Select(p => p.Gasto).ToList(), cargo.Valor.Iban, comando.FechaPago, dependencias, ct).ConfigureAwait(false);
-        var lista = new List<PagoProveedor>();
-        foreach (var (gasto, pendiente) in aPagar)
-        {
-            var destino = destinos[gasto.Id];
-            var motivo = destino.Motivo ?? (transferencia ? destino.MotivoTransferencia : destino.MotivoConfirming);
-            if (motivo is not null)
-            {
-                omitidos.Add($"{gasto.Concepto}: {motivo}");
-                continue;
-            }
-
-            var cuenta = destino.Cuenta;
-            lista.Add(new PagoProveedor(gasto.Id.ToString("N")[..12], destino.Nombre, cuenta?.Iban, pendiente, gasto.Concepto, cuenta?.Bic, cuenta?.Titular));
-        }
-
-        if (lista.Count == 0)
-        {
-            return Resultado.Fallo<PagosPreparados>(Error.Validacion("pagos.sin_pagos", "Ninguno de los gastos seleccionados se puede pagar. " + string.Join(" ", omitidos)));
-        }
-
-        return Resultado.Ok(new PagosPreparados(empresa, cargo.Valor, lista, omitidos));
-    }
-}
-
-/// <summary>
-/// Gastos pendientes de pago de la empresa, para elegir cuáles van en una remesa de transferencias o de confirming:
-/// cuándo vence lo pendiente, a qué cuenta se le paga a cada proveedor y si puede ir en una remesa con cargo en
-/// la cuenta elegida (o, sin elegir, en el IBAN de los datos de cobro).
-/// </summary>
-public sealed class CarteraPagable
-{
-    private readonly IConsultaGastos _gastos;
-    private readonly IConsultaEmpresas _empresas;
-    private readonly IConsultaTesoreria _tesoreria;
-    private readonly IReloj _reloj;
-    private readonly DependenciasPago _dependencias;
-
-    public CarteraPagable(IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas, IConsultaTesoreria tesoreria,
-        IConsultaCuentasTerceros cuentas, IReloj reloj, ControlBloqueosTercero? bloqueos = null, ICondicionesTerceros? condiciones = null,
-        IRepositorioCuentasBancarias? bancos = null, IConsultaFormasPago? formasPago = null)
-    {
-        _gastos = gastos;
-        _empresas = empresas;
-        _tesoreria = tesoreria;
-        _reloj = reloj;
-        _dependencias = new DependenciasPago(proveedores, cuentas, bloqueos, condiciones, bancos, formasPago);
-    }
-
-    /// <summary>
-    /// Los gastos registrados con algo pendiente, por su primer vencimiento pendiente (<paramref name="hasta"/>: solo
-    /// los que vencen hasta esa fecha). Con <paramref name="cuentaBancariaId"/> (la cuenta desde la que se va a pagar)
-    /// los de proveedores que se pagan desde otro banco propio salen como no pagables, con el motivo.
-    /// </summary>
-    public async Task<Resultado<IReadOnlyList<GastoPagableDto>>> ListarAsync(Guid empresaId, Guid? cuentaBancariaId = null, DateOnly? hasta = null,
-        CancellationToken ct = default)
-    {
-        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-        if (empresa is null)
-        {
-            return Resultado.Fallo<IReadOnlyList<GastoPagableDto>>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
-        }
-
-        string? ibanCargo = null;
-        if (cuentaBancariaId is { } id && id != Guid.Empty)
-        {
-            var cargo = await Pagos.CuentaCargoAsync(empresaId, empresa, id, _dependencias.Bancos, ct).ConfigureAwait(false);
-            if (cargo.EsFallo)
-            {
-                return Resultado.Fallo<IReadOnlyList<GastoPagableDto>>(cargo.Error);
-            }
-
-            ibanCargo = cargo.Valor.Iban;
-        }
-        else if (!string.IsNullOrWhiteSpace(empresa.Iban))
-        {
-            ibanCargo = CuentaIban.Normalizar(empresa.Iban) ?? empresa.Iban;
-        }
-
-        var hoy = _reloj.Hoy;
-        var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList();
-        var pagado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
-
-        var asignado = await _tesoreria.AsignadoPorVencimientoAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
-        var pendientes = new List<(GastoDto Gasto, int TotalPlazos, List<VencimientoGastoPendiente> Abiertos)>();
-        foreach (var g in gastos)
-        {
-            var plazos = g.PendientePorVencimiento(pagado.TryGetValue(g.Id, out var l) ? l : 0m, asignado: asignado.GetValueOrDefault(g.Id));
-            var abiertos = plazos.Where(p => p.Pendiente > 0m).ToList();
-            if (abiertos.Count > 0 && (hasta is null || abiertos[0].Fecha <= hasta))
-            {
-                pendientes.Add((g, plazos.Count, abiertos));
-            }
-        }
-
-        var destinos = await Pagos.DestinosAsync(empresaId, pendientes.Select(p => p.Gasto).ToList(), ibanCargo, hoy, _dependencias, ct).ConfigureAwait(false);
-        var lista = pendientes.Select(p =>
-        {
-            var (g, totalPlazos, abiertos) = p;
-            var destino = destinos[g.Id];
-            return new GastoPagableDto(
-                g.Id, g.Concepto, g.NumeroFacturaProveedor, g.ProveedorId, destino.Nombre, g.Fecha,
-                abiertos[0].Fecha, abiertos.Count, totalPlazos, abiertos[0].Fecha < hoy, Redondeo.Dos(abiertos.Sum(v => v.Pendiente)),
-                destino.Cuenta is { } c ? CuentaIban.Formatear(c.Iban) : null, destino.Cuenta?.Titular, destino.Banco?.Id, destino.Banco?.Alias,
-                destino.Motivo is null, destino.Motivo, destino.Motivo is null && destino.MotivoTransferencia is null, destino.MotivoTransferencia, destino.Bloqueado,
-                destino.Motivo is null && destino.MotivoConfirming is null, destino.MotivoConfirming, destino.Medio, destino.FormaPago);
-        })
-        .OrderBy(x => x.Vence).ThenBy(x => x.ProveedorNombre, StringComparer.CurrentCultureIgnoreCase).ToList();
-        return Resultado.Ok<IReadOnlyList<GastoPagableDto>>(lista);
     }
 }

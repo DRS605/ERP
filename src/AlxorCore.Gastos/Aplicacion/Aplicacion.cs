@@ -934,6 +934,11 @@ public sealed class AnularGasto
             return Resultado.Fallo<GastoDto>(impide);
         }
 
+        if (await _pagos.RemesaPendienteGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false) is { } remesa)
+        {
+            return Resultado.Fallo<GastoDto>(CorregirGasto.EnRemesa(gasto, remesa, "para anularla, debe quitarse de la remesa"));
+        }
+
         // Lo que se descontó de un abono vuelve a deberse; un reembolso, en cambio, es dinero que ya entró.
         var deshecho = _abonos is null || gasto is not { Estado: EstadoGasto.Registrado, Rectificacion: not null, TotalDivisa: < 0m } || await _abonos.DeshacerAsync(empresaId, gastoId, ct).ConfigureAwait(false);
         if (!deshecho || await _pagos.TotalPagadoGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false) != 0m)

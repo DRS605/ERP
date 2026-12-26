@@ -44,6 +44,9 @@ public enum OrigenOperacion
     /// <summary>La cuota de un préstamo, un leasing o un renting.</summary>
     Financiacion = 5,
 
+    /// <summary>Los pagos de una remesa de pagos.</summary>
+    RemesaPago = 6,
+
     /// <summary>De antes de que los cobros y los pagos se numerasen.</summary>
     Anterior = 9,
 }

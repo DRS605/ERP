@@ -93,10 +93,15 @@ public static class RegistroServicios
         servicios.AddScoped<FacturasDeEntidad>();
         servicios.AddScoped<LiquidacionRemesas>();
         servicios.AddScoped<GenerarRemesaSepa>();
-        servicios.AddScoped<GenerarTransferenciasSepa>();
-        servicios.AddScoped<CarteraPagable>();
+        servicios.AddScoped<OperacionesDeRemesa>();
+        servicios.AddScoped<IRepositorioRemesasPago, RepositorioRemesasPago>();
+        servicios.AddScoped<CarteraDePagos>();
+        servicios.AddScoped<AprobacionDeRemesas>();
+        servicios.AddScoped<GestionRemesasPago>();
+        servicios.AddScoped<GenerarRemesaPago>();
+        servicios.AddScoped<LiquidacionRemesasPago>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion, AplicadorResolucionRemesasPago>();
         servicios.AddScoped<GenerarCuaderno19>();
-        servicios.AddScoped<GenerarConfirming>();
 
         return servicios;
     }

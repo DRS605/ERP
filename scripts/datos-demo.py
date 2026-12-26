@@ -728,11 +728,11 @@ def main():
     forma_proveedor = {"papeleria": "transferencia30", "muller": "confirming90", "asesora": "transferencia30",
                        "arrendador": "recibo30", "electrica": "recibo30", "agricultor": "pagare60", "distribuidora": "transferencia30"}
     for clave, datos in [
-        ("papeleria", {"nombre": "Papelería Turia SL", "nifFiscal": "A11111119", "email": "pedidos@papeleriaturia.example",
+        ("papeleria", {"nombre": "Papelería Turia SL", "nifFiscal": "A11111119", "email": "pedidos@papeleriaturia.example", "iban": "ES79 2100 0813 6101 2345 6789",
                        "codigoIvaDefecto": "IVA21", "criterioCaja": True, "portes": "Pagados", "plazoEntregaDias": 2, "pedidoMinimo": 60,
                        "observacionesDocumentos": "Entregar en recepción, de 9:00 a 14:00.",
                        "calle": "Calle de Cuba 15", "codigoPostal": "46006", "poblacion": "Valencia", "provincia": "Valencia"}),
-        ("muller", {"nombre": "Maschinenbau Müller GmbH", "nifIva": "DE123456789", "pais": "DE", "poblacion": "Stuttgart",
+        ("muller", {"nombre": "Maschinenbau Müller GmbH", "nifIva": "DE123456789", "pais": "DE", "poblacion": "Stuttgart", "iban": "DE89 3704 0044 0532 0130 00",
                     "calle": "Industriestraße 40", "codigoPostal": "70565", "provincia": "Baden-Württemberg",
                     "regimenIva": "Intracomunitario", "incoterm": "FCA", "portes": "Debidos", "plazoEntregaDias": 21,
                     "observacionesDocumentos": "Indicar el nº de máquina en cada pedido de recambios."}),
@@ -747,7 +747,7 @@ def main():
                        "calle": "Avenida de Aragón 30", "codigoPostal": "46021", "poblacion": "Valencia", "provincia": "Valencia"}),
         ("agricultor", {"nombre": "Joaquín Pérez Lloret", "nifFiscal": "11111111H", "regimenIva": "Agricultura",
                         "porcentajeIrpfDefecto": 2, "claveRetencion": "H01"}),
-        ("distribuidora", {"nombre": "Distribuciones Gráficas Albufera SL", "nifFiscal": "B46444444", "email": "comercial@graficasalbufera.example",
+        ("distribuidora", {"nombre": "Distribuciones Gráficas Albufera SL", "nifFiscal": "B46444444", "email": "comercial@graficasalbufera.example", "iban": "ES71 0030 2053 0912 3456 7895",
                            "codigoIvaDefecto": "IVA21", "portes": "Pagados", "plazoEntregaDias": 1,
                            "calle": "Camí de l'Alter 8", "codigoPostal": "46470", "poblacion": "Catarroja", "provincia": "Valencia"}),
     ]:
@@ -1686,6 +1686,28 @@ def main():
     llamar("POST", f"/tesoreria/remesas/{anticipada['remesaId']}/anticipar", {"fecha": hace(5), "intereses": propuesta["intereses"], "comisiones": propuesta["comisiones"]})
     preparada = remesar([domiciliados[3]], "Core")
     paso(f"remesa {cobrada['numero']} cobrada, con un adeudo devuelto y sus gastos reclamados; remesa {anticipada['numero']} al descuento, anticipada; y remesa {preparada['numero']} por presentar")
+
+    # Remesas de pagos: una de transferencias pagada, con la que rechazó el banco, y otra de confirming que hizo administración y espera la firma de gerencia.
+    print("Remesas de pagos")
+    llamar("PUT", "/aprobaciones/reglas", {"tipoDocumento": "RemesaPago", "activa": True, "niveles": [{"desde": 4000, **gerencia}]})
+    def por_pagar(quien, numero, concepto, dias, base, cuenta, iva="IVA21"):
+        f = llamar("POST", "/compras/facturas", {"proveedorId": proveedores[quien], "numeroFacturaProveedor": numero, "concepto": concepto, "fechaFactura": hace(dias), "fecha": hace(dias),
+                                                 "lineas": [{"descripcion": concepto, "cantidad": 1, "precioUnitario": base, "codigoIva": iva, "cuenta": cuenta}]})
+        return {"tipo": "Gasto", "documentoId": f["id"], "numero": 1}
+    transferidas = llamar("POST", "/tesoreria/remesas-pago", {"formato": "Transferencia", "fecha": hace(0), "cuentaBancariaId": cuentas["CaixaBank pagos"], "agrupar": True, "notas": "Pagos de la semana", "vencimientos": [
+        por_pagar("papeleria", "2301-26", "Archivadores y carpetas", 36, 284.5, "602"), por_pagar("papeleria", "2318-26", "Consumibles de impresión", 34, 412, "602"),
+        por_pagar("distribuidora", "DG-0911", "Impresión de catálogos", 35, 890, "627")]})["remesa"]
+    ruta = f"/tesoreria/remesas-pago/{transferidas['id']}"
+    llamar("POST", f"{ruta}/presentar", {"fecha": hace(0)})
+    propuesta = llamar("GET", f"{ruta}/propuesta")
+    pagada = llamar("POST", f"{ruta}/pagar", {"hasta": hace(0), "gastos": {"comisiones": propuesta["comisiones"], "iva": 0}})
+    devuelta = next(l for l in pagada["lineas"] if l["referencia"] == "DG-0911")
+    llamar("POST", "/tesoreria/remesas-pago/rechazos", {"pagos": [{"lineaId": devuelta["id"], "codigo": "AC04", "gastos": 0}], "fecha": hace(0)})
+    recambios = [por_pagar("muller", "RE-26-4471", "Recambios de la línea de envasado", 9, 2480, "602", None), por_pagar("muller", "RE-26-4502", "Rodamientos y correas", 5, 1985, "602", None)]
+    entrar("administracion")
+    por_firmar = llamar("POST", "/tesoreria/remesas-pago", {"formato": "Confirming", "cuentaBancariaId": operativa, "agrupar": False, "vencimientos": recambios})["remesa"]
+    _token = dueno
+    paso(f"remesa {transferidas['numero']} pagada, con una transferencia rechazada por el banco, y remesa {por_firmar['numero']} de confirming, pendiente de la firma de gerencia")
 
     # Tesorería: un cobro y un pago de varios vencimientos a la vez, un traspaso entre cuentas, unos intereses y un cobro anulado.
     print("Tesorería")

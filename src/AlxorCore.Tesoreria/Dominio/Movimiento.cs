@@ -184,9 +184,10 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
     /// <summary>El reembolso de un saldo a favor: dinero que se le devuelve al cliente o, en una factura de compra, que devuelve el proveedor. Los importes van en positivo.</summary>
     /// <param name="importe">Lo que salda del documento, en euros.</param>
     /// <param name="enDivisa">Lo que se ha devuelto en otra moneda y los euros que se han movido de más o de menos.</param>
+    /// <param name="sentido">El del documento. Null = el de su tipo; una partida de la cartera inicial puede ser de los dos.</param>
     public static Resultado<Movimiento> Devolver(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, string? metodo, IReloj reloj, CobroEnDivisa? enDivisa = null,
-        TipoDocumentoTesoreria tipo = TipoDocumentoTesoreria.Factura) =>
-        Apuntar(empresaId, tipo, facturaId, SentidoDe(tipo), importe, fecha, metodo, reloj, enDivisa, signo: -1);
+        TipoDocumentoTesoreria tipo = TipoDocumentoTesoreria.Factura, SentidoMovimiento? sentido = null) =>
+        Apuntar(empresaId, tipo, facturaId, sentido ?? SentidoDe(tipo), importe, fecha, metodo, reloj, enDivisa, signo: -1);
 
     private static SentidoMovimiento SentidoDe(TipoDocumentoTesoreria tipo) => tipo == TipoDocumentoTesoreria.Gasto ? SentidoMovimiento.Pago : SentidoMovimiento.Cobro;
 

@@ -103,6 +103,7 @@ public static class EndpointsAprobaciones
     {
         TiposAprobacion.Factura => Permisos.FacturaLeer,
         TiposAprobacion.Gasto => Permisos.GastoLeer,
+        TiposAprobacion.RemesaPago => Permisos.PagoRegistrar,
         _ => Permisos.CompraLeer,
     };
 

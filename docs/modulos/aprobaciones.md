@@ -8,7 +8,7 @@ El módulo es transversal: los demás lo consultan por el puerto `IFlujoAprobaci
 
 ## Reglas
 
-`ReglaAprobacion` por empresa: documento (`SolicitudCompra`, `Pedido`, `Gasto`, `Factura`), **centro de coste** (vacío = todos), activa y de 1 a 6 **niveles**.
+`ReglaAprobacion` por empresa: documento (`SolicitudCompra`, `Pedido`, `Gasto`, `Factura`, `RemesaPago`), **centro de coste** (vacío = todos), activa y de 1 a 6 **niveles**.
 Cada nivel tiene su importe desde, un nombre («Gerencia») y hasta 20 **aprobadores designados**; sin ninguno firma cualquier usuario con
 `aprobacion.aprobar`.
 
@@ -67,6 +67,7 @@ Dos del mismo aprobador no se solapan. `GET`, `POST /aprobaciones/sustituciones`
 
 ## Qué pasa con cada documento
 
+- **Remesa de pagos** (`RemesaPago`). Se compara su total al generarla. Hasta que se aprueba, su fichero no se descarga ni se presenta; rechazada, queda anulada y sus vencimientos, libres.
 - **Solicitud de compra** (`SolicitudCompra`). Se compara su total estimado sin impuestos al enviarla. Aprobada, se puede pedir; rechazada, el solicitante la
   corrige y la vuelve a enviar. Sin regla que la alcance, la aprueba quien gestiona las compras ([ver](compras.md#solicitudes-de-compra-c7b)).
 - **Pedido de compra** (`Pedido`). El control está en la **confirmación**: queda `PendienteAprobacion` y no se recibe ni se factura. Aprobado,

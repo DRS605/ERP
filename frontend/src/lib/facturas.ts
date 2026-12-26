@@ -354,7 +354,7 @@ export interface CobroFactura {
   pendiente: number;
   situacion: SituacionFactura;
   vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaCobrada: boolean }[];
-  cobros: { id: string; /** El cobro en el que se registró. */ operacionId?: string | null; operacion?: string | null; fecha: string; importe: number; metodo: string | null; remesaNumero: number | null; importeDivisa?: number | null; diferenciaCambio?: number; compensadaCon?: { id: string; numeroCompleto: string } | null }[];
+  cobros: { id: string; /** El cobro en el que se registró. */ operacionId?: string | null; operacion?: string | null; fecha: string; importe: number; metodo: string | null; remesaNumero: number | null; remesaId?: string | null; importeDivisa?: number | null; diferenciaCambio?: number; compensadaCon?: { id: string; numeroCompleto: string } | null }[];
   /** Lo que falta en la moneda de la factura, si no es el euro. */
   pendienteDivisa?: number | null;
   /** Lo ganado o perdido con el cambio en sus cobros. */

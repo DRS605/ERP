@@ -93,7 +93,7 @@ public sealed class SaldosDeProveedor : SaldosDeTercero, IAbonosDeProveedor
             {
                 var falta = enDivisa is null ? f.Pendiente : f.TotalDivisa - enDivisa.GetValueOrDefault(f.Id);
                 return new FacturaCompensableDto(f.Id, f.Numero, f.Rectificativa ? "Rectificativa" : "Factura", f.FechaFactura, falta > 0m ? f.Vencimiento : null, enDivisa is null ? f.Total : f.TotalDivisa,
-                    Redondeo.Dos(falta > 0m ? Math.Max(0m, falta - enRemesa.GetValueOrDefault(f.Id)) : falta)) { NumeroProveedor = f.NumeroProveedor };
+                    Redondeo.Dos(SinRemesar(falta, enRemesa.GetValueOrDefault(f.Id)))) { NumeroProveedor = f.NumeroProveedor };
             })
             .Where(f => esta.AFavor ? f.Saldo > 0m : f.Saldo < 0m)
             .OrderBy(f => f.Vencimiento ?? f.FechaEmision).ThenBy(f => f.NumeroCompleto, StringComparer.Ordinal)

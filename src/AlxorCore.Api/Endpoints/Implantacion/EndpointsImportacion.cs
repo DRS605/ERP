@@ -36,7 +36,7 @@ public static class EndpointsImportacion
 
         grupo.MapPost("/cartera", CarteraAsync)
             .WithSummary("Importa la cartera pendiente desde Excel o CSV (columnas: sentido, tercero, referencia, importe, vencimiento) como partidas de cartera inicial.")
-            .RequierePermiso(Permisos.CobroRegistrar);
+            .RequiereAlgunPermiso(Permisos.CobroRegistrar, Permisos.PagoRegistrar);
 
         grupo.MapPost("/stock", StockAsync)
             .WithSummary("Importa existencias iniciales desde Excel o CSV (columnas: referencia o código de barras, cantidad, y lote y caducidad si el artículo los lleva) ajustando el stock.")

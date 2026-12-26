@@ -321,10 +321,11 @@ public sealed class GestionOperaciones
 
         // Lo que está en una remesa lo va a cobrar el banco: cobrarlo también por otro lado sería hacerlo dos veces.
         var enRemesa = await _remesas.LineasVivasAsync(empresaId, deudas.Keys.ToList(), ct).ConfigureAwait(false);
-        var remesado = enRemesa.FirstOrDefault(l => l.MovimientoId is null && l.EstadoRemesa == EstadoRemesa.Generada && pedidas.Any(p => p.DocumentoId == l.DocumentoId && (p.Vencimiento is null || p.Vencimiento == l.NumeroVencimiento)));
+        var remesado = enRemesa.FirstOrDefault(l => l.PorCargar && pedidas.Any(p => p.DocumentoId == l.DocumentoId && (p.Vencimiento is null || p.Vencimiento == l.NumeroVencimiento)));
         return remesado is null ? Resultado.Ok(deudas)
             : Resultado.Fallo<Dictionary<Guid, Deuda>>(Error.Conflicto("movimiento.en_remesa",
-                $"El vencimiento {remesado.NumeroVencimiento} de {deudas[remesado.DocumentoId].Documento.Numero} está incluido en la remesa nº {remesado.RemesaNumero}: devuelve el adeudo o anula la remesa antes de registrar el cobro."));
+                $"El vencimiento {remesado.NumeroVencimiento} de {deudas[remesado.DocumentoId].Documento.Numero} está incluido en la {remesado.Remesa}: " + (remesado.DePago ? "registra su pago en la remesa o quítalo de ella."
+                    : "devuelve el adeudo o anula la remesa antes de registrar el cobro.")));
     }
 
     private async Task<Resultado<Movimiento>> SaldarAsync(Guid empresaId, Deuda deuda, PartidaPedida pedida, DateOnly fecha, string? medio, CancellationToken ct)
@@ -470,7 +471,7 @@ public sealed class GestionOperaciones
             return Fallo(hecho.Error);
         }
 
-        if (otroMedio && operacion.Origen != OrigenOperacion.Remesa)
+        if (otroMedio && !DeRemesa(operacion))
         {
             foreach (var m in await _operaciones.MovimientosAsync(id, ct).ConfigureAwait(false))
             {
@@ -490,7 +491,7 @@ public sealed class GestionOperaciones
             return Fallo(NoEncontrada);
         }
 
-        if (operacion is { Origen: OrigenOperacion.Remesa, OrigenId: { } remesaId })
+        if (DeRemesa(operacion) && operacion.OrigenId is { } remesaId)
         {
             await _unidad.BloquearAsync(Turnos.De("remesa", remesaId), ct).ConfigureAwait(false);
         }
@@ -506,7 +507,7 @@ public sealed class GestionOperaciones
             await _unidad.BloquearAsync(Turnos.De("saldo", documento), ct).ConfigureAwait(false);
         }
 
-        if (operacion.Origen == OrigenOperacion.Remesa && await _deshacer.EjecutarAsync(operacion, movimientos, ct).ConfigureAwait(false) is { } enRemesa)
+        if (DeRemesa(operacion) && await _deshacer.EjecutarAsync(operacion, movimientos, ct).ConfigureAwait(false) is { } enRemesa)
         {
             return Fallo(enRemesa);
         }
@@ -535,6 +536,8 @@ public sealed class GestionOperaciones
         return await ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
     }
 
+    private static bool DeRemesa(OperacionTesoreria o) => o.Origen is OrigenOperacion.Remesa or OrigenOperacion.RemesaPago;
+
     /// <summary>Por qué no se puede anular. Null si se puede.</summary>
     /// <param name="reservar">Se va a anular ya: sus cajas esperan a que se guarde.</param>
     private async Task<Error?> NoSeAnulaAsync(OperacionTesoreria o, CancellationToken ct, bool reservar = false)
@@ -544,7 +547,7 @@ public sealed class GestionOperaciones
             return Error.Conflicto("operacion.anulada", $"{o.NumeroCompleto} está anulada.");
         }
 
-        if (o.Origen == OrigenOperacion.Remesa && await _deshacer.NoSeDeshaceAsync(o, await _operaciones.MovimientosAsync(o.Id, ct).ConfigureAwait(false), ct).ConfigureAwait(false) is { } enRemesa)
+        if (DeRemesa(o) && await _deshacer.NoSeDeshaceAsync(o, await _operaciones.MovimientosAsync(o.Id, ct).ConfigureAwait(false), ct).ConfigureAwait(false) is { } enRemesa)
         {
             return enRemesa;
         }

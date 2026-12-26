@@ -27,7 +27,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
         ArgumentNullException.ThrowIfNull(emisor);
 
         var color = PlantillaImpreso.ColorMarca(emisor);
-        return Documento(emisor, datos.Titulo, datos.Subtitulo, col => Cuerpo(col, datos, color)).GeneratePdf();
+        return Documento(emisor, datos.Titulo, datos.Subtitulo, col => Cuerpo(col, datos, color), datos.Idioma).GeneratePdf();
     }
 
     public byte[] GenerarLibro(LibroFichasPdf libro, EmpresaDto emisor)
@@ -75,7 +75,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
     }
 
     /// <summary>Página A4 vertical con la cabecera de la empresa y el título, el contenido indicado y el pie numerado.</summary>
-    private Document Documento(EmpresaDto emisor, string titulo, string? subtitulo, Action<ColumnDescriptor> contenido) =>
+    private Document Documento(EmpresaDto emisor, string titulo, string? subtitulo, Action<ColumnDescriptor> contenido, string? idioma = null) =>
         Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>
@@ -83,8 +83,8 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
                 PlantillaImpreso.Hoja(pagina, 34, 8.5f);
                 pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, PlantillaImpreso.ColorMarca(emisor), new TituloImpreso(titulo)
                 {
-                    Notas = PlantillaImpreso.Generado(subtitulo, _reloj),
-                }));
+                    Notas = idioma is null ? PlantillaImpreso.Generado(subtitulo, _reloj) : string.IsNullOrWhiteSpace(subtitulo) ? [] : [subtitulo],
+                }, textos: TextosImpreso.De(idioma)));
 
                 pagina.Content().PaddingTop(12).Column(col =>
                 {
@@ -92,7 +92,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
                     contenido(col);
                 });
 
-                pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
+                pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor, textos: TextosImpreso.De(idioma)));
             });
         });
 

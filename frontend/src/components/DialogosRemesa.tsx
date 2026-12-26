@@ -22,7 +22,7 @@ export function useMotivosDevolucion(): MotivoDevolucion[] {
 }
 
 /** Lo que cobra la entidad: con IVA es una factura suya, que se registra con su número. */
-function FacturaDeLaEntidad({ id, iva, factura, conFicha, onIva, onFactura }: { id: string; iva: string; factura: string; conFicha: boolean; onIva: (v: string) => void; onFactura: (v: string) => void }) {
+export function FacturaDeLaEntidad({ id, iva, factura, conFicha, onIva, onFactura }: { id: string; iva: string; factura: string; conFicha: boolean; onIva: (v: string) => void; onFactura: (v: string) => void }) {
   return (
     <>
       <Campo etiqueta="IVA (€)" id={`${id}_iva`} ancho={2}><input id={`${id}_iva`} type="number" min="0" step="0.01" value={iva} onChange={(e) => onIva(e.target.value)} /></Campo>

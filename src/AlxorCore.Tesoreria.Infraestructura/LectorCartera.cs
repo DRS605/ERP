@@ -25,8 +25,8 @@ internal sealed class LectorCartera : ILectorCartera
         var cobro = filtro.Sentido == SentidoMovimiento.Cobro;
         var patron = string.IsNullOrWhiteSpace(filtro.Texto) ? null
             : $"%{filtro.Texto.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal)}%";
-        var suyos = Elegidas(cobro ? Facturas(empresaId) : Gastos(empresaId), filtro.TerceroId, patron);
-        var iniciales = Elegidas(Iniciales(empresaId, filtro.Sentido.ToString()), filtro.TerceroId, patron);
+        var suyos = Elegidas(cobro ? Facturas(empresaId) : Gastos(empresaId), filtro, patron);
+        var iniciales = Elegidas(Iniciales(empresaId, filtro.Sentido.ToString()), filtro, patron);
 
         var tipo = cobro ? TipoDocumentoTesoreria.Factura : TipoDocumentoTesoreria.Gasto;
         var filas = await suyos.OrderBy(f => f.Vence).ThenBy(f => f.Id).Take(maximo).ToListAsync(ct).ConfigureAwait(false);
@@ -47,9 +47,14 @@ internal sealed class LectorCartera : ILectorCartera
     private static DocumentoEnCartera De(Fila f, TipoDocumentoTesoreria tipo) => new(tipo, f.Id, f.Numero, f.Registro, f.Concepto, f.TerceroId, f.Tercero ?? string.Empty, f.Emision, f.Vence, f.Total, f.Divisa, f.TotalDivisa,
         f.FormaPago, f.Medio, f.CuentaBancariaId, f.Liquidado, f.LiquidadoDivisa);
 
-    private static IQueryable<Fila> Elegidas(IQueryable<Fila> filas, Guid? tercero, string? patron)
+    private static IQueryable<Fila> Elegidas(IQueryable<Fila> filas, FiltroCartera filtro, string? patron)
     {
-        var suyas = tercero is null ? filas : filas.Where(f => f.TerceroId == tercero);
+        var suyas = filtro.TerceroId is not { } tercero ? filas : filas.Where(f => f.TerceroId == tercero);
+        if (filtro.Documentos?.ToArray() is { } documentos)
+        {
+            suyas = suyas.Where(f => documentos.Contains(f.Id));
+        }
+
         return patron is null ? suyas : suyas.Where(f => EF.Functions.ILike(f.Numero, patron, "\\") || (f.Registro != null && EF.Functions.ILike(f.Registro, patron, "\\"))
             || (f.Tercero != null && EF.Functions.ILike(f.Tercero, patron, "\\")) || (f.Concepto != null && EF.Functions.ILike(f.Concepto, patron, "\\")));
     }

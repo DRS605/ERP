@@ -238,6 +238,12 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasDefaultValue("Corriente")
                         .HasColumnName("tipo");
 
+                    b.Property<string>("VersionSepa")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("version_sepa");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmpresaId", "Codigo")
@@ -838,6 +844,136 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                     b.ToTable("remesa_adeudos", "tesoreria");
                 });
 
+            modelBuilder.Entity("AlxorCore.Tesoreria.Dominio.RemesaPago", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Agrupada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("agrupada");
+
+                    b.Property<DateTimeOffset?>("AnuladaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anulada_en");
+
+                    b.Property<bool>("CargoUnico")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cargo_unico");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("CreadoPor")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("creado_por");
+
+                    b.Property<Guid?>("CreadoPorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creado_por_id");
+
+                    b.Property<Guid?>("CuentaBancariaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_bancaria_id");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("Facturas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("facturas")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<DateOnly>("FechaEjecucion")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_ejecucion");
+
+                    b.Property<DateOnly?>("FechaPago")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_pago");
+
+                    b.Property<DateOnly?>("FechaPresentacion")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_presentacion");
+
+                    b.Property<string>("Fichero")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("fichero");
+
+                    b.Property<string>("Formato")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("formato");
+
+                    b.Property<string>("IbanCargo")
+                        .IsRequired()
+                        .HasMaxLength(34)
+                        .HasColumnType("character varying(34)")
+                        .HasColumnName("iban_cargo");
+
+                    b.Property<string>("IdentificadorMensaje")
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)")
+                        .HasColumnName("identificador_mensaje");
+
+                    b.Property<bool>("Inmediata")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inmediata");
+
+                    b.Property<string>("Liquidaciones")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("liquidaciones")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("MotivoAnulacion")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("motivo_anulacion");
+
+                    b.Property<string>("NombreArchivo")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("nombre_archivo");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notas");
+
+                    b.Property<int>("Numero")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "IdentificadorMensaje")
+                        .HasDatabaseName("ix_remesa_pago_mensaje");
+
+                    b.HasIndex("EmpresaId", "Numero")
+                        .IsUnique()
+                        .HasDatabaseName("ux_remesa_pago_numero");
+
+                    b.ToTable("remesa_pago", "tesoreria");
+                });
+
             modelBuilder.Entity("AlxorCore.Tesoreria.Dominio.TurnoCaja", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1158,6 +1294,161 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                                 .HasFilter("estado = 'Incluida'");
 
                             b1.ToTable("linea_remesa_adeudos", "tesoreria");
+
+                            b1.WithOwner()
+                                .HasForeignKey("RemesaId");
+                        });
+
+                    b.Navigation("Lineas");
+                });
+
+            modelBuilder.Entity("AlxorCore.Tesoreria.Dominio.RemesaPago", b =>
+                {
+                    b.OwnsMany("AlxorCore.Tesoreria.Dominio.LineaRemesaPago", "Lineas", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<DateTimeOffset?>("AvisadoEn")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("avisado_en");
+
+                            b1.Property<string>("Bic")
+                                .HasMaxLength(11)
+                                .HasColumnType("character varying(11)")
+                                .HasColumnName("bic");
+
+                            b1.Property<string>("CodigoRechazo")
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasColumnName("codigo_rechazo");
+
+                            b1.Property<Guid>("DocumentoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("documento_id");
+
+                            b1.Property<string>("Estado")
+                                .IsRequired()
+                                .HasMaxLength(12)
+                                .HasColumnType("character varying(12)")
+                                .HasColumnName("estado");
+
+                            b1.Property<DateOnly>("FechaCargo")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha_cargo");
+
+                            b1.Property<DateOnly>("FechaDocumento")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha_documento");
+
+                            b1.Property<DateOnly?>("FechaRechazo")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha_rechazo");
+
+                            b1.Property<DateOnly>("FechaVencimiento")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha_vencimiento");
+
+                            b1.Property<decimal>("GastosRechazo")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("gastos_rechazo");
+
+                            b1.Property<string>("Iban")
+                                .HasMaxLength(34)
+                                .HasColumnType("character varying(34)")
+                                .HasColumnName("iban");
+
+                            b1.Property<decimal>("Importe")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("importe");
+
+                            b1.Property<string>("MotivoRechazo")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("motivo_rechazo");
+
+                            b1.Property<Guid?>("MovimientoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("movimiento_id");
+
+                            b1.Property<Guid?>("MovimientoRechazoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("movimiento_rechazo_id");
+
+                            b1.Property<int>("NumeroVencimiento")
+                                .HasColumnType("integer")
+                                .HasColumnName("numero_vencimiento");
+
+                            b1.Property<Guid?>("OperacionRechazoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("operacion_rechazo_id");
+
+                            b1.Property<Guid?>("ProveedorId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("proveedor_id");
+
+                            b1.Property<string>("ProveedorNombre")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("proveedor_nombre");
+
+                            b1.Property<string>("Referencia")
+                                .IsRequired()
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("referencia");
+
+                            b1.Property<string>("Registro")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("registro");
+
+                            b1.Property<Guid>("RemesaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("remesa_id");
+
+                            b1.Property<string>("TipoDocumento")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("tipo_documento");
+
+                            b1.Property<string>("Titular")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("titular");
+
+                            b1.Property<int>("TotalVencimientos")
+                                .HasColumnType("integer")
+                                .HasColumnName("total_vencimientos");
+
+                            b1.Property<string>("Transferencia")
+                                .IsRequired()
+                                .HasMaxLength(35)
+                                .HasColumnType("character varying(35)")
+                                .HasColumnName("transferencia");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("DocumentoId")
+                                .HasDatabaseName("ix_linea_remesa_pago_documento");
+
+                            b1.HasIndex("MovimientoId")
+                                .HasDatabaseName("ix_linea_remesa_pago_movimiento");
+
+                            b1.HasIndex("ProveedorId")
+                                .HasDatabaseName("ix_linea_remesa_pago_proveedor");
+
+                            b1.HasIndex("RemesaId");
+
+                            b1.HasIndex("TipoDocumento", "DocumentoId", "NumeroVencimiento")
+                                .IsUnique()
+                                .HasDatabaseName("ux_linea_remesa_pago_vencimiento")
+                                .HasFilter("estado = 'Incluida' AND movimiento_id IS NULL");
+
+                            b1.ToTable("linea_remesa_pago", "tesoreria");
 
                             b1.WithOwner()
                                 .HasForeignKey("RemesaId");

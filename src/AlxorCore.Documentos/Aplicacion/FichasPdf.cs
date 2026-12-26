@@ -52,6 +52,9 @@ public sealed record FichaPdf(
     /// <summary>Texto libre al final (las observaciones de un documento).</summary>
     public string? Texto { get; init; }
 
+    /// <summary>Es para un tercero, en este idioma: sin la fecha de impresión, y con la cabecera y el pie traducidos. Null = para la empresa.</summary>
+    public string? Idioma { get; init; }
+
     /// <summary>Quién firma: un recuadro para cada uno al final. Null = no se firma.</summary>
     public IReadOnlyList<string>? Firmas { get; init; }
 }

@@ -46,9 +46,20 @@ public sealed record GenerarRemesaComando(
 /// <summary>Un adeudo vivo (incluido) en alguna remesa: ocupa su vencimiento.</summary>
 public sealed record LineaRemesaViva(TipoDocumentoTesoreria Tipo, Guid DocumentoId, int NumeroVencimiento, decimal Importe, Guid? MovimientoId, Guid RemesaId, int RemesaNumero, EstadoRemesa EstadoRemesa)
 {
+    /// <summary>Va en una remesa de pagos.</summary>
+    public bool DePago { get; init; }
+
+    public string Remesa => DePago ? $"remesa de pagos nº {RemesaNumero}" : $"remesa nº {RemesaNumero}";
+
     /// <summary>El banco ya ha anticipado su importe.</summary>
     public bool Anticipada { get; init; }
+
+    /// <summary>El banco aún lo puede cargar: no se ha cobrado ni pagado.</summary>
+    public bool PorCargar => EstadoRemesa == EstadoRemesa.Generada && MovimientoId is null;
 }
+
+/// <summary>La remesa de un cobro o de un pago.</summary>
+public sealed record RemesaDeMovimiento(Guid Id, int Numero);
 
 /// <summary>Una devolución de un vencimiento que sigue pendiente.</summary>
 public sealed record DevolucionAnterior(Guid DocumentoId, int NumeroVencimiento, int RemesaNumero, DateOnly? Fecha, string? Codigo, string? Motivo);
@@ -86,6 +97,9 @@ public interface IRepositorioRemesas
 
     /// <summary>El adeudo que se cobró o se devolvió con el movimiento indicado (null si no es de una remesa).</summary>
     Task<LineaRemesaViva?> LineaDelCobroAsync(Guid empresaId, Guid movimientoId, CancellationToken ct = default);
+
+    /// <summary>La remesa con la que se hizo cada movimiento, o con la que lo deshizo el banco. Los que no son de ninguna no aparecen.</summary>
+    Task<IReadOnlyDictionary<Guid, RemesaDeMovimiento>> DeMovimientosAsync(Guid empresaId, IReadOnlyCollection<Guid> movimientoIds, CancellationToken ct = default);
 }
 
 /// <summary>Un vencimiento con lo que queda por cobrar de él.</summary>
@@ -128,7 +142,7 @@ public sealed record VencimientoRemesableDto(
 internal sealed record BancoPropioRemesa(Guid Id, string Alias, string Iban);
 
 /// <summary>La cuenta de la empresa en la que se abona una remesa.</summary>
-internal sealed record CuentaAbonoRemesa(Guid? Id, string Iban, string? Bic, string? IdentificadorAcreedor = null);
+internal sealed record CuentaAbonoRemesa(Guid? Id, string Iban, string? Bic, string? IdentificadorAcreedor = null, VersionSepa Version = VersionSepa.V2009);
 
 /// <summary>
 /// Cartera remesable: los vencimientos de cobro (facturas emitidas y cartera inicial de clientes) con lo
@@ -461,7 +475,7 @@ internal sealed record AdeudoFichero(
     string? Bic = null, string? Deudor = null, string? Secuencia = null, ModificacionMandato? Modificacion = null);
 
 /// <summary>Datos de la empresa necesarios para cobrar por domiciliación (con la cuenta en la que se abona).</summary>
-internal sealed record AcreedorRemesa(string RazonSocial, string Nif, string Iban, string IdentificadorAcreedor, string? BicCuenta = null)
+internal sealed record AcreedorRemesa(string RazonSocial, string Nif, string Iban, string IdentificadorAcreedor, string? BicCuenta = null, VersionSepa Version = VersionSepa.V2009)
 {
     /// <summary>BIC del banco de la empresa: el de su cuenta o, si no lo tiene escrito, el que corresponde a su IBAN.</summary>
     public string? Bic => string.IsNullOrWhiteSpace(BicCuenta) ? EntidadesBancarias.DeIban(Iban)?.Bic : BicCuenta.Trim();
@@ -537,14 +551,14 @@ public sealed class GenerarRemesaAdeudos
                 return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.cuenta_abono_no_valida", "La cuenta de abono seleccionada no es una cuenta bancaria activa de la empresa."));
             }
 
-            abono = new CuentaAbonoRemesa(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic, cuenta.IdentificadorAcreedor);
+            abono = new CuentaAbonoRemesa(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic, cuenta.IdentificadorAcreedor, cuenta.VersionSepa);
         }
         else if (!string.IsNullOrWhiteSpace(empresa.Iban))
         {
             // La cuenta de los datos de cobro suele estar en el maestro: la remesa queda en ella, con sus condiciones y su saldo.
             var iban = CuentaIban.Normalizar(empresa.Iban) ?? empresa.Iban;
             var suya = _bancos is null ? null : (await _bancos.ListarAsync(empresaId, ct).ConfigureAwait(false)).FirstOrDefault(c => c.Activa && c.Iban == iban);
-            abono = new CuentaAbonoRemesa(suya?.Id, iban, suya?.Bic, suya?.IdentificadorAcreedor);
+            abono = new CuentaAbonoRemesa(suya?.Id, iban, suya?.Bic, suya?.IdentificadorAcreedor, suya?.VersionSepa ?? VersionSepa.V2009);
         }
 
         // El identificador con el que se cobra en esa cuenta; si no tiene uno propio, el de la empresa.
@@ -763,7 +777,7 @@ public sealed class GenerarRemesaAdeudos
             return Resultado.Fallo<RemesaPreparada>(modalidad.Error);
         }
 
-        var acreedor = new AcreedorRemesa(empresa.RazonSocial, empresa.Nif, abono.Iban, idAcreedor, abono.Bic);
+        var acreedor = new AcreedorRemesa(empresa.RazonSocial, empresa.Nif, abono.Iban, idAcreedor, abono.Bic, abono.Version);
         return Resultado.Ok(new RemesaPreparada(remesa.Valor, acreedor, adeudos, omitidas));
     }
 
@@ -913,7 +927,7 @@ public sealed class GenerarRemesaSepa
                             new XElement(Ns + "Id", new XElement(Ns + "OrgId", new XElement(Ns + "Othr", new XElement(Ns + "Id", acreedor.IdentificadorAcreedor)))))),
                     bloques)));
 
-        return documento.Declaration + Environment.NewLine + documento.ToString();
+        return VersionesSepa.Escribir(documento, acreedor.Version);
     }
 
     private static int OrdenSecuencia(string secuencia) => secuencia switch

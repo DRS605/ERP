@@ -9,7 +9,7 @@ export const RUTA_OPERACIONES = "/tesoreria/operaciones";
 export type SentidoCartera = "Cobro" | "Pago";
 export type TipoOperacion = SentidoCartera | "Traspaso" | "Apunte";
 export type EstadoOperacion = "Registrada" | "Anulada";
-export type OrigenOperacion = "Manual" | "Mostrador" | "Remesa" | "Anterior";
+export type OrigenOperacion = "Manual" | "Mostrador" | "Remesa" | "RemesaPago" | "Anterior";
 export type TipoDocumentoTesoreria = "Factura" | "Gasto" | "CarteraInicial";
 
 /** Los cobros los gestiona quien puede cobrar; el resto, quien puede pagar. */
@@ -22,7 +22,7 @@ export interface LineaCartera {
   /** Null si vence de una vez. */
   vencimiento: number | null; plazos: number; vence: string; importe: number; pendiente: number; divisa: string; pendienteDivisa: number | null; diasVencido: number;
   formaPago: string | null; medio: string | null; cuentaBancariaId: string | null;
-  /** La remesa de adeudos en la que está. */
+  /** La remesa en la que está: de adeudos o, si es un pago, de pagos. */
   remesa: number | null; remesaId?: string | null;
   /** El banco lo ha anticipado con su remesa. */
   descontado?: boolean;
@@ -58,7 +58,7 @@ export const TIPOS_OPERACION: { valor: TipoOperacion; nombre: string }[] = [
   { valor: "Cobro", nombre: "Cobro" }, { valor: "Pago", nombre: "Pago" }, { valor: "Traspaso", nombre: "Traspaso" }, { valor: "Apunte", nombre: "Movimiento directo" },
 ];
 export const nombreTipo = (tipo: TipoOperacion) => TIPOS_OPERACION.find((t) => t.valor === tipo)?.nombre ?? tipo;
-const ORIGENES: Record<OrigenOperacion, string> = { Manual: "", Mostrador: "Mostrador", Remesa: "Remesa de adeudos", Anterior: "Anterior a la numeración" };
+const ORIGENES: Record<OrigenOperacion, string> = { Manual: "", Mostrador: "Mostrador", Remesa: "Remesa de adeudos", RemesaPago: "Remesa de pagos", Anterior: "Anterior a la numeración" };
 export const nombreOrigen = (origen: OrigenOperacion) => ORIGENES[origen] ?? "";
 
 const MEDIOS: Record<string, string> = { Domiciliacion: "Domiciliación", Pagare: "Pagaré o cheque" };
@@ -66,6 +66,7 @@ export const nombreMedio = (medio: string | null | undefined) => (medio ? MEDIOS
 
 /** Dónde se ve cada una. */
 export const rutaDeOperacion = (o: { id: string; tipo: TipoOperacion }) => `/${o.tipo === "Cobro" ? "cobros" : o.tipo === "Pago" ? "pagos" : "movimientos-tesoreria"}/${o.id}`;
+export const rutaDeRemesa = (sentido: SentidoCartera, id: string) => `/${sentido === "Pago" ? "remesas-pago" : "remesas"}/${id}`;
 /** Undefined si el documento no tiene ficha. */
 export const rutaDeDocumento = (d: { tipo: TipoDocumentoTesoreria; documentoId: string }) =>
   d.tipo === "Factura" ? `/facturas/${d.documentoId}` : d.tipo === "Gasto" ? `/facturas-compra/${d.documentoId}` : undefined;

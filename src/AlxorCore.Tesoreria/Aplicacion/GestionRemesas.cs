@@ -108,7 +108,7 @@ public sealed class GestionRemesas
         var cargo = remesa.Lineas.FirstOrDefault(l => l.Id == lineaId)?.CargoGastosId;
         var linea = remesa.Restituir(lineaId);
         return linea.EsFallo ? linea.Error
-            : await _deshacer.NoVuelvenAsync(remesa, [linea.Valor], ct).ConfigureAwait(false) ?? (cargo is { } suyo ? await _deshacer.QuitarCargoAsync(empresaId, suyo, ct).ConfigureAwait(false) : null);
+            : await _deshacer.NoVuelvenAsync(empresaId, [VencimientoDeRemesa.De(linea.Valor, devuelto: false)], ct).ConfigureAwait(false) ?? (cargo is { } suyo ? await _deshacer.QuitarCargoAsync(empresaId, suyo, ct).ConfigureAwait(false) : null);
     }, ct);
 
     private async Task<Resultado<RemesaDto>> CambiarAsync(Guid empresaId, Guid id, Func<RemesaAdeudos, Task<Error?>> cambio, CancellationToken ct)
@@ -178,18 +178,24 @@ internal static class CalculoLiquidacion
 public sealed class DeshacerRemesas
 {
     private readonly IRepositorioRemesas _remesas;
+    private readonly IRepositorioRemesasPago _pagos;
     private readonly IRepositorioCarteraInicial _cartera;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly LectorDocumentos _documentos;
     private readonly IAvisosPeticion _avisos;
 
-    public DeshacerRemesas(IRepositorioRemesas remesas, IRepositorioCarteraInicial cartera, IRepositorioMovimientos movimientos, LectorDocumentos documentos, IAvisosPeticion avisos) =>
-        (_remesas, _cartera, _movimientos, _documentos, _avisos) = (remesas, cartera, movimientos, documentos, avisos);
+    public DeshacerRemesas(IRepositorioRemesas remesas, IRepositorioRemesasPago pagos, IRepositorioCarteraInicial cartera, IRepositorioMovimientos movimientos, LectorDocumentos documentos, IAvisosPeticion avisos) =>
+        (_remesas, _pagos, _cartera, _movimientos, _documentos, _avisos) = (remesas, pagos, cartera, movimientos, documentos, avisos);
 
     /// <summary>Por qué no se puede anular la operación. Null si se puede.</summary>
     internal async Task<Error?> NoSeDeshaceAsync(OperacionTesoreria operacion, IReadOnlyList<Movimiento> movimientos, CancellationToken ct)
     {
         var ids = movimientos.Select(m => m.Id).ToHashSet();
+        if (operacion.Origen == OrigenOperacion.RemesaPago)
+        {
+            return (await DePagosAsync(operacion, ct).ConfigureAwait(false))?.NoSeDeshace(ids);
+        }
+
         return (await DeAsync(operacion, ids, ct).ConfigureAwait(false)).Select(r => r.NoSeDeshace(operacion.Id, ids)).FirstOrDefault(e => e is not null);
     }
 
@@ -197,6 +203,11 @@ public sealed class DeshacerRemesas
     internal async Task<Error?> EjecutarAsync(OperacionTesoreria operacion, IReadOnlyList<Movimiento> movimientos, CancellationToken ct)
     {
         var ids = movimientos.Select(m => m.Id).ToHashSet();
+        if (operacion.Origen == OrigenOperacion.RemesaPago)
+        {
+            return await DePagosAsync(operacion, ct).ConfigureAwait(false) is { } suya ? await PagosAsync(suya, operacion.Id, ids, ct).ConfigureAwait(false) : null;
+        }
+
         foreach (var remesa in await DeAsync(operacion, ids, ct).ConfigureAwait(false))
         {
             var facturada = remesa.Facturas.Any(f => f.OperacionId == operacion.Id);
@@ -207,7 +218,7 @@ public sealed class DeshacerRemesas
                 return hecho.Error;
             }
 
-            if (await NoVuelvenAsync(remesa, hecho.Valor, ct).ConfigureAwait(false) is { } no)
+            if (await NoVuelvenAsync(remesa.EmpresaId, hecho.Valor.Select(l => VencimientoDeRemesa.De(l, devuelto: false)).ToList(), ct).ConfigureAwait(false) is { } no)
             {
                 return no;
             }
@@ -222,12 +233,30 @@ public sealed class DeshacerRemesas
 
             if (facturada)
             {
-                _avisos.Avisar("La factura de la entidad con las comisiones sigue registrada: anúlala en Facturas de compra si no procede.");
+                AvisarDeLaFactura();
             }
         }
 
         return null;
     }
+
+    private async Task<Error?> PagosAsync(RemesaPago remesa, Guid operacionId, HashSet<Guid> movimientos, CancellationToken ct)
+    {
+        var facturada = remesa.Facturas.Any(f => f.OperacionId == operacionId);
+        var hecho = remesa.Deshacer(operacionId, movimientos);
+        var error = hecho.EsFallo ? hecho.Error
+            : await NoVuelvenAsync(remesa.EmpresaId, hecho.Valor.Select(l => VencimientoDeRemesa.De(l, devuelto: false)).ToList(), ct, pagos: true).ConfigureAwait(false);
+        if (error is null && facturada)
+        {
+            AvisarDeLaFactura();
+        }
+
+        return error;
+    }
+
+    private void AvisarDeLaFactura() => _avisos.Avisar("La factura de la entidad con las comisiones sigue registrada: anúlala en Facturas de compra si no procede.");
+
+    private Task<RemesaPago?> DePagosAsync(OperacionTesoreria operacion, CancellationToken ct) => _pagos.ObtenerAsync(operacion.EmpresaId, operacion.OrigenId ?? Guid.Empty, ct);
 
     /// <summary>Quita de la cartera los gastos que se reclamaban al cliente, si no los ha pagado.</summary>
     internal async Task<Error?> QuitarCargoAsync(Guid empresaId, Guid cargo, CancellationToken ct)
@@ -246,29 +275,31 @@ public sealed class DeshacerRemesas
         return null;
     }
 
-    /// <summary>Si el vencimiento de un adeudo devuelto ya se ha vuelto a remesar o se ha cobrado, no puede volver a su remesa.</summary>
-    internal async Task<Error?> NoVuelvenAsync(RemesaAdeudos remesa, IReadOnlyList<LineaRemesaAdeudo> lineas, CancellationToken ct)
+    /// <summary>Si el vencimiento de un adeudo devuelto o de un pago rechazado ya se ha vuelto a remesar o se ha saldado, no puede volver a su remesa.</summary>
+    internal async Task<Error?> NoVuelvenAsync(Guid empresaId, IReadOnlyList<VencimientoDeRemesa> lineas, CancellationToken ct, bool pagos = false)
     {
         if (lineas.Count == 0)
         {
             return null;
         }
 
-        var vivas = await _remesas.LineasVivasAsync(remesa.EmpresaId, lineas.Select(l => l.DocumentoId).Distinct().ToList(), ct).ConfigureAwait(false);
+        var vivas = await _remesas.LineasVivasAsync(empresaId, lineas.Select(l => l.DocumentoId).Distinct().ToList(), ct).ConfigureAwait(false);
         foreach (var l in lineas)
         {
-            if (vivas.FirstOrDefault(v => v.Tipo == l.TipoDocumento && v.DocumentoId == l.DocumentoId && v.NumeroVencimiento == l.NumeroVencimiento) is { } otra)
+            if (vivas.FirstOrDefault(v => v.Tipo == l.Tipo && v.DocumentoId == l.DocumentoId && v.NumeroVencimiento == l.Vencimiento && (!pagos || v.MovimientoId is null)) is { } otra)
             {
-                return Error.Conflicto("remesa.vencimiento_remesado", $"{l.Descripcion} ya está en la remesa nº {otra.RemesaNumero}.");
+                return Error.Conflicto("remesa.vencimiento_remesado", $"{l.Descripcion} ya está en la {otra.Remesa}.");
             }
         }
 
-        foreach (var documento in lineas.GroupBy(l => (l.TipoDocumento, l.DocumentoId)))
+        foreach (var documento in lineas.GroupBy(l => (l.Tipo, l.DocumentoId)))
         {
-            var total = (await _documentos.LeerAsync(remesa.EmpresaId, documento.Key.TipoDocumento, documento.Key.DocumentoId, ct).ConfigureAwait(false))?.Total ?? 0m;
-            if (Redondeo.Dos(total - await _movimientos.SumaAsync(documento.Key.TipoDocumento, documento.Key.DocumentoId, ct).ConfigureAwait(false)) < documento.Sum(l => l.Importe))
+            var total = (await _documentos.LeerAsync(empresaId, documento.Key.Tipo, documento.Key.DocumentoId, ct).ConfigureAwait(false))?.Total ?? 0m;
+            var (pendiente, importe) = (Redondeo.Dos(total - await _movimientos.SumaAsync(documento.Key.Tipo, documento.Key.DocumentoId, ct).ConfigureAwait(false)), documento.Sum(l => l.Importe));
+            if (importe < 0m ? pendiente > importe : pendiente < importe)
             {
-                return Error.Conflicto("remesa.ya_cobrado", $"{documento.First().Descripcion} ya se ha cobrado después de su devolución: anula antes ese cobro.");
+                return pagos ? Error.Conflicto("remesa.ya_pagado", $"{documento.First().Descripcion} ya se ha pagado después de su rechazo: anula antes ese pago.")
+                    : Error.Conflicto("remesa.ya_cobrado", $"{documento.First().Descripcion} ya se ha cobrado después de su devolución: anula antes ese cobro.");
             }
         }
 

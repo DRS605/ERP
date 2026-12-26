@@ -21,7 +21,6 @@ public sealed class LiquidacionRemesas
 {
     private readonly IRepositorioRemesas _remesas;
     private readonly IRepositorioMovimientos _movimientos;
-    private readonly IRepositorioOperaciones _operaciones;
     private readonly IRepositorioCuentasBancarias _cuentas;
     private readonly IRepositorioCarteraInicial _cartera;
     private readonly OperacionesAutomaticas _automaticas;
@@ -29,17 +28,17 @@ public sealed class LiquidacionRemesas
     private readonly GestionRemesas _gestion;
     private readonly FacturasDeEntidad _facturas;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
-    private readonly IUsuariosDeEmpresa _usuarios;
+    private readonly OperacionesDeRemesa _banco;
     private readonly IControlBloqueoDocumentos _periodos;
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
 
-    public LiquidacionRemesas(IRepositorioRemesas remesas, IRepositorioMovimientos movimientos, IRepositorioOperaciones operaciones, IRepositorioCuentasBancarias cuentas, IRepositorioCarteraInicial cartera,
-        OperacionesAutomaticas automaticas, LectorDocumentos documentos, GestionRemesas gestion, FacturasDeEntidad facturas, IUnidadDeTrabajoTesoreria unidad, IUsuariosDeEmpresa usuarios,
+    public LiquidacionRemesas(IRepositorioRemesas remesas, IRepositorioMovimientos movimientos, IRepositorioCuentasBancarias cuentas, IRepositorioCarteraInicial cartera,
+        OperacionesAutomaticas automaticas, LectorDocumentos documentos, GestionRemesas gestion, FacturasDeEntidad facturas, IUnidadDeTrabajoTesoreria unidad, OperacionesDeRemesa banco,
         IControlBloqueoDocumentos periodos, IAvisosPeticion avisos, IReloj reloj)
     {
-        (_remesas, _movimientos, _operaciones, _cuentas, _cartera, _automaticas, _documentos) = (remesas, movimientos, operaciones, cuentas, cartera, automaticas, documentos);
-        (_gestion, _facturas, _unidad, _usuarios, _periodos, _avisos, _reloj) = (gestion, facturas, unidad, usuarios, periodos, avisos, reloj);
+        (_remesas, _movimientos, _cuentas, _cartera, _automaticas, _documentos) = (remesas, movimientos, cuentas, cartera, automaticas, documentos);
+        (_gestion, _facturas, _unidad, _banco, _periodos, _avisos, _reloj) = (gestion, facturas, unidad, banco, periodos, avisos, reloj);
     }
 
     /// <summary>Lo que liquidaría el banco un día según las condiciones de la cuenta.</summary>
@@ -92,8 +91,8 @@ public sealed class LiquidacionRemesas
             _avisos.Avisar(aviso);
         }
 
-        var operacion = await DirectaAsync(remesa, fecha, lugar, "Anticipo",
-            Conceptos((ConceptoOperacion.DeudaDescuento, -nominal), (ConceptoOperacion.InteresesDescuento, comando.Intereses), (ConceptoOperacion.ComisionBancaria, comando.Comisiones)), ct).ConfigureAwait(false);
+        var operacion = await _banco.DirectaAsync(RemesaDeOrigen.De(remesa), fecha, lugar, "Anticipo",
+            OperacionesDeRemesa.Conceptos((ConceptoOperacion.DeudaDescuento, -nominal), (ConceptoOperacion.InteresesDescuento, comando.Intereses), (ConceptoOperacion.ComisionBancaria, comando.Comisiones)), ct).ConfigureAwait(false);
         if (operacion.EsFallo)
         {
             return Fallo(operacion.Error);
@@ -138,7 +137,7 @@ public sealed class LiquidacionRemesas
             return Fallo(factura.Error);
         }
 
-        await BloquearSaldosAsync(adeudos, ct).ConfigureAwait(false);
+        await _banco.BloquearSaldosAsync(adeudos.Select(l => l.DocumentoId), ct).ConfigureAwait(false);
         if (await NoSeCobranAsync(empresaId, adeudos, ct).ConfigureAwait(false) is { } problema)
         {
             return Fallo(problema);
@@ -160,8 +159,8 @@ public sealed class LiquidacionRemesas
             foreach (var parte in grupo.Chunk(OperacionTesoreria.PartidasMaximas))
             {
                 var nominal = Redondeo.Dos(parte.Sum(l => l.Importe));
-                var operacion = await DeAdeudosAsync(remesa, parte, grupo.Key, metodo, lugar, devueltos: false, cobros,
-                    Conceptos((ConceptoOperacion.DeudaDescuento, remesa.Anticipada ? nominal : 0m), (ConceptoOperacion.ComisionBancaria, primera is null ? comision : 0m)), ct).ConfigureAwait(false);
+                var operacion = await _banco.DeVencimientosAsync(RemesaDeOrigen.De(remesa), parte.Select(l => VencimientoDeRemesa.De(l, devuelto: false)), grupo.Key, metodo, lugar, cobros,
+                    OperacionesDeRemesa.Conceptos((ConceptoOperacion.DeudaDescuento, remesa.Anticipada ? nominal : 0m), (ConceptoOperacion.ComisionBancaria, primera is null ? comision : 0m)), ct).ConfigureAwait(false);
                 if (operacion.EsFallo)
                 {
                     return Fallo(operacion.Error);
@@ -258,7 +257,7 @@ public sealed class LiquidacionRemesas
 
         var primeras = new List<(RemesaAdeudos Remesa, Guid? OperacionId)>();
         DateOnly? ultima = null;
-        await BloquearSaldosAsync(remesas.SelectMany(r => r.Lineas).Where(l => pedidos.ContainsKey(l.Id) && l.Cobrada), ct).ConfigureAwait(false);
+        await _banco.BloquearSaldosAsync(remesas.SelectMany(r => r.Lineas).Where(l => pedidos.ContainsKey(l.Id) && l.Cobrada).Select(l => l.DocumentoId), ct).ConfigureAwait(false);
         foreach (var remesa in remesas)
         {
             var hecha = await DevolverDeAsync(remesa, remesa.Lineas.Where(l => pedidos.ContainsKey(l.Id)).ToList(), pedidos, comando, lugares[remesa.Id], factura.Valor is not null, ct).ConfigureAwait(false);
@@ -316,7 +315,8 @@ public sealed class LiquidacionRemesas
         foreach (var parte in cobradas.Chunk(OperacionTesoreria.PartidasMaximas))
         {
             var comision = Comision(parte);
-            var operacion = await DeAdeudosAsync(remesa, parte, fecha.Valor, metodo, lugar, devueltos: true, movimientos, Conceptos((ConceptoOperacion.ComisionBancaria, comision)), ct).ConfigureAwait(false);
+            var operacion = await _banco.DeVencimientosAsync(RemesaDeOrigen.De(remesa), parte.Select(l => VencimientoDeRemesa.De(l, devuelto: true)), fecha.Valor, metodo, lugar, movimientos,
+                OperacionesDeRemesa.Conceptos((ConceptoOperacion.ComisionBancaria, comision)), ct).ConfigureAwait(false);
             if (operacion.EsFallo)
             {
                 return Resultado.Fallo<(Guid?, DateOnly)>(operacion.Error);
@@ -336,7 +336,7 @@ public sealed class LiquidacionRemesas
                 return Resultado.Fallo<(Guid?, DateOnly)>(sinPeriodo);
             }
 
-            var operacion = await DirectaAsync(remesa, fecha.Valor, lugar, "Devolución", Conceptos((ConceptoOperacion.DeudaDescuento, anticipado), (ConceptoOperacion.ComisionBancaria, gastos)), ct).ConfigureAwait(false);
+            var operacion = await _banco.DirectaAsync(RemesaDeOrigen.De(remesa), fecha.Valor, lugar, "Devolución", OperacionesDeRemesa.Conceptos((ConceptoOperacion.DeudaDescuento, anticipado), (ConceptoOperacion.ComisionBancaria, gastos)), ct).ConfigureAwait(false);
             if (operacion.EsFallo)
             {
                 return Resultado.Fallo<(Guid?, DateOnly)>(operacion.Error);
@@ -422,53 +422,6 @@ public sealed class LiquidacionRemesas
         return Resultado.Ok(new DevolucionesLeidasDto(fichero.Valor.Fecha, leidas, cuenta?.Condiciones.IvaComisiones, cuenta?.AcreedorId is not null));
     }
 
-    /// <summary>La operación con el cobro o la devolución de unos adeudos, y el movimiento de cada uno en <paramref name="hechos"/>.</summary>
-    private async Task<Resultado<OperacionTesoreria>> DeAdeudosAsync(RemesaAdeudos remesa, LineaRemesaAdeudo[] lineas, DateOnly fecha, string metodo, LugarDelDinero lugar, bool devueltos, Dictionary<Guid, Guid> hechos,
-        List<ConceptoAplicado> conceptos, CancellationToken ct)
-    {
-        var movimientos = new List<Movimiento>();
-        var partidas = new List<PartidaOperacion>();
-        foreach (var l in lineas)
-        {
-            var movimiento = devueltos ? Movimiento.Devolver(remesa.EmpresaId, l.DocumentoId, l.Importe, fecha, metodo, _reloj, tipo: l.TipoDocumento)
-                : Movimiento.Crear(remesa.EmpresaId, l.TipoDocumento, l.DocumentoId, SentidoMovimiento.Cobro, l.Importe, fecha, metodo, _reloj);
-            if (movimiento.EsFallo)
-            {
-                return Resultado.Fallo<OperacionTesoreria>(movimiento.Error);
-            }
-
-            movimientos.Add(movimiento.Valor.Del(l.NumeroVencimiento));
-            partidas.Add(await _documentos.LeerAsync(remesa.EmpresaId, l.TipoDocumento, l.DocumentoId, ct).ConfigureAwait(false) is { } documento ? documento.Partida(movimiento.Valor)
-                : new PartidaOperacion(l.TipoDocumento, l.DocumentoId, l.Referencia, l.NumeroVencimiento, movimiento.Valor.Importe, null, null, 0m, l.ClienteId, l.ClienteNombre));
-            hechos[l.Id] = movimiento.Valor.Id;
-        }
-
-        var operacion = OperacionTesoreria.DeDocumentos(remesa.EmpresaId, TipoOperacion.Cobro, fecha, lugar, partidas, conceptos, new DatosOperacion(metodo), OrigenOperacion.Remesa, remesa.Id,
-            await _usuarios.ActualAsync(ct).ConfigureAwait(false), _reloj.AhoraUtc);
-        if (operacion.EsCorrecto)
-        {
-            await _automaticas.NumerarAsync(operacion.Valor, null, ct).ConfigureAwait(false);
-            _operaciones.Agregar(operacion.Valor);
-            movimientos.ForEach(m => _movimientos.Agregar(m.EnOperacion(operacion.Valor.Id)));
-        }
-
-        return operacion;
-    }
-
-    /// <param name="referencia">Lo que ha hecho el banco.</param>
-    private async Task<Resultado<OperacionTesoreria>> DirectaAsync(RemesaAdeudos remesa, DateOnly fecha, LugarDelDinero lugar, string referencia, List<ConceptoAplicado> conceptos, CancellationToken ct)
-    {
-        var operacion = OperacionTesoreria.Directa(remesa.EmpresaId, fecha, lugar, conceptos, new DatosOperacion($"Remesa nº {remesa.Numero}", referencia), OrigenOperacion.Remesa, remesa.Id,
-            await _usuarios.ActualAsync(ct).ConfigureAwait(false), _reloj.AhoraUtc);
-        if (operacion.EsCorrecto)
-        {
-            await _automaticas.NumerarAsync(operacion.Valor, null, ct).ConfigureAwait(false);
-            _operaciones.Agregar(operacion.Valor);
-        }
-
-        return operacion;
-    }
-
     private async Task FacturarAsync(FacturaPreparada? factura, DateOnly fecha, string concepto, IReadOnlyList<(RemesaAdeudos Remesa, Guid? OperacionId)> remesas, CancellationToken ct)
     {
         if (factura is null || await _facturas.RegistrarAsync(factura, fecha, concepto, ct).ConfigureAwait(false) is not { } gastoId)
@@ -511,15 +464,7 @@ public sealed class LiquidacionRemesas
 
     private async Task<Resultado<DateOnly>> FechaDevolucionAsync(DateOnly? pedida, List<LineaRemesaAdeudo> cobradas, CancellationToken ct)
     {
-        DateOnly? cobro = null;
-        foreach (var l in cobradas)
-        {
-            if (await _movimientos.ObtenerAsync(l.MovimientoId!.Value, ct).ConfigureAwait(false) is { } m && (cobro is null || m.Fecha > cobro))
-            {
-                cobro = m.Fecha;
-            }
-        }
-
+        var cobro = await _banco.UltimaFechaAsync(cobradas.Select(l => l.MovimientoId), ct).ConfigureAwait(false);
         if (pedida is not { } fecha)
         {
             return Resultado.Ok(cobro is { } c && c > _reloj.Hoy ? c : _reloj.Hoy);
@@ -527,14 +472,6 @@ public sealed class LiquidacionRemesas
 
         return cobro > fecha ? Resultado.Fallo<DateOnly>(Error.Validacion("remesa.devolucion_antes_del_cobro", $"La devolución no puede ser anterior al cobro, del {cobro:dd/MM/yyyy}."))
             : Futura(fecha) is { } futura ? Resultado.Fallo<DateOnly>(futura) : Resultado.Ok(fecha);
-    }
-
-    private async Task BloquearSaldosAsync(IEnumerable<LineaRemesaAdeudo> lineas, CancellationToken ct)
-    {
-        foreach (var documento in lineas.Select(l => l.DocumentoId).Distinct().Order())
-        {
-            await _unidad.BloquearAsync(Turnos.De("saldo", documento), ct).ConfigureAwait(false);
-        }
     }
 
     /// <summary>El aviso de que con ese importe se pasa el límite de la línea de descuento de la cuenta.</summary>
@@ -558,9 +495,6 @@ public sealed class LiquidacionRemesas
     private static readonly Error LineaNoEncontrada = Error.NoEncontrado("remesa.linea_no_encontrada", "El adeudo no pertenece a esta remesa.");
 
     private static readonly Error GastosNoValidos = Error.Validacion("remesa.gastos_no_validos", "Los intereses, las comisiones y los gastos no pueden ser negativos.");
-
-    private static List<ConceptoAplicado> Conceptos(params (ConceptoOperacion Concepto, decimal Importe)[] importes) =>
-        importes.Select(i => (i.Concepto, Importe: Redondeo.Dos(i.Importe))).Where(i => i.Importe != 0m).Select(i => ConceptosDeOperacion.De(i.Concepto).Por(i.Importe)).ToList();
 
     private static Resultado<RemesaDto> Fallo(Error error) => Resultado.Fallo<RemesaDto>(error);
 

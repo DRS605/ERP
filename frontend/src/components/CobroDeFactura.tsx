@@ -7,7 +7,7 @@ import {
 import { eur, fecha } from "../lib/format";
 import type { FormaPago } from "../lib/formasPago";
 import { esEuro, importeEn, useDinero, useMonedaEnUso } from "../lib/moneda";
-import { consulta } from "../lib/operaciones";
+import { consulta, rutaDeRemesa } from "../lib/operaciones";
 import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
@@ -107,7 +107,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
   const suya = !cuenta ? null : cuenta.cuentaId ?? CUENTA_DE_LA_EMPRESA;
   const otras = cuentas.filter((c) => c.id !== suya);
   const situacion = (v: NonNullable<ReturnType<typeof plazo>>) =>
-    v.remesaNumero !== null && !v.remesaCobrada ? <Enlace a={`/remesas/${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace>
+    v.remesaNumero !== null && !v.remesaCobrada ? <Enlace a={rutaDeRemesa("Cobro", v.remesaId!)}>En la remesa {v.remesaNumero}</Enlace>
     : v.pendiente < 0 ? <span className="pill info">A favor del cliente</span>
     : v.pendiente === 0 ? <span className="pill ok">Cobrado</span>
     : v.vencido ? <span className="pill err">Vencido</span>
@@ -175,7 +175,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
                 <tr key={c.id}>
                   <td data-titulo="Fecha">{fecha(c.fecha)}</td>
                   <td data-titulo="Número">{c.operacion && (consulta("Cobro") ? <Enlace a={`/cobros/${c.operacionId}`} className="mono entero">{c.operacion}</Enlace> : <span className="mono entero">{c.operacion}</span>)}</td>
-                  <td data-titulo="Método">{deImpago(c.metodo) ? <>{c.metodo}{c.compensadaCon && <> <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></>}</> : c.remesaNumero !== null ? `Remesa ${c.remesaNumero}` : c.compensadaCon ? <>{c.importe < 0 ? "Descontado de" : "Descontado con"} <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></> : c.importe < 0 ? `Devuelto al cliente${c.metodo ? ` · ${nombreMetodo(c.metodo)}` : ""}` : nombreMetodo(c.metodo)}</td>
+                  <td data-titulo="Método">{deImpago(c.metodo) ? <>{c.metodo}{c.compensadaCon && <> <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></>}</> : c.remesaNumero !== null ? <>{c.importe < 0 ? "Devuelto. " : ""}{c.remesaId ? <Enlace a={rutaDeRemesa("Cobro", c.remesaId)}>Remesa {c.remesaNumero}</Enlace> : `Remesa ${c.remesaNumero}`}</> : c.compensadaCon ? <>{c.importe < 0 ? "Descontado de" : "Descontado con"} <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></> : c.importe < 0 ? `Devuelto al cliente${c.metodo ? ` · ${nombreMetodo(c.metodo)}` : ""}` : nombreMetodo(c.metodo)}</td>
                   <td data-titulo="Importe" className="num">{dinero(c.importeDivisa ?? c.importe)}</td>
                   {!euro && (
                     <>

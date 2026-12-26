@@ -5,7 +5,7 @@ import type { PlazoEscrito } from "../lib/facturas";
 import { conSuSigno, type Compensables } from "../lib/cobros";
 import { eur, fecha } from "../lib/format";
 import { dineroEn, esEuro, importeEn, useMonedaEnUso } from "../lib/moneda";
-import { consulta } from "../lib/operaciones";
+import { consulta, rutaDeRemesa } from "../lib/operaciones";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
@@ -86,7 +86,7 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
               <tr key={v.numero}>
                 <td data-titulo="Fecha">{fecha(v.fecha)}</td><td data-titulo="Importe" className="num">{dinero(v.importeDivisa ?? v.importe)}</td><td data-titulo="Pendiente" className="num">{v.pendiente !== 0 ? dinero(v.pendienteDivisa ?? v.pendiente) : ""}</td>
                 <td data-titulo="Situación">
-                  {v.remesaId && !v.remesaPagada ? <Enlace a={`/remesas/${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace> : f.estado !== "Registrado" ? "" : v.pendiente < 0 ? <span className="pill info">A favor</span> : v.pendiente === 0 ? <span className="pill ok">{v.importe < 0 ? "Liquidado" : "Pagado"}</span>
+                  {v.remesaId && !v.remesaPagada ? <Enlace a={rutaDeRemesa("Pago", v.remesaId)}>En la remesa {v.remesaNumero}</Enlace> : f.estado !== "Registrado" ? "" : v.pendiente < 0 ? <span className="pill info">A favor</span> : v.pendiente === 0 ? <span className="pill ok">{v.importe < 0 ? "Liquidado" : "Pagado"}</span>
                     : v.vencido ? <span className="pill err">Vencido</span> : v.pendiente < v.importe ? <span className="pill info">Pagado en parte</span> : <span className="pill warn">Pendiente de pago</span>}
                 </td>
               </tr>
@@ -117,7 +117,7 @@ export function PagoFacturaCompra({ factura: f, pagos, medio, onEditar, onCambio
                   <td data-titulo="Número">{p.operacion && (consulta("Pago") ? <Enlace a={`/pagos/${p.operacionId}`} className="mono entero">{p.operacion}</Enlace> : <span className="mono entero">{p.operacion}</span>)}</td>
                   <td data-titulo="Método">
                     {p.compensadaCon ? <>{p.importe < 0 ? "Descontado de" : "Descontado con"} <Enlace a={`/facturas-compra/${p.compensadaCon.id}`} className="mono entero">{p.compensadaCon.numeroCompleto}</Enlace></>
-                      : p.remesaNumero !== null ? `Remesa ${p.remesaNumero}` : `${p.importe < 0 ? "Reembolso. " : ""}${METODOS_COBRO.find((m) => m.valor === p.metodo)?.nombre ?? p.metodo ?? ""}`}
+                      : p.remesaNumero !== null ? <>{p.importe < 0 ? "Rechazado. " : ""}{p.remesaId ? <Enlace a={rutaDeRemesa("Pago", p.remesaId)}>Remesa {p.remesaNumero}</Enlace> : `Remesa ${p.remesaNumero}`}</> : `${p.importe < 0 ? "Reembolso. " : ""}${METODOS_COBRO.find((m) => m.valor === p.metodo)?.nombre ?? p.metodo ?? ""}`}
                   </td>
                   <td data-titulo="Importe" className="num">{dinero(p.importeDivisa ?? p.importe)}</td>
                   {!euro && <><td data-titulo="Salida de banco" className="num">{p.compensadaCon ? "" : eur(p.enBanco ?? p.importe)}</td><td data-titulo="Diferencia de cambio" className="num">{p.diferenciaCambio ? conSuSigno(p.diferenciaCambio) : ""}</td></>}

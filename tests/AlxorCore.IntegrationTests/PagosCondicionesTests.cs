@@ -29,7 +29,7 @@ public sealed class PagosCondicionesTests : IClassFixture<FabricaApiPruebas>
         Guid GastoId, string Concepto, string? NumeroFacturaProveedor, Guid? ProveedorId, string ProveedorNombre, DateOnly Vence,
         int PlazosPendientes, int TotalPlazos, bool Vencido, decimal Pendiente, string? Iban, Guid? BancoPagoId, string? BancoPago,
         bool Pagable, string? Motivo, bool Transferible, string? MotivoTransferencia, bool Bloqueado);
-    private sealed record TransferenciasDto(string Fichero, int NumeroPagos, decimal Total, List<string> Omitidos, string? IbanCargo);
+    private sealed record TransferenciasDto(string Fichero, int NumeroPagos, decimal Total, List<string> Omitidos, string? IbanCargo, Guid RemesaId = default);
     private sealed record ConfirmingDto(string Fichero, int NumeroRegistros, decimal Total, List<string> Omitidos, string? IbanCargo);
     private sealed record ProblemaDto(string? Title, string? Codigo);
 
@@ -79,6 +79,9 @@ public sealed class PagosCondicionesTests : IClassFixture<FabricaApiPruebas>
         return (await r.Content.ReadFromJsonAsync<T>())!;
     }
 
+    private static async Task AnularAsync(HttpClient c, Guid remesa) =>
+        (await c.PostAsJsonAsync($"/tesoreria/remesas-pago/{remesa}/anular", new { Motivo = "Prueba" })).StatusCode.Should().Be(HttpStatusCode.OK);
+
     [Fact]
     public async Task Se_paga_a_la_cuenta_de_las_condiciones_desde_el_banco_de_cargo_elegido()
     {
@@ -93,15 +96,17 @@ public sealed class PagosCondicionesTests : IClassFixture<FabricaApiPruebas>
         pagable.Pendiente.Should().Be(121m);
         pagable.ProveedorNombre.Should().Be("Envases del Segura SL");
 
-        var t = await OkAsync<TransferenciasDto>(await e.Cli.PostAsJsonAsync("/tesoreria/transferencias", new { GastoIds = new[] { e.GastoId }, CuentaBancariaId = e.BancoSabadell, FechaPago = "2026-12-28" }));
+        var pago = Ayudas.Hoy.AddDays(3).ToString("yyyy-MM-dd");
+        var t = await OkAsync<TransferenciasDto>(await e.Cli.PostAsJsonAsync("/tesoreria/transferencias", new { GastoIds = new[] { e.GastoId }, CuentaBancariaId = e.BancoSabadell, FechaPago = pago }));
         t.NumeroPagos.Should().Be(1);
         t.IbanCargo.Should().Be(Formatear(Sabadell));
         Regex.IsMatch(t.Fichero, $@"<CdtrAcct>\s*<Id>\s*<IBAN>{ProveedorB}</IBAN>").Should().BeTrue("se paga a la cuenta de sus condiciones");
         t.Fichero.Should().NotContain(ProveedorA);
         Regex.IsMatch(t.Fichero, $@"<DbtrAcct>\s*<Id>\s*<IBAN>{Sabadell}</IBAN>").Should().BeTrue("el ordenante es el banco elegido");
         Regex.IsMatch(t.Fichero, @"<DbtrAgt>\s*<FinInstnId>\s*<BIC>BSABESBBXXX</BIC>").Should().BeTrue("su BIC sale de la entidad del IBAN");
-        t.Fichero.Should().Contain("<ReqdExctnDt>2026-12-28</ReqdExctnDt>");
+        t.Fichero.Should().Contain($"<ReqdExctnDt>{pago}</ReqdExctnDt>");
 
+        await AnularAsync(e.Cli, t.RemesaId);
         var c = await OkAsync<ConfirmingDto>(await e.Cli.PostAsJsonAsync("/tesoreria/confirming", new { GastoIds = new[] { e.GastoId }, CuentaBancariaId = e.BancoSabadell }));
         c.IbanCargo.Should().Be(Formatear(Sabadell));
         c.Fichero.Should().Contain(Sabadell).And.Contain(ProveedorB).And.NotContain(ProveedorA);
@@ -171,6 +176,11 @@ public sealed class PagosCondicionesTests : IClassFixture<FabricaApiPruebas>
         t.Omitidos.Should().HaveCount(2);
         t.Omitidos.Should().Contain(o => o.StartsWith("Film duplicado") && o.Contains("está anulado"));
         t.Omitidos.Should().Contain(o => o.StartsWith("Cajas noviembre") && o.Contains("Reclamación por calidad"));
+
+        // Ya está en una remesa: no se paga dos veces. Anulada, puede ir en otra.
+        var otra = await e.Cli.PostAsJsonAsync("/tesoreria/confirming", new { GastoIds = new[] { bueno } });
+        (await otra.Content.ReadFromJsonAsync<ProblemaDto>())!.Title.Should().Contain("Film: ya está en la remesa de pagos nº 1");
+        await AnularAsync(e.Cli, t.RemesaId);
 
         var c = await OkAsync<ConfirmingDto>(await e.Cli.PostAsJsonAsync("/tesoreria/confirming", new { GastoIds = new[] { e.GastoId, bueno, anulado } }));
         c.Omitidos.Should().HaveCount(2);

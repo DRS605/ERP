@@ -21,7 +21,7 @@ internal static class FicheroAdeudos
     /// <returns>El fichero y la secuencia con la que queda cada adeudo.</returns>
     public static (string Fichero, IReadOnlyDictionary<string, string> Secuencias) Quitar(string fichero, IReadOnlySet<string> identificadores, string mensajeId, DateTimeOffset ahora)
     {
-        var documento = XDocument.Parse(fichero);
+        var (documento, version) = VersionesSepa.Leer(fichero);
         var raiz = documento.Root!.Element(Ns + "CstmrDrctDbtInitn")!;
         var bloques = raiz.Elements(Ns + "PmtInf").ToList();
         var adeudos = bloques.SelectMany(b => b.Elements(Ns + "DrctDbtTxInf").Select(x => new Adeudo(x, b.Element(Ns + "ReqdColltnDt")!.Value, Secuencia(b).Value))).ToList();
@@ -66,11 +66,11 @@ internal static class FicheroAdeudos
         cabecera.Element(Ns + "MsgId")!.Value = mensajeId;
         cabecera.Element(Ns + "CreDtTm")!.Value = ahora.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
         Sumar(cabecera, quedan);
-        return (new XDeclaration("1.0", "UTF-8", null) + Environment.NewLine + documento, quedan.ToDictionary(a => a.Identificador, a => a.Secuencia, StringComparer.Ordinal));
+        return (VersionesSepa.Escribir(documento, version), quedan.ToDictionary(a => a.Identificador, a => a.Secuencia, StringComparer.Ordinal));
     }
 
     /// <summary>Los adeudos de un bloque de pago, por el identificador del bloque.</summary>
-    public static ILookup<string, string> PorBloque(string fichero) => XDocument.Parse(fichero).Descendants(Ns + "PmtInf")
+    public static ILookup<string, string> PorBloque(string fichero) => VersionesSepa.Leer(fichero).Documento.Descendants(Ns + "PmtInf")
         .SelectMany(b => b.Descendants(Ns + "EndToEndId").Select(e => (Bloque: b.Element(Ns + "PmtInfId")!.Value, Adeudo: e.Value))).ToLookup(x => x.Bloque, x => x.Adeudo, StringComparer.Ordinal);
 
     private static XElement Secuencia(XElement bloque) => bloque.Element(Ns + "PmtTpInf")!.Element(Ns + "SeqTp")!;
@@ -99,13 +99,17 @@ internal static class FicheroAdeudos
 /// <param name="Mensaje">El identificador del fichero de adeudos que se presentó.</param>
 /// <param name="Bloque">El de su bloque de pago.</param>
 /// <param name="Adeudo">El del adeudo. Null = se devuelve el bloque o el fichero entero.</param>
-internal sealed record DevolucionDelBanco(string Mensaje, string? Bloque, string? Adeudo, string? Codigo, string? Detalle, decimal? Importe, string? Deudor, string? Iban, string? Mandato);
+internal sealed record DevolucionDelBanco(string Mensaje, string? Bloque, string? Adeudo, string? Codigo, string? Detalle, decimal? Importe, string? Deudor, string? Iban, string? Mandato)
+{
+    /// <summary>A quién se pagaba, si es de una remesa de pagos.</summary>
+    public string? Beneficiario { get; init; }
+}
 
-/// <summary>El fichero con las devoluciones y los rechazos (<c>pain.002</c>, Cuaderno 19.14 y 19.44).</summary>
+/// <summary>El fichero con las devoluciones y los rechazos (<c>pain.002</c>), de adeudos (Cuaderno 19.14 y 19.44) o de transferencias (34.14).</summary>
 /// <param name="Fecha">La del fichero.</param>
 internal sealed record DevolucionesDelBanco(DateOnly? Fecha, IReadOnlyList<DevolucionDelBanco> Devoluciones)
 {
-    private static readonly Error NoValido = Error.Validacion("remesa.fichero_no_valido", "El fichero no es de devoluciones SEPA (pain.002): solicítalo al banco en el formato XML del Cuaderno 19.");
+    private static readonly Error NoValido = Error.Validacion("remesa.fichero_no_valido", "El fichero no es de devoluciones SEPA (pain.002): solicítalo al banco en su formato XML.");
 
     public static Resultado<DevolucionesDelBanco> Leer(string? contenido)
     {
@@ -175,7 +179,7 @@ internal sealed record DevolucionesDelBanco(DateOnly? Fecha, IReadOnlyList<Devol
             var importe = Hijo(datos, "Amt")?.Descendants().FirstOrDefault(e => e.Name.LocalName == "InstdAmt")?.Value ?? Texto(datos, "IntrBkSttlmAmt");
             leidas.Add(new DevolucionDelBanco(mensaje ?? string.Empty, bloque, suyo, codigo ?? codigoBloque, detalle ?? detalleBloque,
                 decimal.TryParse(importe, NumberStyles.Number, CultureInfo.InvariantCulture, out var euros) ? Redondeo.Dos(euros) : null,
-                Texto(Hijo(datos, "Dbtr"), "Nm"), Hijo(datos, "DbtrAcct")?.Descendants().FirstOrDefault(e => e.Name.LocalName == "IBAN")?.Value, Texto(Hijo(datos, "MndtRltdInf"), "MndtId")));
+                Texto(Hijo(datos, "Dbtr"), "Nm"), Hijo(datos, "DbtrAcct")?.Descendants().FirstOrDefault(e => e.Name.LocalName == "IBAN")?.Value, Texto(Hijo(datos, "MndtRltdInf"), "MndtId")) { Beneficiario = Texto(Hijo(datos, "Cdtr"), "Nm") });
         }
     }
 

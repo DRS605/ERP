@@ -102,7 +102,7 @@ public sealed class OperacionesAutomaticas
             if (m.OperacionId is { } id && suyas.TryGetValue(id, out var operacion))
             {
                 operacion.Quitar(m.DocumentoId, m.NumeroVencimiento, m.Importe,
-                    operacion.Origen == OrigenOperacion.Remesa ? "Adeudos devueltos" : m.Sentido == SentidoMovimiento.Pago ? "Pago deshecho" : "Cobro deshecho", quien, _reloj.AhoraUtc);
+                    operacion.Origen == OrigenOperacion.Remesa ? "Adeudos devueltos" : operacion.Origen == OrigenOperacion.RemesaPago ? "Pagos rechazados" : m.Sentido == SentidoMovimiento.Pago ? "Pago deshecho" : "Cobro deshecho", quien, _reloj.AhoraUtc);
             }
         }
     }

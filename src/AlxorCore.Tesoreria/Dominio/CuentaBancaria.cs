@@ -91,6 +91,16 @@ public sealed record CondicionesBancarias
     }
 }
 
+/// <summary>La versión de los ficheros SEPA que admite la entidad.</summary>
+public enum VersionSepa
+{
+    /// <summary>La de 2009: pain.001.001.03 y pain.008.001.02.</summary>
+    V2009 = 1,
+
+    /// <summary>La de 2019: pain.001.001.09 y pain.008.001.08.</summary>
+    V2019 = 2,
+}
+
 /// <summary>Los datos de la ficha de una cuenta bancaria.</summary>
 public sealed record DatosFichaCuenta(string? Alias, string? Iban, string? Bic = null, string? Banco = null)
 {
@@ -107,6 +117,9 @@ public sealed record DatosFichaCuenta(string? Alias, string? Iban, string? Bic =
 
     /// <summary>Sufijo que dio el banco para ordenar transferencias (tres posiciones).</summary>
     public string? SufijoOrdenante { get; init; }
+
+    /// <summary>Null = la que tenía o, si es nueva, la de 2009.</summary>
+    public VersionSepa? VersionSepa { get; init; }
 
     /// <summary>La ficha del banco como acreedor, con la que se registran las facturas de sus comisiones.</summary>
     public Guid? AcreedorId { get; init; }
@@ -192,6 +205,8 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
     public string? IdentificadorAcreedor { get; private set; }
 
     public string? SufijoOrdenante { get; private set; }
+
+    public VersionSepa VersionSepa { get; private set; } = VersionSepa.V2009;
 
     public Guid? AcreedorId { get; private set; }
 
@@ -336,6 +351,7 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
         (Iban, Bic, Banco) = banco.Valor;
         Subcuenta = subcuenta ?? (cambiaDeTipo ? null : Subcuenta);
         (IdentificadorAcreedor, SufijoOrdenante) = (identificador, sufijo);
+        VersionSepa = datos.VersionSepa is { } version && Enum.IsDefined(version) ? version : VersionSepa;
         AcreedorId = datos.AcreedorId == Guid.Empty ? null : datos.AcreedorId;
         (Oficina, Gestor, Telefono, Email, Observaciones) = (oficina, gestor, telefono, email.Valor, observaciones);
         Condiciones = condiciones;

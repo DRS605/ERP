@@ -315,7 +315,7 @@ public sealed class FormasPagoCompletasTests : IClassFixture<FabricaApiPruebas>
         sepa.Omitidos.Should().HaveCount(4).And.Contain(o => o.StartsWith("Cajas") && o.Contains("no por transferencia"));
         var conf = (await (await cli.PostAsJsonAsync("/tesoreria/confirming", new { GastoIds = todos })).Content.ReadFromJsonAsync<FicheroPagoDto>())!;
         conf.Total.Should().Be(242m, "confirming de «Cajas» y del medio habitual de Cartonajes Vega");
-        conf.Omitidos.Should().HaveCount(3).And.Contain(o => o.StartsWith("Film") && o.Contains("no por confirming"));
+        conf.Omitidos.Should().HaveCount(3).And.Contain(o => o.StartsWith("Film: ya está en la remesa de pagos nº 1"));
     }
 
     [Fact]
