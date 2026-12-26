@@ -118,6 +118,9 @@ public sealed record MensajeCorreo(string Para, string Asunto, string Cuerpo, by
 /// <summary>Puerto de envío de correo. En el MVP la implementación es un stub.</summary>
 public interface IServicioCorreo
 {
+    /// <summary>Si hay un servidor de correo saliente configurado.</summary>
+    bool Disponible => true;
+
     Task EnviarAsync(MensajeCorreo mensaje, CancellationToken ct = default);
 }
 

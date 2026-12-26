@@ -34,6 +34,20 @@ describe("Avisos y Consolidación", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/avisos", expect.objectContaining({ paraUsuarioId: "u2", asunto: "Hola" })));
   });
 
+  it("cada usuario decide los avisos que recibe por correo", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r === "/avisos/preferencias" ? { porCorreo: null, deLaEmpresa: "Importantes", direccion: "ana@empresa.es", disponible: false } : []));
+    put.mockResolvedValue({});
+    montar(Avisos);
+    fireEvent.click(await screen.findByRole("button", { name: "Avisos por correo" }));
+    const cuales = await screen.findByLabelText("Avisos enviados a ana@empresa.es");
+    expect(screen.getByRole("option", { name: "Según empresa (Aprobaciones y prioridad alta)" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("El servidor no tiene configurado el correo saliente.");
+    fireEvent.change(cuales, { target: { value: "Todos" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/avisos/preferencias", { porCorreo: "Todos" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("Consolidación muestra el cuadro del grupo por sociedad", async () => {
     get.mockImplementation((r: string) => Promise.resolve(r.startsWith("/grupo/consolidado")
       ? { ejercicio: 2026, sociedadesGrupo: 2, sociedadesVisibles: 2, ventas: 50000, gastos: 30000, resultado: 20000, tesoreria: 15000, sociedades: [{ empresaId: "e1", sociedad: "Matriz SL", ventas: 50000, gastos: 30000, resultado: 20000, tesoreria: 15000 }] }

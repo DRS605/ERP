@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -34,6 +35,9 @@ public sealed record AvisoDto(
     bool Leido,
     DateTimeOffset CreadoEn);
 
+/// <summary>Los avisos que recibe un usuario por correo: su elección (null si sigue la de la empresa) y la de la empresa.</summary>
+public sealed record PreferenciaAvisos(AvisosPorCorreo? PorCorreo, AvisosPorCorreo DeLaEmpresa);
+
 /// <summary>
 /// Caso de uso de <b>avisos internos</b>: enviar un aviso a otro usuario de la empresa (validando que es
 /// miembro), listar la bandeja de recibidos y enviados, contar los no leídos y marcarlos como leídos.
@@ -46,9 +50,11 @@ public sealed class GestionAvisos
     private readonly IRepositorioMembresias _membresias;
     private readonly IUnidadDeTrabajoOrganizacion _unidadDeTrabajo;
     private readonly IReloj _reloj;
+    private readonly IAjustes _ajustes;
 
-    public GestionAvisos(IRepositorioAvisos avisos, IRepositorioMembresias membresias, IUnidadDeTrabajoOrganizacion unidadDeTrabajo, IReloj reloj)
+    public GestionAvisos(IRepositorioAvisos avisos, IRepositorioMembresias membresias, IUnidadDeTrabajoOrganizacion unidadDeTrabajo, IReloj reloj, IAjustes ajustes)
     {
+        _ajustes = ajustes;
         _avisos = avisos;
         _membresias = membresias;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -75,10 +81,39 @@ public sealed class GestionAvisos
             return Resultado.Fallo<AvisoDto>(creacion.Error);
         }
 
+        creacion.Valor.EnviarPorCorreo(membresia.AvisosPorCorreo ?? await DeLaEmpresaAsync(grupoId, empresaId, ct).ConfigureAwait(false));
         _avisos.Agregar(creacion.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(AMapa(creacion.Valor));
     }
+
+    /// <summary>Los avisos que recibe el usuario por correo en la empresa.</summary>
+    public async Task<Resultado<PreferenciaAvisos>> PreferenciaAsync(Guid grupoId, Guid empresaId, Guid usuarioId, CancellationToken ct = default)
+    {
+        var membresia = await _membresias.ObtenerAsync(usuarioId, empresaId, ct).ConfigureAwait(false);
+        return membresia is null
+            ? Resultado.Fallo<PreferenciaAvisos>(NoEsMiembro)
+            : Resultado.Ok(new PreferenciaAvisos(membresia.AvisosPorCorreo, await DeLaEmpresaAsync(grupoId, empresaId, ct).ConfigureAwait(false)));
+    }
+
+    /// <summary>Cambia los avisos que recibe el usuario por correo. Null: los que diga la empresa.</summary>
+    public async Task<Resultado<PreferenciaAvisos>> CambiarPreferenciaAsync(Guid grupoId, Guid empresaId, Guid usuarioId, AvisosPorCorreo? avisos, CancellationToken ct = default)
+    {
+        var membresia = await _membresias.ObtenerAsync(usuarioId, empresaId, ct).ConfigureAwait(false);
+        if (membresia is null)
+        {
+            return Resultado.Fallo<PreferenciaAvisos>(NoEsMiembro);
+        }
+
+        membresia.RecibirPorCorreo(avisos);
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(new PreferenciaAvisos(avisos, await DeLaEmpresaAsync(grupoId, empresaId, ct).ConfigureAwait(false)));
+    }
+
+    private static Error NoEsMiembro => Error.NoEncontrado("aviso.usuario_no_miembro", "El usuario no pertenece a la empresa.");
+
+    private async Task<AvisosPorCorreo> DeLaEmpresaAsync(Guid grupoId, Guid empresaId, CancellationToken ct) =>
+        Enum.TryParse<AvisosPorCorreo>(await _ajustes.ObtenerTextoAsync(grupoId, empresaId, CatalogoAjustes.CorreoAvisos, ct).ConfigureAwait(false), out var avisos) ? avisos : AvisosPorCorreo.Importantes;
 
     /// <summary>
     /// Envía el mismo aviso a <b>todos los usuarios activos de un rol</b> (p. ej. «Contabilidad»), creando
@@ -96,8 +131,7 @@ public sealed class GestionAvisos
         var miembros = await _membresias.ListarPorEmpresaAsync(empresaId, ct).ConfigureAwait(false);
         var destinatarios = miembros
             .Where(m => m.Estado == EstadoMembresia.Activa && m.RolCodigo == rolCodigo && m.UsuarioId != deUsuarioId)
-            .Select(m => m.UsuarioId)
-            .Distinct()
+            .DistinctBy(m => m.UsuarioId)
             .ToList();
         if (destinatarios.Count == 0)
         {
@@ -106,10 +140,11 @@ public sealed class GestionAvisos
 
         var etiqueta = string.IsNullOrWhiteSpace(rolNombre) ? rolCodigo : rolNombre.Trim();
         var loteId = Guid.NewGuid();
+        var deLaEmpresa = await DeLaEmpresaAsync(grupoId, empresaId, ct).ConfigureAwait(false);
         foreach (var destino in destinatarios)
         {
             var creacion = Aviso.Crear(
-                grupoId, empresaId, deUsuarioId, destino,
+                grupoId, empresaId, deUsuarioId, destino.UsuarioId,
                 comando.Asunto, comando.Mensaje, comando.Prioridad,
                 comando.RefTipo, comando.RefId, comando.RefTexto, comando.RefRuta, _reloj, loteId, etiqueta);
             if (creacion.EsFallo)
@@ -117,6 +152,7 @@ public sealed class GestionAvisos
                 return Resultado.Fallo<int>(creacion.Error);
             }
 
+            creacion.Valor.EnviarPorCorreo(destino.AvisosPorCorreo ?? deLaEmpresa);
             _avisos.Agregar(creacion.Valor);
         }
 
@@ -174,6 +210,12 @@ public sealed class GestionAvisos
             {
                 m.MarcarLeido(_reloj);
             }
+        }
+
+        var destinatario = await _membresias.ObtenerAsync(para, empresaId, ct).ConfigureAwait(false);
+        if (destinatario is { EstaActiva: true })
+        {
+            creacion.Valor.EnviarPorCorreo(destinatario.AvisosPorCorreo ?? await DeLaEmpresaAsync(original.GrupoId, empresaId, ct).ConfigureAwait(false));
         }
 
         _avisos.Agregar(creacion.Valor);

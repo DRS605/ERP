@@ -15,14 +15,23 @@ public enum TipoAjuste
 
     /// <summary>Una dirección https:// a la que se llega desde internet.</summary>
     DireccionWeb,
+
+    /// <summary>Uno de los valores de una lista.</summary>
+    Opcion,
 }
+
+/// <summary>Un valor que admite un ajuste de tipo <see cref="TipoAjuste.Opcion"/>, con el nombre que se ve en pantalla.</summary>
+public sealed record OpcionAjuste(string Valor, string Nombre);
 
 /// <summary>
 /// Definición de un ajuste del <b>catálogo</b> (no un valor): clave estable, sección para agrupar en la UI,
 /// tipo de dato, valor por defecto y descripción. El catálogo es fijo en código (no editable en runtime),
 /// como en la mayoría de ERP la lista de parámetros la define el fabricante; lo configurable es el valor.
 /// </summary>
-public sealed record DefinicionAjuste(string Clave, string Seccion, TipoAjuste Tipo, string ValorPorDefecto, string Descripcion);
+public sealed record DefinicionAjuste(string Clave, string Seccion, TipoAjuste Tipo, string ValorPorDefecto, string Descripcion)
+{
+    public IReadOnlyList<OpcionAjuste> Opciones { get; init; } = [];
+}
 
 /// <summary>
 /// Catálogo de <b>ajustes</b> de la instalación: la lista de parámetros tipados que Core reconoce. Cada
@@ -49,6 +58,7 @@ public static class CatalogoAjustes
     public const string CorreoRemitenteNombre = "correo.remitente_nombre";
     public const string CorreoResponderA = "correo.responder_a";
     public const string CorreoFirma = "correo.firma";
+    public const string CorreoAvisos = "correo.avisos";
 
     /// <summary>Definiciones reconocidas, en orden de presentación.</summary>
     public static readonly IReadOnlyList<DefinicionAjuste> Definiciones = new[]
@@ -70,6 +80,13 @@ public static class CatalogoAjustes
         new DefinicionAjuste(CorreoRemitenteNombre, "Correo", TipoAjuste.Texto, "", "Nombre mostrado como remitente en los correos (si se deja vacío, el del servidor)."),
         new DefinicionAjuste(CorreoResponderA, "Correo", TipoAjuste.Texto, "", "Dirección de «responder a» en los correos enviados."),
         new DefinicionAjuste(CorreoFirma, "Correo", TipoAjuste.Texto, "", "Firma que se añade al pie del cuerpo de los correos."),
+        new DefinicionAjuste(CorreoAvisos, "Correo", TipoAjuste.Opcion, nameof(AvisosPorCorreo.Importantes), "Avisos internos enviados también por correo. Cada usuario puede cambiarlo en su buzón de avisos.")
+        {
+            Opciones =
+            [
+                new(nameof(AvisosPorCorreo.Ninguno), "Ninguno"), new(nameof(AvisosPorCorreo.Importantes), "Aprobaciones y prioridad alta"), new(nameof(AvisosPorCorreo.Todos), "Todos"),
+            ],
+        },
     };
 
     /// <summary>Con la ruta del documento detrás ha de caber en un código QR que se lea bien.</summary>
@@ -97,6 +114,8 @@ public static class CatalogoAjustes
             case TipoAjuste.Numero:
                 return decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)
                     ? d.ToString(CultureInfo.InvariantCulture) : null;
+            case TipoAjuste.Opcion:
+                return definicion.Opciones.FirstOrDefault(o => string.Equals(o.Valor, v, StringComparison.OrdinalIgnoreCase))?.Valor;
             case TipoAjuste.DireccionWeb:
                 return v.Length == 0 ? v : DireccionPublica(v);
             case TipoAjuste.Booleano:
@@ -115,9 +134,12 @@ public static class CatalogoAjustes
     public static string MotivoNoValido(DefinicionAjuste definicion)
     {
         ArgumentNullException.ThrowIfNull(definicion);
-        return definicion.Tipo == TipoAjuste.DireccionWeb
-            ? "La dirección debe ser pública y empezar por https://, como https://erp.miempresa.es (no se admite localhost ni una dirección de la red local)."
-            : $"El valor no es válido para un ajuste de tipo {definicion.Tipo}.";
+        return definicion.Tipo switch
+        {
+            TipoAjuste.DireccionWeb => "La dirección debe ser pública y empezar por https://, como https://erp.miempresa.es (no se admite localhost ni una dirección de la red local).",
+            TipoAjuste.Opcion => $"Los valores admitidos son {string.Join(", ", definicion.Opciones.Select(o => o.Valor))}.",
+            _ => $"El valor no es válido para un ajuste de tipo {definicion.Tipo}.",
+        };
     }
 
     // Sin barra final. Null si no se llega a ella desde fuera: sin cifrar, de este equipo, de la red local o con algo más que la dirección.

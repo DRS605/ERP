@@ -41,6 +41,20 @@ ej. «Contabilidad»). El sistema crea **una copia por destinatario** (así cada
 por su cuenta), **excluye al propio remitente**, y comparte un lote para que en «Enviados» se muestre
 una sola entrada «Para \<rol\> · N». Enviar a un rol sin otros miembros se rechaza.
 
+## Avisos por correo (C9)
+
+Un aviso puede llegar también al correo del destinatario. Lo decide cada usuario en **Avisos › Avisos por correo** (`membresia.avisos_por_correo`):
+ninguno, las aprobaciones y los de prioridad alta, o todos. Sin preferencia propia vale el ajuste `correo.avisos` de la empresa o del grupo
+(**Parámetros › Ajustes**), que de entrada es «Aprobaciones y prioridad alta».
+
+- El aviso se guarda como pendiente de envío (`aviso.correo`) en la misma transacción que el aviso; el envío es de `ServicioAvisosPorCorreo`, cada
+  30 segundos y en una sola instancia. Quien lo escribe no espera al servidor de correo.
+- El que ya se ha leído, o tiene más de 48 horas, no se envía. Si el servidor falla se repite a los 5 y 15 minutos, 1 hora y 4 horas; al quinto fallo
+  queda como `Fallido`.
+- El correo lleva el mensaje, la referencia y su enlace. El enlace solo se incluye si el programa tiene una dirección que se pueda abrir desde fuera
+  del servidor: el ajuste `transporte.direccion_deca` o `Correo:BaseUrl`. El remitente es el nombre indicado en `correo.remitente_nombre` o la razón social.
+- Sin servidor de correo (`Correo:Host`) no se envía nada y la pantalla lo indica. `Avisos:PorCorreo = false` desactiva el proceso.
+
 ## Interfaz
 
 - **Campana** en la cabecera con un **contador** de no leídos (se refresca al entrar y cada minuto).
@@ -65,6 +79,7 @@ mensajería interna está disponible para cualquier miembro).
 | `POST` | `/avisos/{id}/leido` | Marca un aviso como leído (solo su destinatario). |
 | `POST` | `/avisos/leidos` | Marca como leídos todos los recibidos. |
 | `POST` | `/avisos/{id}/responder` | Responde a un aviso en el mismo hilo (el destinatario es el otro participante). |
+| `GET` `PUT` | `/avisos/preferencias` | Avisos que el usuario recibe por correo: `porCorreo` (`Ninguno`, `Importantes`, `Todos` o vacío, según empresa), `deLaEmpresa`, `direccion` y `disponible`. |
 | `GET` | `/avisos/hilo/{hiloId}` | Mensajes del hilo en que participa el usuario; marca leídos sus recibidos. |
 
 Los nombres de usuario se resuelven en la capa API (vía `IConsultaUsuarios`); el aviso guarda solo

@@ -37,6 +37,11 @@ public sealed class Membresia : RaizAgregado<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
+    /// <summary>Avisos que recibe también por correo en esta empresa. Null: los que diga la empresa.</summary>
+    public AvisosPorCorreo? AvisosPorCorreo { get; private set; }
+
+    public void RecibirPorCorreo(AvisosPorCorreo? avisos) => AvisosPorCorreo = avisos;
+
     public bool EstaActiva => Estado == EstadoMembresia.Activa;
 
     /// <summary>Crea la membresía del propietario al dar de alta una empresa.</summary>

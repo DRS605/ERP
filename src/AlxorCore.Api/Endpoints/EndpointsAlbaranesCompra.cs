@@ -14,6 +14,7 @@ public static class EndpointsAlbaranesCompra
     {
         ArgumentNullException.ThrowIfNull(rutas);
         var g = rutas.MapGroup("/compras/albaranes").WithTags("Compras · Albaranes");
+        g.MapearAdjuntos(DocumentoDeCompra.Albaran);
         g.MapGet("", async (IContextoEmpresa c, IRepositorioAlbaranes albaranes, DateOnly? desde, DateOnly? hasta, Guid? proveedorId, EstadoAlbaranCompra? estado, Guid? almacenId, string? texto, CancellationToken ct,
                 bool porFacturar = false) =>
                 c.EmpresaId is not { } e ? SinEmpresa()

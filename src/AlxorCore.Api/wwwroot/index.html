@@ -6090,6 +6090,8 @@
         let input;
         if(a.tipo==='Booleano'){
           input=`<label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:600;font-size:13px"><input type="checkbox" class="aj-input" data-clave="${a.clave}" data-tipo="Booleano" style="width:auto;margin:0" ${String(a.valorEfectivo).toLowerCase()==='true'?'checked':''}/> Activado</label>`;
+        } else if(a.opciones&&a.opciones.length){
+          input=`<select class="aj-input" data-clave="${a.clave}" data-tipo="${a.tipo}"><option value="">General</option>${a.opciones.map(o=>`<option value="${cpEscapar(o.valor)}" ${a.valorEmpresa===o.valor?'selected':''}>${cpEscapar(o.nombre)}</option>`).join("")}</select>`;
         } else {
           const t=(a.tipo==='Entero'||a.tipo==='Numero')?'number':'text';
           const step=a.tipo==='Numero'?' step="any"':'';

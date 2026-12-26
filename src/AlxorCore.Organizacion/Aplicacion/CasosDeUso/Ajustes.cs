@@ -17,7 +17,11 @@ public sealed record AjusteDto(
     string ValorPorDefecto,
     string? ValorGrupo,
     string? ValorEmpresa,
-    string ValorEfectivo);
+    string ValorEfectivo)
+{
+    /// <summary>Valores admitidos cuando se elige de una lista.</summary>
+    public IReadOnlyList<OpcionAjuste> Opciones { get; init; } = [];
+}
 
 /// <summary>Ámbito en el que se fija (o elimina) el valor de un ajuste.</summary>
 public enum AmbitoAjuste
@@ -71,7 +75,7 @@ public sealed class GestionAjustes
             deGrupo.TryGetValue(def.Clave, out var valorGrupo);
             deEmpresa.TryGetValue(def.Clave, out var valorEmpresa);
             var efectivo = valorEmpresa ?? valorGrupo ?? def.ValorPorDefecto;
-            return new AjusteDto(def.Clave, def.Seccion, def.Tipo.ToString(), def.Descripcion, def.ValorPorDefecto, valorGrupo, valorEmpresa, efectivo);
+            return new AjusteDto(def.Clave, def.Seccion, def.Tipo.ToString(), def.Descripcion, def.ValorPorDefecto, valorGrupo, valorEmpresa, efectivo) { Opciones = def.Opciones };
         }).ToList();
     }
 

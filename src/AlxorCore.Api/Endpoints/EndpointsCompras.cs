@@ -21,6 +21,7 @@ public static class EndpointsCompras
         ArgumentNullException.ThrowIfNull(rutas);
 
         var ped = rutas.MapGroup("/compras/pedidos").WithTags("Compras · Pedidos");
+        ped.MapearAdjuntos(DocumentoDeCompra.Pedido);
         ped.MapGet("", ListarPedidosAsync).WithSummary("Lista los pedidos de compra.").RequierePermiso(Permisos.CompraLeer);
         ped.MapGet("/lista", async (IContextoEmpresa c, ListarPedidos caso, DateOnly? desde, DateOnly? hasta, DateOnly? entregaHasta, Guid? proveedorId, EstadoPedido? estado, PedidosCompraPendientes? pendientes,
                 Guid? almacenId, Guid? compradorId, string? texto, CancellationToken ct) =>

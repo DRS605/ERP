@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using AlxorCore.Api.Comun;
+using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Identidad.Aplicacion.Puertos;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
@@ -26,12 +27,48 @@ public static class EndpointsAvisos
         g.MapGet("", ListarAsync).WithSummary("Bandeja de avisos (recibidos o enviados) del usuario.");
         g.MapGet("/no-leidos", NoLeidosAsync).WithSummary("Número de avisos sin leer (para la campana).");
         g.MapPost("", EnviarAsync).WithSummary("Envía un aviso a otro usuario de la empresa.");
+        g.MapGet("/preferencias", PreferenciasAsync).WithSummary("Avisos que recibe el usuario por correo.");
+        g.MapPut("/preferencias", CambiarPreferenciasAsync).WithSummary("Cambia los avisos que recibe el usuario por correo.");
         g.MapPost("/{id:guid}/leido", MarcarLeidoAsync).WithSummary("Marca un aviso como leído.");
         g.MapPost("/leidos", MarcarTodosAsync).WithSummary("Marca como leídos todos los avisos recibidos.");
         g.MapPost("/{id:guid}/responder", ResponderAsync).WithSummary("Responde a un aviso en el mismo hilo de conversación.");
         g.MapGet("/hilo/{hiloId:guid}", HiloAsync).WithSummary("Mensajes de un hilo de conversación (marca leídos los recibidos).");
 
         return rutas;
+    }
+
+    /// <summary>Avisos por correo del usuario: los suyos (null si sigue los de la empresa), los de la empresa, la dirección y si el servidor de correo está configurado.</summary>
+    public sealed record PreferenciasAvisosVista(AvisosPorCorreo? PorCorreo, AvisosPorCorreo DeLaEmpresa, string? Direccion, bool Disponible);
+
+    /// <summary>Avisos que se quieren recibir por correo. Sin valor, los que diga la empresa.</summary>
+    public sealed record PreferenciasAvisosPeticion(AvisosPorCorreo? PorCorreo);
+
+    private static Task<IResult> PreferenciasAsync(ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, IConsultaUsuarios usuarios, IServicioCorreo correo, CancellationToken ct) =>
+        ConPreferenciasAsync(usuario, contexto, usuarios, correo, (grupo, empresa, yo) => caso.PreferenciaAsync(grupo, empresa, yo, ct), ct);
+
+    private static Task<IResult> CambiarPreferenciasAsync(PreferenciasAvisosPeticion peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, IConsultaUsuarios usuarios, IServicioCorreo correo, CancellationToken ct) =>
+        ConPreferenciasAsync(usuario, contexto, usuarios, correo, (grupo, empresa, yo) => caso.CambiarPreferenciaAsync(grupo, empresa, yo, peticion.PorCorreo, ct), ct);
+
+    private static async Task<IResult> ConPreferenciasAsync(ClaimsPrincipal usuario, IContextoEmpresa contexto, IConsultaUsuarios usuarios, IServicioCorreo correo, Func<Guid, Guid, Guid, Task<Resultado<PreferenciaAvisos>>> accion, CancellationToken ct)
+    {
+        if (contexto.GrupoId is not { } grupo || contexto.EmpresaId is not { } empresa)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (usuario.ObtenerUsuarioId() is not { } yo)
+        {
+            return ResultadosHttp.AProblema(Error.NoAutenticado("usuario.no_identificado", "No se ha podido identificar al usuario."));
+        }
+
+        var r = await accion(grupo, empresa, yo).ConfigureAwait(false);
+        if (r.EsFallo)
+        {
+            return ResultadosHttp.AProblema(r.Error);
+        }
+
+        var datos = await usuarios.ListarResumenesAsync([yo], ct).ConfigureAwait(false);
+        return Results.Ok(new PreferenciasAvisosVista(r.Valor.PorCorreo, r.Valor.DeLaEmpresa, datos.Count == 0 ? null : datos[0].Email, correo.Disponible));
     }
 
     /// <summary>Datos para responder a un aviso.</summary>

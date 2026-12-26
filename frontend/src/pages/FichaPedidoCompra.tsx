@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
+import { pestanaAdjuntos } from "../components/AdjuntosDeCompra";
 import { AlbaranesDePedido } from "../components/AlbaranesDePedido";
 import { AvisoAprobacion, pestanaAprobacion } from "../components/Aprobacion";
 import { Confirmacion } from "../components/BajaTercero";
@@ -228,6 +229,7 @@ function Abierto({ pedido: p, onCerrar, onCambio }: { pedido: Pedido; onCerrar: 
               </>
             ) : <p className="vacio-ficha">Sin notas.</p>,
           },
+          pestanaAdjuntos(`pedidos/${p.id}`, puede),
         ]} />
       {dialogo === "cancelar" && (
         <Confirmacion titulo={`Cancelar ${p.numeroCompleto}`} textoAceptar="Cancelar pedido" peligro onCancelar={() => setDialogo(null)}

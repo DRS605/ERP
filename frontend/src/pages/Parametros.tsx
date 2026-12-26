@@ -4,7 +4,13 @@ import { useToast } from "../lib/toast";
 import { useConsulta } from "../lib/ruta";
 
 interface Codificacion { entidad: string; longitud: number; prefijo: string; }
-interface Ajuste { clave: string; seccion: string; tipo: string; descripcion: string; valorPorDefecto: string; valorGrupo: string | null; valorEmpresa: string | null; valorEfectivo: string; }
+interface Ajuste { clave: string; seccion: string; tipo: string; descripcion: string; valorPorDefecto: string; valorGrupo: string | null; valorEmpresa: string | null; valorEfectivo: string; opciones?: { valor: string; nombre: string }[]; }
+
+/** Los valores que se eligen de una lista: los suyos o sí y no. */
+const opcionesDe = (a: Ajuste) => (a.tipo === "Booleano" ? [{ valor: "true", nombre: "Sí" }, { valor: "false", nombre: "No" }] : a.opciones ?? []);
+const nombreDe = (a: Ajuste, valor: string) => opcionesDe(a).find((o) => o.valor === valor)?.nombre ?? valor;
+/** Lo que vale si la empresa no indica nada. */
+const heredado = (a: Ajuste) => nombreDe(a, a.valorGrupo ?? a.valorPorDefecto);
 
 const seccionEstilo = { background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden" } as const;
 
@@ -79,11 +85,11 @@ export function Parametros() {
                   <tbody>
                     {ajustes.filter((a) => a.seccion === sec).map((a) => (
                       <tr key={a.clave}>
-                        <td><strong>{a.descripcion}</strong><div className="muted" style={{ fontSize: 12 }}>por defecto: {a.valorPorDefecto || "—"}</div></td>
+                        <td><strong>{a.descripcion}</strong><div className="muted" style={{ fontSize: 12 }}>Por defecto: {nombreDe(a, a.valorPorDefecto) || "—"}</div></td>
                         <td className={a.tipo === "DireccionWeb" ? "valor ancho" : "valor"}>
-                          {a.tipo === "Booleano" ? (
+                          {opcionesDe(a).length > 0 ? (
                             <select value={a.valorEmpresa ?? ""} aria-label={a.descripcion} onChange={(e) => setAjustes(ajustes.map((x) => x.clave === a.clave ? { ...x, valorEmpresa: e.target.value || null } : x))}>
-                              <option value="">(heredar)</option><option value="true">Sí</option><option value="false">No</option>
+                              <option value="">General ({heredado(a)})</option>{opcionesDe(a).map((o) => <option key={o.valor} value={o.valor}>{o.nombre}</option>)}
                             </select>
                           ) : (
                             <input value={a.valorEmpresa ?? ""} placeholder={a.valorEfectivo ? `(${a.valorEfectivo})` : undefined} aria-label={a.descripcion}

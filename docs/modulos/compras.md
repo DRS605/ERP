@@ -348,6 +348,10 @@ Con los documentos seleccionados se registra la recepción, la factura o el abon
 **reclama la entrega**: un correo por pedido, en el idioma del proveedor, con las líneas pendientes, su fecha prevista y el pedido adjunto. En el
 pedido queda la fecha de la última reclamación. También está en la ficha del pedido.
 
+**Adjuntos** (C9). El pedido, el albarán y la devolución tienen la pestaña «Adjuntos»: el albarán firmado del proveedor, las fotos de una incidencia, un
+certificado… PDF, imagen o XML de hasta 10 MB, 20 por documento. Se admiten también en un documento anulado o de un periodo cerrado, y en un albarán
+nuevo se eligen antes de registrarlo. API: `GET` `POST` `/compras/{pedidos|albaranes|devoluciones}/{id}/adjuntos` y `GET` `DELETE` `…/{adjuntoId}`.
+
 **Análisis de compras** (`/analisis-compras`) usa el [motor de análisis](informes.md#análisis-de-datos-v5b) con cuatro orígenes: facturas de compra
 y gastos, albaranes, pedidos y devoluciones a proveedores, y 31 informes predefinidos: por proveedor, artículo, familia, marca, provincia o
 mercado; evolución y variación sobre el año anterior; ABC; precio medio, mínimo, máximo, primero y último de cada artículo y su evolución
@@ -506,6 +510,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - `SolicitudesDeCompra` (C7b): cabecera, numeración y decisión de la solicitud; precio, proveedor y cierre por línea; y `linea_solicitud_id` en las líneas de pedido. Las que
     había se numeran por fecha con la serie `SC`; las convertidas se enlazan con las líneas de su pedido por descripción o por posición.
   - `PeticionesDeOferta` (C7c): `peticion_oferta`, sus líneas, las ofertas con sus precios y sus adjuntos, y en las líneas de pedido la petición y la oferta de las que salen.
+  - `AdjuntosDeCompra` (C9): `adjunto_compra`, con RLS: los documentos adjuntos de pedidos, albaranes y devoluciones.
 
 ## Tests
 
@@ -531,6 +536,7 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   Unitarios, `AjustesDeCosteTests`.
   `ImpresoPedidoCompraTests` (C1) lee el PDF real y el correo: idioma, varios almacenes, varios a la vez, el servidor que falla y el diseño de un proveedor.
   `SolicitudesCompraEndpointsTests` (C7b): quién ve y hace qué, aprobación con y sin regla, varios pedidos de varias solicitudes, cancelación, cierre, impreso y validaciones.
+  `AdjuntosCompraEndpointsTests` (C9): los adjuntos de cada clase de documento, el máximo, los formatos y la separación por empresa.
   `ComprasPendientesEndpointsTests` y `AnalisisComprasEndpointsTests` (C8): lo pendiente de cada clase con su cotejo, la reclamación, los impresos y las cifras de cada origen del análisis.
   `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
   gasto deja el pedido otra vez pendiente de facturar.

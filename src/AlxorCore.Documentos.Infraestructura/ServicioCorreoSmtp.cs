@@ -9,8 +9,8 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// <summary>
 /// Envío de correo real por SMTP (<see cref="SmtpClient"/> de .NET, sin dependencias externas). Se activa
 /// cuando hay configuración <c>Correo:Host</c>; en otro caso se usa el stub. Lee la sección <c>Correo</c>:
-/// <c>Host</c>, <c>Puerto</c> (587), <c>Usuario</c>, <c>Clave</c>, <c>Desde</c>, <c>Nombre</c>,
-/// <c>Seguridad</c> (<c>starttls</c>/<c>ssl</c> activan TLS; <c>ninguna</c> lo desactiva).
+/// <c>Host</c>, <c>Puerto</c> (587), <c>Usuario</c>, <c>Clave</c>, <c>Remitente</c> (o <c>Desde</c>), <c>Nombre</c>,
+/// <c>UsarStartTls</c> (o <c>Seguridad</c>: <c>starttls</c>/<c>ssl</c> activan TLS y <c>ninguna</c> lo desactiva).
 /// </summary>
 internal sealed class ServicioCorreoSmtp : IServicioCorreo
 {
@@ -32,10 +32,15 @@ internal sealed class ServicioCorreoSmtp : IServicioCorreo
         var seccion = _config.GetSection("Correo");
         var host = seccion["Host"]!;
         var puerto = int.TryParse(seccion["Puerto"], out var p) ? p : 587;
-        var desde = seccion["Desde"] ?? seccion["Usuario"] ?? "no-reply@localhost";
+        // La dirección de ejemplo de la configuración (….local) no la admite ningún servidor: antes, la del usuario con el que se entra.
+        var remitente = Primero(seccion["Remitente"]);
+        var deEjemplo = remitente is null || remitente.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
+        var desde = Primero(seccion["Desde"], deEjemplo ? null : remitente, seccion["Usuario"], remitente) ?? "no-reply@localhost";
         // Nombre mostrado: el override por empresa (ajuste) tiene prioridad sobre el del servidor.
-        var nombre = string.IsNullOrWhiteSpace(mensaje.NombreRemitente) ? (seccion["Nombre"] ?? desde) : mensaje.NombreRemitente!;
-        var seguridad = (seccion["Seguridad"] ?? "starttls").ToLowerInvariant();
+        var nombre = Primero(mensaje.NombreRemitente, seccion["Nombre"]) ?? desde;
+        var cifrado = Primero(seccion["Seguridad"]) is { } seguridad
+            ? !seguridad.Equals("ninguna", StringComparison.OrdinalIgnoreCase) && !seguridad.Equals("none", StringComparison.OrdinalIgnoreCase)
+            : !bool.TryParse(seccion["UsarStartTls"], out var conTls) || conTls;
 
         using var correo = new MailMessage
         {
@@ -56,7 +61,7 @@ internal sealed class ServicioCorreoSmtp : IServicioCorreo
 
         using var cliente = new SmtpClient(host, puerto)
         {
-            EnableSsl = seguridad != "ninguna" && seguridad != "none",
+            EnableSsl = cifrado,
             DeliveryMethod = SmtpDeliveryMethod.Network,
         };
 
@@ -69,4 +74,6 @@ internal sealed class ServicioCorreoSmtp : IServicioCorreo
         await cliente.SendMailAsync(correo, ct).ConfigureAwait(false);
         _log.LogInformation("Correo enviado a {Para}: {Asunto}.", mensaje.Para, mensaje.Asunto);
     }
+
+    private static string? Primero(params string?[] valores) => valores.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
 }

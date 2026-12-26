@@ -13,6 +13,8 @@ internal sealed class ServicioCorreoStub : IServicioCorreo
 
     public ServicioCorreoStub(ILogger<ServicioCorreoStub> log) => _log = log;
 
+    public bool Disponible => false;
+
     public Task EnviarAsync(MensajeCorreo mensaje, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(mensaje);

@@ -11,6 +11,7 @@ public static class ClavesCerrojo
     public const long BuzonProveedores = 710_003;
     public const long CopiasDiarias = 710_004;
     public const long Verifactu = 710_005;
+    public const long AvisosPorCorreo = 710_006;
 }
 
 /// <summary>

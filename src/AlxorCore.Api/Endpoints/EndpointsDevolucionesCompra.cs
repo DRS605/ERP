@@ -17,6 +17,7 @@ public static class EndpointsDevolucionesCompra
     {
         ArgumentNullException.ThrowIfNull(rutas);
         var g = rutas.MapGroup("/compras/devoluciones").WithTags("Compras · Devoluciones");
+        g.MapearAdjuntos(DocumentoDeCompra.Devolucion);
         g.MapGet("", async (IContextoEmpresa c, IRepositorioDevolucionesCompra devoluciones, DateOnly? desde, DateOnly? hasta, Guid? proveedorId, EstadoDevolucionCompra? estado, string? texto, CancellationToken ct,
                 bool pendientes = false) =>
                 c.EmpresaId is not { } e ? SinEmpresa()

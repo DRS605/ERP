@@ -11,6 +11,33 @@ public enum PrioridadAviso
     Alta,
 }
 
+/// <summary>Qué avisos internos recibe un usuario también por correo.</summary>
+public enum AvisosPorCorreo
+{
+    Ninguno,
+
+    /// <summary>Las aprobaciones y los de prioridad alta.</summary>
+    Importantes,
+
+    Todos,
+}
+
+/// <summary>En qué queda el envío por correo de un aviso.</summary>
+public enum EstadoCorreoAviso
+{
+    /// <summary>El destinatario no lo recibe por correo.</summary>
+    NoProcede,
+
+    Pendiente,
+    Enviado,
+
+    /// <summary>Ya no hacía falta: leído antes de enviarse, o demasiado antiguo.</summary>
+    Descartado,
+
+    /// <summary>El servidor de correo no lo ha admitido en ningún intento.</summary>
+    Fallido,
+}
+
 /// <summary>
 /// <b>Aviso interno</b>: un mensaje que un usuario envía a otro dentro de la aplicación (p. ej. «mira
 /// este asiento raro»), opcionalmente con una <b>referencia</b> a un documento (tipo, id, texto y la
@@ -26,6 +53,15 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
     public const int LongitudMaximaRefTexto = 160;
     public const int LongitudMaximaRefRuta = 120;
     public const int LongitudMaximaDestinoEtiqueta = 120;
+
+    /// <summary>Tipo de la referencia de los avisos de aprobación.</summary>
+    public const string RefAprobacion = "Aprobacion";
+
+    /// <summary>Un aviso que no ha salido en este tiempo ya no se manda por correo.</summary>
+    public static readonly TimeSpan VigenciaDelCorreo = TimeSpan.FromHours(48);
+
+    // Espera hasta el siguiente intento cuando el servidor no lo admite. Agotadas, se da por fallido.
+    private static readonly TimeSpan[] Esperas = [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromHours(1), TimeSpan.FromHours(4)];
 
     private Aviso(Guid id)
         : base(id, Guid.Empty)
@@ -98,6 +134,59 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
     public DateTimeOffset? LeidoEn { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
+
+    /// <summary>En qué queda su envío por correo.</summary>
+    public EstadoCorreoAviso Correo { get; private set; }
+
+    /// <summary>Envíos por correo que no ha admitido el servidor.</summary>
+    public int CorreoIntentos { get; private set; }
+
+    /// <summary>Cuándo toca enviarlo por correo. Null si no está pendiente.</summary>
+    public DateTimeOffset? CorreoDesde { get; private set; }
+
+    /// <summary>Una aprobación o un aviso de prioridad alta.</summary>
+    public bool EsImportante => Prioridad == PrioridadAviso.Alta || RefTipo == RefAprobacion;
+
+    /// <summary>Lo deja pendiente de enviar por correo si el destinatario recibe así los de su clase.</summary>
+    public void EnviarPorCorreo(AvisosPorCorreo recibe)
+    {
+        if (recibe == AvisosPorCorreo.Todos || (recibe == AvisosPorCorreo.Importantes && EsImportante))
+        {
+            Correo = EstadoCorreoAviso.Pendiente;
+            CorreoDesde = CreadoEn;
+        }
+    }
+
+    /// <summary>Si aún hace falta enviarlo por correo: no está leído ni es antiguo. Si no, deja de estar pendiente.</summary>
+    public bool SigueEnElCorreo(DateTimeOffset ahora)
+    {
+        if (Correo == EstadoCorreoAviso.Pendiente && (Leido || ahora - CreadoEn > VigenciaDelCorreo))
+        {
+            CerrarCorreo(EstadoCorreoAviso.Descartado);
+        }
+
+        return Correo == EstadoCorreoAviso.Pendiente;
+    }
+
+    /// <summary>El correo ha salido, o no hay a dónde mandarlo.</summary>
+    public void CerrarCorreo(EstadoCorreoAviso final)
+    {
+        Correo = final;
+        CorreoDesde = null;
+    }
+
+    /// <summary>El servidor no lo ha admitido: se vuelve a intentar más tarde, hasta agotar los intentos.</summary>
+    public void CorreoNoAdmitido(DateTimeOffset ahora)
+    {
+        CorreoIntentos++;
+        if (CorreoIntentos > Esperas.Length)
+        {
+            CerrarCorreo(EstadoCorreoAviso.Fallido);
+            return;
+        }
+
+        CorreoDesde = ahora + Esperas[CorreoIntentos - 1];
+    }
 
     /// <summary>Crea un aviso de un usuario a otro, con una referencia opcional a un documento.</summary>
     public static Resultado<Aviso> Crear(

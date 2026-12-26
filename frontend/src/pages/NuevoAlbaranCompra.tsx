@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { AdjuntosPorSubir } from "../components/Adjuntos";
 import { BuscadorProveedor } from "../components/BuscadorProveedor";
 import { ProveedorDocumento, useDivisaDeCompra, useMaestrosCompra } from "../components/CabeceraCompra";
 import { CamposNotas } from "../components/CabeceraVenta";
@@ -18,12 +19,14 @@ import { conPropuesta, NINGUNO } from "../lib/cabeceraVenta";
 import type { CargoEscrito } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { useConceptosCompra, useConceptosDeSiempre } from "../lib/conceptosCompra";
+import { cuerpoAdjuntoFactura, TIPOS_ADJUNTO_FACTURA } from "../lib/facturasCompra";
 import { fecha } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { ContextoMoneda, enPalabras, monedaDeOrigen, useMonedaDeVenta, useMonedaPropuesta } from "../lib/moneda";
 import { faltaEnCompra, lineasPorCalcular, useArticulosDeLineas } from "../lib/pedidosCompra";
 import { useEmpresaEnRecargo, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Proveedor } from "../lib/tipos";
+import { useToast } from "../lib/toast";
 
 interface Props {
   /** Con qué se abre: ?proveedor=, ?pedidos= con uno o varios pedidos separados por comas o ?articulo=. */
@@ -39,6 +42,8 @@ export function NuevoAlbaranCompra({ consulta, onHecho, onCerrar }: Props) {
   const [sinFicha, setSinFicha] = useState<string | null>(null);
   const [para, setPara] = useState<ParaAlbaranCompra | null>(null);
   const [form, setForm] = useState<FormularioAlbaranCompra>(formularioAlbaranCompraVacio);
+  const [ficheros, setFicheros] = useState<File[]>([]);
+  const toast = useToast();
   const [error, setError] = useState("");
   const [recuperando, setRecuperando] = useState(false);
   const [guardarPrecios, setGuardarPrecios] = useState<boolean | null>(null);
@@ -117,10 +122,15 @@ export function NuevoAlbaranCompra({ consulta, onHecho, onCerrar }: Props) {
     const falta = faltaEnCompra(form.lineas, "El albarán");
     if (falta) throw new ErrorFicha(falta, "albaran");
     const cuerpo = cuerpoAlbaranCompraNuevo(form, articuloDe);
-    onHecho(await api.post<AlbaranCompra>("/compras/albaranes", {
+    const albaran = await api.post<AlbaranCompra>("/compras/albaranes", {
       ...cuerpo, conceptos: conceptosSabidos || cuerpo.conceptos.length > 0 ? cuerpo.conceptos : null, proveedorId: proveedor?.id ?? null, proveedorTexto: proveedor?.nombre ?? sinFicha?.trim(), serie: numeracion.serie,
       actualizarPrecios: guardarPrecios,
-    }));
+    });
+    // El albarán ya está registrado: si un documento no se puede subir, se añade después desde su ficha.
+    for (const f of ficheros) {
+      await cuerpoAdjuntoFactura(f).then((c) => api.post(`/compras/albaranes/${albaran.id}/adjuntos`, c)).catch((e: Error) => toast(`${f.name}: ${e.message}`, "err"));
+    }
+    onHecho(albaran);
   }
 
   const pendientes = para?.pedidos ?? [];
@@ -165,6 +175,7 @@ export function NuevoAlbaranCompra({ consulta, onHecho, onCerrar }: Props) {
           },
           { id: "transporte", titulo: "Transporte", contenido: <CamposTransporteCompra form={form} poner={poner} maestros={maestros} proveedor={proveedor} /> },
           { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en el albarán" /> },
+          { id: "adjuntos", titulo: "Adjuntos", contenido: <AdjuntosPorSubir ficheros={ficheros} tipos={TIPOS_ADJUNTO_FACTURA} textoAnadir="Adjuntar documento" onCambio={setFicheros} /> },
         ]} />
       {recuperando && (
         <RecuperarDePedidos pedidos={pendientes} puestas={form.lineas} divisa={suyos.length > 0 ? form.divisa : undefined} onCerrar={() => setRecuperando(false)}

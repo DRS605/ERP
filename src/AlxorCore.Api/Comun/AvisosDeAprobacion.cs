@@ -33,7 +33,7 @@ public sealed class AvisosDeAprobacion : IAvisosDeAprobacion
         var titulo = asunto.Length > Aviso.LongitudMaximaAsunto ? string.Concat(asunto.AsSpan(0, Aviso.LongitudMaximaAsunto - 1), "…") : asunto;
         foreach (var usuario in para.Where(u => u != de))
         {
-            await _avisos.EnviarAsync(grupo, solicitud.EmpresaId, de, new EnviarAvisoComando(usuario, titulo, mensaje, PrioridadAviso.Normal, "Aprobacion", solicitud.Id.ToString(), solicitud.Referencia,
+            await _avisos.EnviarAsync(grupo, solicitud.EmpresaId, de, new EnviarAvisoComando(usuario, titulo, mensaje, PrioridadAviso.Normal, Aviso.RefAprobacion, solicitud.Id.ToString(), solicitud.Referencia,
                 $"/aprobaciones/{solicitud.Id}"), ct).ConfigureAwait(false);
         }
     }

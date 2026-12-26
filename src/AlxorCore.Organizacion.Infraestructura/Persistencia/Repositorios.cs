@@ -403,6 +403,22 @@ internal sealed class RepositorioAvisos : IRepositorioAvisos
             .Where(a => a.EmpresaId == empresaId && a.HiloId == hiloId && (a.DeUsuarioId == usuarioId || a.ParaUsuarioId == usuarioId))
             .OrderBy(a => a.CreadoEn)
             .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Guid>> EmpresasConCorreoPendienteAsync(DateTimeOffset ahora, CancellationToken ct = default)
+    {
+        using var lectura = AlxorCore.Persistencia.LecturaGlobal.Abrir();
+        return await _contexto.Avisos.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.CorreoDesde != null && a.CorreoDesde <= ahora)
+            .Select(a => a.EmpresaId).Distinct()
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Aviso>> ConCorreoPendienteAsync(Guid empresaId, DateTimeOffset ahora, int limite, CancellationToken ct = default) =>
+        await _contexto.Avisos
+            .Where(a => a.EmpresaId == empresaId && a.CorreoDesde != null && a.CorreoDesde <= ahora)
+            .OrderBy(a => a.CreadoEn)
+            .Take(limite)
+            .ToListAsync(ct).ConfigureAwait(false);
 }
 
 /// <summary>

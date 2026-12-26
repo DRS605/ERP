@@ -30,6 +30,7 @@ public static class RegistroServicios
         servicios.AddScoped<IUnidadDeTrabajoCompras>(sp => sp.GetRequiredService<ComprasDbContext>());
         servicios.AddScoped<IRepositorioSolicitudes, RepositorioSolicitudes>();
         servicios.AddScoped<IRepositorioPeticionesOferta, RepositorioPeticionesOferta>();
+        servicios.AddScoped<IRepositorioAdjuntosCompra, RepositorioAdjuntosCompra>();
         servicios.AddScoped<IRepositorioPedidos, RepositorioPedidos>();
         servicios.AddScoped<INumerosUsados, NumerosDeCompras>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IOrigenGasto, OrigenGastoCompras>();
@@ -117,6 +118,7 @@ public static class RegistroServicios
         servicios.AddScoped<ConsultarPorDevolver>();
         servicios.AddScoped<ObtenerDevolucionCompra>();
         servicios.AddScoped<GestionDevolucionesCompra>();
+        servicios.AddScoped<AdjuntosDeCompra>();
         servicios.AddScoped<AbonosDeDevolucion>();
         servicios.AddScoped<ReponerDevolucionCompra>();
 

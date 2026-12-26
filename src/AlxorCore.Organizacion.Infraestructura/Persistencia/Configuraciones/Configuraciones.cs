@@ -90,6 +90,7 @@ internal sealed class ConfiguracionMembresia : IEntityTypeConfiguration<Membresi
         builder.Property(m => m.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(m => m.RolCodigo).HasColumnName("rol_codigo").HasMaxLength(64).IsRequired();
         builder.Property(m => m.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(m => m.AvisosPorCorreo).HasColumnName("avisos_por_correo").HasMaxLength(20).HasConversion<string>();
         builder.Property(m => m.CreadoEn).HasColumnName("creado_en").IsRequired();
 
         builder.HasIndex(m => new { m.UsuarioId, m.EmpresaId }).IsUnique().HasDatabaseName("ux_membresia_usuario_empresa");
@@ -379,6 +380,11 @@ internal sealed class ConfiguracionAviso : IEntityTypeConfiguration<Aviso>
         builder.Property(a => a.Leido).HasColumnName("leido").IsRequired();
         builder.Property(a => a.LeidoEn).HasColumnName("leido_en");
         builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(a => a.Correo).HasColumnName("correo").HasMaxLength(20).HasConversion<string>().IsRequired().HasDefaultValue(EstadoCorreoAviso.NoProcede).HasSentinel(EstadoCorreoAviso.NoProcede);
+        builder.Property(a => a.CorreoIntentos).HasColumnName("correo_intentos").IsRequired().HasDefaultValue(0);
+        builder.Property(a => a.CorreoDesde).HasColumnName("correo_desde");
+        builder.Ignore(a => a.EsImportante);
+        builder.HasIndex(a => a.CorreoDesde).HasFilter("correo_desde IS NOT NULL").HasDatabaseName("ix_aviso_correo_pendiente");
         builder.HasIndex(a => new { a.EmpresaId, a.ParaUsuarioId, a.Leido }).HasDatabaseName("ix_aviso_empresa_para_leido");
         builder.HasIndex(a => new { a.EmpresaId, a.DeUsuarioId }).HasDatabaseName("ix_aviso_empresa_de");
         builder.HasIndex(a => new { a.EmpresaId, a.HiloId }).HasDatabaseName("ix_aviso_empresa_hilo");

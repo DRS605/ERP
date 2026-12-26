@@ -127,6 +127,10 @@ builder.Services.Configure<AlxorCore.Api.Servicios.OpcionesFacturacionRecurrente
     builder.Configuration.GetSection(AlxorCore.Api.Servicios.OpcionesFacturacionRecurrente.Seccion));
 builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioFacturacionRecurrente>();
 
+// --- Avisos internos por correo (proceso en segundo plano) ---
+builder.Services.AddScoped<AlxorCore.Api.Comun.EnviarAvisosPorCorreo>();
+builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioAvisosPorCorreo>();
+
 // --- Remisión de los registros de facturación a la AEAT (proceso en segundo plano) ---
 builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioVerifactu>();
 

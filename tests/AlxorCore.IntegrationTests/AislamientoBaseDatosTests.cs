@@ -23,6 +23,7 @@ public sealed class AislamientoBaseDatosTests : IClassFixture<FabricaApiPruebas>
     [
         "organizacion.empresa", "integraciones.clave_api", "integraciones.entrega_webhook", "facturacion.factura_recurrente",
         "facturacion.registro_facturacion", "facturacion.configuracion_verifactu", "recepcion.buzon_correo",
+        "organizacion.aviso",
     ];
 
     // No son de ninguna empresa: usuarios, grupos y el registro de instalaciones de la plataforma.

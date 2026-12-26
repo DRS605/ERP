@@ -117,4 +117,10 @@ public interface IRepositorioAvisos
     /// más antiguos primero y en seguimiento para poder marcarlos como leídos.
     /// </summary>
     Task<IReadOnlyList<Aviso>> PorHiloAsync(Guid empresaId, Guid hiloId, Guid usuarioId, CancellationToken ct = default);
+
+    /// <summary>Empresas, de todos los grupos, con algún aviso que ya toca enviar por correo.</summary>
+    Task<IReadOnlyList<Guid>> EmpresasConCorreoPendienteAsync(DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>Los avisos de la empresa que ya toca enviar por correo, los más antiguos primero y en seguimiento.</summary>
+    Task<IReadOnlyList<Aviso>> ConCorreoPendienteAsync(Guid empresaId, DateTimeOffset ahora, int limite, CancellationToken ct = default);
 }

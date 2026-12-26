@@ -29,6 +29,8 @@ public sealed class ComprasDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCom
 
     public DbSet<PedidoCompra> Pedidos => Set<PedidoCompra>();
 
+    public DbSet<AdjuntoDeCompra> AdjuntosDeCompra => Set<AdjuntoDeCompra>();
+
     public DbSet<AlbaranCompra> Albaranes => Set<AlbaranCompra>();
 
     public DbSet<DevolucionCompra> Devoluciones => Set<DevolucionCompra>();

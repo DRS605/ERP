@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
+import { pestanaAdjuntos } from "../components/AdjuntosDeCompra";
 import { ProveedorDocumento, useDivisaDeCompra, useMaestrosCompra } from "../components/CabeceraCompra";
 import { CosteDeEntrada } from "../components/CosteDeEntrada";
 import { CamposNotas, nombreIncoterm } from "../components/CabeceraVenta";
@@ -202,6 +203,7 @@ function Abierto({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranCompra; o
               </>
             ) : <p className="vacio-ficha">Sin notas.</p>,
           },
+          pestanaAdjuntos(`albaranes/${a.id}`, puede),
         ]} />
       {dialogo === "anular" && (
         <DialogoMotivo titulo={`Anular ${a.numeroCompleto}`} textoAceptar="Anular" onAceptar={hacer("anular", "Albarán anulado.")} onCancelar={() => setDialogo(null)}>

@@ -11,6 +11,9 @@ interface Aviso {
   refTexto: string | null; refRuta: string | null; loteId: string | null; destinoEtiqueta: string | null;
   hiloId: string; leido: boolean; creadoEn: string;
 }
+type PorCorreo = "Ninguno" | "Importantes" | "Todos";
+interface Preferencias { porCorreo: PorCorreo | null; deLaEmpresa: PorCorreo; direccion: string | null; disponible: boolean; }
+const POR_CORREO: Record<PorCorreo, string> = { Ninguno: "Ninguno", Importantes: "Aprobaciones y prioridad alta", Todos: "Todos" };
 interface Miembro { usuarioId: string; nombre: string; esYo: boolean; }
 
 export function Avisos() {
@@ -24,6 +27,7 @@ export function Avisos() {
   const [form, setForm] = useState({ paraUsuarioId: "", asunto: "", mensaje: "", prioridad: "Normal" });
   const [hilo, setHilo] = useState<Aviso[] | null>(null);
   const [respuesta, setRespuesta] = useState("");
+  const [preferencias, setPreferencias] = useState<Preferencias | null>(null);
 
   const cargar = useCallback(() => {
     api.get<Aviso[]>(`/avisos?buzon=${buzon}`).then(setAvisos).catch((e: Error) => setError(e.message));
@@ -58,6 +62,16 @@ export function Avisos() {
     setRespuesta("");
     abrirHilo(base);
   }
+  function abrirPreferencias() {
+    api.get<Preferencias>("/avisos/preferencias").then(setPreferencias).catch((e: Error) => toast(e.message, "err"));
+  }
+  async function guardarPreferencias() {
+    if (!preferencias) return;
+    const guardadas = await api.put("/avisos/preferencias", { porCorreo: preferencias.porCorreo }).then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
+    if (!guardadas) return;
+    setPreferencias(null);
+    toast("Avisos por correo guardados.", "ok");
+  }
   async function marcarTodos() {
     await api.post("/avisos/leidos", {}).catch((e: Error) => toast(e.message, "err"));
     toast("Todos marcados como leídos.", "ok"); cargar(); cargarNoLeidos();
@@ -68,6 +82,7 @@ export function Avisos() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, gap: 8, flexWrap: "wrap" }}>
         <h1 style={{ margin: 0 }}>Avisos {noLeidos > 0 && <span className="pill err" style={{ marginLeft: 8 }}>{noLeidos} sin leer</span>}</h1>
         <div style={{ display: "flex", gap: 8 }}>
+          <button className="btn ghost" onClick={abrirPreferencias}>Avisos por correo</button>
           {noLeidos > 0 && <button className="btn secondary" onClick={marcarTodos}>Marcar todos leídos</button>}
           <button className="btn" onClick={() => setNuevo(true)} disabled={destinatarios.length === 0}>Nuevo aviso</button>
         </div>
@@ -100,6 +115,16 @@ export function Avisos() {
         </div>
       )}
 
+      {preferencias && (
+        <Modal titulo="Avisos por correo" onGuardar={guardarPreferencias} onCerrar={() => setPreferencias(null)}>
+          {!preferencias.disponible && <p className="aviso" role="status"><span>El servidor no tiene configurado el correo saliente.</span></p>}
+          <label htmlFor="av_correo">Avisos enviados{preferencias.direccion && ` a ${preferencias.direccion}`}</label>
+          <select id="av_correo" value={preferencias.porCorreo ?? ""} onChange={(e) => setPreferencias({ ...preferencias, porCorreo: (e.target.value || null) as PorCorreo | null })}>
+            <option value="">Según empresa ({POR_CORREO[preferencias.deLaEmpresa]})</option>
+            {(Object.keys(POR_CORREO) as PorCorreo[]).map((c) => <option key={c} value={c}>{POR_CORREO[c]}</option>)}
+          </select>
+        </Modal>
+      )}
       {nuevo && (
         <Modal titulo="Nuevo aviso" onGuardar={enviar} onCerrar={() => setNuevo(false)} textoGuardar="Enviar">
           <label htmlFor="av_para">Destinatario</label>

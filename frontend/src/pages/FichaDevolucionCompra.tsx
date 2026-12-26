@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { pestanaAdjuntos } from "../components/AdjuntosDeCompra";
 import { ProveedorDocumento, useMaestrosCompra } from "../components/CabeceraCompra";
 import { DocumentosDeCompensacion, ReponerDevolucionCompra, VincularRectificativa } from "../components/CompensacionDevolucionCompra";
 import { CamposDevolucionCompra, CamposNotasDevolucionCompra, CamposTransporteDevolucionCompra, PORTES_DEVOLUCION } from "../components/DatosDevolucionCompra";
@@ -163,6 +164,7 @@ function Abierta({ devolucion: d, onCerrar, onCambio }: { devolucion: Devolucion
               </>
             ) : <p className="vacio-ficha">Sin notas.</p>,
           },
+          pestanaAdjuntos(`devoluciones/${d.id}`, puede),
         ]} />
       {dialogo === "salida" && <Salida devolucion={d} onCerrar={() => setDialogo(null)} onHacer={hacer("salida", "Salida del almacén registrada.")} />}
       {dialogo === "cerrar" && (

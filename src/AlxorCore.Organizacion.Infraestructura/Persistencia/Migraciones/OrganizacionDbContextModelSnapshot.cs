@@ -241,6 +241,24 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("asunto");
 
+                    b.Property<string>("Correo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("NoProcede")
+                        .HasColumnName("correo");
+
+                    b.Property<DateTimeOffset?>("CorreoDesde")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("correo_desde");
+
+                    b.Property<int>("CorreoIntentos")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("correo_intentos");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -315,6 +333,10 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("ref_tipo");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CorreoDesde")
+                        .HasDatabaseName("ix_aviso_correo_pendiente")
+                        .HasFilter("correo_desde IS NOT NULL");
 
                     b.HasIndex("EmpresaId", "DeUsuarioId")
                         .HasDatabaseName("ix_aviso_empresa_de");
@@ -845,6 +867,11 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("AvisosPorCorreo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("avisos_por_correo");
 
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")

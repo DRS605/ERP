@@ -57,6 +57,8 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Verifactu:Fabricante:Nif"] = "B98765431",
                 // Los registros se remiten a mano en las pruebas (POST /verifactu/envios), a una AEAT simulada.
                 ["Verifactu:Activo"] = "false",
+                // Los avisos por correo se envían a mano en las pruebas (EnviarAvisosPorCorreo).
+                ["Avisos:PorCorreo"] = "false",
                 // Límite de autenticación alto por defecto: la batería hace muchos logins desde el mismo cliente.
                 ["Seguridad:RateLimitPeticiones"] = "100000",
                 ["Seguridad:RateLimitDescargas"] = "100000",
